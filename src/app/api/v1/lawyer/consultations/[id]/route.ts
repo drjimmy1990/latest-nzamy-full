@@ -1,6 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { mayOpenConsultation } from "@/lib/firm/consultationPrivacy";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { recordNotification } from "@/lib/notify";
 import {
@@ -35,7 +36,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
     const { id } = await context.params;
 
     const { data, error } = await loadRow(supabase, id);
@@ -46,6 +47,10 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     if (!data) return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
 
     const row = data as unknown as ConsultationRow;
+    // Owner v9, rule ح٦: a colleague's consultation, unless it was shared.
+    if (!(await mayOpenConsultation(supabase, user.id, row))) {
+      return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
+    }
     const extras = await withWalkInClients(supabase, [row], await hydrateConsultations(supabase, [row]));
     return NextResponse.json({ data: toConsultationDto(row, extras.get(row.id)) });
   } catch (err) {
@@ -98,6 +103,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!existing) return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
     const row = existing as unknown as ConsultationRow;
+    // Owner v9, rule ح٦: a colleague's consultation, unless it was shared.
+    if (!(await mayOpenConsultation(supabase, user.id, row))) {
+      return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
+    }
 
     const body = (await request.json()) as PatchBody;
     const patch: Record<string, unknown> = {};

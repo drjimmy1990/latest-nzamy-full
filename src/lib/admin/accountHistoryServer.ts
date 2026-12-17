@@ -25,7 +25,7 @@ export interface AccountHistory {
  * the admins' names. A source that fails is named in `failed`, never shown as
  * «nothing happened».
  */
-export async function readAccountHistory(db: SupabaseClient, userId: string, money: boolean, now: Date): Promise<AccountHistory> {
+export async function readAccountHistory(db: SupabaseClient, userId: string, money: boolean, now: Date, codes = false): Promise<AccountHistory> {
   const failed: string[] = [];
   let truncated = false;
   const read = async <T>(what: string, query: Read): Promise<T[]> => {
@@ -81,5 +81,5 @@ export async function readAccountHistory(db: SupabaseClient, userId: string, mon
   const ids = historyActorIds(rows);
   const people = ids.length ? await read<{ id: string; display_name: string | null; email: string | null }>("أسماء المسؤولين", db.from("profiles").select("id, display_name, email").in("id", ids)) : [];
   const names = new Map(people.map((p) => [p.id, p.display_name?.trim() || p.email || "مسؤول"]));
-  return { entries: buildAccountHistory(rows, names), failed, truncated, money };
+  return { entries: buildAccountHistory(rows, names, { codes }), failed, truncated, money };
 }

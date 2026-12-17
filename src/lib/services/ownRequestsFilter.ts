@@ -14,7 +14,11 @@
  *   assigned_to = uid         — rows assigned to him
  *   firm_id in (his firms)    — "firm members read firm service requests"
  *                               (narrowed by RLS for a trainee or a legal
- *                               secretary — FIRM_CASE_SCOPED_ROLES below)
+ *                               secretary — FIRM_CASE_SCOPED_ROLES below).
+ *                               Never a consultation: owner v9 (16 Dec 2026),
+ *                               rule ح٦ — a colleague's consultation is his,
+ *                               and one shared with the caller is in the
+ *                               consultations list (consultationPrivacy.ts)
  *   business_id in (his …)    — "business members read business service requests"
  * With `receiver`, every row he filed stays (whatever its receiver — the
  * route's earlier contract), and the other arms are limited to that receiver.
@@ -67,7 +71,7 @@ export function ownRequestsOrFilter(opts: {
   const others = [`assigned_to.eq.${uid}`];
   const firms = uuids(opts.firmIds);
   const businesses = uuids(opts.businessIds);
-  if (firms.length > 0) others.push(`firm_id.in.(${firms.join(",")})`);
+  if (firms.length > 0) others.push(`and(firm_id.in.(${firms.join(",")}),type.neq.consultation)`);
   if (businesses.length > 0) others.push(`business_id.in.(${businesses.join(",")})`);
 
   const own = `requester_user_id.eq.${uid}`;

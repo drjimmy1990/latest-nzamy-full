@@ -146,9 +146,6 @@ export async function POST(request: NextRequest) {
     // Art. 18: a legal consultant does not manage hearings.
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
-    // B-05: a firm role that does not open «جلسات المكتب» adds none of these rows.
-    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType);
-    if (firmRoleRefusal) return firmRoleRefusal;
     // Owner س٢١٢: hearings are «إدارة المكتب» — refused on the free side.
     const planLocked = await officePlanRefusal(supabase, "hearings", auth.userType);
 
@@ -217,10 +214,12 @@ export async function POST(request: NextRequest) {
     // A hearing with no case keeps the caller's own firm. On a case, a failed
     // membership read refuses the write (500); no firm is guessed.
     let firmId: string | null;
+    let workFirmId: string | null | undefined;
     if (typeof caseRequestId === "string" && caseRequestId.trim()) {
       const linked = await resolveOwnCase(supabase, user.id, caseRequestId.trim());
       if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
       linkedCaseId = linked.id;
+      workFirmId = linked.firmId;
       metadata.caseName = linked.title;
       const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
       if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
@@ -231,6 +230,10 @@ export async function POST(request: NextRequest) {
       // can_access_case_row's owner arm is for.
       firmId = await readCallerHearingFirmId(supabase, user.id);
     }
+    // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» adds none of these rows
+    // to a case of his firm, nor one on no case (it is the firm's row).
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, workFirmId);
+    if (firmRoleRefusal) return firmRoleRefusal;
 
     // N01-18: the assignee, bounded by THIS hearing's firm.
     const parsedAssignee = await parseHearingAssignee(supabase, { assigneeId: assigneeUserId, ownerId: user.id, firmId });

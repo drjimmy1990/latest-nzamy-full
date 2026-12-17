@@ -40,6 +40,7 @@ import {
   sectionEditsExhausted,
   type SectionEditCounts,
 } from "./sectionEdits.ts";
+import { asksForCourtPaper, BUSINESS_LETTER_COURT_REFUSAL_AR, BUSINESS_LETTER_ROLES, BUSINESS_LETTER_TOOL, isBusinessLetterType } from "./businessLetter.ts";
 import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
 import { libraryIntent } from "./libraryIntent.ts";
 import { withFollowups } from "./followups.ts";
@@ -362,6 +363,15 @@ function communicateOutput(raw: unknown): Record<string, unknown> | null {
   if (!isPlainObject(raw)) return null;
   const text = boundedText(raw.text, COMMUNICATE_TEXT_MAX);
   return text ? { text } : null;
+}
+
+/** Owner v9 (16 Dec 2026), rule ح١٢: the message input, its three business kinds only, and no court paper. */
+function businessLetterInput(raw: unknown): InputCheck {
+  if (isPlainObject(raw) && !isBusinessLetterType(raw.type)) return { ok: false, error: "اختر نوع الخطاب" };
+  const checked = communicateInput(raw);
+  if (!checked.ok) return checked;
+  const { recipient, subject, body } = checked.input as { recipient: string | null; subject: string | null; body: string };
+  return asksForCourtPaper({ recipient, subject, body }) ? { ok: false, error: BUSINESS_LETTER_COURT_REFUSAL_AR } : checked;
 }
 
 /**
@@ -2167,6 +2177,22 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     sendsDisplayName: true,
     validateInput: communicateInput,
+    validateOutput: communicateOutput,
+  },
+  // Owner v9 (16 Dec 2026), rule ح١٢: «خطاب رسمي» for the company and the small
+  // establishment, written by the workflow the short message already uses.
+  [BUSINESS_LETTER_TOOL]: {
+    id: BUSINESS_LETTER_TOOL,
+    n8nPath: "nzamy-ai/communicate",
+    class: "fast",
+    tier: "fast",
+    roles: BUSINESS_LETTER_ROLES,
+    consultantBlocked: false,
+    price: () => 5,
+    dailyLimit: 40,
+    defaultMode: "off",
+    sendsDisplayName: true,
+    validateInput: businessLetterInput,
     validateOutput: communicateOutput,
   },
   "najiz-optimizer": {

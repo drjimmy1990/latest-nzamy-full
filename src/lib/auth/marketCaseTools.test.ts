@@ -137,7 +137,6 @@ test("L20-06: hearings — only a hearing of his market case, kept to himself; t
 test("L20-06: everything outside the market stays locked — the other office writes never call the exemption", () => {
   for (const rel of [
     "src/app/api/v1/lawyer/deadlines/route.ts",
-    "src/app/api/v1/lawyer/deadlines/[id]/route.ts",
     "src/app/api/v1/lawyer/tasks/route.ts",
     "src/app/api/v1/cases/[id]/team/route.ts",
     "src/app/api/v1/cases/[id]/restriction/route.ts",
@@ -147,12 +146,35 @@ test("L20-06: everything outside the market stays locked — the other office wr
     "src/app/api/v1/lawyer/clients/[id]/route.ts",
     "src/app/api/v1/lawyer/finance/route.ts",
     "src/app/api/v1/share/route.ts",
-    "src/app/api/v1/lawyer/consultations/[id]/convert/route.ts",
   ]) {
     const src = code(rel);
     assert.ok(src.includes("officePlanRefusal("), `${rel} keeps its gate`);
     assert.equal(src.includes("officeRefusalUnlessMarketCase"), false, `${rel} must stay locked`);
   }
+});
+
+// Owner v9 (16 Dec 2026), rule ح٤: «يُمنح الحد الأدنى اللازم لمتابعة طلب السوق نفسه فقط
+// دون فتح ERP أو قضايا خاصة بلا استحقاق».
+test("rule ح٤: converting a market consultation is free — its own lawyer, no firm, the market request; before any write", () => {
+  const h = handler(code("src/app/api/v1/lawyer/consultations/[id]/convert/route.ts"), "POST");
+  assert.match(h, /if \(officeLocked && officeLocked\.status !== 403\) return officeLocked;/);
+  assert.match(
+    h,
+    /const stillLocked = row\.lawyer_user_id === user\.id && !row\.firm_id\s*\? await officeRefusalUnlessMarketCase\(officeLocked, supabase, user\.id, \[row\.request_id\]\)\s*: officeLocked;\s*if \(stillLocked\) return stillLocked;/,
+  );
+  assert.ok(h.indexOf("if (stillLocked)") < h.search(/\.update\(|\.insert\(/), "decided before any write");
+  assert.match(h, /if \(!row\.converted_case_request_id && !officeLocked\)/, "the free side gets no client card from it");
+});
+
+test("rule ح٤: on a market case the free side closes or reopens a deadline — and nothing else of it", () => {
+  const h = handler(code("src/app/api/v1/lawyer/deadlines/[id]/route.ts"), "PATCH");
+  assert.match(h, /if \(officeLocked && officeLocked\.status !== 403\) return officeLocked;/);
+  assert.match(h, /const statusOnly = typeof body\.status === "string" && Object\.keys\(body\)\.every\(\(k\) => k === "status" \|\| k === "reason"\);/);
+  assert.match(
+    h,
+    /const stillLocked = statusOnly && existing\.owner_user_id === user\.id\s*\? await officeRefusalUnlessMarketCase\(officeLocked, supabase, user\.id, \[existing\.case_request_id\]\)\s*: officeLocked;\s*if \(stillLocked\) return stillLocked;/,
+  );
+  assert.ok(h.indexOf("if (stillLocked)") < h.search(/\.update\(/), "decided before the write");
 });
 
 test("L20-06: the notes and the delivery to the client were never office-gated (already open for a market case)", () => {

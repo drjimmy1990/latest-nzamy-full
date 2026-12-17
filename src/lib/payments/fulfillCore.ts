@@ -90,6 +90,7 @@ import { founderPlanStatusAr, isFounderPlanCampaignId } from "../membership/foun
 import {
   FOUNDER_PENDING_REASON,
   LICENCE_PENDING_REASON,
+  LICENCE_REJECTED_REASON,
   fulfilmentNoticeAr,
   fulfillDecision,
   isMissingPaymentsObject,
@@ -315,6 +316,32 @@ async function alertAdminsFounderRefund(
 }
 
 /**
+ * Release 30, track A (review M3): one bell to every admin when a company
+ * founder plan is paid and seated — the order and the company's name, so the
+ * onboarding workshop is booked. Never fails the caller.
+ */
+async function alertAdminsCompanyFounder(deps: FulfilDeps, order: OrderRow): Promise<void> {
+  if (!deps.notifyAdmins) return;
+  let name = "تعذّرت قراءة اسم الشركة";
+  if (order.user_id) try {
+    const { data, error } = await deps.admin.from("business_profiles").select("company_name_ar").eq("owner_user_id", order.user_id).limit(1);
+    const n = !error && Array.isArray(data) ? (data[0] as { company_name_ar?: unknown } | undefined)?.company_name_ar : null;
+    if (typeof n === "string" && n.trim()) name = n.trim().slice(0, 120);
+  } catch {
+    // the name is a courtesy; the order id is enough to find the company
+  }
+  try {
+    await deps.notifyAdmins({
+      title: "شركة مؤسسة جديدة: حدّدوا موعد ورشة التهيئة",
+      body: `اشترت «${name}» باقة «شركة مؤسسة» وفُعّلت لها. الطلب ${order.id}. تواصلوا معها لتحديد موعد ورشة التهيئة.`,
+      href: "/dashboard/admin/founder",
+    });
+  } catch (err) {
+    console.error("[payments] fulfillOrder: the company founder alert failed:", order.id, err instanceof Error ? err.message : err);
+  }
+}
+
+/**
  * The sweep (P3): founder_release_expired frees every reserved seat past its
  * reserved_until whose order is not paid. The number freed, or null when it
  * could not run (a missing function before 20261101_10, an error). Never throws.
@@ -518,8 +545,11 @@ async function finish(
     founderPending: granted.founderPending === true,
     lawsOfferClaimed: granted.refundReason === "laws_offer_claimed",
     founderStatusAr: founderPlanStatusAr(order.item_id),
+    planEndsAt: granted.planEndsAt ?? null,
   }), order.item_id, granted.alreadyEntitled);
   await deps.notify({ userId: order.user_id, title: notice.title, body: notice.body, href: notice.href });
+  // review M3: a company founder is promised a workshop «بعد التفعيل» — the team is told once, after the stamp
+  if (order.item_id === "business-founder-2026" && !granted.alreadyEntitled) await alertAdminsCompanyFounder(deps, order);
   // The one analytics call on the payment path: after the stamp (so once,
   // whichever of the callback, the webhook or the sweep got here first).
   if (deps.reportPurchase && order.live === true && !granted.alreadyEntitled) {
@@ -619,7 +649,8 @@ async function holdForLicence(
         // best-effort
       }
     }
-    return { outcome: "already_done", reason: "already_entitled", receiptNumber };
+    // review L-3 (release 30): told that his licence is the reason, not «your plan covers it»
+    return { outcome: "already_done", reason: LICENCE_REJECTED_REASON, receiptNumber };
   }
   await reportHeldPurchase(deps, order, item);
   return { outcome: "granted", reason: LICENCE_PENDING_REASON, receiptNumber };
@@ -686,7 +717,9 @@ async function run(deps: FulfilDeps, input: FulfillOrderInput): Promise<FulfillR
     // what the first one saw: a kept plan awaiting a refund review, or a refund.
     const reason =
       order.metadata?.already_entitled === true
-        ? "already_entitled"
+        ? order.kind === "plan" && (order.metadata?.licence_rejected === true || order.metadata?.licence_review === true)
+          ? LICENCE_REJECTED_REASON
+          : "already_entitled"
         : order.status === "refunded"
           ? "order_refunded"
           : order.kind === "membership" && order.metadata?.founder === "pending_verification"

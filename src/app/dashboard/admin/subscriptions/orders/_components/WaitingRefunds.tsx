@@ -11,6 +11,8 @@ export interface WaitingRefund {
   paid_at: string;
   live: boolean | null;
   reason: WaitingRefundReason;
+  /** Review L-2: its refund was claimed and the provider's answer was unclear. */
+  settling?: boolean;
 }
 
 /**
@@ -40,8 +42,8 @@ export default function WaitingRefunds({
         <>
           <p className="mt-2 text-sm">
             {canRefund
-              ? "قرار التوثيق مسجّل، والمبلغ لم يُرد بعد. الزر يرد المبلغ كاملاً إلى وسيلة الدفع الأصلية فوراً ويُبلَّغ صاحبه."
-              : "قرار التوثيق مسجّل، والمبلغ لم يُرد بعد. تنفيذ الرد للمشرف الرئيسي وحده."}
+              ? "مبالغ مدفوعة لم يُفعَّل بها شيء ولم تُرد بعد. الزر يرد المبلغ كاملاً إلى وسيلة الدفع الأصلية فوراً ويُبلَّغ صاحبه."
+              : "مبالغ مدفوعة لم يُفعَّل بها شيء ولم تُرد بعد. تنفيذ الرد للمشرف الرئيسي وحده."}
           </p>
           <ul className="mt-3 space-y-3">
             {rows.map((r) => (
@@ -51,8 +53,9 @@ export default function WaitingRefunds({
                   <p className="mt-1">{WAITING_REFUND_REASON_AR[r.reason]}</p>
                   <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">دُفعت في {billingDateAr(r.paid_at)} — <bdi className="break-all">{r.receipt_number ?? r.id}</bdi></p>
                   {r.live === false ? <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">عملية تجريبية</p> : null}
+                  {r.settling ? <p className="mt-1 font-bold text-amber-700 dark:text-amber-300">قيد التسوية: بدأ الرد ولم يؤكده مزوّد الدفع بعد. راجعه لدى المزوّد قبل أي محاولة جديدة.</p> : null}
                 </div>
-                {canRefund ? (
+                {canRefund && !r.settling ? (
                   <button
                     type="button"
                     disabled={busy}

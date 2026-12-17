@@ -363,11 +363,11 @@ export const FIRM_SIDEBAR: SidebarGroup[] = [
       // firm's data is edited for real in the settings entity tab — the firm
       // account's own tab, so no member role list names this row (fix round 1).
       { label: "بيانات المكتب",       labelEn: "Firm Data",      href: "/settings?tab=entity",     icon: "UserCircle" },
-      // Owner decision ٢٠ — the firm's real reviews and the manager's opt-in to
-      // show them publicly (20261017_31). No role list entry: the firm account
-      // (managing_partner, full mode) gets this sidebar unfiltered, and it is
-      // the only account that can switch the opt-in.
-      { label: "تقييمات المكتب",     labelEn: "Firm Reviews",   href: "/dashboard/firm/reviews",  icon: "Star" },
+      // Owner decision ٢٠ — the manager's opt-in to show the firm account's
+      // reviews publicly (20261017_31). Owner v9 (16 Dec 2026), rule ح١١: the
+      // page lists the reader's own reviews, so its name is «تقييماتي» until
+      // there is real firm-wide data.
+      { label: "تقييماتي",           labelEn: "My Reviews",     href: "/dashboard/firm/reviews",  icon: "Star" },
     ],
   },
   {

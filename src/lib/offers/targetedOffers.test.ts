@@ -41,6 +41,7 @@ const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString();
 const U1 = "11111111-1111-4111-8111-111111111111";
 const U2 = "22222222-2222-4222-8222-222222222222";
+const REQ = "33333333-3333-4333-8333-333333333333";
 
 const row = (over: Partial<OfferRow> = {}): OfferRow => ({
   id: "o1", slug: null, title: "هدية", body: "", media_url: null, media_kind: null, cta_label: "استلم", cta_href: "/laws",
@@ -51,7 +52,7 @@ const row = (over: Partial<OfferRow> = {}): OfferRow => ({
 
 const body = (over: Record<string, unknown> = {}) => ({
   userIds: [U1], title: "هدية لك", body: "شكرًا لك", reason: "تعويض عن توقف الخدمة", endsAt: iso(NOW + 10 * DAY),
-  gift: { kind: "library_days", amount: 15 }, ...over,
+  gift: { kind: "library_days", amount: 15 }, requestId: REQ, ...over,
 });
 
 // ── who sees it ─────────────────────────────────────────────────────────────
@@ -99,6 +100,7 @@ test("a grant needs accounts, a title, a reason and an end; the amounts are boun
   assert.deepEqual(ok.value.gift, { kind: "library_days", amount: 15 });
   assert.equal(ok.value.ctaHref, "/laws", "days open the library");
   assert.ok(ok.value.ctaLabel);
+  assert.equal(ok.value.requestId, REQ, "the form's own id: a repeated submit is the same request");
 
   const bad: Array<[string, Record<string, unknown>]> = [
     ["no account", { userIds: [] }],
@@ -118,6 +120,10 @@ test("a grant needs accounts, a title, a reason and an end; the amounts are boun
     ["a discount above its bounds", { gift: { kind: "discount", percent: 101 } }],
     ["a discount of nothing", { gift: { kind: "discount", percent: 0 } }],
     ["products that are not a list", { gift: { kind: "discount", percent: 10, allowedItems: "all" } }],
+    ["a discount for no product", { gift: { kind: "discount", percent: 10 } }],
+    ["a discount for an empty list", { gift: { kind: "discount", percent: 10, allowedItems: [] } }],
+    ["no request id", { requestId: undefined }],
+    ["a request id that is not one", { requestId: "again" }],
     ["a special offer with no button", { gift: { kind: "none" }, ctaHref: "/pricing" }],
     ["a plan without its billing", { gift: { kind: "plan", planId: "ind-ai" } }],
   ];
@@ -261,6 +267,41 @@ test("the admin route: settings.write and the grant's own permission, before any
   const own = post.indexOf("requireStaff(grantActionFor(");
   const write = post.indexOf('"offer_targeted_create"');
   assert.ok(gate > -1 && own > gate && write > own);
+});
+
+test("the admin route: a repeated request returns the first result and makes nothing twice", () => {
+  const route = read("app/api/v1/admin/offers/targeted/route.ts").replace(/\r\n/g, "\n");
+  const post = route.slice(route.indexOf("export async function POST"));
+  const first = post.indexOf("earlierRequest(");
+  assert.ok(first > -1 && first < post.indexOf("boundCoupon(request"), "the request is looked up before any code is made");
+  assert.ok(post.includes("p_request: input.requestId"));
+  assert.ok(/repeat === true\) \{[\s\S]{0,200}stopCoupon\(db, couponId\)/.test(post), "a code made by the repeat is stopped");
+  // after the call, «nothing arrived» only when the database itself answered (rolled back)
+  const after = post.slice(post.indexOf('"offer_targeted_create"'), post.indexOf("} catch (err)"));
+  assert.equal(after.split("FAILED_AR").length - 1, 1);
+  assert.ok(/databaseAnswered\(error\)\) \{[\s\S]{0,200}FAILED_AR/.test(after));
+  const lost = after.slice(after.indexOf("earlierRequest("));
+  assert.ok(lost.includes("UNSURE_AR") && !lost.includes("FAILED_AR"), "a lost answer is asked again, never called «nothing arrived»");
+  assert.ok(post.slice(post.indexOf("} catch (err)")).includes("UNSURE_AR"), "an exception cannot know either");
+});
+
+test("the admin route: refused by name before any write, by the gates activation itself asks", () => {
+  const route = read("app/api/v1/admin/offers/targeted/route.ts");
+  const post = route.slice(route.indexOf("export async function POST"));
+  const reach = post.indexOf("targetedReach(");
+  assert.ok(reach > -1 && reach < post.indexOf("boundCoupon(request"));
+  const reachSrc = read("lib/offers/targetedReach.ts");
+  for (const gate of ["buyerAllowed(", "CONSULTANT_REFUSED_PLAN_ID_LIST", "licenceGatedPurchase(", "licenceFreeCodeDecision(", "otherPaidPlanRunning("]) assert.ok(reachSrc.includes(gate), gate);
+});
+
+test("stopping or restarting a grant: checked before any write, the offer first, and its code follows or the offer is put back", () => {
+  const route = read("app/api/v1/admin/offers/[id]/route.ts");
+  const check = route.indexOf("checkTargetedSwitch(");
+  const update = route.indexOf(".update({ ...input.values");
+  const code = route.indexOf("setTargetedCode(");
+  assert.ok(check > -1 && update > check && code > update, "permission and code rules first, then the offer row, then its code");
+  assert.ok(route.slice(code).includes("status: row.status"), "a failed code switch puts the offer's status back");
+  assert.doesNotMatch(route, /switchTargetedGrant/);
 });
 
 test("the popup: labelled, closable by the keyboard, and still for who asks for less motion", () => {

@@ -1,14 +1,16 @@
 import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
-import { EXPENSE_SELECT, parseExpensePatch, riyadhDay, toExpenseDto, type ExpenseRow } from "@/lib/financeLedger/financeLedgerRules";
-import { UUID_RE, errorResponse, labelRows } from "../../_financeLedger/server";
+import { parseExpensePatch, riyadhDay, toExpenseDto, type ExpenseRow } from "@/lib/financeLedger/financeLedgerRules";
+import { UUID_RE, errorResponse, labelRows, withExpenseKind } from "../../_financeLedger/server";
 
 /**
  * PATCH /api/v1/lawyer/expenses/[id]
  *   { void: true, reason }  — the writer or a firm finance role.
  *   { spentOn?, category?, description?, amountHalalas?, billable? } — the
  *                             writer, while neither voided nor billed.
+ *   { rechargeKind }        — owner v9, rule ح٢: the solo writer, or the firm's
+ *                             finance roles, until billed (the database's rule).
  * No DELETE (void with a reason instead).
  */
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -28,12 +30,12 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       ? { voided_at: new Date().toISOString(), void_reason: parsed.value.reason }
       : parsed.value.row;
 
-    const { data, error } = await supabase
+    const { data, error } = await withExpenseKind((columns) => supabase
       .from("lawyer_expenses")
       .update(patch)
       .eq("id", id)
-      .select(EXPENSE_SELECT)
-      .maybeSingle();
+      .select(columns)
+      .maybeSingle());
     if (error) return errorResponse(error, "lawyer/expenses PATCH");
     if (!data) return NextResponse.json({ error: "المصروف غير موجود أو لا تملك تعديله." }, { status: 404 });
     const row = data as unknown as ExpenseRow;

@@ -1,7 +1,12 @@
 "use client";
 
 /**
- * «تقييمات المكتب» — /dashboard/firm/reviews.
+ * «تقييماتي» — /dashboard/firm/reviews.
+ *
+ * Owner v9 (16 Dec 2026), rule ح١١: «تعرض «تقييماتي» للمعطيات الشخصية فقط حتى تتوفر
+ * بيانات مكتب حقيقية». The list below is the reader's own reviews (the firm
+ * account's for the firm account, a member's own for a member), so the page no
+ * longer calls them the firm's; nothing here adds up the members' reviews.
  *
  * Owner decision ٢٠: «تقييمات المكاتب لا تُعرض علناً إلا بموافقة مدير المكتب
  * (Opt-in) للحفاظ على سمعة الشركاء أثناء فترة الإطلاق التجريبي.»
@@ -29,6 +34,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Star, Eye, EyeSlash, Warning } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
 import ReviewsPanel from "@/app/dashboard/lawyer/_components/profile/ReviewsPanel";
 import {
   getFirmReviewVisibility,
@@ -49,6 +55,9 @@ function arabicOr(err: unknown, fallback: string): string {
 
 export default function FirmReviewsPage() {
   const { isDark } = useTheme();
+  const user = useUser();
+  // set_firm_public_reviews admits the firm account and its managing partner.
+  const canSwitch = user.userType === "firm" || user.affiliation?.role === "managing_partner";
   const [vis, setVis] = useState<VisibilityLoad>(() =>
     isSupabaseMode ? { state: "loading" } : { state: "failed", message: "إعداد ظهور التقييمات غير متاح في وضع العرض التجريبي." },
   );
@@ -56,13 +65,13 @@ export default function FirmReviewsPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isSupabaseMode) return;
+    if (!isSupabaseMode || !canSwitch) return;
     let cancelled = false;
     getFirmReviewVisibility()
       .then((value) => { if (!cancelled) setVis({ state: "ok", value }); })
       .catch((err) => { if (!cancelled) setVis({ state: "failed", message: arabicOr(err, "تعذّر قراءة إعداد ظهور التقييمات.") }); });
     return () => { cancelled = true; };
-  }, []);
+  }, [canSwitch]);
 
   const toggle = async (next: boolean) => {
     if (saving) return;
@@ -89,14 +98,15 @@ export default function FirmReviewsPage() {
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
         <h1 className={`text-xl font-bold mb-0.5 flex items-center gap-2 ${strong}`} style={{ fontFamily: "var(--font-brand)" }}>
           <Star className="text-amber-500" weight="fill" />
-          تقييمات المكتب
+          تقييماتي
         </h1>
         <p className={`text-[13px] ${muted}`}>
-          تقييمات عملاء المكتب على طلباتهم المكتملة، والرد عليها، وقرار عرضها علناً.
+          التقييمات المكتوبة عن حسابك أنت بعد طلبات مكتملة، والرد عليها. لا تُجمع هنا تقييمات أعضاء المكتب.
         </p>
       </motion.div>
 
-      {/* The opt-in */}
+      {/* The opt-in: the reviews written about the firm account */}
+      {canSwitch && (
       <div className={`${card} p-5`}>
         {vis.state === "loading" && (
           <div className="py-4 text-center">
@@ -118,12 +128,12 @@ export default function FirmReviewsPage() {
               </div>
               <div>
                 <p className={`text-[14px] font-bold ${strong}`}>
-                  {vis.value.publicReviews ? "تقييمات المكتب معروضة علناً" : "تقييمات المكتب غير معروضة علناً"}
+                  {vis.value.publicReviews ? "تقييمات حساب المكتب معروضة علناً" : "تقييمات حساب المكتب غير معروضة علناً"}
                 </p>
                 <p className={`text-[12px] mt-1 leading-6 ${muted}`}>
                   {vis.value.publicReviews
-                    ? "سمحتَ بعرض تقييمات المكتب في ملفه العام. يمكنك إيقاف العرض في أي وقت، فتختفي التقييمات ومتوسطها عن الزوار فوراً."
-                    : "لا يرى تقييمات المكتب إلا المكتب نفسه وكاتب كل تقييم. لا تُعرض في الملف العام إلا إذا وافقتَ على عرضها."}
+                    ? "سمحتَ بعرض تقييمات حساب المكتب في ملفه العام. يمكنك إيقاف العرض في أي وقت، فتختفي التقييمات ومتوسطها عن الزوار فوراً."
+                    : "لا يرى تقييمات حساب المكتب إلا المكتب نفسه وكاتب كل تقييم. لا تُعرض في الملف العام إلا إذا وافقتَ على عرضها."}
                 </p>
                 <p className={`text-[11px] mt-1 ${muted}`}>
                   دليل المكاتب العام غير مفتوح للزوار خلال المرحلة التجريبية؛ هذا الإعداد يحدد ما يُعرض عند فتحه.
@@ -149,8 +159,9 @@ export default function FirmReviewsPage() {
           </p>
         )}
       </div>
+      )}
 
-      {/* The firm's real reviews and its replies */}
+      {/* The reader's own reviews and replies */}
       <ReviewsPanel isDark={isDark} />
     </div>
   );

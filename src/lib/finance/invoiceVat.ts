@@ -82,7 +82,15 @@ export interface InvoiceVatSnapshot {
   vatNumber: string | null;
   scope: "lawyer" | "firm";
   issuerName: string;
+  /** Owner v9, rule ح٢ (create_lawyer_invoice_v4); 0 on every other statement. */
+  paidOnBehalfHalalas: number;
+  /** The part of subtotalHalalas that is supplier expenses charged on. */
+  rechargedHalalas: number;
 }
+
+/** Rule ح٢: the line of what the office paid in the client's own name. */
+export const PAID_ON_BEHALF_LINE_AR = "مدفوعات باسم الموكّل (خارج الضريبة)";
+export const RECHARGED_LINE_AR = "منها مصروفات مورّدين مُعاد تحميلها";
 
 const isWhole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
@@ -94,7 +102,10 @@ export function readInvoiceVat(metadata: unknown): InvoiceVatSnapshot | null {
   if ((rate !== 0 && rate !== VAT_RATE_BP) || !isWhole(v.subtotal_halalas) || !isWhole(v.vat_halalas) || !isWhole(v.total_halalas)) {
     return null;
   }
-  if (v.subtotal_halalas + v.vat_halalas !== v.total_halalas) return null;
+  const onBehalf = v.paid_on_behalf_halalas ?? 0;
+  const recharged = v.recharged_halalas ?? 0;
+  if (!isWhole(onBehalf) || !isWhole(recharged) || recharged > v.subtotal_halalas) return null;
+  if (v.subtotal_halalas + v.vat_halalas + onBehalf !== v.total_halalas) return null;
   return {
     rateBp: rate,
     subtotalHalalas: v.subtotal_halalas,
@@ -103,6 +114,8 @@ export function readInvoiceVat(metadata: unknown): InvoiceVatSnapshot | null {
     vatNumber: typeof v.vat_number === "string" && isSaudiVatNumber(v.vat_number) ? v.vat_number : null,
     scope: v.scope === "firm" ? "firm" : "lawyer",
     issuerName: typeof v.issuer_name === "string" ? v.issuer_name : "",
+    paidOnBehalfHalalas: onBehalf,
+    rechargedHalalas: recharged,
   };
 }
 

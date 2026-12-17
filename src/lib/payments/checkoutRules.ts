@@ -225,4 +225,14 @@ export interface CheckoutResponse {
   callbackUrl: string;
   /** The intent's expires_at (ISO), or null when Moyasar sent none. */
   expiresAt: string | null;
+  /**
+   * Release 30 (review H1): an order that holds a founder seat — how long the
+   * seat is held from this answer (FOUNDER_SEAT_HOLD_MS). The form renews the
+   * checkout before it ends (intentNeedsRefresh), so no payment starts on a
+   * seat that may be gone before the bank's check is done.
+   */
+  seatHoldMs?: number;
 }
+
+/** The founder seat hold (founder_reserve_seat / founder_plan_reserve: 15 minutes, 20261124_10 and 20270119_10). */
+export const FOUNDER_SEAT_HOLD_MS = 15 * 60 * 1000;

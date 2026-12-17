@@ -27,8 +27,8 @@ const notSuperAdmin = () => NextResponse.json({ error: STAFF_ONLY_AR }, { status
 async function answer(call: PromiseLike<{ data: unknown; error: { code?: string } | null }>) {
   const { data, error } = await call;
   if (error) console.error("[admin/founder/plans/manual] rpc failed:", error.code);
-  const a = manualAnswer(error ? null : data);
-  return { ...a, response: NextResponse.json(a.status === 200 ? { message: a.message } : { error: a.message }, { status: a.status }) };
+  const mapped = manualAnswer(error ? null : data);
+  return { ...mapped, response: NextResponse.json(mapped.status === 200 ? { message: mapped.message } : { error: mapped.message }, { status: mapped.status }) };
 }
 
 export async function POST(request: NextRequest) {

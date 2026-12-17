@@ -1,5 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { mayOpenConsultation, type ConsultationParties } from "@/lib/firm/consultationPrivacy";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { ConsultationNote } from "@/lib/services/lawyerConsultationsService";
 
@@ -9,8 +11,9 @@ import type { ConsultationNote } from "@/lib/services/lawyerConsultationsService
  *
  * Mirrors /api/v1/lawyer/clients/[id]/notes exactly in shape and error
  * handling, on `public.consultation_notes` instead of `lawyer_client_notes`.
- * `visibility`: `private` = the author alone; `firm` = the author's active
- * firm colleagues too, IF the consultation itself has a `firm_id` — the
+ * `visibility`: `private` = the author alone; `firm` = the colleagues this
+ * consultation was shared with too (owner v9, 16 Dec 2026, rule ح٦), IF the
+ * consultation itself has a `firm_id` — the
  * table carries no `firm_id` of its own (unlike lawyer_client_notes), the
  * RLS select policy resolves it through the parent consultation row.
  */
@@ -49,6 +52,26 @@ async function authorNames(ids: string[]): Promise<Map<string, string>> {
   return out;
 }
 
+const notFound = () => NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
+
+/** Who the consultation belongs to; a failed read answers 500, never an open door. */
+async function loadParties(
+  supabase: SupabaseClient,
+  id: string,
+): Promise<{ row: ConsultationParties; response?: undefined } | { row?: undefined; response: NextResponse }> {
+  const { data, error } = await supabase
+    .from("consultations")
+    .select("request_id, firm_id, lawyer_user_id, requester_user_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) {
+    console.error("[lawyer/consultations/notes] consultation lookup failed:", error.message, error.code);
+    return { response: NextResponse.json({ error: "تعذّر تحميل الاستشارة." }, { status: 500 }) };
+  }
+  if (!data) return { response: notFound() };
+  return { row: data as ConsultationParties };
+}
+
 function toDto(row: NoteRow, names: Map<string, string>): ConsultationNote {
   return {
     id: row.id,
@@ -70,8 +93,13 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
     const { id } = await context.params;
+
+    const { row: consultation, response } = await loadParties(supabase, id);
+    if (response) return response;
+    // Owner v9, rule ح٦: the notes of a colleague's consultation follow it.
+    if (!(await mayOpenConsultation(supabase, user.id, consultation))) return notFound();
 
     const { data, error, count } = await supabase
       .from("consultation_notes")
@@ -128,16 +156,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // would reach nobody but its author while labelled otherwise. RLS
     // (`consultation_note_scope_ok`, 20261017_41) refuses it as well; this
     // only answers with screen copy instead of a misleading 403.
+    const { row: consultation, response } = await loadParties(supabase, id);
+    if (response) return response;
+    // Owner v9, rule ح٦: nobody writes on a colleague's consultation that was not shared.
+    if (!(await mayOpenConsultation(supabase, user.id, consultation))) return notFound();
     if (visibility === "firm") {
-      const { data: consultation, error: consultationError } = await supabase
-        .from("consultations")
-        .select("firm_id")
-        .eq("id", id)
-        .maybeSingle();
-      if (consultationError) {
-        console.error("[lawyer/consultations/notes POST] consultation lookup failed:", consultationError.message, consultationError.code);
-      }
-      if (!(consultation as { firm_id: string | null } | null)?.firm_id) {
+      if (!consultation.firm_id) {
         return NextResponse.json(
           { error: "هذه الاستشارة ليست ضمن مكتب، فلا يمكن مشاركة الملاحظة مع المكتب. اجعلها خاصة بك." },
           { status: 400 },

@@ -270,6 +270,7 @@ function LawyerDashboardContent() {
   // 🔒 and the plan's name, as the sidebar row does; the href stays.
   const officeGate = useOfficeGateFor("office");
   const lockAudience = officeLockAudienceOf(userType);
+  const BOOK_HREF = "/dashboard/lawyer/consultations?book=1";
   const lockChipFor = (href: string) => officeLinkLocked(officeGate.locked, href) ? <OfficeLockChip plan={lockAudience} /> : null;
   // A-12: a row that opens a case page — locked on the free side unless the
   // case reached him from the market (the summary's `marketCase`; unknown → no chip).
@@ -1009,7 +1010,7 @@ function LawyerDashboardContent() {
             // Seeded there as an INITIAL state rather than from an effect, so
             // closing the form is final even while the URL still says book=1 —
             // the modal cannot re-open itself behind the lawyer.
-            { label: "استشارة جديدة",    icon: CalendarCheck, href: "/dashboard/lawyer/consultations?book=1", accent: false },
+            { label: "استشارة جديدة",    icon: CalendarCheck, href: BOOK_HREF, accent: false },
             { label: "صيغ مستند",       icon: PencilSimple,  href: "/ai/draft",   accent: true  },
             { label: "جدول الجلسات",     icon: Gavel,         href: "/dashboard/lawyer/hearings", accent: false },
             { label: "مستنداتي",           icon: Folder,        href: "/dashboard/lawyer/documents", accent: false },
@@ -1032,6 +1033,8 @@ function LawyerDashboardContent() {
                   <Icon size={14} weight="duotone" />
                   {item.label}
                   {lockChipFor(item.href)}
+                  {/* Owner v9, rule ح١: the page is open, the booking is an office tool */}
+                  {item.href === BOOK_HREF && officeGate.locked && <OfficeLockChip plan={lockAudience} />}
                 </Link>
               );
             }

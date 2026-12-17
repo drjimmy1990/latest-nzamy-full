@@ -342,6 +342,8 @@ export function parseCheckoutResponse(body: unknown): CheckoutResponse | null {
   if (!b.callbackUrl.endsWith(`?order=${encodeURIComponent(b.orderId)}`)) return null;
   const expiresAt = b.expiresAt === undefined || b.expiresAt === null ? null : b.expiresAt;
   if (expiresAt !== null && !isText(expiresAt)) return null;
+  // review H1: a seat hold is a whole number of milliseconds up to an hour, or absent
+  if (b.seatHoldMs !== undefined && (!isInt(b.seatHoldMs) || b.seatHoldMs < 1 || b.seatHoldMs > 60 * 60 * 1000)) return null;
   // P7: a couponed quote carries listNet / discount / couponCode, all three,
   // and listNet − discount must be the charged net.
   const hasCoupon = q.discount !== undefined || q.couponCode !== undefined;
@@ -396,6 +398,7 @@ export function parseCheckoutResponse(body: unknown): CheckoutResponse | null {
       : { net: q.net, vat: q.vat, total: q.total, vatMode: q.vatMode, ...extras },
     callbackUrl: b.callbackUrl,
     expiresAt,
+    ...(isInt(b.seatHoldMs) ? { seatHoldMs: b.seatHoldMs } : {}),
   };
 }
 
@@ -412,15 +415,26 @@ export const INTENT_REFRESH_MS = 50 * 60 * 1000;
 export const INTENT_EXPIRY_MARGIN_MS = 10 * 60 * 1000;
 
 /**
+ * Release 30 (review H1): an order holding a founder seat is renewed when
+ * less than this is left of the hold, so a 3-D Secure step started now
+ * still ends inside it. The new checkout re-reserves (founder_plan_reserve
+ * moves a live hold to the new order with 15 fresh minutes); with no seat
+ * left it refuses, and nothing is charged.
+ */
+export const SEAT_HOLD_MARGIN_MS = 8 * 60 * 1000;
+
+/**
  * True when the held intent must be replaced before paying: within
  * INTENT_EXPIRY_MARGIN_MS of its expires_at, or — when Moyasar sent none or
  * an unreadable one — INTENT_REFRESH_MS after it was received.
  */
 export function intentNeedsRefresh(
-  resp: Pick<CheckoutResponse, "expiresAt">,
+  resp: Pick<CheckoutResponse, "expiresAt" | "seatHoldMs">,
   receivedAt: number,
   now: number,
 ): boolean {
+  // measured on the payer's own clock from when the answer arrived, so a wrong device clock cannot skip it
+  if (typeof resp.seatHoldMs === "number" && now - receivedAt >= resp.seatHoldMs - SEAT_HOLD_MARGIN_MS) return true;
   const expires = resp.expiresAt ? Date.parse(resp.expiresAt) : Number.NaN;
   if (Number.isFinite(expires)) return now >= expires - INTENT_EXPIRY_MARGIN_MS;
   return now - receivedAt >= INTENT_REFRESH_MS;

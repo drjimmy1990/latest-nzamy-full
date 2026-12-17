@@ -18,12 +18,16 @@ import { useEffect, useMemo, useState } from "react";
 import { useRiyadhToday } from "@/hooks/useRiyadhToday";
 import Link from "next/link";
 import { FileText, Printer, Receipt, Warning } from "@phosphor-icons/react";
-import { formatDuration, type FeeStatement } from "@/lib/financeLedger/financeLedgerRules";
+import { formatDuration, statementIssueBlock, withoutExpenses, type FeeStatement } from "@/lib/financeLedger/financeLedgerRules";
 import { convertStatementToInvoice, getFeeStatement, type FeeStatementRead } from "@/lib/services/financeLedgerService";
 import { CaseSelect, PickersNotice, riyadhTodayIso, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { useIssuerVat } from "@/app/dashboard/lawyer/finance/_components/invoiceTools";
-import { VAT_LINE_AR, VAT_NOT_SUBJECT_AR } from "@/lib/finance/invoiceVat";
+import { PAID_ON_BEHALF_LINE_AR, RECHARGED_LINE_AR, VAT_LINE_AR, VAT_NOT_SUBJECT_AR } from "@/lib/finance/invoiceVat";
 import { statementConvertPreview } from "@/lib/finance/statementVatPreview";
+
+/** Rule ح٢ (owner v9, 16 Dec 2026): what an expense is to the client, in a word. */
+const KIND_SHORT_AR = { supplier_recharge: "مُعاد تحميله", paid_on_behalf: "باسم الموكّل" } as const;
+const kindShort = (k: FeeStatement["expenseLines"][number]["rechargeKind"]) => (k ? KIND_SHORT_AR[k] : "غير مصنّف");
 
 const STATEMENT_LABEL = "بيان أتعاب — ليست فاتورة ضريبية إلكترونية";
 
@@ -37,7 +41,7 @@ export function statementPrintHtml(read: FeeStatementRead): string {
   const client = read.subject.clientName ? `الموكل: ${read.subject.clientName}` : "";
   const period = `الفترة: ${s.from ?? "من البداية"} — ${s.to ?? "حتى اليوم"}`;
   const timeRows = s.timeLines.map((l) => `<tr><td>${esc(l.date)}</td><td>${esc(l.description)}</td><td>${esc(formatDuration(l.durationMin ?? 0))}</td><td>${l.rateHalalas ? esc(sar(l.rateHalalas)) : "غير مسعّر"}</td><td>${esc(sar(l.amountHalalas))}</td></tr>`).join("");
-  const expRows = s.expenseLines.map((l) => `<tr><td>${esc(l.date)}</td><td>${esc(l.description)}</td><td>${esc(l.categoryLabel ?? "")}</td><td>${esc(sar(l.amountHalalas))}</td></tr>`).join("");
+  const expRows = s.expenseLines.map((l) => `<tr><td>${esc(l.date)}</td><td>${esc(l.description)}</td><td>${esc(l.categoryLabel ?? "")}</td><td>${esc(kindShort(l.rechargeKind))}</td><td>${esc(sar(l.amountHalalas))}</td></tr>`).join("");
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(STATEMENT_LABEL)}</title>
 <style>
 body{font-family:Tahoma,Arial,sans-serif;color:#111;margin:32px;font-size:13px}
@@ -50,9 +54,9 @@ th,td{border:1px solid #ccc;padding:6px 8px;text-align:right} th{background:#f3f
 <p class="muted">تاريخ الإعداد: ${esc(riyadhTodayIso())}${read.scope === "own" ? " · يشمل قيود معدّ البيان فقط" : ""}</p>
 ${s.timeLines.length ? `<h3>الوقت</h3><table><thead><tr><th>التاريخ</th><th>الوصف</th><th>المدة</th><th>سعر الساعة</th><th>المبلغ</th></tr></thead><tbody>${timeRows}</tbody></table>
 <p>إجمالي الوقت: ${esc(formatDuration(s.totalMinutes))} — ${esc(sar(s.timeTotalHalalas))}</p>` : ""}
-${s.expenseLines.length ? `<h3>المصروفات</h3><table><thead><tr><th>التاريخ</th><th>الوصف</th><th>التصنيف</th><th>المبلغ</th></tr></thead><tbody>${expRows}</tbody></table>
-<p>إجمالي المصروفات: ${esc(sar(s.expenseTotalHalalas))}</p>` : ""}
-<p class="total">الإجمالي: ${esc(sar(s.totalHalalas))}</p>
+${s.expenseLines.length ? `<h3>المصروفات</h3><table><thead><tr><th>التاريخ</th><th>الوصف</th><th>التصنيف</th><th>التحميل</th><th>المبلغ</th></tr></thead><tbody>${expRows}</tbody></table>
+<p>إجمالي المصروفات: ${esc(sar(s.expenseTotalHalalas))} — مُعاد تحميلها: ${esc(sar(s.rechargedTotalHalalas))}، باسم الموكّل: ${esc(sar(s.onBehalfTotalHalalas))}</p>` : ""}
+<p class="total">الإجمالي قبل الضريبة: ${esc(sar(s.totalHalalas))}</p>
 <button onclick="window.print()">طباعة</button>
 </body></html>`;
 }
@@ -104,11 +108,11 @@ export default function FeeStatementView({
   const [confirming, setConfirming] = useState(false);
   const [converting, setConverting] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const convert = async () => {
+  const convert = async (timeOnly: boolean) => {
     if (!read) return;
     setConverting(true); setError(null);
     try {
-      const r = await convertStatementToInvoice(read);
+      const r = await convertStatementToInvoice(timeOnly ? { ...read, statement: withoutExpenses(read.statement) } : read);
       setDone(r.stamped === r.requested
         ? "صدر بيان الأتعاب ورُبطت به القيود كلها."
         : `صدر بيان الأتعاب، ورُبط به ${r.stamped} من ${r.requested} قيداً — الباقي تغيّر أو أُلغي في الأثناء، فراجعه.`);
@@ -234,19 +238,20 @@ export default function FeeStatementView({
                 <div className="mt-4 overflow-x-auto">
                   <p className={`mb-1 text-[12px] font-bold ${t.text}`}>المصروفات</p>
                   <table className="w-full text-[12px]">
-                    <thead><tr className={t.muted}><th className="py-1 text-start">التاريخ</th><th className="text-start">الوصف</th><th className="text-start">التصنيف</th><th className="text-start">المبلغ</th></tr></thead>
+                    <thead><tr className={t.muted}><th className="py-1 text-start">التاريخ</th><th className="text-start">الوصف</th><th className="text-start">التصنيف</th><th className="text-start">التحميل</th><th className="text-start">المبلغ</th></tr></thead>
                     <tbody>
                       {s.expenseLines.map((l) => (
                         <tr key={l.id} className={`${t.row} ${t.text}`}>
-                          <td className="py-1.5">{l.date}</td><td>{l.description}</td><td>{l.categoryLabel}</td><td className="font-bold">{sar(l.amountHalalas)}</td>
+                          <td className="py-1.5">{l.date}</td><td>{l.description}</td><td>{l.categoryLabel}</td>
+                          <td className={l.rechargeKind ? "" : "font-bold text-amber-700 dark:text-amber-400"}>{kindShort(l.rechargeKind)}</td><td className="font-bold">{sar(l.amountHalalas)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  <p className={`mt-1 text-[12px] ${t.text}`}>إجمالي المصروفات: {sar(s.expenseTotalHalalas)}</p>
+                  <p className={`mt-1 text-[12px] ${t.text}`}>إجمالي المصروفات: {sar(s.expenseTotalHalalas)} — مُعاد تحميلها: {sar(s.rechargedTotalHalalas)}، باسم الموكّل: {sar(s.onBehalfTotalHalalas)}</p>
                 </div>
               )}
-              <p className={`mt-4 text-base font-black ${t.title}`}>الإجمالي: {sar(s.totalHalalas)}</p>
+              <p className={`mt-4 text-base font-black ${t.title}`}>الإجمالي قبل الضريبة: {sar(s.totalHalalas)}</p>
             </>
           )}
           {(s.excluded.voided + s.excluded.notBillable + s.excluded.alreadyBilled) > 0 && (
@@ -261,7 +266,7 @@ export default function FeeStatementView({
               read={read}
               t={t}
               converting={converting}
-              onConfirm={() => void convert()}
+              onConfirm={(timeOnly) => void convert(timeOnly)}
               onCancel={() => setConfirming(false)}
             />
           )}
@@ -277,26 +282,40 @@ export default function FeeStatementView({
  * the same answer the invoice is issued on. Mounted only while confirming,
  * so the issuer is read only then; the button waits for that answer.
  */
-function ConvertConfirm({ s, read, t, converting, onConfirm, onCancel }: {
+function ConvertConfirm({ s: whole, read, t, converting, onConfirm, onCancel }: {
   s: FeeStatementRead["statement"];
   read: FeeStatementRead;
   t: ReturnType<typeof themeCls>;
   converting: boolean;
-  onConfirm: () => void;
+  onConfirm: (timeOnly: boolean) => void;
   onCancel: () => void;
 }) {
   const issuer = useIssuerVat().issuer;
-  const preview = statementConvertPreview(s.totalHalalas, issuer);
+  // Owner v9, rule ح٢: no statement while an expense is unclassified; its hours may go alone.
+  const block = statementIssueBlock(whole);
+  const s = block ? withoutExpenses(whole) : whole;
+  const preview = statementConvertPreview(s.totalHalalas, issuer, s.onBehalfTotalHalalas);
+  if (block && s.totalHalalas <= 0) {
+    return (
+      <div className={`mt-4 ${t.warn}`}>
+        <p className="font-bold">{block}</p>
+        <button type="button" className={`mt-2 ${t.ghost}`} onClick={onCancel}>تراجع</button>
+      </div>
+    );
+  }
   return (
     <div className={`mt-4 ${t.warn}`}>
       <p className="font-bold">إصدار بيان أتعاب {read.subject.clientName ? `للموكل ${read.subject.clientName}` : ""}؟</p>
+      {block && <p className="mt-1">{block} يمكنك الآن إصدار قيود الوقت وحدها، وتبقى المصروفات لبيان لاحق.</p>}
       {preview.kind === "ready" && (
         <div className="mt-2 space-y-0.5">
           <p className="flex justify-between gap-3"><span>الأتعاب قبل الضريبة</span><span className="font-bold">{sar(preview.subtotalHalalas)}</span></p>
+          {s.rechargedTotalHalalas > 0 && <p className="flex justify-between gap-3"><span>{RECHARGED_LINE_AR}</span><span>{sar(s.rechargedTotalHalalas)}</span></p>}
           <p className="flex justify-between gap-3">
             <span>{preview.registered ? VAT_LINE_AR : "ضريبة القيمة المضافة"}</span>
             <span className="font-bold">{preview.registered ? sar(preview.vatHalalas) : VAT_NOT_SUBJECT_AR}</span>
           </p>
+          {s.onBehalfTotalHalalas > 0 && <p className="flex justify-between gap-3"><span>{PAID_ON_BEHALF_LINE_AR}</span><span className="font-bold">{sar(s.onBehalfTotalHalalas)}</span></p>}
           <p className="flex justify-between gap-3 font-black"><span>الإجمالي المستحق على الموكّل</span><span>{sar(preview.totalHalalas)}</span></p>
         </div>
       )}
@@ -305,8 +324,8 @@ function ConvertConfirm({ s, read, t, converting, onConfirm, onCancel }: {
       {!read.invoiceClientId && <p className="mt-1">لا موكل مرتبط بهذه القضية — اربطها ببطاقة موكل أولاً.</p>}
       <p className="mt-1">بعد الإصدار تُعلَّم قيود البيان «مفوتر» ولا تعود تظهر فيه. إعادة الضغط بعد انقطاع لا تُصدر بياناً ثانياً.</p>
       <div className="mt-2 flex gap-2">
-        <button type="button" className={t.primary} onClick={onConfirm} disabled={converting || !read.invoiceClientId || preview.kind !== "ready"}>
-          {converting ? "جارٍ الإصدار…" : "تأكيد الإصدار"}
+        <button type="button" className={t.primary} onClick={() => onConfirm(block !== null)} disabled={converting || !read.invoiceClientId || preview.kind !== "ready"}>
+          {converting ? "جارٍ الإصدار…" : block ? "إصدار قيود الوقت وحدها" : "تأكيد الإصدار"}
         </button>
         <button type="button" className={t.ghost} onClick={onCancel} disabled={converting}>تراجع</button>
       </div>

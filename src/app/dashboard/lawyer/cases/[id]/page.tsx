@@ -593,8 +593,10 @@ export default function CaseDetailPage() {
   // wrong lawyer.
   // B-05: a firm member whose role does not open «جلسات المكتب» adds no
   // hearing, stage or deadline either (the three POST routes refuse him).
+  // Owner v9, rule ح٢٣: that role counts on a case of the firm only.
+  const caseFirmId = (request as { firm_id?: string | null } | null)?.firm_id ?? null;
   const firmRoleCourtOk = user.userType === "admin"
-    || firmRoleMayWriteCourtRows(user.affiliation?.entityType === "firm" ? user.affiliation.role : null);
+    || firmRoleMayWriteCourtRows(caseFirmId && user.affiliation?.entityType === "firm" ? user.affiliation.role : null);
   const courtToolsAllowed = !user.loading && user.practiceKind !== "consultant";
   const courtWritesAllowed = courtToolsAllowed && firmRoleCourtOk;
   const courtWritesRefused = !user.loading && user.practiceKind === "consultant";

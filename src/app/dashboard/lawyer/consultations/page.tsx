@@ -34,6 +34,10 @@ import { saudiCalendarDate } from "@/lib/services/enactmentCountdown";
 import DualDatePicker from "@/components/ui/DualDatePicker";
 import TestAccountBadge from "@/components/ui/TestAccountBadge";
 import { bookingDateError } from "./_bookingDate";
+import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { OfficeLockedAction, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { officeControlState } from "@/lib/auth/officeControls";
+import { NEZAMY_SERVICE_PATH_AR, WALK_IN_BOOKING_LOCKED_AR, convertLocked } from "@/lib/consultations/consultationOfficeLocks";
 
 /**
  * Lawyer «الاستشارات» — on the real lifecycle (Phase 3,
@@ -570,11 +574,13 @@ function canDeliverOpinion(c: LawyerConsultation): boolean {
 }
 
 function ConsultCard({
-  c, isDark, card, onAction,
+  c, isDark, card, onAction, convertLock = null,
 }: {
   c: LawyerConsultation;
   isDark: boolean;
   card: string;
+  /** Rule ح٤: drawn instead of «تحويل لقضية» when the free side may not convert this one. */
+  convertLock?: React.ReactNode;
   onAction: (action: ConsultationAction) => void;
 }) {
   const ModeIcon = MODE_ICON[c.mode];
@@ -649,11 +655,11 @@ function ConsultCard({
             <FileText size={12} /> الرأي القانوني
           </button>
         )}
-        {showConvert && (
+        {showConvert && (convertLock ?? (
           <button onClick={() => onAction("convert")} className={quickBtnCls(isDark, "neutral")}>
             <Scales size={12} /> تحويل لقضية
           </button>
-        )}
+        ))}
         {showCancel && (
           <button onClick={() => onAction("cancel")} className={quickBtnCls(isDark, "danger")}>
             <XCircle size={12} /> إلغاء
@@ -714,6 +720,10 @@ export default function ConsultationsPage() {
   // tree (dashboard/client/my-group/page.tsx, dashboard/client/requests/new).
   const bookParam = searchParams?.get("book") ?? null;
   const [showBooking, setShowBooking] = useState(bookParam === "1");
+  // Owner v9, rule ح١: booking a walk-in client is an office tool — said from the start.
+  const officeGate = useOfficeGateFor("office");
+  const bookingControl = officeControlState(officeGate);
+  const lockAudience = officeLockAudienceOf(user.userType);
   const [tab, setTab] = useState<TabKey>("all");
 
   const [consultsRead, setConsultsRead] = useState<ListRead<LawyerConsultation> | null>(null);
@@ -781,7 +791,7 @@ export default function ConsultationsPage() {
 
       {/* Booking modal */}
       <AnimatePresence>
-        {showBooking && <BookingModal isDark={isDark} onClose={() => setShowBooking(false)} lawyerUserId={user.userId} sessionLoading={user.loading} />}
+        {showBooking && bookingControl === "open" && <BookingModal isDark={isDark} onClose={() => setShowBooking(false)} lawyerUserId={user.userId} sessionLoading={user.loading} />}
       </AnimatePresence>
 
       {/* Header */}
@@ -803,13 +813,27 @@ export default function ConsultationsPage() {
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${isDark ? "border-white/10 text-zinc-200 hover:bg-white/[0.05]" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
             <ChatDots size={15} weight="bold" /> رسائل العملاء
           </Link>
+          {bookingControl === "locked" ? (
+            <OfficeLockedAction label="استشارة جديدة" plan={lockAudience} />
+          ) : bookingControl === "open" ? (
           <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
             onClick={() => setShowBooking(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors">
             <Plus size={15} weight="bold" /> استشارة جديدة
           </motion.button>
+          ) : null}
         </div>
       </motion.div>
+
+      {bookingControl === "locked" && (
+        <div role="note" className={`${card} p-4 space-y-1.5 text-[12px] leading-6 ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
+          <p>{WALK_IN_BOOKING_LOCKED_AR}</p>
+          <p>
+            {NEZAMY_SERVICE_PATH_AR}{" "}
+            <Link href="/services" className={`font-bold hover:underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>صفحة الخدمات</Link>
+          </p>
+        </div>
+      )}
 
       {/* KPIs — withheld while loading/unreadable; a claimed zero over a
           failed read is how a lawyer misses that a client is waiting.
@@ -903,7 +927,7 @@ export default function ConsultationsPage() {
         {listState === "empty" && (
           <div className={`${card} p-8 text-center`}>
             <ChatDots size={28} weight="duotone" className={`mx-auto mb-2 ${isDark ? "text-zinc-700" : "text-slate-300"}`} />
-            <p className={`text-[13px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>لا استشارات بعد — احجز الأولى أو انتظر حجوزات العملاء</p>
+            <p className={`text-[13px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{bookingControl === "open" ? "لا استشارات بعد — احجز الأولى أو انتظر حجوزات العملاء" : "لا استشارات بعد. تظهر هنا حجوزات العملاء."}</p>
           </div>
         )}
         {listState === "ready" && rows.length === 0 && (
@@ -913,6 +937,9 @@ export default function ConsultationsPage() {
         )}
         {listState === "ready" && rows.map((c) => (
           <ConsultCard key={c.id} c={c} isDark={isDark} card={card}
+            convertLock={convertLocked(officeGate.locked, c, user.userId)
+              ? <OfficeLockedAction label="تحويل لقضية" plan={lockAudience} className="flex items-center gap-1 rounded-lg border border-amber-400/30 px-2.5 py-1.5 text-[11px] font-bold text-amber-600 hover:bg-amber-400/10 dark:text-amber-400" />
+              : null}
             onAction={(action) => setActionTarget({ consultation: c, action })} />
         ))}
       </div>

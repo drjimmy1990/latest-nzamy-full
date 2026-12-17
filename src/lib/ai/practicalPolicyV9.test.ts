@@ -63,10 +63,14 @@ test("the waiting screen follows the same mark", async () => {
 
 // ── coverage ─────────────────────────────────────────────────────────────────
 
-test("the tools a non-lawyer may open are these four; a new one must be added to the guard first", () => {
+test("the tools a non-lawyer may open are these five; a new one must be added to the guard first", () => {
   const open = Object.values(AI_TOOLS).filter((t) => t.roles.some((r) => NON_LAWYERS.includes(r))).map((t) => t.id).sort();
   // library-assistant: its own item (professionals only), outside the practical view.
-  assert.deepEqual(open, ["floating", "library-assistant", "quick-answer", "simple-contract"]);
+  // business-letter (owner v9, rule ح١٢): it is sent no library texts, and its reply goes through the same strip.
+  assert.deepEqual(open, ["business-letter", "floating", "library-assistant", "quick-answer", "simple-contract"]);
+  assert.equal(AI_TOOLS["business-letter"].retrieval, undefined);
+  const letter = presentRunFor({ tool: "business-letter", output: { text: "نص الخطاب [S1]" }, citations: ["S1"] }, "business-letter", "practical") as unknown as { output: Record<string, unknown>; citations: unknown[] };
+  assert.deepEqual([letter.output.practical, letter.citations.length, String(letter.output.text).includes("S1")], [true, 0, false]);
 });
 
 const TEXT = "على صاحب الشأن أن يقدم طلبه كتابة قبل نهاية المهلة";

@@ -42,6 +42,8 @@ import {
   VAT_LEGACY_AR,
   VAT_LINE_AR,
   VAT_NOT_SUBJECT_AR,
+  PAID_ON_BEHALF_LINE_AR,
+  RECHARGED_LINE_AR,
   type InvoiceVatSnapshot,
 } from "@/lib/finance/invoiceVat";
 import { FEE_STATEMENT_LABEL_AR, PAY_DIRECTLY_AR, statementReference } from "@/lib/finance/invoiceMessage";
@@ -269,6 +271,7 @@ export function InvoiceVatLine({ inv }: { inv: FinanceInvoice }) {
       {v.rateBp > 0
         ? `الأتعاب ${formatSar(v.subtotalHalalas)} + ${VAT_LINE_AR} ${formatSar(v.vatHalalas)}`
         : `الأتعاب ${formatSar(v.subtotalHalalas)} — ${VAT_NOT_SUBJECT_AR}`}
+      {v.paidOnBehalfHalalas > 0 && ` + ${PAID_ON_BEHALF_LINE_AR} ${formatSar(v.paidOnBehalfHalalas)}`}
     </p>
   );
 }
@@ -361,7 +364,9 @@ export function InvoiceSheetBody({ inv }: { inv: FinanceInvoice }) {
           {v ? (
             <>
               <SheetRow k="الأتعاب (قبل الضريبة)" v={formatSar(v.subtotalHalalas)} />
+              {v.rechargedHalalas > 0 && <SheetRow k={RECHARGED_LINE_AR} v={formatSar(v.rechargedHalalas)} />}
               <SheetRow k={v.rateBp > 0 ? VAT_LINE_AR : "ضريبة القيمة المضافة"} v={v.rateBp > 0 ? formatSar(v.vatHalalas) : VAT_NOT_SUBJECT_AR} />
+              {v.paidOnBehalfHalalas > 0 && <SheetRow k={PAID_ON_BEHALF_LINE_AR} v={formatSar(v.paidOnBehalfHalalas)} />}
             </>
           ) : null}
           <SheetRow k="الإجمالي" v={formatSar(total)} strong />

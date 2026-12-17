@@ -49,3 +49,14 @@ test("GET /dashboard is a route handler (a real 307, not a page streamed under l
   assert.match(route, /dashboardLandingFor\(\{/);
   assert.match(route, /"Cache-Control", "private, no-store"/);
 });
+
+
+test("after review (rule ح١٧): a failed profile read lands on the home page that stays, so a member cannot bounce", () => {
+  const route = readFileSync(new URL("../../app/dashboard/route.ts", import.meta.url), "utf8");
+  const failed = route.slice(route.indexOf("if (profileRead.error)"), route.indexOf("const profile = profileRead.data"));
+  assert.match(failed, /return go\(PROFILE_READ_FAILED_PATH\);/);
+  assert.match(route, /const PROFILE_READ_FAILED_PATH = "\/\?public=true";/);
+  // The home page's guard does not send this address on (homeRedirect.ts).
+  const guard = readFileSync(new URL("../../components/homeRedirect.ts", import.meta.url), "utf8");
+  assert.match(guard, /params\.get\("public"\) === "true"/);
+});

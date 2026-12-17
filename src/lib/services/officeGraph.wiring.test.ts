@@ -34,11 +34,11 @@ test("the route reads through the caller's RLS client and writes nothing", () =>
   assert.match(route, /\.in\("receiver", \[\.\.\.OFFICE_CASE_RECEIVERS\]\)/);
 });
 
-test("every firm role that opens «قضايا المكتب» opens the map, and is offered it; the others neither", () => {
+test("every firm role that opens «قضايا المكتب» opens the map, and is offered it; the others neither (the trainee opens his assigned cases only, rule ح٩)", () => {
   for (const role of ALL_ROLES) {
     const cases = getFirmRouteDecision("/dashboard/firm/cases", role).allowed;
     const graph = getFirmRouteDecision("/dashboard/firm/graph", role).allowed;
-    assert.equal(graph, cases, `${role}: the map follows the cases rule`);
+    assert.equal(graph, role === "trainee" ? false : cases, `${role}: the map follows the cases rule`);
     const sidebar = hrefs(getSidebarByUserType("firm", "full", null, [], null, null, role));
     assert.equal(sidebar.includes("/dashboard/firm/graph"), graph, `${role}: offered the link iff allowed`);
   }

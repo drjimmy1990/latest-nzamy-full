@@ -48,12 +48,41 @@ export function firmLandingFor(
   return FIRM_DASHBOARD_PATH;
 }
 
-/** firmLandingFor, else the type's own dashboard (dashboardPathFor). */
+/**
+ * Owner v9 (16 Dec 2026), rule ح١٧: «لوحة عضو الشركة: يبدأ بلوحة الشركة مع فصل
+ * واضح للانتقال للمساحة الشخصية إن وُجدت». The same rule for an ACTIVE company
+ * member. His own dashboard stays open to him (no redirect in src/proxy.ts); the
+ * sidebar carries the switch (src/lib/nav/companySpace.ts).
+ */
+export const BUSINESS_DASHBOARD_PATH = "/dashboard/business";
+export function businessLandingFor(
+  userType: string | null | undefined,
+  isActiveBusinessMember: boolean,
+): typeof BUSINESS_DASHBOARD_PATH | null {
+  return isActiveBusinessMember && typeof userType === "string" && FIRM_MEMBER_TYPES.has(userType) ? BUSINESS_DASHBOARD_PATH : null;
+}
+
+/** The firm first, then the company; null when the type-based landing stands. */
+export function memberLandingFor(
+  userType: string | null | undefined,
+  isActiveFirmMember: boolean,
+  isActiveBusinessMember: boolean,
+): typeof FIRM_DASHBOARD_PATH | typeof BUSINESS_DASHBOARD_PATH | null {
+  return firmLandingFor(userType, isActiveFirmMember) ?? businessLandingFor(userType, isActiveBusinessMember);
+}
+
+/** The session handshake's `defaultDashboardPath`, only when it is one of the two values the server sends. */
+export function memberLandingFrom(value: unknown): typeof FIRM_DASHBOARD_PATH | typeof BUSINESS_DASHBOARD_PATH | null {
+  return value === FIRM_DASHBOARD_PATH || value === BUSINESS_DASHBOARD_PATH ? value : null;
+}
+
+/** memberLandingFor, else the type's own dashboard (dashboardPathFor). */
 export function defaultDashboardPathFor(
   userType: string,
   isActiveFirmMember: boolean,
+  isActiveBusinessMember: boolean = false,
 ): string {
-  return firmLandingFor(userType, isActiveFirmMember) ?? dashboardPathFor(userType);
+  return memberLandingFor(userType, isActiveFirmMember, isActiveBusinessMember) ?? dashboardPathFor(userType);
 }
 
 /**

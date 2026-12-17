@@ -119,6 +119,25 @@ test("reject: a refund that cannot run (gateway off, a 409, a throw) leaves the 
   }
 });
 
+test("review M-2: the mark is retried once; if it still fails nothing is refunded, the outcome says so and the alert names the order", async () => {
+  // one failure, then the mark holds: the decision goes on as before
+  let tries = 0;
+  const once = setup((q) => (q.table === "merge_payment_order_metadata" && ++tries === 1 ? { error: { code: "40P01" } } : undefined), REFUND_WAITS_REPLY);
+  assert.deepEqual(await settleFounderSeatOnVerification(once.deps, USER, "reject"), { outcome: "refund_pending", orderId: ORDER });
+  assert.equal(merges(once.log).length, 2);
+  // two failures: no refund (it relies on the mark), a distinct outcome, an alert with the order's number
+  for (const reply of [REFUND_WAITS_REPLY, { status: 200, body: { refunded: true } }]) {
+    const s = setup((q) => (q.table === "merge_payment_order_metadata" ? { error: { code: "57014" } } : undefined), reply);
+    assert.deepEqual(await settleFounderSeatOnVerification(s.deps, USER, "reject"), { outcome: "refund_unrecorded", orderId: ORDER });
+    assert.equal(merges(s.log).length, 2);
+    assert.deepEqual(s.refunds, []);
+    assert.equal(s.admins.length, 1);
+    assert.match(s.admins[0].title, /لم يُسجَّل الاسترداد المنتظر/);
+    assert.match(s.admins[0].body, new RegExp(`${ORDER}.*أبلغ المشرف الرئيسي برقم الطلب`));
+    assert.equal(s.notices.length, 0);
+  }
+});
+
 test("a failed seat read is an admin alert", async () => {
   const s = setup((q) => (q.table === "founder_seats" ? { error: { code: "XX000" } } : undefined));
   assert.equal((await settleFounderSeatOnVerification(s.deps, USER, "reject")).outcome, "failed");

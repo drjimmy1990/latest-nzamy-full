@@ -16,7 +16,8 @@ import {
   type BrandingAssetKind,
 } from "@/lib/branding/brandingAssets";
 import { isMissingMarginColumns, parsePdfMargins, PDF_MARGINS_NOT_ACTIVE_AR, uploadMargins } from "@/lib/branding/letterheadMargins";
-import { readLetterheadPdf } from "@/lib/branding/letterheadPdf";
+import { readLetterheadPdfLimited } from "@/lib/branding/letterheadPdfLimits";
+import { rateLimit } from "@/lib/rateLimit";
 import { ensureOwnVault, readOwnVault, resolveBrandingCaller, type BrandingOwner } from "@/lib/branding/brandingServer";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -47,9 +48,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * «يتطلب تحديث قاعدة البيانات», writes 503 — nothing is faked. Before
  * 20270119_40: `marginsActive: false`, files are stored as before and PATCH
  * answers 503.
+ *
+ * A PDF letterhead is measured under the size limit (letterheadPdfLimits.ts)
+ * before pdf-lib reads it, and uploads and margin changes are rate limited.
  */
 
 export const dynamic = "force-dynamic";
+
+/** Uploads and margin changes: a few a minute per account, the same bucket for both. */
+const ASSET_WRITES = { limit: 10, windowMs: 60_000 };
 export const runtime = "nodejs";
 
 const NO_STORE = { "Cache-Control": "no-store" };
@@ -135,7 +142,10 @@ function refuse(reason: "missing" | "failed") {
 export async function POST(request: NextRequest) {
   const caller = await resolveBrandingCaller(request.nextUrl.searchParams.get("scope"));
   if (!caller.ok) return caller.response;
-  const { supabase, owner } = caller;
+  const { supabase, user, owner } = caller;
+
+  const limit = rateLimit(`branding-assets:${user.id}`, ASSET_WRITES);
+  if (!limit.ok) return NextResponse.json({ error: "طلبات كثيرة. أعد المحاولة بعد دقيقة." }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
 
   // Refuse an oversized or undeclared body before buffering it.
   const rawLength = (request.headers.get("content-length") ?? "").trim();
@@ -177,7 +187,7 @@ export async function POST(request: NextRequest) {
   if (!sniffed.ok) return NextResponse.json({ error: sniffed.error }, { status: 415 });
   let marginColumns: { margin_top_mm: number; margin_bottom_mm: number } | null = null;
   if (kind === "letterhead_pdf") {
-    const page = await readLetterheadPdf(bytes);
+    const page = await readLetterheadPdfLimited(bytes);
     if (!page.ok) return NextResponse.json({ error: page.error }, { status: 415 });
     if (existing.marginsActive) {
       const m = uploadMargins(sentTop, sentBottom);
@@ -216,7 +226,10 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const caller = await resolveBrandingCaller(request.nextUrl.searchParams.get("scope"));
   if (!caller.ok) return caller.response;
-  const { supabase, owner } = caller;
+  const { supabase, user, owner } = caller;
+
+  const limit = rateLimit(`branding-assets:${user.id}`, ASSET_WRITES);
+  if (!limit.ok) return NextResponse.json({ error: "طلبات كثيرة. أعد المحاولة بعد دقيقة." }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
 
   let body: { kind?: unknown; marginTopMm?: unknown; marginBottomMm?: unknown } | null;
   try {
@@ -236,12 +249,16 @@ export async function PATCH(request: NextRequest) {
   if (!vault.row || !row) return NextResponse.json({ error: "لا يوجد ملف PDF مرفوع للورق المروّس." }, { status: 404 });
   if (!existing?.marginsActive) return NextResponse.json({ error: PDF_MARGINS_NOT_ACTIVE_AR }, { status: 503 });
 
-  // A file uploaded before this check existed is opened now: margins are set only on paper the export can use.
+  // Margins already set: the file was opened and measured when they were. Otherwise (a file
+  // from before these checks) it is opened now, so margins are set only on paper the export can use.
+  const checkedBefore = parsePdfMargins(row.margin_top_mm, row.margin_bottom_mm).ok;
   const service = await createServiceClient();
-  const stored = await service.storage.from(BRANDING_FILES_BUCKET).download(row.path);
-  if (stored.error || !stored.data) return NextResponse.json({ error: "تعذّر فتح ملف PDF المرفوع." }, { status: 502 });
-  const page = await readLetterheadPdf(new Uint8Array(await stored.data.arrayBuffer()));
-  if (!page.ok) return NextResponse.json({ error: page.error }, { status: 415 });
+  if (!checkedBefore) {
+    const stored = await service.storage.from(BRANDING_FILES_BUCKET).download(row.path);
+    if (stored.error || !stored.data) return NextResponse.json({ error: "تعذّر فتح ملف PDF المرفوع." }, { status: 502 });
+    const page = await readLetterheadPdfLimited(new Uint8Array(await stored.data.arrayBuffer()));
+    if (!page.ok) return NextResponse.json({ error: page.error }, { status: 415 });
+  }
 
   const write = await service.from("branding_assets")
     .update({ margin_top_mm: m.margins.topMm, margin_bottom_mm: m.margins.bottomMm })
