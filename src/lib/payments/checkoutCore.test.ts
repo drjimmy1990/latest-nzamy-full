@@ -636,7 +636,8 @@ test("coupon: ٢٧٩ no stacking — an item at a RUNNING launch price takes no 
       input({ itemId: "ind-preventive", billing: "yearly", couponCode: "PLAN50" }),
     );
     assert.equal(r.status, 400);
-    assert.deepEqual(r.body, NOT_FOR_ITEM_BODY);
+    // r30 review L4: the item is in the code's scope, so the answer names the offer price
+    assert.deepEqual(r.body, { error: "السعر الحالي سعر عرض ولا يجتمع معه كود، ولم يُستهلك الكود." });
     assert.equal(inserts(log).length, 0);
   }
   for (const now of [NOW, AFTER_LAUNCH]) {
