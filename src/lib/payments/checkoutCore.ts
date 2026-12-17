@@ -70,6 +70,12 @@
  *       activation, never lifetime): 15 % by default off the net,
  *       or the coupon if it is larger (never both). A failed
  *       founder read → 503. metadata.founder_discount; quote.founderDiscount.
+ *   3e. A TOP-UP's points and the yearly subscriber's price (owner v9, 16 Dec
+ *       2026, decision 12; annualTopupDiscount.ts): the pack's bonus
+ *       (topup_bonus_pct) and, for a yearly subscriber of a plan the setting
+ *       annual_topup_discount_pct lists, a percent off the net. Never beside
+ *       the founder discount (the lower price wins). A failed subscription
+ *       read → 503. metadata.topup / .annual_discount; quote.annualDiscount.
  *   3d. The credit off the net before VAT (VAT recomputed); less than 1 SAR
  *       left → 409 UPGRADE_CREDIT_TOO_BIG_AR. metadata.proration;
  *       quote.prorationCredit. A second open / paid order crediting the same
@@ -196,7 +202,8 @@ import {
   founderDiscountMetadata,
   isActiveFounder,
 } from "./founderDiscount.ts";
-import { founderVsBonus, readFounderBonusMode, readTopupBonusPct, topupGrantMeta, type TopupGrantMeta } from "./topupBonus.ts";
+import type { TopupGrantMeta } from "./topupBonus.ts";
+import { ANNUAL_TOPUP_DISCOUNT_FAILED_AR, annualTopupDiscountMetadata, readTopupTerms } from "./annualTopupDiscount.ts";
 import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
 import type { BookEntry } from "../pricing/priceBook.ts";
@@ -821,23 +828,38 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   }
 
   // 3e (l12, owner Q88a / ١٥٢). a top-up's points: its own (1 point = 1 SAR)
-  // plus the admin-set bonus (topup_bonus_pct, default 0), frozen in the
-  // order (metadata.topup) so the grant credits exactly what the buyer was
-  // shown. A founder member with both a discount and a bonus gets the larger
-  // one only (founder_bonus_rule, default "higher_only"; a tie keeps the
-  // discount). Top-ups take no coupon (couponRules), so dropping the founder
-  // discount goes back to the listed price.
+  // plus the admin-set bonus (topup_bonus_pct), frozen in the order
+  // (metadata.topup) so the grant credits exactly what the buyer was shown. A
+  // founder member with both a discount and a bonus gets the larger one only
+  // (founder_bonus_rule, default "higher_only"; a tie keeps the discount).
+  // Owner v9 (16 Dec 2026, decision 12): a yearly subscriber's percent off the
+  // pack's price, with the bonus, and never beside the founder discount
+  // (readTopupTerms). Top-ups take no coupon (couponRules) and have no launch
+  // price, so a dropped founder discount goes back to the listed price.
   let topupMeta: TopupGrantMeta | null = null;
+  let annualMeta: Record<string, unknown> | null = null;
+  let annualQuote: { listNet: number; annualDiscount: number } | null = null;
   if (q.item.kind === "topup" && typeof q.item.points === "number") {
-    topupMeta = topupGrantMeta(q.item.points, await readTopupBonusPct(admin, q.item.id));
-    if (founderMeta && founderQuote && topupMeta.bonus_points > 0) {
-      const keep = founderVsBonus(await readFounderBonusMode(admin), founderQuote.founderDiscount, topupMeta.bonus_points);
-      if (!keep.keepDiscount) {
-        ({ netHalalas: net, vatHalalas: vat, totalHalalas: total } = q);
-        founderMeta = null;
-        founderQuote = null;
-      }
-      if (!keep.keepBonus) topupMeta = topupGrantMeta(q.item.points, 0);
+    const terms = await readTopupTerms(admin, {
+      userId: user.id,
+      packId: q.item.id,
+      netHalalas: q.netHalalas,
+      points: q.item.points,
+      founderHalalas: founderQuote?.founderDiscount ?? 0,
+      now,
+    });
+    if (terms === "failed") return fail(503, ANNUAL_TOPUP_DISCOUNT_FAILED_AR);
+    topupMeta = terms.grant;
+    if (founderQuote && terms.founderHalalas === 0) {
+      ({ netHalalas: net, vatHalalas: vat, totalHalalas: total } = q);
+      founderMeta = null;
+      founderQuote = null;
+    }
+    if (terms.annual) {
+      const d = applyDiscount(q.netHalalas, terms.annual.discountHalalas, vatPct);
+      ({ netHalalas: net, vatHalalas: vat, totalHalalas: total } = d);
+      annualMeta = annualTopupDiscountMetadata(terms.annual, q.netHalalas);
+      annualQuote = { listNet: q.netHalalas, annualDiscount: d.discountHalalas };
     }
   }
 
@@ -917,6 +939,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
       user_email: realEmailOrNull(user.email),
       ...(couponMeta ? { coupon: couponMeta } : {}),
       ...(founderMeta ? { founder_discount: founderMeta } : {}),
+      ...(annualMeta ? { annual_discount: annualMeta } : {}),
       ...(topupMeta ? { topup: topupMeta } : {}),
       ...(prorationMeta ? { proration: prorationMeta } : {}),
       ...(consentMeta ?? {}),
@@ -1037,6 +1060,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
         vatMode: q.vatMode,
         ...(couponQuote ?? {}),
         ...(founderQuote ?? {}),
+        ...(annualQuote ?? {}),
         ...(prorationQuote ?? {}),
         ...(q.launch && !founderQuote ? { launchListNet: q.launch.listNetHalalas } : {}),
         ...(topupMeta ? { topupPoints: topupMeta.points, bonusPoints: topupMeta.bonus_points } : {}),

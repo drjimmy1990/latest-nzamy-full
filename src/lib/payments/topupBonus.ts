@@ -1,11 +1,11 @@
 /**
- * topupBonus.ts — batch l12 (owner answers of 20 Nov 2026, Q88a and ١٥٢).
+ * topupBonus.ts — batch l12 (owner answers of 20 Nov 2026, Q88a and ١٥٢),
+ * and the owner's table of 16 Dec 2026 (owner v9, decision 12 / OWN16-20).
  *
- * Q88a (decided, RAW[44][73]): the campaign bonus table (500 → 700 …
- * 10,000 → 30,000) is cancelled — a top-up grants exactly its price in
- * points (1 point = 1 SAR before VAT). Whether a replacement table comes
- * (١٦٢: 0 / 0 / 5 / 8 / 12 / 16 / 20 %) is still his call, so the bonus is
- * an ADMIN SETTING, never code:
+ * A pack grants its price in points (1 point = 1 SAR before VAT) plus a bonus
+ * percent. His table: 100 → 0 %, 250 → 20 %, 500 → 40 %, 1,000 and above →
+ * 50 % (the cap for now) — it replaces the campaign table he cancelled on 20
+ * Nov. It is stored by SQL 20270117_10 and stays an ADMIN SETTING, never code:
  *
  *   platform_settings 'topup_bonus_pct' = {"topup-500": 0, …}
  *     whole percent 0–100 per pack id; a pack the map does not name has
@@ -152,9 +152,14 @@ async function readSetting(admin: SupabaseClient, key: string): Promise<unknown>
   }
 }
 
+/** Every pack's bonus percent from the setting; {} (no bonus) on any failure. Never throws. */
+export async function readTopupBonusMap(admin: SupabaseClient): Promise<Record<string, number>> {
+  return parseTopupBonus(await readSetting(admin, TOPUP_BONUS_KEY));
+}
+
 /** The bonus percent of one pack from the setting; 0 on any failure. Never throws. */
 export async function readTopupBonusPct(admin: SupabaseClient, itemId: string): Promise<number> {
-  return bonusPctFor(parseTopupBonus(await readSetting(admin, TOPUP_BONUS_KEY)), itemId);
+  return bonusPctFor(await readTopupBonusMap(admin), itemId);
 }
 
 /** The founder rule from the setting; "higher_only" on any failure. Never throws. */

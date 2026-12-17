@@ -190,6 +190,12 @@ export interface CheckoutResponse {
      */
     founderDiscount?: number;
     /**
+     * Owner v9 (16 Dec 2026, decision 12): a yearly subscriber's percent off a
+     * top-up (annualTopupDiscount.ts), never beside `founderDiscount`;
+     * `listNet` is then present and listNet − annualDiscount = net.
+     */
+    annualDiscount?: number;
+    /**
      * l6-pay (Q511): the pro-rata credit of the buyer's current plan on an
      * upgrade («يُخصم المتبقي من باقتك الحالية»), computed by the server;
      * `listNet` is then present and listNet − prorationCredit = net.

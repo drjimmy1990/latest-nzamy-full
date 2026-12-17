@@ -12,6 +12,7 @@ import {
 } from "@/lib/pricing/campaigns";
 import { aiToolsSettingIssue } from "@/lib/ai/aiToolsConfig";
 import { AI_MODEL_SETTING, aiModelSettingIssue } from "@/lib/ai/aiModel";
+import { annualTopupDiscountIssue } from "@/lib/payments/annualTopupDiscount";
 import { founderDiscountExpiresIssue, isFounderDiscountBps } from "@/lib/payments/founderDiscount";
 import { firmExtraSeatPriceIssue } from "@/lib/pricing/firmSeats";
 import { founderRenewalIssue } from "@/lib/membership/founderRenewal";
@@ -99,6 +100,10 @@ const ALLOWED_SETTINGS_KEYS = [
   // bonus; {"<draft kind>": points} the legal drafter's prices.
   "topup_bonus_pct",
   "founder_bonus_rule",
+  // Owner v9 (16 Dec 2026, decision 12; 20270117_10): {"<plan id>": {"<pack id>":
+  // percent}} — a yearly subscriber's discount on a point pack (ind-ai: 5 / 15);
+  // read by src/lib/payments/annualTopupDiscount.ts.
+  "annual_topup_discount_pct",
   "ai_draft_prices",
   // {"<user_type>": n} — the library assistant's free questions, once per account (10 / 5).
   "free_questions_by_account_type",
@@ -275,6 +280,8 @@ const SETTINGS_VALUE_VALIDATORS: Record<string, SettingValidator> = {
   // Batch l12: pure, covered by topupBonus.test.ts / draftKinds.test.ts.
   topup_bonus_pct: topupBonusIssue,
   founder_bonus_rule: founderBonusRuleIssue,
+  // Owner v9: pure, covered by annualTopupDiscount.test.ts.
+  annual_topup_discount_pct: annualTopupDiscountIssue,
   ai_draft_prices: draftPricesIssue,
   free_questions_by_account_type: freeQuestionsIssue,
   // Batch l8 payref: pure, covered by founderDiscount.test.ts / firmSeats.test.ts.
