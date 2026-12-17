@@ -70,6 +70,11 @@ export function parsePdfMargins(top: unknown, bottom: unknown): MarginsResult {
   return { ok: true, margins: { topMm, bottomMm } };
 }
 
+/** The margins of an upload: the form's, or the owner's default when none were sent at all. */
+export function uploadMargins(top: unknown, bottom: unknown): MarginsResult {
+  return top === null && bottom === null ? { ok: true, margins: { ...DEFAULT_PDF_MARGINS } } : parsePdfMargins(top, bottom);
+}
+
 /** PostgREST / Postgres codes for "the margin columns are not there yet" (20270119_40 not run). */
 export function isMissingMarginColumns(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;

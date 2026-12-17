@@ -4,8 +4,9 @@ import { readVaultForPrint, resolveBrandingCaller } from "@/lib/branding/brandin
 import { exportFileAnswer, parseExportKind } from "@/lib/docx/exportFile";
 
 /**
- * GET /api/v1/branding/export-file?scope=lawyer|firm&kind=logo|letterhead_docx
- * (q345): the bytes the browser needs to build a .docx, through the app's own
+ * GET /api/v1/branding/export-file?scope=lawyer|firm&kind=logo|letterhead_docx|letterhead_pdf
+ * (q345): the bytes the browser needs to build a .docx, and (W-11) the PDF
+ * letterhead for the margins form's preview, through the app's own
  * origin, so there is no CORS on the storage host and no tainted canvas.
  *
  * The same gate as printing: `letterhead.print`, then the session read of the

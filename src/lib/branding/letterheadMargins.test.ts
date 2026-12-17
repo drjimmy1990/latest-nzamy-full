@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { cmToMm, DEFAULT_PDF_MARGINS, marginsAr, mmToCmText, parsePdfMargins, PDF_MARGIN_LIMITS as L } from "./letterheadMargins.ts";
+import { cmToMm, DEFAULT_PDF_MARGINS, marginsAr, mmToCmText, parsePdfMargins, PDF_MARGIN_LIMITS as L, uploadMargins, isMissingMarginColumns } from "./letterheadMargins.ts";
 
 test("the owner's default is 3 cm above and 2 cm below", () => {
   assert.deepEqual(DEFAULT_PDF_MARGINS, { topMm: 30, bottomMm: 20 });
@@ -40,4 +40,55 @@ test("the table holds the same limits", () => {
   assert.ok(sql.includes(`margin_top_mm between ${L.minMm} and ${L.maxTopMm}`));
   assert.ok(sql.includes(`margin_bottom_mm between ${L.minMm} and ${L.maxBottomMm}`));
   assert.ok(sql.includes(`margin_top_mm + margin_bottom_mm <= ${297 - L.minBodyMm}`));
+});
+
+test("an upload that names no margins takes the owner's default; a bad one is refused, never replaced", () => {
+  assert.deepEqual(uploadMargins(null, null), { ok: true, margins: { topMm: 30, bottomMm: 20 } });
+  assert.deepEqual(uploadMargins("45", "25"), { ok: true, margins: { topMm: 45, bottomMm: 25 } });
+  assert.equal(uploadMargins("45", null).ok, false);
+  assert.equal(uploadMargins("", "").ok, false);
+  assert.equal(uploadMargins("900", "20").ok, false);
+});
+
+test("only the missing columns mean «not active yet»; another failure is a failure", () => {
+  assert.equal(isMissingMarginColumns({ code: "42703", message: "column branding_assets.margin_top_mm does not exist" }), true);
+  assert.equal(isMissingMarginColumns({ code: "42703", message: "column branding_assets.path does not exist" }), false);
+  assert.equal(isMissingMarginColumns({ code: "42501", message: "permission denied for margin_top_mm" }), false);
+  assert.equal(isMissingMarginColumns(null), false);
+});
+
+const route = (rel: string) => readFileSync(new URL(`../../app/api/v1/branding/${rel}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const handler = (src: string, verb: string) => {
+  const start = src.indexOf(`export async function ${verb}(`);
+  const next = src.indexOf("\nexport async function ", start + 1);
+  return src.slice(start, next === -1 ? undefined : next);
+};
+
+test("the upload opens page 1 and checks the margins before anything is stored", () => {
+  const post = handler(route("assets/route.ts"), "POST");
+  for (const step of ["readLetterheadPdf(bytes)", "uploadMargins("]) {
+    assert.ok(post.indexOf(step) > post.indexOf("sniffBrandingAsset(kind, bytes)"), step);
+    assert.ok(post.indexOf(step) < post.indexOf(".upload(path, bytes"), step);
+  }
+  assert.ok(post.includes("existing.marginsActive"), "before the SQL the file is stored as it was, without margins");
+});
+
+test("changing the margins of a stored letterhead: the manager only, the same checks, the same file", () => {
+  const patch = handler(route("assets/route.ts"), "PATCH");
+  assert.match(patch, /resolveBrandingCaller\(request\.nextUrl\.searchParams\.get\("scope"\)\)/, "branding.manage, the default");
+  assert.ok(patch.indexOf("parsePdfMargins(") < patch.indexOf("createServiceClient()"));
+  assert.ok(patch.indexOf("readLetterheadPdf(") < patch.indexOf(".update("));
+  assert.match(patch, /\.eq\("id", row\.id\)\.eq\("vault_id", vault\.row\.id\)\.eq\("path", row\.path\)/);
+  assert.match(patch, /PDF_MARGINS_NOT_ACTIVE_AR \}, \{ status: 503/);
+});
+
+test("the export route: print permission, then limits, then the vouched path; nothing stored or logged", () => {
+  const src = route("letterhead-pdf/route.ts");
+  const post = handler(src, "POST");
+  assert.match(post, /resolveBrandingCaller\([^)]*\), "letterhead\.print"\)/);
+  assert.ok(post.indexOf("rateLimit(") < post.indexOf("request.json()"));
+  assert.ok(post.indexOf("MAX_BODY_BYTES") < post.indexOf("request.json()"));
+  assert.doesNotMatch(src, /\.insert\(|\.upload\(|\.update\(/);
+  assert.doesNotMatch(src, /console\.\w+\([^)]*(body|blocks)/);
+  assert.ok(route("route.ts").includes("letterheadPdf: pdf ? { margins: pdf.margins, ready: letterheadPrinterReady() } : null"));
 });
