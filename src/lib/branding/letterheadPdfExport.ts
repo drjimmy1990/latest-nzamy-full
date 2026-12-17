@@ -18,7 +18,8 @@ import type { DocBlock } from "../docx/ooxml.ts";
 import type { BrandingOwner } from "./brandingServer.ts";
 import { isMissingBrandingTable } from "./brandingVault.ts";
 import { PDF_SIDE_MARGIN_MM, type PdfMargins } from "./letterheadMargins.ts";
-import { readLetterheadPdf, stampOnLetterhead } from "./letterheadPdf.ts";
+import { letterheadPdfErrorAr } from "./letterheadPdf.ts";
+import { checkLetterheadPdfSize, stampOnLetterheadLimited } from "./letterheadPdfLimits.ts";
 import type { VaultForPrint } from "./vaultForPrint.ts";
 
 export const MAX_EXPORT_CHARS = 400_000;
@@ -91,7 +92,7 @@ export function letterheadHtml(blocks: readonly DocBlock[], m: PdfMargins): stri
     `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>` +
     `@page { size: A4; margin: ${m.topMm}mm ${PDF_SIDE_MARGIN_MM}mm ${m.bottomMm}mm; }` +
     `html,body{margin:0;padding:0;background: transparent}` +
-    `body{font-family:"IBM Plex Sans Arabic",Tahoma,"Segoe UI","Noto Naskh Arabic","Noto Sans Arabic",Arial,sans-serif;font-size:11pt;line-height:1.8;color:#1F2937;overflow-wrap:anywhere}` +
+    `body{font-family:"IBM Plex Sans Arabic","Noto Naskh Arabic","Noto Sans Arabic",Tahoma,"Segoe UI",Arial,sans-serif;font-size:11pt;line-height:1.8;color:#1F2937;overflow-wrap:anywhere}` +
     `h1{font-size:15pt;text-align:center;margin:0 0 5mm}h2{font-size:12.5pt;margin:4mm 0 2mm;break-after:avoid}` +
     `p{white-space:pre-wrap;margin:0 0 2mm}ul,ol{margin:0 0 2mm;padding-inline-start:7mm}ol{list-style-type:arabic-indic}` +
     `.sig{margin-top:10mm}table{width:100%;border-collapse:collapse;font-size:10pt;margin:0 0 4mm}thead{display:table-header-group}tr{break-inside:avoid}` +
@@ -132,11 +133,24 @@ export async function letterheadPdfAnswer(owner: BrandingOwner, body: unknown, d
 
   const letterhead = await deps.download(vault.pdf.path);
   if (!letterhead) return { status: 404, error: "تعذّر فتح ملف PDF المرفوع." };
-  const readable = await readLetterheadPdf(letterhead);
-  if (!readable.ok) return { status: 422, error: readable.error };
+  // the size limit before anything else reads it; pdf-lib reads it once, in the stamp
+  const size = checkLetterheadPdfSize(letterhead);
+  if (!size.ok) return { status: 422, error: size.error };
 
   const text = await deps.render(letterheadHtml(blocks, vault.pdf.margins));
   if (text === "busy") return { status: 503, error: LETTERHEAD_PDF_BUSY_AR };
   if (!text) return { status: 503, error: LETTERHEAD_PDF_FAILED_AR };
-  return { status: 200, bytes: await stampOnLetterhead(text, letterhead) };
+  try {
+    return { status: 200, bytes: await stampOnLetterheadLimited(text, letterhead, { fileChecked: true }) };
+  } catch (err) {
+    return { status: 422, error: letterheadPdfErrorAr(err) };
+  }
+}
+
+/**
+ * H3: `fc-list :lang=ar family` lists at least one font that draws Arabic.
+ * Without one the printer would write empty boxes, so the export stays off.
+ */
+export function fontListHasArabic(fcList: string): boolean {
+  return fcList.trim() !== "";
 }

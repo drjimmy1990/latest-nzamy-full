@@ -5,9 +5,12 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PDFDocument, rgb } from "pdf-lib";
+import { deflateSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { PDFDocument, PDFName, PDFRawStream, rgb } from "pdf-lib";
+import { PDF_TOO_LARGE_AR } from "./letterheadPdfLimits.ts";
 import { A4_PT, PDF_NOT_READABLE_AR } from "./letterheadPdf.ts";
-import { letterheadHtml, letterheadPdfAnswer, MAX_EXPORT_CHARS, parseExportDocument, type LetterheadPdfDeps } from "./letterheadPdfExport.ts";
+import { fontListHasArabic, letterheadHtml, letterheadPdfAnswer, MAX_EXPORT_CHARS, parseExportDocument, type LetterheadPdfDeps } from "./letterheadPdfExport.ts";
 import type { BrandingOwner } from "./brandingServer.ts";
 import type { VaultForPrint } from "./vaultForPrint.ts";
 
@@ -98,4 +101,35 @@ test("no letterhead, no margins yet, or no printer: said plainly, and nothing is
   }
   const broken = await letterheadPdfAnswer(owner, body, deps({ download: async () => new TextEncoder().encode("%PDF-1.4") }).d);
   assert.deepEqual(broken, { status: 422, error: PDF_NOT_READABLE_AR });
+});
+
+test("a stored letterhead past the size limit: refused at once, before the printer starts", async () => {
+  const doc = await PDFDocument.create();
+  const p = doc.addPage([A4_PT.width, A4_PT.height]);
+  const z = new Uint8Array(deflateSync(Buffer.alloc(64 * 1024 * 1024, 32), { level: 9 }));
+  p.node.set(PDFName.of("Contents"), doc.context.register(PDFRawStream.of(doc.context.obj({ Filter: "FlateDecode" }), z)));
+  const bomb = await doc.save();
+  const { d, calls } = deps({ download: async () => bomb });
+  const t = performance.now();
+  const r = await letterheadPdfAnswer(owner, body, d);
+  assert.deepEqual(r, { status: 422, error: PDF_TOO_LARGE_AR });
+  assert.ok(performance.now() - t < 1500);
+  assert.ok(!calls.includes("render"));
+});
+
+test("the export reads the letterhead once, under the limit", () => {
+  const src = readFileSync(new URL("./letterheadPdfExport.ts", import.meta.url), "utf8");
+  assert.ok(src.includes("checkLetterheadPdfSize(letterhead)"));
+  assert.ok(src.includes("stampOnLetterheadLimited(text, letterhead, { fileChecked: true })"));
+  assert.doesNotMatch(src, /readLetterheadPdf\(|[^d]stampOnLetterhead\(/);
+});
+
+test("H3: the server's Arabic fonts come before the Windows ones, and the printer needs one", () => {
+  const html = letterheadHtml([{ kind: "para", text: "نص" }], { topMm: 30, bottomMm: 20 });
+  const stack = /font-family:([^;]+);/.exec(html)![1];
+  for (const local of ["Tahoma", "Segoe UI"]) {
+    assert.ok(stack.indexOf("Noto Naskh Arabic") < stack.indexOf(local) && stack.indexOf("Noto Sans Arabic") < stack.indexOf(local), local);
+  }
+  assert.equal(fontListHasArabic("Noto Naskh Arabic,Noto Naskh Arabic UI\nNoto Sans Arabic\n"), true);
+  for (const none of ["", "\n", "  \n"]) assert.equal(fontListHasArabic(none), false);
 });

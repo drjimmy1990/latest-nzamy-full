@@ -66,7 +66,10 @@ const handler = (src: string, verb: string) => {
 
 test("the upload opens page 1 and checks the margins before anything is stored", () => {
   const post = handler(route("assets/route.ts"), "POST");
-  for (const step of ["readLetterheadPdf(bytes)", "uploadMargins("]) {
+  // the size limit: a few uploads a minute, and the file measured before pdf-lib reads it
+  assert.ok(post.indexOf("rateLimit(") > 0 && post.indexOf("rateLimit(") < post.indexOf("request.formData()"));
+  assert.ok(!/readLetterheadPdf\(/.test(post), "never the unlimited reader");
+  for (const step of ["readLetterheadPdfLimited(bytes)", "uploadMargins("]) {
     assert.ok(post.indexOf(step) > post.indexOf("sniffBrandingAsset(kind, bytes)"), step);
     assert.ok(post.indexOf(step) < post.indexOf(".upload(path, bytes"), step);
   }
@@ -77,7 +80,12 @@ test("changing the margins of a stored letterhead: the manager only, the same ch
   const patch = handler(route("assets/route.ts"), "PATCH");
   assert.match(patch, /resolveBrandingCaller\(request\.nextUrl\.searchParams\.get\("scope"\)\)/, "branding.manage, the default");
   assert.ok(patch.indexOf("parsePdfMargins(") < patch.indexOf("createServiceClient()"));
-  assert.ok(patch.indexOf("readLetterheadPdf(") < patch.indexOf(".update("));
+  assert.ok(patch.indexOf("rateLimit(") > 0 && patch.indexOf("rateLimit(") < patch.indexOf("request.json()"));
+  assert.ok(!/readLetterheadPdf\(/.test(patch), "never the unlimited reader");
+  assert.ok(patch.indexOf("readLetterheadPdfLimited(") < patch.indexOf(".update("));
+  // a file that already has margins was measured when they were set: it is not downloaded and read again
+  assert.match(patch, /if \(!checkedBefore\) \{\s*const stored = await service\.storage/);
+  assert.ok(patch.indexOf("checkedBefore") < patch.indexOf(".download(row.path)"));
   assert.match(patch, /\.eq\("id", row\.id\)\.eq\("vault_id", vault\.row\.id\)\.eq\("path", row\.path\)/);
   assert.match(patch, /PDF_MARGINS_NOT_ACTIVE_AR \}, \{ status: 503/);
 });
