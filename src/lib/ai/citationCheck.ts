@@ -19,7 +19,7 @@
  */
 import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch } from "../../utils/normalizeArabic.ts";
-import { articleRefs } from "./questionRefs.ts";
+import { articleRefs, bareArticleNumbers } from "./questionRefs.ts";
 import { lawKey, longLawName, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 
@@ -245,6 +245,29 @@ export function documentRefs(texts: readonly string[], opts: { contract?: boolea
   return refs;
 }
 
+/** A memo's articles that never say which law they are of, at most this many rows. */
+const UNNAMED_MAX = 10;
+
+/**
+ * «والمادة 77 تعطي الحق …» with no law in the sentence (C2): nothing to look up, so it is listed as not
+ * checked rather than dropped. A number the memo already cites with its law is that article again, and the
+ * numbers of the contract or another document are not articles.
+ */
+function unnamedArticles(texts: readonly string[], named: readonly CitationResult[]): CitationResult[] {
+  const known = new Set(named.map((c) => c.article));
+  const out: CitationResult[] = [];
+  for (const line of texts.flatMap((t) => t.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").split(/[.؛!؟\n]+/u))) {
+    if (!/ماد|مواد/u.test(line)) continue;
+    for (const article of bareArticleNumbers(withoutOwnClauses(line, false), UNNAMED_MAX)) {
+      if (known.has(article)) continue;
+      known.add(article);
+      out.push({ cited: `المادة ${article}`, law: "", article, status: "unchecked", missing: "law_name" });
+      if (out.length >= UNNAMED_MAX) return out;
+    }
+  }
+  return out;
+}
+
 /** Prefer references recovered from the actual text. A model list is supplementary. */
 export async function enrichBriefCheck(
   admin: ServiceClient, output: Record<string, unknown>, texts: readonly string[] = [],
@@ -252,9 +275,15 @@ export async function enrichBriefCheck(
   const { cited, ...rest } = output;
   const found = documentRefs(texts);
   const listed = Array.isArray(cited) ? cited : [];
-  const refs = cleanCited([...found, ...listed]);
-  const checks = await checkCitations(admin, refs);
-  const skipped = found.length > MAX_CITATIONS || listed.length > MAX_CITATIONS || cleanCited(listed).some(c =>
-    !refs.some(r => r.article === c.article && coreTitle(r.law) === coreTitle(c.law)));
+  const refs = [...found];
+  const held = (c: CitedRef) =>
+    refs.some((r) => r.article === c.article && [r.law, r.long ?? r.law].some((name) => sameLawKey(name) === sameLawKey(c.law)));
+  for (const c of cleanCited(listed)) if (!held(c)) refs.push(c);
+  refs.length = Math.min(refs.length, MAX_CITATIONS);
+  // «نظام العمل في النص» and «نظام العمل» are one article of one law: one row.
+  const seen = new Set<string>();
+  const checks = (await checkCitations(admin, refs)).filter((c) => !c.library_id || (!seen.has(c.library_id) && seen.add(c.library_id)));
+  checks.push(...unnamedArticles(texts, checks));
+  const skipped = found.length > MAX_CITATIONS || listed.length > MAX_CITATIONS || cleanCited(listed).some((c) => !held(c));
   return { ...rest, citation_check: checks, ...(skipped ? { citation_limit_reached: true } : {}) };
 }
