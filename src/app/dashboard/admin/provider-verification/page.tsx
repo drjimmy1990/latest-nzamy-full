@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   MagnifyingGlass, Check, X, Clock, Warning,
-  FileText, Robot, Eye,
+  FileText, Eye,
   CheckCircle, IdentificationCard,
   SpinnerGap, ArrowClockwise,
 } from "@phosphor-icons/react";
@@ -125,18 +125,6 @@ const STATUS_CFG: Record<string,{label:string;cls:string}> = {
   rejected:{ label:"مرفوض", cls:"bg-red-500/10 border-red-500/20 text-red-400" },
   needs_docs:{ label:"يحتاج مستندات", cls:"bg-blue-500/10 border-blue-500/20 text-blue-400" },
 };
-
-function ScoreBadge({ score }:{ score:number }) {
-  const c = score>=80?"text-emerald-400 bg-emerald-500/10 border-emerald-500/20"
-    :score>=60?"text-amber-400 bg-amber-500/10 border-amber-500/20"
-    :"text-red-400 bg-red-500/10 border-red-500/20";
-  return (
-    <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border ${c}`}>
-      <Robot size={12} weight="fill"/>
-      <span className="text-[11px] font-bold">{score}/100</span>
-    </div>
-  );
-}
 
 /* ── Page ──────────────────────────────────────────────────────────────────── */
 
@@ -659,9 +647,8 @@ export default function ProviderVerificationPage() {
                   )}
                 </div>
 
-                {/* AI Score + Actions */}
+                {/* Actions */}
                 <div className="flex flex-col items-end gap-2 flex-shrink-0">
-                  <ScoreBadge score={r.aiScore}/>
                   {r.status==="pending" && (
                     <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
                       <button

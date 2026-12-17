@@ -1,55 +1,38 @@
 /**
- * N19 (fix plan 2026-10-16), admin/business half: a company profile stored in
- * this browser hid every later change the server made to its four flags.
+ * Owner v9 (OWN16-06, 16 Dec 2026): «بروفيلات الشركات» shows only what the
+ * server stores. The profile editor saved in the admin's own browser, with no
+ * effect on any company, so it was removed; the four stored features are shown
+ * read-only and are still changed in «إدارة الشركات» (N19, 2026-10-16, had put
+ * the server's flags over the browser's copy; there is no browser copy now).
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import type { CompanyFeatures } from "@/hooks/useAdminSettings";
-import { SERVER_COMPANY_FLAGS, isServerCompanyFlag, withServerFlags } from "./serverFlags.ts";
+import { SERVER_COMPANY_FLAGS, SERVER_COMPANY_FLAG_LABEL_AR } from "./serverFlags.ts";
 
-const stored = {
-  hasSecondment: true,
-  hasLitigation: true,
-  hasMarketplace: false,
-  hasGovernance: false,
-  hasInternalLegal: true,
-  hasAiCorpTools: true,
-} as unknown as CompanyFeatures;
+const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const code = (rel: string) =>
+  read(rel).replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
-test("the server's four flags win over a locally stored profile", () => {
-  const shown = withServerFlags(stored, { hasSecondment: false, hasLitigation: false, hasMarketplace: true, hasGovernance: true });
-  assert.deepEqual(
-    SERVER_COMPANY_FLAGS.map((k) => shown[k]),
-    [false, false, true, true],
-  );
-  // Everything the server does not store stays as this browser saved it.
-  assert.equal((shown as unknown as Record<string, unknown>).hasInternalLegal, true);
-  assert.equal((shown as unknown as Record<string, unknown>).hasAiCorpTools, true);
-  // The stored object itself is not mutated.
-  assert.equal(stored.hasSecondment, true);
+test("the page lists exactly the features the server stores, each with an Arabic name", () => {
+  const route = read("../../../api/v1/admin/corporates/route.ts");
+  for (const key of SERVER_COMPANY_FLAGS) {
+    assert.match(route, new RegExp(`${key}: features\\.${key} \\|\\| false`), key);
+    assert.match(SERVER_COMPANY_FLAG_LABEL_AR[key], /^[^A-Za-z]+$/, key);
+  }
+  assert.equal((route.match(/has[A-Z]\w+: features\./g) ?? []).length, SERVER_COMPANY_FLAGS.length);
 });
 
-test("a flag the server does not carry as a boolean leaves the profile's value", () => {
-  const shown = withServerFlags(stored, { hasSecondment: "yes", hasMarketplace: undefined });
-  assert.equal(shown.hasSecondment, true);
-  assert.equal(shown.hasMarketplace, false);
-  assert.deepEqual(withServerFlags(stored, undefined), stored);
+test("nothing on the page is saved in the browser or claims a change", () => {
+  const page = code("./page.tsx");
+  assert.match(page, /fetch\("\/api\/v1\/admin\/corporates"\)/);
+  assert.doesNotMatch(page, /useAdminSettings|localStorage|updateCompanyFeatures|setToast|<select|method: "PATCH"/);
+  assert.doesNotMatch(page, /businessProfileReadiness|هذا المتصفح|قريباً/);
 });
 
-test("only the four server-stored flags count as server flags", () => {
-  for (const k of SERVER_COMPANY_FLAGS) assert.equal(isServerCompanyFlag(k), true, k);
-  for (const k of ["hasInternalLegal", "hasAiCorpTools", "companySize", ""]) assert.equal(isServerCompanyFlag(k), false, k);
-});
-
-test("/dashboard/admin/business shows the server's flags and does not toggle them locally", () => {
-  const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
-  assert.match(page, /return withServerFlags\(stored \?\? buildDefaultCompanyFeatures\(company\.id\), company\.features\);/);
-  assert.doesNotMatch(page, /if \(stored\) return stored;/);
-  // Q13 disabled style with the reason, and no local write for those four.
-  assert.match(page, /disabled=\{serverFlag\}/);
-  assert.match(page, /title=\{serverFlag \? SERVER_FLAG_REASON : undefined\}/);
-  assert.match(page, /serverFlag \? "opacity-50 cursor-not-allowed"/);
-  const toggle = page.slice(page.indexOf("function toggleFeature("), page.indexOf("function serviceEnabled("));
-  assert.ok(toggle.indexOf("isServerCompanyFlag(key)") < toggle.indexOf("updateCompanyFeatures("), "the server-flag guard runs before the local write");
+test("a failed read never shows zero companies, and a company with no plan is not given one", () => {
+  const page = code("./page.tsx");
+  assert.match(page, /status === "ready" \? toArabicDigits\(companies\.length\) : "—"/);
+  assert.match(page, /role="alert"/);
+  assert.doesNotMatch(read("../../../api/v1/admin/corporates/route.ts"), /"Starter"/);
 });

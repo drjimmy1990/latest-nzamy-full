@@ -185,7 +185,6 @@ export async function GET(request: NextRequest) {
         type: "lawyer" as const,
         date: formatRelativeDate(lp.created_at as string),
         docs: buildLawyerDocs(lp, licencePhoto),
-        aiScore: computeAiScore(lp),
         status: lp.verification_status as string,
         license_number: lp.license_number as string | null,
         email: p.email,
@@ -215,7 +214,6 @@ export async function GET(request: NextRequest) {
         type: (pp.sub_role as string) as "notary" | "arbitrator" | "bailiff",
         date: formatRelativeDate(pp.created_at as string),
         docs: buildProviderDocs(pp),
-        aiScore: computeAiScore(pp),
         status: pp.verification_status as string,
         license_number: pp.license_number as string | null,
         email: p.email,
@@ -233,7 +231,6 @@ export async function GET(request: NextRequest) {
         type: "firm" as const,
         date: formatRelativeDate(fp.created_at as string),
         docs: buildFirmDocs(fp),
-        aiScore: computeAiScore(fp),
         status: fp.verification_status as string,
         license_number: fp.license_number as string | null,
         email: p?.email ?? null,
@@ -386,27 +383,4 @@ function buildFirmDocs(fp: Record<string, unknown>): string[] {
   }
   docs.push("بيانات الشركاء");
   return docs;
-}
-
-/**
- * Simple heuristic AI score based on profile completeness.
- * In production this would call a real ML model.
- */
-function computeAiScore(record: Record<string, unknown>): number {
-  let score = 50; // Base score
-  if (record.license_number) score += 20;
-  if (record.license_expiry) score += 10;
-
-  // Lawyer-specific
-  if (record.bio_ar || record.bio_en) score += 5;
-  if (record.specialties && Array.isArray(record.specialties) && (record.specialties as string[]).length > 0) score += 5;
-  if ((record.years_experience as number) > 3) score += 5;
-
-  // Provider-specific
-  if (record.service_areas && Array.isArray(record.service_areas) && (record.service_areas as string[]).length > 0) score += 5;
-
-  // Firm-specific
-  if (record.name_ar) score += 5;
-
-  return Math.min(score, 100);
 }

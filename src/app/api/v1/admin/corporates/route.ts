@@ -49,7 +49,8 @@ export async function GET(request: NextRequest) {
       return {
         id: company.id,
         name: company.company_name_ar || company.company_name_en,
-        plan: activeSub?.tier || company.plan_id || "Starter",
+        // Owner v9 (OWN16-06): a company with no subscription is not shown on a plan it never had.
+        plan: activeSub?.tier || company.plan_id || "بلا باقة",
         mrr: Math.round(mrr * 100) / 100, // round to 2 decimal places
         features: {
           hasSecondment: features.hasSecondment || false,

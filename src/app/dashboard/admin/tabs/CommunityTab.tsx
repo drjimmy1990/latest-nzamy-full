@@ -168,7 +168,6 @@ export default function CommunityTab() {
                 "الاسم",
                 "نوع المستخدم",
                 "الترخيص",
-                "تقييم الذكاء الاصطناعي",
                 "التاريخ",
                 "المستندات",
                 "الحالة",
@@ -212,9 +211,6 @@ export default function CommunityTab() {
                   </td>
                   <td className="px-4 py-3">
                     <span className="text-[11px] text-zinc-500">{e.license_number || "—"}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-[12px] font-bold text-zinc-300">{e.aiScore}%</span>
                   </td>
                   <td className="px-4 py-3">
                     <span className="text-[10px] text-zinc-600">{e.date}</span>
