@@ -1,3 +1,4 @@
+import { applyLicenceBenefits, checkLicenceOverride } from "@/lib/admin/licenceOverrideServer";
 import { requireStaff } from "@/lib/access-control";
 import { isUuid } from "@/lib/admin/viewAsCore";
 import { logAdminAction } from "@/lib/auth/adminAudit";
@@ -97,6 +98,12 @@ export async function POST(request: Request) {
   if (parsed.payload.op === "member" && adminMfaMode(process.env) !== "required")
     return noStore({ error: "يلزم فرض المصادقة الثنائية على الإدارة قبل ربط الفريق." }, 409);
   const db = await createServiceClient();
+  const licence = parsed.payload.op === "license";
+  const userId = body.id.toLowerCase();
+  if (licence) {
+    const refusal = await checkLicenceOverride(db, userId, parsed.payload.value ?? "");
+    if (refusal) return noStore({ error: refusal.error }, refusal.status);
+  }
   const { data, error } = await db.rpc("team_control_change", {
     p_actor: gate.userId,
     p_user: body.id,
@@ -104,7 +111,11 @@ export async function POST(request: Request) {
     p_input: parsed.payload,
   });
   if (error && !["23514", "23505", "22P02"].includes(error.code)) return unavailable();
-  return data === true
-    ? noStore({ ok: true })
-    : noStore({ error: "لم يُحفظ التغيير. تحقّق من هوية الحساب وحالته والبيانات الحالية." }, 409);
+  if (error || data !== true)
+    return noStore({ error: "لم يُحفظ التغيير. تحقّق من هوية الحساب وحالته والبيانات الحالية." }, 409);
+  if (licence) {
+    const message = await applyLicenceBenefits(db, gate.userId, userId);
+    return noStore({ ok: true, message });
+  }
+  return noStore({ ok: true });
 }
