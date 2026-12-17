@@ -150,7 +150,7 @@ export default function FirmDashboardPage() {
             {isAr ? `قمرة القيادة — ${name}` : `Command Center — ${name}`}
           </motion.h1>
           <p className={`text-sm ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
-            {isAr ? "نظرة عامة على المكتب" : "Firm overview"}
+            {isAr ? "لوحة تحكم المكتب" : "Firm dashboard"}
           </p>
         </div>
         <div className="flex gap-2">

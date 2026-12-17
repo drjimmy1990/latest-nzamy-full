@@ -71,7 +71,7 @@ test("the admin's AI group: every catalog tool and the negotiator, his order, no
 });
 
 test("the group goes in for a real admin in a working view only", () => {
-  const base = [{ items: [{ label: "نظرة عامة", labelEn: "Overview", href: "/dashboard/lawyer", icon: "SquaresFour" }] }, { title: "x", items: [] }];
+  const base = [{ items: [{ label: "لوحة التحكم", labelEn: "Dashboard", href: "/dashboard/lawyer", icon: "SquaresFour" }] }, { title: "x", items: [] }];
   assert.equal(withAdminAiGroup(base, false, "lawyer"), base);
   assert.equal(withAdminAiGroup(base, true, "admin"), base, "the admin console keeps its own menu");
   assert.equal(withAdminAiGroup(base, true, "individual"), base, "another account type's dashboard keeps its menu");

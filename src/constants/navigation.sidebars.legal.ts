@@ -2,10 +2,10 @@ import type { SidebarGroup } from "./navigation.types";
 
 // ── Lawyer Sidebar (محامي فرد) ───────────────────────────────────────────────
 export const LAWYER_SIDEBAR: SidebarGroup[] = [
-  // ── ① نظرة عامة — أول ما يفتح المحامي الداشبورد ──────────────────────────
+  // ── ① لوحة التحكم (owner v9, 16 Dec 2026, decision 7) — أول ما يفتح المحامي الداشبورد ──────────────────────────
   {
     items: [
-      { label: "نظرة عامة", labelEn: "Overview", href: "/dashboard/lawyer", icon: "SquaresFour" },
+      { label: "لوحة التحكم", labelEn: "Dashboard", href: "/dashboard/lawyer", icon: "SquaresFour" },
     ],
   },
 
@@ -182,7 +182,7 @@ export const LAWYER_SIDEBAR: SidebarGroup[] = [
 export const FIRM_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "نظرة عامة",    labelEn: "Overview", href: "/dashboard/firm",              icon: "SquaresFour" },
+      { label: "لوحة التحكم",    labelEn: "Dashboard", href: "/dashboard/firm",              icon: "SquaresFour" },
     ],
   },
   {

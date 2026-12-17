@@ -92,7 +92,7 @@ import type { SidebarGroup } from "./navigation.types";
 export const CORPORATE_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "نظرة عامة", labelEn: "Overview", href: "/dashboard/business", icon: "SquaresFour" },
+      { label: "لوحة التحكم", labelEn: "Dashboard", href: "/dashboard/business", icon: "SquaresFour" },
       // Owner item ٨ — «ارفع وثائق المنشأة مرة واحدة وأرفقها بنقرة».
       { label: "خزنة وثائق الشركة", labelEn: "Company Documents", href: "/dashboard/business/documents", icon: "FolderOpen" },
     ],
@@ -259,7 +259,7 @@ export const PROVIDER_SIDEBAR: SidebarGroup[] = [
 export const GOVERNMENT_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "نظرة عامة",        labelEn: "Overview",     href: "/dashboard/government",                 icon: "SquaresFour" },
+      { label: "لوحة التحكم",        labelEn: "Dashboard",     href: "/dashboard/government",                 icon: "SquaresFour" },
     ],
   },
   {
@@ -324,7 +324,7 @@ export const GOVERNMENT_SIDEBAR: SidebarGroup[] = [
 export const NGO_SIDEBAR: SidebarGroup[] = [
   {
     items: [
-      { label: "نظرة عامة",          labelEn: "Overview",    href: "/dashboard/ngo",              icon: "SquaresFour" },
+      { label: "لوحة التحكم",          labelEn: "Dashboard",    href: "/dashboard/ngo",              icon: "SquaresFour" },
     ],
   },
   {

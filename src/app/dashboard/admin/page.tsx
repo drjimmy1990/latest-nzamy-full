@@ -61,7 +61,7 @@ export default function AdminDashboard() {
   const libraryArea = staffMaySee(staffRole, "library.admin");
 
   const ALL_TABS: {id:ActiveTab;label:string;icon:React.ElementType}[] = [
-    {id:"overview",    label:"نظرة عامة",     icon:ChartBar},
+    {id:"overview",    label:"لوحة التحكم",   icon:ChartBar},
     {id:"library",     label:"المكتبة القانونية", icon:BookOpen},
     {id:"community",   label:"المجتمع",        icon:ChatTeardrop},
     {id:"marketplace", label:"سوق المهنيين",   icon:Storefront},

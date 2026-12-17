@@ -215,7 +215,7 @@ export const PROVIDER_NAV: NavItem[] = [
 
 // ── Admin Nav (مدير النظام) ──────────────────────────────────────────────────
 export const ADMIN_NAV: NavItem[] = [
-  { label: "نظرة عامة",      labelEn: "Overview",      href: "/dashboard/admin" },
+  { label: "لوحة التحكم",      labelEn: "Dashboard",      href: "/dashboard/admin" },
   { label: "المستخدمون",     labelEn: "Users",         href: "/dashboard/admin/users" },
   { label: "الاشتراكات",     labelEn: "Subscriptions", href: "/dashboard/admin/subscriptions" },
   { label: "تذاكر الدعم",    labelEn: "Support",       href: "/dashboard/admin/tickets" },
