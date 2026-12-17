@@ -108,7 +108,11 @@ export default function TeamControls({ id, onDone }: { id?: string; onDone?: () 
       )}
       {id && (
         <>
-          <p className="my-3">لا يمدّد التفعيل مدة الباقة ولا يسجّل دفعة. راجع الإثبات قبل أي تغيير.</p>
+          <p className="my-3">
+            {op === "license"
+              ? "يلزم وجود صورة الرخصة وجوال موثّق. سيُراجع النظام عضوية المؤسس والباقات المدفوعة المعلّقة بعد الاعتماد. أي استرداد يحتاج مراجعة منفصلة."
+              : "لا يمدّد التفعيل مدة الباقة ولا يسجّل دفعة. راجع الإثبات قبل أي تغيير."}
+          </p>
           <select
             className={field}
             disabled={busy}
@@ -234,7 +238,7 @@ export default function TeamControls({ id, onDone }: { id?: string; onDone?: () 
                 return;
               }
               f.reset();
-              notify("تم الحفظ وتسجيل السبب.");
+              notify(b.message ?? "تم الحفظ وتسجيل السبب.");
               await load();
               onDone?.();
             } catch {
