@@ -143,6 +143,25 @@ test("grant: claim, then the points, then fulfilled_at stamped once (while null)
   assert.equal(unmatched(log).length, 0);
 });
 
+test("owner v9, decision 12: a top-up's notification names the points credited, bonus included", async () => {
+  const topup250 = (metadata: Record<string, unknown>) =>
+    orderRow({ item_id: "topup-250", total_halalas: 28750, metadata: { user_email: "u@example.test", ...metadata } });
+  const noticeOf = async (row: Record<string, unknown>) => {
+    const { client, log } = happyDb(row);
+    const { d, notices } = deps(client, gateway(paymentOf({ amount: 28750, captured: 28750 })));
+    assert.equal((await fulfillOrderWith(d, INPUT)).outcome, "granted");
+    const lot = log.find((q) => q.table === "credit_points");
+    return { body: notices[0].body, credited: JSON.stringify(lot?.payload) };
+  };
+  const withBonus = await noticeOf(topup250({ topup: { points: 300, bonus: 50 } }));
+  assert.match(withBonus.credited, /300/);
+  assert.match(withBonus.body, /٣٠٠ نقطة \(منها ٥٠ نقطة مكافأة\)/);
+  // an order with no frozen bonus promises none
+  const plain = await noticeOf(topup250({}));
+  assert.match(plain.body, /٢٥٠ نقطة/);
+  assert.doesNotMatch(plain.body, /مكافأة/);
+});
+
 test("a second call that loses the stamp answers already_done and sends no notification", async () => {
   const { client } = happyDb(orderRow(), (q) =>
     q.table === "payment_orders" && q.op === "update" ? { data: [] } : undefined,
