@@ -10,8 +10,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { fakeDb, has, RANKS, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
-import { startCheckoutWith, type CheckoutDeps, type CheckoutInput } from "./checkoutCore.ts";
+import {
+  AUDIENCE_REFUSED_AR,
+  CHECKOUT_FAILED_AR,
+  FOUNDER_ALREADY_MEMBER_AR,
+  FOUNDER_CLOSED_AR,
+  FOUNDER_FULL_AR,
+  FOUNDER_NO_COUPON_AR,
+  startCheckoutWith,
+  type CheckoutDeps,
+  type CheckoutInput,
+} from "./checkoutCore.ts";
 import { FOUNDER_DISCOUNT_FAILED_AR } from "./founderDiscount.ts";
+import { ALREADY_ENTITLED_CODE } from "./alreadyEntitled.ts";
+import { UPGRADE_DOWNGRADE_AR } from "./upgradeProration.ts";
+import { CHECKOUT_CAPTCHA_CODE } from "./checkoutCaptcha.ts";
 
 const NOW = new Date("2027-01-05T08:00:00.000Z");
 const USER = "00000000-0000-0000-0000-00000000u001";
@@ -227,4 +240,167 @@ test("an unreadable seat is 503, never the full price to a founder; a lawyer fou
     assert.equal(inserted(log)!.net_halalas, net, itemId);
     assert.deepEqual(reductions(inserted(log)!), ["founder_discount"], itemId);
   }
+});
+
+// ── buying a founder plan: a seat or no sale ────────────────────────────────
+
+const CLIENT_INPUT = { itemId: "client-founder-2026", billing: "yearly" } as const;
+const BUSINESS_INPUT = { itemId: "business-founder-2026", billing: "yearly" } as const;
+const sale = (id: string, over: Record<string, unknown> = {}) => [
+  { campaign_id: id, state: "open", capacity: 496, active: 3, reserved: 1, seats_left: 492, starts_on: "2026-12-17", ends_on: "2027-01-25", ...over },
+];
+
+/** A founder-plan checkout with the seat RPC answering `answer` (or throwing). */
+async function buy(
+  who: string,
+  what: Partial<CheckoutInput>,
+  opts: DbOpts & { answer?: string | Error; human?: boolean; intentOk?: boolean; over?: FakeHandler } = {},
+) {
+  const { client: admin, log } = db(who, opts, opts.over);
+  const m = moyasar(opts.intentOk ?? true);
+  const reserved: Array<[string, string]> = [];
+  const released: string[] = [];
+  const reply = await startCheckoutWith(
+    {
+      admin,
+      client: m.client,
+      now: () => NOW,
+      ranks: RANKS,
+      verifyHuman: async () => opts.human ?? true,
+      reserveFounderSeat: async (u, o) => {
+        reserved.push([u, o]);
+        if (opts.answer instanceof Error) throw opts.answer;
+        return opts.answer ?? "reserved";
+      },
+      releaseFounderSeat: async (o) => {
+        released.push(o);
+      },
+    },
+    input(what),
+  );
+  return { reply, log, intents: m.intents, reserved, released };
+}
+
+test("acceptance 2: an individual buys the client founder plan at 340.40, with a seat reserved before the payment opens", async () => {
+  const r = await buy("individual", CLIENT_INPUT, { sale: sale("client-founder-2026") });
+  assert.equal(r.reply.status, 200, JSON.stringify(r.reply.body));
+  const o = inserted(r.log)!;
+  assert.deepEqual([o.kind, o.item_id, o.billing, o.net_halalas, o.total_halalas], ["plan", "client-founder-2026", "yearly", 29600, 34040]);
+  assert.deepEqual(reductions(o), [], "its price is the one reduction: nothing else is added");
+  assert.deepEqual(r.reserved, [[USER, NEW_ORDER]]);
+  assert.equal(r.intents[0].amountHalalas, 34040);
+  if (r.reply.status === 200) assert.equal(r.reply.body.saveCard, false, "the card is not kept: the price is for the first year");
+});
+
+test("a company buys the company founder plan at 24,260.40", async () => {
+  const r = await buy("corporate", BUSINESS_INPUT, { sale: sale("business-founder-2026", { capacity: 9, seats_left: 6 }) });
+  assert.equal(r.reply.status, 200, JSON.stringify(r.reply.body));
+  const o = inserted(r.log)!;
+  assert.deepEqual([o.kind, o.item_id, o.net_halalas, o.total_halalas], ["plan", "business-founder-2026", 2109600, 2426040]);
+});
+
+test("only its own account type may buy each: refused before any order", async () => {
+  for (const [who, what] of [
+    ["corporate", CLIENT_INPUT], ["lawyer", CLIENT_INPUT], ["firm", CLIENT_INPUT], ["provider", CLIENT_INPUT],
+    ["individual", BUSINESS_INPUT], ["firm", BUSINESS_INPUT], ["lawyer", BUSINESS_INPUT], ["micro", BUSINESS_INPUT],
+  ] as const) {
+    const r = await buy(who, what, { sale: [...sale("client-founder-2026"), ...sale("business-founder-2026")] });
+    assert.deepEqual(r.reply, { status: 403, body: { error: AUDIENCE_REFUSED_AR } }, `${who} ${what.itemId}`);
+    assert.equal(inserted(r.log), undefined);
+    assert.equal(r.reserved.length, 0);
+  }
+});
+
+test("acceptance 6: no sale before it opens, after it ends, while paused — or before the database knows the campaign (never a 500)", async () => {
+  const cases: Array<[string, DbOpts]> = [
+    ["not open yet", { sale: sale("client-founder-2026", { state: "pre" }) }],
+    ["ended", { sale: sale("client-founder-2026", { state: "ended" }) }],
+    ["paused", { sale: sale("client-founder-2026", { state: "paused" }) }],
+    ["closed (no campaign setting)", { sale: sale("client-founder-2026", { state: "closed" }) }],
+    ["the answer names another campaign only", { sale: sale("business-founder-2026") }],
+    ["the function does not exist yet", { saleErr: "PGRST202" }],
+    ["the function does not exist yet (Postgres)", { saleErr: "42883" }],
+  ];
+  for (const [what, opts] of cases) {
+    const r = await buy("individual", CLIENT_INPUT, opts);
+    assert.deepEqual(r.reply, { status: 410, body: { error: FOUNDER_CLOSED_AR } }, what);
+    assert.equal(inserted(r.log), undefined, `${what}: no order`);
+    assert.equal(r.intents.length, 0, `${what}: no payment`);
+  }
+  const broken = await buy("individual", CLIENT_INPUT, { saleErr: "XX000" });
+  assert.deepEqual(broken.reply, { status: 503, body: { error: CHECKOUT_FAILED_AR } });
+  assert.equal(inserted(broken.log), undefined);
+});
+
+test("the seat decides, not the page: a refused or failed reservation closes the order and opens no payment", async () => {
+  for (const [answer, status, error] of [
+    ["full", 409, FOUNDER_FULL_AR],
+    ["closed", 410, FOUNDER_CLOSED_AR],
+    ["paused", 410, FOUNDER_CLOSED_AR],
+    ["already_member", 409, FOUNDER_ALREADY_MEMBER_AR],
+    ["not_eligible", 403, AUDIENCE_REFUSED_AR],
+    ["something new", 503, CHECKOUT_FAILED_AR],
+  ] as const) {
+    const r = await buy("individual", CLIENT_INPUT, { sale: sale("client-founder-2026"), answer });
+    assert.deepEqual(r.reply, { status, body: { error } }, answer);
+    assert.equal(cancelled(r.log).length, 1, `${answer}: the order is closed`);
+    assert.equal(r.intents.length, 0, `${answer}: no payment`);
+    assert.deepEqual(r.released, [], `${answer}: nothing was reserved`);
+  }
+  const threw = await buy("individual", CLIENT_INPUT, { sale: sale("client-founder-2026"), answer: new Error("22023") });
+  assert.deepEqual(threw.reply, { status: 503, body: { error: CHECKOUT_FAILED_AR } });
+  assert.equal(cancelled(threw.log).length, 1);
+  assert.deepEqual(threw.released, [NEW_ORDER], "a reservation that may have landed is freed");
+  assert.equal(threw.intents.length, 0);
+});
+
+test("a full campaign still asks the database: the buyer may be holding the last seat himself", async () => {
+  const r = await buy("individual", CLIENT_INPUT, { sale: sale("client-founder-2026", { state: "full", seats_left: 0 }) });
+  assert.equal(r.reply.status, 200);
+  assert.equal(r.reserved.length, 1);
+});
+
+test("the payment provider refuses: the order is closed and the seat is free again", async () => {
+  const r = await buy("individual", CLIENT_INPUT, { sale: sale("client-founder-2026"), intentOk: false });
+  assert.equal(r.reply.status, 503);
+  assert.equal(cancelled(r.log).length, 1);
+  assert.deepEqual(r.released, [NEW_ORDER]);
+});
+
+test("no code and no robot on a founder plan: refused before anything is read", async () => {
+  const code = await buy("individual", { ...CLIENT_INPUT, couponCode: "OFFER" }, { sale: sale("client-founder-2026"), coupon: COUPON(25) });
+  assert.deepEqual(code.reply, { status: 400, body: { error: FOUNDER_NO_COUPON_AR } });
+  assert.equal(code.log.length, 0);
+  const robot = await buy("individual", CLIENT_INPUT, { sale: sale("client-founder-2026"), human: false });
+  assert.equal(robot.reply.status, 403);
+  assert.equal((robot.reply.body as { code?: string }).code, CHECKOUT_CAPTCHA_CODE);
+  assert.equal(robot.log.length, 0);
+});
+
+test("an active plan is never lost or given twice", async () => {
+  // a paid ind-ai that runs: the founder year is sold at its own price, no credit, and starts after it (the grant stacks)
+  const paid = await buy("individual", CLIENT_INPUT, {
+    sale: sale("client-founder-2026"),
+    subs: [IND_AI],
+    orders: [{ id: "ord-ai", user_id: USER, kind: "plan", item_id: "ind-ai", status: "paid", live: true, net_halalas: 36500, metadata: {} }],
+  });
+  assert.equal(paid.reply.status, 200, JSON.stringify(paid.reply.body));
+  assert.equal(inserted(paid.log)!.net_halalas, 29600);
+  assert.equal("proration" in inserted(paid.log)!.metadata, false);
+
+  // the same plan given free (a code, the admin): what an ind-ai buyer is told today
+  const free = await buy("individual", CLIENT_INPUT, {
+    sale: sale("client-founder-2026"),
+    subs: [{ ...IND_AI, metadata: { source: "admin_grant" } }],
+  });
+  assert.equal(free.reply.status, 409);
+  assert.equal((free.reply.body as { code?: string }).code, ALREADY_ENTITLED_CODE);
+  assert.equal(inserted(free.log), undefined);
+
+  // a company on a higher plan: refused before any order
+  const higher = await buy("corporate", BUSINESS_INPUT, {
+    sale: sale("business-founder-2026", { capacity: 9, seats_left: 9 }),
+    subs: [{ ...IND_AI, plan_id: "corporate-corp", tier: "corp" }],
+  });
+  assert.deepEqual(higher.reply, { status: 409, body: { error: UPGRADE_DOWNGRADE_AR } });
 });
