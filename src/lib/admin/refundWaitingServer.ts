@@ -8,16 +8,16 @@
  *
  * «Refused» is decided by the rule fulfilment already uses: licenceHoldFor() ===
  * "review" for a plan (rejected or suspended, a firm's licence for a firm, his own
- * for a lawyer); a founder seat's lawyer licence rejected. A failed read is null,
- * never «nothing waits». Server-only; never throws.
+ * for a lawyer); a founder seat's lawyer licence rejected or suspended. A failed
+ * read is null, never «nothing waits». Takes the service client; never throws.
+ * Relative imports so node --test can run it (refundWaitingServer.test.ts).
  */
-import "server-only";
-import type { createServiceClient } from "@/lib/supabase/server";
-import { resolveItem } from "@/lib/payments/catalog";
-import { licenceHoldFor } from "@/lib/payments/heldPlanActivation";
-import { HELD_REFUND_MARKS } from "./refundWaiting";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { resolveItem } from "../payments/catalog.ts";
+import { licenceHoldFor } from "../payments/heldPlanActivation.ts";
+import { HELD_REFUND_MARKS } from "./refundWaiting.ts";
 
-type Svc = Awaited<ReturnType<typeof createServiceClient>>;
+type Svc = SupabaseClient;
 
 export interface HeldOrderRow {
   id: string;

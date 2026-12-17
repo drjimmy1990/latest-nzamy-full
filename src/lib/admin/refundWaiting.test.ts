@@ -107,6 +107,9 @@ test("review M-2 and L-1: the reviewer is told what waits and what was not recor
   assert.ok(notice > route.indexOf("const memberHeldPlans ="), "after the settlement");
   assert.ok(route.includes("${moneyOwed ? ` ${REJECTION_MONEY_WAITS_AR}` : \"\"}"));
   assert.ok(route.indexOf('title: "تم اعتماد حسابك"') < route.indexOf("const refundWaits ="), "the approval notice keeps its place");
+  // moved later, it must still be reached: nothing returns between the status update and it
+  const between = route.slice(route.lastIndexOf("if (!updated) {", notice), notice);
+  assert.equal(between.slice(between.indexOf("\n  }\n")).match(/\breturn\b/g), null, "no early return before the rejection notice");
 });
 
 test("the orders page: what waits is read on its own, oldest first, and executed by the super admin in one click", () => {
