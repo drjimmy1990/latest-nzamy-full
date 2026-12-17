@@ -145,6 +145,15 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
       );
     }
 
+    // r30 G1: a removed member (he may have left himself) comes back only by a
+    // new invitation and his own answer (20270119_50 holds the same rule).
+    if (existing.status === "removed" && status !== undefined && status !== "removed") {
+      return NextResponse.json(
+        { error: "أُزيل هذا العضو من الفريق. أرسل له دعوة جديدة، ويعود بعد أن يقبلها بنفسه." },
+        { status: 409 },
+      );
+    }
+
     const patch: Record<string, unknown> = {};
     if (role !== undefined) patch.role = role;
     if (status !== undefined) patch.status = status;
