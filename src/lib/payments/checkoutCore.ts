@@ -232,6 +232,7 @@ import type { LicenceFacts } from "./licenceGate.ts";
 import {
   callbackUrlFor,
   cancelOrderAfterIntentCancel,
+  FOUNDER_SEAT_HOLD_MS,
   intentDescription,
   NOT_FOR_SALE_AR,
   ordersToSupersede,
@@ -1105,6 +1106,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
       },
       callbackUrl,
       expiresAt: intent.data.expiresAt,
+      // review H1: the form renews the hold before it can end (intentNeedsRefresh)
+      ...(needsSeat ? { seatHoldMs: FOUNDER_SEAT_HOLD_MS } : {}),
     },
   };
 }

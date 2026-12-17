@@ -28,6 +28,7 @@ import { FOUNDER_DISCOUNT_FAILED_AR } from "./founderDiscount.ts";
 import { ALREADY_ENTITLED_CODE } from "./alreadyEntitled.ts";
 import { UPGRADE_DOWNGRADE_AR } from "./upgradeProration.ts";
 import { CHECKOUT_CAPTCHA_CODE } from "./checkoutCaptcha.ts";
+import { FOUNDER_SEAT_HOLD_MS } from "./checkoutRules.ts";
 
 const NOW = new Date("2027-01-05T08:00:00.000Z");
 const USER = "00000000-0000-0000-0000-00000000u001";
@@ -293,6 +294,8 @@ test("acceptance 2: an individual buys the client founder plan at 340.40, with a
   assert.deepEqual(r.reserved, [[USER, NEW_ORDER]]);
   assert.equal(r.intents[0].amountHalalas, 34040);
   if (r.reply.status === 200) assert.equal(r.reply.body.saveCard, false, "the card is not kept: the price is for the first year");
+  // review H1: the form learns how long the seat is held, so it renews the hold before it can end
+  if (r.reply.status === 200) assert.equal(r.reply.body.seatHoldMs, FOUNDER_SEAT_HOLD_MS);
 });
 
 test("a company buys the company founder plan at 24,260.40", async () => {
@@ -389,6 +392,7 @@ test("an active plan is never lost or given twice", async () => {
   });
   assert.equal(paid.reply.status, 200, JSON.stringify(paid.reply.body));
   assert.equal(inserted(paid.log)!.net_halalas, 29600);
+  assert.equal(paid.reply.status === 200 && paid.reply.body.seatHoldMs, FOUNDER_SEAT_HOLD_MS);
   assert.equal("proration" in inserted(paid.log)!.metadata, false);
 
   // the same plan given free (a code, the admin): what an ind-ai buyer is told today
