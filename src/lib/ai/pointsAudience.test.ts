@@ -48,7 +48,7 @@ test("a top-up is offered only where a tool the account may run is open today", 
     assert.equal(offersTopup(t, liveOnly("quick-answer")), false, `${t}: unknown tier`);
     assert.equal(offersTopup(t, liveOnly("quick-answer"), "corp"), true, `${t} on a plan that opens it`);
   }
-  for (const t of ["lawyer", "firm", "admin"]) assert.equal(offersTopup(t, null), true, t);
+  for (const t of ["lawyer", "firm"]) assert.equal(offersTopup(t, null), true, t);
 });
 
 test("the table: every account type once, only the tools open today, with the registry's price", () => {

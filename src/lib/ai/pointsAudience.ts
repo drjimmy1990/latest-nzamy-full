@@ -59,12 +59,12 @@ export function pointToolsFor(userType: string | null | undefined, practiceKind?
 
 /**
  * May a screen offer this account a top-up? Yes when at least one tool it may
- * run on its own plan takes points today. A lawyer, a firm and the staff always
- * have tools, so a failed read does not hide their button; for any other type an
- * unknown answer offers nothing.
+ * run on its own plan takes points today. A lawyer and a firm always have
+ * tools, so a failed read does not hide their button; for any other type (the
+ * staff run without points) an unknown answer offers nothing.
  */
 export function offersTopup(userType: string | null | undefined, live: LiveTools, tier?: string | null): boolean {
-  if (userType === "lawyer" || userType === "firm" || userType === "admin") return true;
+  if (userType === "lawyer" || userType === "firm") return true;
   if (live === null) return false;
   return roleTools(userType).some((id) => live[id] === true && (!needsLibraryPlan(id, userType) || LIBRARY_AI_TIERS.has(tier ?? "")));
 }
