@@ -140,13 +140,13 @@ export default function PdfMarginsEditor({ scope, file, initial, busy, saveLabel
           ) : (
             <>
               {inlinePdf ? (
-                <iframe src={`${preview.url}#toolbar=0&navpanes=0&view=Fit`} title="معاينة صفحة على ورقك المروّس" className={`h-[460px] w-full rounded-lg border bg-white ${line}`} />
+                <iframe src={`${preview.url}#toolbar=0&navpanes=0&view=Fit`} title="معاينة صفحة على ورقك المروّس" className={`h-[460px] w-full rounded-lg border ${line}`} />
               ) : (
-                // The shape of the page here; the page itself through the link below.
-                <div aria-hidden="true" className="relative mx-auto w-40 overflow-hidden rounded border border-zinc-300 bg-white" style={{ aspectRatio: `${A4_MM.width} / ${A4_MM.height}` }}>
+                // The shape of the page here; the page itself through the link below. Paper: white in both themes, inline like LetterheadSheet.
+                <div aria-hidden="true" className="relative mx-auto w-40 overflow-hidden rounded" style={{ aspectRatio: `${A4_MM.width} / ${A4_MM.height}`, background: "#FFFFFF", border: "1px solid #D1D5DB", color: "#4B5563" }}>
                   <div className="absolute inset-x-0 top-0 border-b border-dashed border-red-400 bg-[#C8A762]/30" style={{ height: share(topMm ?? start.topMm) }} />
                   <div className="absolute inset-x-0 bottom-0 border-t border-dashed border-red-400 bg-[#C8A762]/30" style={{ height: share(bottomMm ?? start.bottomMm) }} />
-                  <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold text-zinc-600">نص المستند</span>
+                  <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold">نص المستند</span>
                 </div>
               )}
               <p className={`mt-2 text-[11px] leading-5 ${ts}`}>الخطان المتقطعان هما حدّا الكتابة، ولا يظهران في ملفاتك.</p>
