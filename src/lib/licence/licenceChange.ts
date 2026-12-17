@@ -60,6 +60,40 @@ export function licenceReviewUpdate(row: LicenceRow | null, next: string | null,
   };
 }
 
+export const LICENCE_NOT_SAVED_AR =
+  "حُفظت بقية التعديلات، ولم يُحفظ رقم الترخيص الآن لتعذّر التحقق من رقمك الحالي. أعد الحفظ بعد قليل.";
+
+export interface LicenceSavePlan {
+  /** The ordinary write of the profile, without the number when it goes to review or is held back. */
+  sessionUpdates: Record<string, unknown>;
+  /** The review write, made by itself after the rest succeeded; null when none is needed. */
+  review: Record<string, unknown> | null;
+  /** The row could not be read: the number is left as it is, the rest is saved. */
+  licenceSkipped: boolean;
+}
+
+/**
+ * After review (release 30): a failed read of his own row no longer refuses the
+ * whole save, and the review is never written before the rest succeeded.
+ */
+export function licenceSavePlan(
+  updates: Record<string, unknown>,
+  row: LicenceRow | null,
+  readFailed: boolean,
+  nowIso: string,
+): LicenceSavePlan {
+  const hasNumber = "license_number" in updates;
+  const withoutNumber = () => {
+    const rest = { ...updates };
+    delete rest.license_number;
+    return rest;
+  };
+  if (readFailed) return { sessionUpdates: withoutNumber(), review: null, licenceSkipped: hasNumber };
+  const next = typeof updates.license_number === "string" ? updates.license_number : null;
+  const review = hasNumber ? licenceReviewUpdate(row, next, nowIso) : null;
+  return { sessionUpdates: review ? withoutNumber() : { ...updates }, review, licenceSkipped: false };
+}
+
 /** The review queue's line: the number the account was approved with before, or null. */
 export function previousLicenceLineAr(metadata: unknown): string | null {
   const last = licenceHistoryOf(metadata).at(-1);
