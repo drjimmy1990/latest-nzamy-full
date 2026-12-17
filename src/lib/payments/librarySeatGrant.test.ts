@@ -120,3 +120,52 @@ test("an ordinary firm plan makes no seat", async () => {
   assert.deepEqual(r, { ok: true, alreadyEntitled: false });
   assert.equal(fulfils(log).length, 0);
 });
+
+/** A stateful fake: the grant's own period is what the order's row then reads; fulfil answers in turn. */
+function statefulDb(active: Array<{ id: string; tier: string; current_period_end: string }>, fulfilAnswers: string[]) {
+  let row: { current_period_start: string; current_period_end: string } | null = null;
+  let turn = 0;
+  return fakeDb((q) => {
+    if (q.table === "subscriptions" && q.op === "select" && has(q, "eq", "metadata->>order_id")) {
+      return { data: row ? [{ id: "sub-1", ...row }] : [] };
+    }
+    if (q.table === "subscriptions" && q.op === "select") return { data: active.map((a) => ({ ...a, status: "active" })) };
+    if (q.table === "grant_plan_subscription") {
+      const p = q.payload as { p_period_start: string; p_period_end: string };
+      row = { current_period_start: p.p_period_start, current_period_end: p.p_period_end };
+      return { data: { inserted: true, current_period_end: p.p_period_end } };
+    }
+    if (q.table === "library_seat_fulfil") return { data: fulfilAnswers[Math.min(turn++, fulfilAnswers.length - 1)] };
+    return { data: null };
+  });
+}
+
+test("retry: a seat step that failed after the plan was granted makes the seats on the sweep's next try (never a refund review)", async () => {
+  const { client, log } = statefulDb([], ["no_entity", "created"]);
+  const deps = { admin: client, grantLibrary: noLibrary, ranks: RANKS };
+  const first = await grantPurchase(deps, bundleOrder("firm-bundle-5", "yearly"), { now: NOW });
+  assert.equal(first.ok, false);
+  const second = await grantPurchase(deps, bundleOrder("firm-bundle-5", "yearly"), { now: new Date(NOW.getTime() + 600_000) });
+  assert.deepEqual(second, { ok: true, alreadyEntitled: false });
+  assert.equal(log.filter((q) => q.table === "grant_plan_subscription").length, 1, "the plan is granted once");
+  const calls = fulfils(log);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].payload, calls[0].payload, "the same seats for the same period");
+});
+
+test("a firm already on firm-basic: the bundle follows its plan (stacked after it) and the seat takes the bundle's own period", async () => {
+  const runningEnd = "2027-03-05T08:00:00.000Z";
+  const { client, log } = statefulDb([{ id: "old", tier: "corp", current_period_end: runningEnd }], ["created"]);
+  const r = await grantPurchase({ admin: client, grantLibrary: noLibrary, ranks: RANKS }, bundleOrder("firm-bundle-5", "quarterly"), { now: NOW });
+  assert.deepEqual(r, { ok: true, alreadyEntitled: false });
+  const p = fulfils(log)[0].payload as { p_starts: string; p_ends: string };
+  assert.equal(p.p_starts, runningEnd, "the seat starts when the bundle's quarter starts");
+  assert.equal(p.p_ends, "2027-06-05T08:00:00.000Z");
+});
+
+test("a firm on firm-enterprise buying the 5-seat bundle: nothing granted, no seat, the order goes to refund review", async () => {
+  const { client, log } = statefulDb([{ id: "big", tier: "enterprise", current_period_end: "2027-12-01T00:00:00.000Z" }], ["created"]);
+  const r = await grantPurchase({ admin: client, grantLibrary: noLibrary, ranks: RANKS }, bundleOrder("firm-bundle-5", "yearly"), { now: NOW });
+  assert.deepEqual(r, { ok: true, alreadyEntitled: true });
+  assert.equal(fulfils(log).length, 0);
+});
