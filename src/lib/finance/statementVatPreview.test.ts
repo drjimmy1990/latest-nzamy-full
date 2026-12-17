@@ -36,7 +36,8 @@ test("an invalid number, an unread or unavailable issuer: no figure, no issue", 
 
 test("the confirm box draws the three amounts and waits for the issuer", () => {
   const src = readFileSync(join(SRC, "components/dashboard/financeLedger/FeeStatementView.tsx"), "utf8");
-  assert.match(src, /statementConvertPreview\(s\.totalHalalas, issuer\)/);
+  // owner v9, rule ح٢: what was paid in the client's name stays outside the taxable amount
+  assert.match(src, /statementConvertPreview\(s\.totalHalalas, issuer, s\.onBehalfTotalHalalas\)/);
   assert.match(src, /الأتعاب قبل الضريبة/);
   assert.match(src, /الإجمالي المستحق على الموكّل/);
   assert.match(src, /disabled=\{converting \|\| !read\.invoiceClientId \|\| preview\.kind !== "ready"\}/);

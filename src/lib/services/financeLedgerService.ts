@@ -6,7 +6,8 @@
  * «تحويل إلى فاتورة» uses the invoice call that already exists
  * (POST /api/v1/lawyer/finance — owned by the invoice batch, not changed
  * here) with an idempotency key derived from the statement's lines, then
- * stamps the lines with the invoice id.
+ * stamps the hours with the invoice id; the expenses are read, checked and
+ * stamped by the invoice call itself (owner v9, rule ح٢).
  */
 
 import { apiGet, apiMutate } from "@/lib/services/api";
@@ -14,7 +15,7 @@ import { isDemoMode } from "@/lib/runtimeMode";
 import type {
   ExpenseDto, FeeStatement, TimeDto, TrustDto,
 } from "@/lib/financeLedger/financeLedgerRules";
-import { statementIdempotencyKey, statementInvoiceDescription } from "@/lib/financeLedger/financeLedgerRules";
+import { statementIdempotencyKey, statementInvoiceDescription, statementIssueBlock } from "@/lib/financeLedger/financeLedgerRules";
 import { financeErrorAr } from "@/lib/finance/financeErrorAr";
 
 export interface ListFilter {
@@ -129,6 +130,8 @@ export async function convertStatementToInvoice(read: FeeStatementRead): Promise
   const s = read.statement;
   const lines = [...s.timeLines, ...s.expenseLines];
   if (!read.invoiceClientId) throw new Error("لا موكل مرتبط بهذا البيان — اربط القضية ببطاقة موكل أولاً.");
+  const block = statementIssueBlock(s);
+  if (block) throw new Error(block);
   if (lines.length === 0 || s.totalHalalas <= 0) throw new Error("لا مبالغ في البيان لإصدار بيان أتعاب بها.");
   const subject = read.subject.caseTitle ?? read.subject.clientName ?? "موكل";
   let created: { data: { id: string } };
@@ -141,6 +144,7 @@ export async function convertStatementToInvoice(read: FeeStatementRead): Promise
       caseTitle: read.subject.caseTitle ?? undefined,
       description: statementInvoiceDescription(s, subject),
       feeType: "full",
+      expenseIds: s.expenseLines.length ? s.expenseLines.map((l) => l.id) : undefined,
     });
   } catch (err) {
     // The invoice function (20261124_40) issues only for the case's assignee
@@ -153,16 +157,17 @@ export async function convertStatementToInvoice(read: FeeStatementRead): Promise
   }
   const invoiceId = String(created?.data?.id ?? "");
   if (!invoiceId) throw new Error("صدر بيان الأتعاب لكن لم يصل رقمه — افتح «إدارة بيانات الأتعاب» للتحقق قبل إعادة المحاولة.");
+  const requested = lines.length;
+  if (s.timeLines.length === 0) return { invoiceId, stamped: requested, requested };
   const stamped = await apiMutate<{ data: { time: number; expenses: number; requested: number } }>(
     "/api/v1/lawyer/fee-statement/billed",
     "POST",
     {
       paymentId: invoiceId,
       timeIds: s.timeLines.map((l) => l.id),
-      expenseIds: s.expenseLines.map((l) => l.id),
     },
   );
-  return { invoiceId, stamped: stamped.data.time + stamped.data.expenses, requested: stamped.data.requested };
+  return { invoiceId, stamped: stamped.data.time + s.expenseLines.length, requested };
 }
 
 // ── pomodoro sessions (the existing timer) → time entries ──

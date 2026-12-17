@@ -5,19 +5,29 @@
  * spent for a case and/or a client card — category, amount, date, billable,
  * and a receipt (JPG / PNG / WEBP / PDF, ≤ 5 MB) kept in the private documents
  * storage. No delete: «إلغاء» with a reason.
+ *
+ * Owner v9 (16 Dec 2026), rule ح٢: an expense charged to the client is either
+ * a supplier's, charged on, or money paid in the client's own name. The writer
+ * may say which when he records it; left open, it waits here for the firm's
+ * accountant (the server says who: `canClassify`), and no statement bills it.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRiyadhToday } from "@/hooks/useRiyadhToday";
 import { Receipt, Plus, ArrowClockwise, Paperclip, Eye } from "@phosphor-icons/react";
 import {
-  EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL_AR, sarToHalalas, type ExpenseCategory, type ExpenseDto,
+  EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL_AR, RECHARGE_KIND_HINT_AR, RECHARGE_KIND_LABEL_AR, sarToHalalas,
+  type ExpenseCategory, type ExpenseDto, type RechargeKind,
 } from "@/lib/financeLedger/financeLedgerRules";
 import { LICENCE_ACCEPT } from "@/lib/services/licenceUpload";
 import { createExpense, listExpenses, patchExpense, receiptUrl, uploadExpenseReceipt } from "@/lib/services/financeLedgerService";
 import { openPendingTab } from "@/lib/ui/pendingTab";
 import { PickersNotice, TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
+
+const KINDS: RechargeKind[] = ["supplier_recharge", "paid_on_behalf"];
+/** Charged to the client, still open, and nobody has said which kind it is. */
+const needsKind = (r: ExpenseDto) => r.billable && !r.voided && !r.billed && r.rechargeKind === null;
 
 export default function ExpensesPanel({ isDark, caseId, compact = false, readOnly = false }: { isDark: boolean; caseId?: string; compact?: boolean; /** Free side (A-11): the rows stay readable; adding, voiding and receipts are refused by the server, so they are not offered. */ readOnly?: boolean }) {
   const t = themeCls(isDark);
@@ -42,6 +52,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
       all: live.reduce((s, r) => s + r.amountHalalas, 0),
       billableOpen: live.filter((r) => r.billable && !r.billed).reduce((s, r) => s + r.amountHalalas, 0),
       billed: live.filter((r) => r.billed).reduce((s, r) => s + r.amountHalalas, 0),
+      unclassified: live.filter(needsKind).length,
     };
   }, [rows]);
 
@@ -55,6 +66,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
   const [fDesc, setFDesc] = useState("");
   const [fAmount, setFAmount] = useState("");
   const [fBillable, setFBillable] = useState(true);
+  const [fKind, setFKind] = useState<RechargeKind | "">("");
   const [fFile, setFFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -76,6 +88,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
         description: fDesc,
         amountHalalas: amount,
         billable: fBillable,
+        rechargeKind: fBillable && fKind ? fKind : undefined,
       });
       if (fFile) {
         try {
@@ -86,7 +99,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
         }
       }
       setRows((prev) => [row, ...(prev ?? [])]);
-      setFDesc(""); setFAmount(""); setFFile(null);
+      setFDesc(""); setFAmount(""); setFFile(null); setFKind("");
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "تعذّر حفظ المصروف.");
     } finally {
@@ -105,6 +118,17 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
       setVoidId(null);
     } catch (err) {
       setRowError(err instanceof Error ? err.message : "تعذّر إلغاء المصروف.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+  const classify = async (id: string, rechargeKind: RechargeKind) => {
+    setBusyId(id); setRowError(null);
+    try {
+      const row = await patchExpense(id, { rechargeKind });
+      setRows((prev) => (prev ?? []).map((r) => (r.id === id ? row : r)));
+    } catch (err) {
+      setRowError(err instanceof Error ? err.message : "تعذّر تصنيف المصروف.");
     } finally {
       setBusyId(null);
     }
@@ -157,6 +181,12 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
         </div>
       )}
 
+      {totals.unclassified > 0 && (
+        <p className={`mt-3 ${t.warn}`}>
+          {totals.unclassified.toLocaleString("ar-SA")} من المصروفات المحمّلة على الموكّل بلا تصنيف، فلا تدخل في بيان أتعاب حتى يصنّفها محاسب المكتب. {RECHARGE_KIND_HINT_AR}
+        </p>
+      )}
+
       {formOpen && !readOnly && (
         <form onSubmit={submit} className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl p-3 ${isDark ? "bg-white/[0.03]" : "bg-slate-50"}`}>
           <TargetFields isDark={isDark} pickers={pickers} caseId={fCase} clientId={fClient} onCase={setFCase} onClient={setFClient} fixedCase={!!caseId} />
@@ -185,6 +215,16 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
           <label className={`flex items-center gap-2 text-[12px] ${t.text}`}>
             <input type="checkbox" checked={fBillable} onChange={(e) => setFBillable(e.target.checked)} /> يُحمَّل على الموكل (قابل للفوترة)
           </label>
+          {fBillable && (
+            <div className="sm:col-span-2">
+              <label className={t.label} htmlFor="expense-kind">كيف يُحمَّل على الموكّل؟</label>
+              <select id="expense-kind" className={t.input} value={fKind} onChange={(e) => setFKind(e.target.value as RechargeKind | "")}>
+                <option value="">غير محدد — يراجعه محاسب المكتب</option>
+                {KINDS.map((k) => <option key={k} value={k}>{RECHARGE_KIND_LABEL_AR[k]}</option>)}
+              </select>
+              <p className={`mt-1 text-[11px] ${t.muted}`}>{RECHARGE_KIND_HINT_AR}</p>
+            </div>
+          )}
           <div className="sm:col-span-2">
             <button type="submit" className={t.primary} disabled={saving}>{saving ? "جارٍ الحفظ…" : "حفظ المصروف"}</button>
           </div>
@@ -214,13 +254,15 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
                     {r.clientName ? ` · ${r.clientName}` : ""}
                     {!r.mine && r.writerName ? ` · سجّله ${r.writerName}` : ""}
                   </p>
+                  {!r.voided && r.billable && r.rechargeKind && <p className={`text-[11px] ${t.muted}`}>{RECHARGE_KIND_LABEL_AR[r.rechargeKind]}</p>}
                   {r.voided && r.voidReason && <p className={`text-[11px] ${t.muted}`}>سبب الإلغاء: {r.voidReason}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`text-[13px] font-bold ${t.title}`}>{sar(r.amountHalalas)}</span>
                   {r.voided ? <span className={t.chip("red")}>ملغى</span>
                     : r.billed ? <span className={t.chip("green")}>مفوتر</span>
-                    : !r.billable ? <span className={t.chip("gray")}>على المكتب</span> : null}
+                    : !r.billable ? <span className={t.chip("gray")}>على المكتب</span>
+                    : needsKind(r) ? <span className={t.chip("amber")}>يحتاج تصنيف المحاسب</span> : null}
                   {r.hasReceipt && (
                     <button type="button" className={t.ghost} onClick={() => view(r.id)}><Eye size={13} /> الإيصال</button>
                   )}
@@ -236,6 +278,16 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
                   )}
                 </div>
               </div>
+              {!readOnly && r.canClassify && r.billable && !r.voided && !r.billed && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {KINDS.filter((k) => k !== r.rechargeKind).map((k) => (
+                    <button key={k} type="button" className={t.ghost} disabled={busyId === r.id} onClick={() => void classify(r.id, k)}
+                      aria-label={`تصنيف «${r.description}»: ${RECHARGE_KIND_LABEL_AR[k]}`}>
+                      {RECHARGE_KIND_LABEL_AR[k]}
+                    </button>
+                  ))}
+                </div>
+              )}
               {voidId === r.id && <VoidBox isDark={isDark} busy={busyId === r.id} onCancel={() => setVoidId(null)} onConfirm={(reason) => doVoid(r.id, reason)} />}
             </li>
           ))}
