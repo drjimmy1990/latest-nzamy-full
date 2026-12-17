@@ -55,6 +55,19 @@ import { FOUNDER_TERMS_VERSION } from "@/lib/founder/founderTerms";
 import { isFounderPlanCampaignId } from "@/lib/membership/founderCampaigns";
 import { founderPlanCheckoutOpen, readFounderPlanSeats } from "@/lib/membership/founderPlanSale";
 import { checkoutCarry } from "@/lib/payments/checkoutCarry";
+import {
+  LIBRARY_SEATS_BAD_COUNT_AR,
+  LIBRARY_SEATS_NO_ENTITY_AR,
+  LIBRARY_SEATS_READ_FAILED_AR,
+  LIBRARY_SEATS_UNAVAILABLE_AR,
+  itemMakesSeats,
+  librarySeatCheckoutNotes,
+  parseSeatCountQuery,
+  quoteLibrarySeatsOrder,
+  readSeatEntity,
+  readSeatsHeld,
+} from "@/lib/payments/librarySeatCheckout";
+import { LIBRARY_SEAT_ABOVE_MAX_AR } from "@/lib/pricing/librarySeats";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, GATED_LIBRARY_PLAN_REFS } from "@/lib/library/pointsGate";
@@ -164,7 +177,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   const initialCoupon = normalizeCouponCode(typeof sp.coupon === "string" ? sp.coupon : null);
   // Owner v9 (16 Dec 2026, file 10 §4): the campaign's name and the page he came from, kept through the sign-in redirect
   const carry = checkoutCarry(sp);
-  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}${carry.query}`;
+  // release 30 (track B): extra named library seats — the count from the link; the price is the server's (below)
+  const seatCount = item.kind === "seats" ? parseSeatCountQuery(sp.seats) : null;
+  if (item.kind === "seats" && seatCount === null) return <Notice title={LIBRARY_SEATS_BAD_COUNT_AR} />;
+  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${seatCount ? `&seats=${seatCount}` : ""}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}${carry.query}`;
 
   const supabase = await createClient();
   const {
@@ -220,6 +236,29 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     lawsOfferStage = gate.stage;
   }
   if (profile && !buyerAllowed(item, userType)) return <Notice title={AUDIENCE_REFUSED_AR} />;
+  // release 30 (track B): seats and firm bundles need the buyer's entity, as the POST reads it (checkoutCore 2s);
+  // extra seats are priced from the positions it holds. A failed read shows a notice, never a figure.
+  let seatEntityKind: string | null = null;
+  let seatPriced: Extract<ReturnType<typeof quoteLibrarySeatsOrder>, { ok: true }> | null = null;
+  if (itemMakesSeats(item)) {
+    const seatSvc = await createServiceClient();
+    const entity = await readSeatEntity(seatSvc, user.id);
+    if (!entity.ok) return <Notice title={entity.missing ? LIBRARY_SEATS_UNAVAILABLE_AR : LIBRARY_SEATS_READ_FAILED_AR} />;
+    if (!entity.entity || (item.kind !== "seats" && entity.entity.kind !== "firm")) return <Notice title={LIBRARY_SEATS_NO_ENTITY_AR} />;
+    seatEntityKind = entity.entity.kind;
+    if (item.kind === "seats") {
+      const held = await readSeatsHeld(seatSvc, entity.entity);
+      if (held === null) return <Notice title={LIBRARY_SEATS_READ_FAILED_AR} />;
+      const vatNow = await readVatRegistered(seatSvc).catch(() => null);
+      const seatQuote = quoteLibrarySeatsOrder(held, seatCount, undefined, vatPercentFor(vatNow === true));
+      if (!seatQuote.ok) {
+        return seatQuote.reason === "above_online_max"
+          ? <Notice title={LIBRARY_SEAT_ABOVE_MAX_AR} action={{ href: "/contact", label: "تواصل معنا" }} />
+          : <Notice title={LIBRARY_SEATS_BAD_COUNT_AR} />;
+      }
+      seatPriced = seatQuote;
+    }
+  }
   // Owner v9 (16 Dec 2026): a founder plan's own sale, as the POST reads it
   // (checkoutCore step 2f). A failed read shows the form: the POST refuses.
   if (isFounderPlan(item) && isFounderPlanCampaignId(item.founderCampaign)) {
@@ -266,7 +305,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   const vatRegistered = await readVatRegistered(await createServiceClient()).catch(() => null);
   const priced = lawsOfferStage
     ? quoteLawsOffer(lawsOfferStage, undefined, vatPercentFor(vatRegistered === true))
-    : quote(item.id, parsed.billing, undefined, new Date(), vatPercentFor(vatRegistered === true));
+    : seatPriced
+      ? seatPriced.quote
+      : quote(item.id, parsed.billing, undefined, new Date(), vatPercentFor(vatRegistered === true));
   let listed = priced.ok ? priced.netHalalas : item.prices[parsed.billing];
   let launchList = priced.ok && priced.launch ? priced.launch.listNetHalalas : null;
   // l11 O7 (register 49, founder terms ١٢): a top-up bought by a holder of a
@@ -309,11 +350,15 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       console.warn("[checkout] reading the library grants for the start date threw");
     }
   }
-  const itemNotes = checkoutItemNotes(item, {
-    libraryMinPoints,
-    libraryQuestionPoints: aiToolPointRange("library-assistant")[1],
-    billing: parsed.billing,
-  });
+  const itemNotes = [
+    ...checkoutItemNotes(item, {
+      libraryMinPoints,
+      libraryQuestionPoints: aiToolPointRange("library-assistant")[1],
+      billing: parsed.billing,
+    }),
+    // release 30 (track B): positions and prices, the seat's period, OWN16-15's notice before paying
+    ...librarySeatCheckoutNotes(item, { billing: parsed.billing, entityKind: seatEntityKind, lines: seatPriced?.lines }),
+  ];
   // l18 (٢٣٩): a pending licence — the plan activates after the approval
   const notes = licenceHeldNote ? [licenceHeldNote, ...itemNotes] : itemNotes;
 
@@ -500,7 +545,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
           {/* v3 §8 (12-11): keyed on the item and billing only — the form writes its own
               code to `coupon=`, and a new code from a link is a new prop it previews */}
           <MoyasarCheckout
-            key={`${parsed.itemId}|${parsed.billing}`}
+            key={`${parsed.itemId}|${parsed.billing}|${seatCount ?? ""}`}
             itemId={parsed.itemId}
             billing={parsed.billing}
             couponsEnabled={couponFieldShown(item, couponsReady)}
@@ -509,6 +554,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             captchaRequired={item.kind === "membership" || isFounderPlan(item)}
             refusedAr={upgradeRefusal}
             freeActivationNotes={{ trial: trialNote, code: freeCodeNote }}
+            seatCount={seatCount}
           />
         </div>
 

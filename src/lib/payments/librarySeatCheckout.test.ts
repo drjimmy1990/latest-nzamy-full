@@ -245,3 +245,66 @@ test("wiring: the checkout route hands the parsed seat count to startCheckoutWit
   const route = readFileSync(new URL("../../app/api/v1/payments/checkout/route.ts", import.meta.url), "utf8");
   assert.match(route, /seatCount: parsed\.seatCount \?\? null,/);
 });
+
+test("never free: the 0 SAR activation and a free-plan code refuse a firm bundle; no code field for seats", async () => {
+  const { activateFullDiscountWith } = await import("./freeActivationCore.ts");
+  const { couponFieldShown } = await import("./checkoutView.ts");
+  const { PAYABLE_ITEMS } = await import("./catalog.ts");
+  const { fakeDb: fdb, RANKS: ranks } = await import("./fakeDb.test-helper.ts");
+  for (const id of ["firm-bundle-5", "firm-bundle-15"]) {
+    const { client, log } = fdb(() => ({ data: null }));
+    const r = await activateFullDiscountWith({ admin: client, ranks }, {
+      userId: "u1", coupon: { id: "c1", code: "FREE100" }, item: PAYABLE_ITEMS[id], billing: "yearly",
+      listNetHalalas: PAYABLE_ITEMS[id].prices.yearly!, now: new Date("2027-01-05T08:00:00Z"),
+    });
+    assert.equal(r.status, 400, id);
+    assert.equal(log.length, 0, `${id}: nothing read or written`);
+  }
+  assert.equal(couponFieldShown(PAYABLE_ITEMS["library-seats"], true), false);
+  assert.equal(couponFieldShown(PAYABLE_ITEMS["firm-bundle-5"], true), true, "a partial code listing the bundle still applies");
+  const { readFileSync } = await import("node:fs");
+  const redeem = readFileSync(new URL("./couponRedeemCore.ts", import.meta.url), "utf8");
+  assert.match(redeem, /item\.kind === "plan" && !!item\.tier && !item\.namedLibrarySeats/);
+});
+
+test("checkout page: the seat count from the link, the query, the request body, and what is said before paying", async () => {
+  const { parseSeatCountQuery, librarySeatCheckoutNotes } = await import("./librarySeatCheckout.ts");
+  const { parseCheckoutQuery, checkoutRequestBody } = await import("./checkoutView.ts");
+  const { PAYABLE_ITEMS } = await import("./catalog.ts");
+  const { LIBRARY_SEAT_ENTITY_NOTICE_AR, librarySeatsCheckoutHref } = await import("../pricing/librarySeats.ts");
+  assert.equal(parseSeatCountQuery("5"), 5);
+  for (const bad of [undefined, "", "0", "-1", "1.5", "5a", "100", ["3", "4"], " 3"]) assert.equal(parseSeatCountQuery(bad as never), null, String(bad));
+  // the buy-more link (a track F export) opens the checkout, yearly only
+  const href = new URL(librarySeatsCheckoutHref(3), "https://x.test");
+  assert.deepEqual(parseCheckoutQuery(href.searchParams.get("item")!, href.searchParams.get("billing")!), { ok: true, itemId: "library-seats", billing: "yearly" });
+  assert.deepEqual(parseCheckoutQuery("library-seats", "quarterly"), { ok: false });
+  // the count travels in the body only when there is one
+  assert.deepEqual(checkoutRequestBody("library-seats", "yearly", null, null, null, 3), { itemId: "library-seats", billing: "yearly", seatCount: 3 });
+  assert.deepEqual(checkoutRequestBody("lawyer-pro", "yearly", null, null, null, null), { itemId: "lawyer-pro", billing: "yearly" });
+  // seats: positions and prices, 12 months, unassigned; a company reads the OWN16-15 notice before paying
+  const company = librarySeatCheckoutNotes(PAYABLE_ITEMS["library-seats"], { billing: "yearly", entityKind: "business", lines: [{ position: 2, sar: 4990 }, { position: 3, sar: 4990 }] });
+  assert.ok(company.includes(LIBRARY_SEAT_ENTITY_NOTICE_AR));
+  assert.ok(company.some((l) => /المقعد رقم ٢: ٤٬٩٩٠ ر\.س/.test(l)));
+  assert.ok(company.some((l) => /١٢ شهراً/.test(l)));
+  const firm = librarySeatCheckoutNotes(PAYABLE_ITEMS["library-seats"], { billing: "yearly", entityKind: "firm", lines: [{ position: 1, sar: 6990 }] });
+  assert.ok(!firm.includes(LIBRARY_SEAT_ENTITY_NOTICE_AR));
+  // bundles: the office plan, the number of named seats (not the library for everyone), the seat's period
+  const b5 = librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-bundle-5"], { billing: "quarterly" });
+  assert.ok(b5.some((l) => /إدارة المكتب لمدة ٣ أشهر/.test(l)), b5.join(" | "));
+  assert.ok(b5.includes("يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين"));
+  const b15 = librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-bundle-15"], { billing: "yearly" });
+  assert.ok(b15.includes("يشمل مقعدَين للمكتبة بالاسم، لا المكتبة لكل المستخدمين"));
+  assert.deepEqual(librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-basic"], { billing: "yearly" }), []);
+});
+
+test("wiring: the checkout page prices seats on the server, keeps the count through sign-in, and hands it to the form", async () => {
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /parseSeatCountQuery\(sp\.seats\)/);
+  assert.match(page, /\$\{seatCount \? `&seats=\$\{seatCount\}` : ""\}/);
+  assert.match(page, /quoteLibrarySeatsOrder\(held, seatCount, undefined, vatPercentFor\(vatNow === true\)\)/);
+  assert.match(page, /seatPriced\s*\?\s*seatPriced\.quote/);
+  assert.match(page, /seatCount=\{seatCount\}/);
+  const form = readFileSync(new URL("../../components/payments/MoyasarCheckout.tsx", import.meta.url), "utf8");
+  assert.equal(form.match(/startCheckout\(itemId, billing, couponCode\.current, termsVersion\.current, [a-zA-Z.]+, seatCount\)/g)?.length, 2, "the first POST and the intent refresh");
+});

@@ -18,7 +18,17 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PAYABLE_ITEMS, resolveItem, VAT_PERCENT, type PayableItem, type QuoteResult } from "./catalog.ts";
-import { LIBRARY_SEAT_ABOVE_MAX_AR, LIBRARY_SEAT_ITEM_ID, librarySeatsOrderLabelAr, librarySeatsQuote } from "../pricing/librarySeats.ts";
+import {
+  FIRM_BUNDLE_SEAT_SENTENCE_AR,
+  LIBRARY_SEAT_ABOVE_MAX_AR,
+  LIBRARY_SEAT_ENTITY_NOTICE_AR,
+  LIBRARY_SEAT_ITEM_ID,
+  LIBRARY_SEAT_TERM_MONTHS,
+  firmBundleCards,
+  librarySeatsOrderLabelAr,
+  librarySeatsQuote,
+} from "../pricing/librarySeats.ts";
+import { formatSarAmount } from "../pricing/priceBook.ts";
 
 export const LIBRARY_SEATS_NO_COUPON_AR = "لا تُطبَّق القسائم على مقاعد المكتبة بالاسم";
 export const LIBRARY_SEATS_NO_ENTITY_AR = "أكمل ملف الجهة أولاً من لوحة التحكم، ثم اشترِ مقاعد المكتبة لها";
@@ -26,6 +36,8 @@ export const LIBRARY_SEATS_UNAVAILABLE_AR = "شراء مقاعد المكتبة 
 export const LIBRARY_SEATS_PENDING_AR = "لدى الجهة طلب مقاعد قيد الدفع. أكمله أو انتظر انتهاء مهلته، ثم أعد المحاولة";
 export const LIBRARY_SEATS_CHANGED_AR = "تغيّر عدد مقاعد الجهة منذ عرض السعر. أعد تحميل الصفحة لترى السعر الصحيح";
 export const LIBRARY_SEATS_BAD_COUNT_AR = "اختر عدد المقاعد من ١ إلى ١٥";
+/** The checkout page could not read the entity or its seats: no figure is shown. */
+export const LIBRARY_SEATS_READ_FAILED_AR = "تعذّر حساب سعر المقاعد الآن، حاول مرة أخرى بعد قليل";
 export const LIBRARY_SEATS_FREE_REFUSED_AR = "لا تُفعَّل هذه الباقة مجاناً: مقاعد المكتبة بالاسم تحتاج طلباً مدفوعاً";
 
 const MISSING_FUNCTION = new Set(["PGRST202", "42883"]);
@@ -143,4 +155,46 @@ export async function reserveSeatPositions(admin: SupabaseClient, orderId: strin
     console.error("[payments/seats] library_seat_reserve threw:", orderId, err instanceof Error ? err.message : "unknown");
     return { status: 503, error: LIBRARY_SEATS_UNAVAILABLE_AR };
   }
+}
+
+/** The seat count of the checkout link (`&seats=`): a whole number 1..99 as typed, else null. */
+export function parseSeatCountQuery(raw: string | readonly string[] | undefined): number | null {
+  if (typeof raw !== "string" || !/^[1-9][0-9]?$/.test(raw)) return null;
+  return Number(raw);
+}
+
+const SEAT_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const seatNumberAr = (n: number) => String(n).replace(/\d/g, (d) => SEAT_DIGITS[Number(d)]);
+const OFFICE_CYCLE_AR: Readonly<Record<string, string>> = { quarterly: "٣ أشهر", semiannual: "٦ أشهر", yearly: "سنة" };
+
+/**
+ * What a seat or bundle checkout says before paying (release 30, track B):
+ *   - extra seats: each position's price, 12 months from the payment, bought
+ *     unassigned; OWN16-15: a company, government body or association reads
+ *     the legal-department notice here and again after paying;
+ *   - a firm bundle: its office plan and users, the number of named seats
+ *     (never «the library for everyone»), the seat's period, the next seat.
+ * Any other item: nothing.
+ */
+export function librarySeatCheckoutNotes(
+  item: Pick<PayableItem, "id" | "kind" | "namedLibrarySeats">,
+  ctx: { billing: string; entityKind?: string | null; lines?: ReadonlyArray<{ position: number; sar: number }> },
+): string[] {
+  if (item.kind === "seats") {
+    const notes = (ctx.lines ?? []).map((l) => `المقعد رقم ${seatNumberAr(l.position)}: ${formatSarAmount(l.sar, "ar")} ر.س قبل الضريبة`);
+    notes.push(`مدة كل مقعد ${seatNumberAr(LIBRARY_SEAT_TERM_MONTHS)} شهراً من تاريخ الدفع`);
+    notes.push("تُشترى المقاعد غير مسندة، ثم تربط كل مقعد بصاحبه من صفحة «مقاعد المكتبة»");
+    if (ctx.entityKind && ctx.entityKind !== "firm") notes.push(LIBRARY_SEAT_ENTITY_NOTICE_AR);
+    return notes;
+  }
+  if (!item.namedLibrarySeats) return [];
+  const card = firmBundleCards().find((c) => c.id === item.id);
+  if (!card) return [];
+  return [
+    `إدارة المكتب لمدة ${OFFICE_CYCLE_AR[ctx.billing] ?? "الدورة المختارة"}، حتى ${seatNumberAr(card.officeUsers)} ${card.officeUsers <= 10 ? "مستخدمين" : "مستخدماً"}`,
+    card.seatsLineAr,
+    "مدة المقعد مدة الباقة نفسها",
+    FIRM_BUNDLE_SEAT_SENTENCE_AR,
+    card.extraSeatAr,
+  ];
 }

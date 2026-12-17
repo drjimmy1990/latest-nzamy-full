@@ -22,7 +22,7 @@ const ORDER: BillingOrder = {
 test("a seat order's receipt and order line name the count; without a read count, the plain name", () => {
   assert.equal(billingOrderItemAr({ ...ORDER, seat_count: 5 }), "مقاعد المكتبة القانونية بالاسم — سنوي (٥ مقاعد للمكتبة بالاسم)");
   assert.equal(billingOrderItemAr(ORDER), "مقاعد المكتبة القانونية بالاسم — سنوي");
-  assert.match(String(receiptView({ ...ORDER, seat_count: 2 }, null).item), /مقعدان للمكتبة بالاسم/);
+  assert.match(String(receiptView({ ...ORDER, seat_count: 2 }, null)?.item), /مقعدان للمكتبة بالاسم/);
   // bundles name their one / two seats in the book's own label
   assert.match(billingOrderItemAr({ item_id: "firm-bundle-5" }), /مقعد مكتبة واحد بالاسم/);
   assert.match(billingOrderItemAr({ item_id: "firm-bundle-15" }), /مقعدان للمكتبة بالاسم/);
