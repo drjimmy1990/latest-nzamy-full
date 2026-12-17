@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Crown, Buildings, Briefcase, ShieldCheck, BookOpen } from "@phosphor-icons/react";
 import type { AudienceTab, Billing, CompanySize } from "@/constants/pricingData";
@@ -34,6 +34,13 @@ interface PricingHeroProps {
    *   pending — the session is still resolving: no bar yet, only its space.
    */
   audienceTabs?: "all" | "own" | "pending";
+  /**
+   * Release 30 (owner v9, 16 Dec 2026, OWN15-06): the gold offers strip,
+   * drawn right above the duration switch, and the lawyers' sections, drawn
+   * right under it in place of the library toggle.
+   */
+  offerStrip?: ReactNode;
+  sections?: ReactNode;
 }
 
 const companySizePills: { id: CompanySize; labelAr: string; labelEn: string; icon: React.ElementType }[] = [
@@ -52,6 +59,7 @@ export function PricingHero({
   isAr, billing, setBilling, cycles, audience, setAudience,
   companySize, setCompanySize, hasLegalDept, setHasLegalDept,
   libraryMode, setLibraryMode, audienceTabs = "all", libraryLocked = false,
+  offerStrip, sections,
 }: PricingHeroProps) {
   const note = billingNotes[audience];
   const showBillingToggle = cycles.length >= 2;
@@ -133,6 +141,8 @@ export function PricingHero({
           </motion.div>
         )}
 
+        {offerStrip}
+
         {/* Cycle toggle — only when the cards on screen are priced in two or more cycles */}
         {showBillingToggle && (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
@@ -209,8 +219,10 @@ export function PricingHero({
             )}
           </motion.div>
         )}
-        {/* Library mode sub-toggle — only for lawyers and firms */}
-        {(audience === "lawyers" || audience === "firms") && !libraryLocked && (
+        {sections}
+
+        {/* Library mode sub-toggle — only for lawyers and firms (the lawyers' sections replace it) */}
+        {(audience === "lawyers" || audience === "firms") && !libraryLocked && !sections && (
           <motion.div
             key={`lib-toggle-${audience}`}
             initial={{ opacity: 0, y: 16 }}

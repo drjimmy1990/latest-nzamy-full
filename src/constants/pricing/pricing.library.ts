@@ -5,7 +5,8 @@ import { libraryPlanPointsLine } from "../../lib/points/pointsSettings";
  * pricing.library.ts
  * ─────────────────────────────────────────────────────────────
  * Stand-alone Library subscription plans.
- * Shown when audience is "lawyers" or "firms" AND libraryMode === true.
+ * Shown when audience is "lawyers" or "firms" AND libraryMode === true
+ * (a firm: the 3 / 6 / 12-month passes and the named seat card — owner v9).
  *
  * Pricing: the price book (src/lib/pricing/priceBook.ts) is the source of
  * truth — the cards carry no typed price for the individual plans:
@@ -263,233 +264,17 @@ export const plansLibrary: { ar: Plan[]; en: Plan[] } = {
   ],
 };
 
+// Owner v9 (16 Dec 2026, OWN16-28 / decision 3): a law firm's team reaches
+// the library through NAMED seats — each held by one lawyer of the team
+// (librarySeats.ts; /pricing's seat card under these cards) — never a library
+// open to every seat. The four «مكتب صغير … مؤسسة» cards (one yearly price for
+// 1–5, 6–20, 21–50 or 51+ active seats, through sales; owner ٢٠٠) sold
+// exactly that and are gone. The firms' library section shows the book's
+// 3 / 6 / 12-month passes for the office account itself: the same three as
+// the firm's library card on /plans (plansStep.ts, ruling 2).
+const FIRM_LIBRARY_PASS_IDS: readonly string[] = ["lib-q1", "lib-q2", "lib-annual"];
+
 export const plansFirmsLibrary: { ar: Plan[]; en: Plan[] } = {
-  ar: [
-    {
-      id: "lib-firm-small",
-      name: "مكتب صغير",
-      badge: "١–٥ أعضاء",
-      priceMonthly: "٤٬٨٠٠",
-      priceYearly:  "٤٬٨٠٠",
-      periodMonthly: "ر.س / سنة",
-      periodYearly:  "ر.س / سنة",
-      desc: "مثالي للمكاتب الصغيرة وفرق العمل المحدودة",
-      target: "١–٥ أعضاء",
-      pricingFormulaLabel: "متاح لـ ١ إلى ٥ مستخدمين (مقاعد)",
-      cta: "اشترك الآن",
-      ctaHref: "/contact?type=firm-library",
-      highlighted: false,
-      color: "border-blue-200/60 dark:border-blue-500/20",
-      features: {
-        ai: [
-          "وصول كامل للأنظمة واللوائح والمبادئ القضائية",
-          "بحث متقدّم في المكتبة القانونية",
-        ],
-        platform: [
-          "١–٥ مقاعد نشطة",
-          "قراءة هادئة — وضع التركيز",
-          "حفظ المفضلة والملاحظات المشتركة",
-        ],
-        support: ["دعم بريد إلكتروني وواتساب"],
-      },
-    },
-    {
-      id: "lib-firm-medium",
-      name: "شركة متوسطة",
-      badge: "٦–٢٠ عضواً",
-      priceMonthly: "١٢٬٠٠٠",
-      priceYearly:  "١٢٬٠٠٠",
-      periodMonthly: "ر.س / سنة",
-      periodYearly:  "ر.س / سنة",
-      desc: "لشركات المحاماة المتوسطة ذات الفرق المتعددة",
-      target: "٦–٢٠ عضواً",
-      pricingFormulaLabel: "متاح لـ ٦ إلى ٢٠ مستخدماً (مقاعد)",
-      cta: "اشترك الآن",
-      ctaHref: "/contact?type=firm-library",
-      highlighted: true,
-      color: "border-royal/20",
-      features: {
-        ai: [
-          "وصول كامل للأنظمة واللوائح والمبادئ القضائية",
-          "بحث متقدّم في المكتبة القانونية",
-        ],
-        platform: [
-          "٦–٢٠ مقعداً نشطاً",
-          "قراءة هادئة — وضع التركيز",
-          "حفظ المفضلة والملاحظات المشتركة",
-        ],
-        support: ["دعم عبر واتساب"],
-      },
-    },
-    {
-      id: "lib-firm-large",
-      name: "شركة كبيرة",
-      badge: "٢١–٥٠ عضواً",
-      priceMonthly: "٢٤٬٠٠٠",
-      priceYearly:  "٢٤٬٠٠٠",
-      periodMonthly: "ر.س / سنة",
-      periodYearly:  "ر.س / سنة",
-      desc: "لشركات المحاماة الكبرى والشركاء المتعددين",
-      target: "٢١–٥٠ عضواً",
-      pricingFormulaLabel: "متاح لـ ٢١ إلى ٥٠ مستخدماً (مقاعد)",
-      cta: "اشترك الآن",
-      ctaHref: "/contact?type=firm-library",
-      highlighted: false,
-      color: "border-gold/20",
-      features: {
-        ai: [
-          "وصول كامل للأنظمة واللوائح والمبادئ القضائية",
-          "بحث متقدّم في المكتبة القانونية",
-        ],
-        platform: [
-          "٢١–٥٠ مقعداً نشطاً",
-          "قراءة هادئة — وضع التركيز",
-          "حفظ المفضلة والملاحظات المشتركة",
-        ],
-        support: ["دعم عبر واتساب", "مدير حساب مخصص"],
-      },
-    },
-    {
-      id: "lib-firm-enterprise",
-      name: "مؤسسي",
-      badge: "٥٠+ عضو",
-      priceMonthly: "مخصص",
-      priceYearly:  "مخصص",
-      periodMonthly: "سنوياً",
-      periodYearly:  "سنوياً",
-      desc: "للكيانات الكبرى والشبكات القضائية الواسعة",
-      target: "٥٠+ عضو",
-      pricingFormulaLabel: "عدد مقاعد مخصص (٥٠+ مستخدم)",
-      cta: "تواصل معنا",
-      ctaHref: "/contact",
-      highlighted: false,
-      color: "border-zinc-200/60 dark:border-white/10",
-      features: {
-        ai: [
-          "وصول كامل للأنظمة واللوائح والمبادئ القضائية",
-          "بحث متقدّم في المكتبة القانونية",
-        ],
-        platform: [
-          "عدد مقاعد غير محدود أو مخصص",
-          "قراءة هادئة — وضع التركيز",
-          "حفظ المفضلة والملاحظات المشتركة",
-        ],
-        support: ["مدير حساب مخصص"],
-      },
-    },
-  ],
-  en: [
-    {
-      id: "lib-firm-small",
-      name: "Small Office",
-      badge: "1–5 seats",
-      priceMonthly: "4,800",
-      priceYearly:  "4,800",
-      periodMonthly: "SAR / year",
-      periodYearly:  "SAR / year",
-      desc: "Perfect for small offices and limited teams",
-      target: "1–5 seats",
-      pricingFormulaLabel: "For 1 to 5 users (seats)",
-      cta: "Subscribe Now",
-      ctaHref: "/contact?type=firm-library",
-      highlighted: false,
-      color: "border-blue-200/60 dark:border-blue-500/20",
-      features: {
-        ai: [
-          "Full access to laws, regulations & principles",
-          "Advanced search in the legal library",
-        ],
-        platform: [
-          "1–5 active seats",
-          "Focus reading mode",
-          "Shared favorites & notes",
-        ],
-        support: ["Email & WhatsApp support"],
-      },
-    },
-    {
-      id: "lib-firm-medium",
-      name: "Medium Firm",
-      badge: "6–20 seats",
-      priceMonthly: "12,000",
-      priceYearly:  "12,000",
-      periodMonthly: "SAR / year",
-      periodYearly:  "SAR / year",
-      desc: "For medium law firms with multiple practice groups",
-      target: "6–20 seats",
-      pricingFormulaLabel: "For 6 to 20 users (seats)",
-      cta: "Subscribe Now",
-      ctaHref: "/contact?type=firm-library",
-      highlighted: true,
-      color: "border-royal/20",
-      features: {
-        ai: [
-          "Full access to laws, regulations & principles",
-          "Advanced search in the legal library",
-        ],
-        platform: [
-          "6–20 active seats",
-          "Focus reading mode",
-          "Shared favorites & notes",
-        ],
-        support: ["WhatsApp support"],
-      },
-    },
-    {
-      id: "lib-firm-large",
-      name: "Large Firm",
-      badge: "21–50 seats",
-      priceMonthly: "24,000",
-      priceYearly:  "24,000",
-      periodMonthly: "SAR / year",
-      periodYearly:  "SAR / year",
-      desc: "For major law firms and multi-partner networks",
-      target: "21–50 seats",
-      pricingFormulaLabel: "For 21 to 50 users (seats)",
-      cta: "Subscribe Now",
-      ctaHref: "/contact?type=firm-library",
-      highlighted: false,
-      color: "border-gold/20",
-      features: {
-        ai: [
-          "Full access to laws, regulations & principles",
-          "Advanced search in the legal library",
-        ],
-        platform: [
-          "21–50 active seats",
-          "Focus reading mode",
-          "Shared favorites & notes",
-        ],
-        support: ["WhatsApp support & account manager"],
-      },
-    },
-    {
-      id: "lib-firm-enterprise",
-      name: "Corporate / Enterprise",
-      badge: "50+ seats",
-      priceMonthly: "Custom",
-      priceYearly:  "Custom",
-      periodMonthly: "annually",
-      periodYearly:  "annually",
-      desc: "For national networks and major judicial entities",
-      target: "50+ seats",
-      pricingFormulaLabel: "Custom seat limit (50+ users)",
-      cta: "Contact Us",
-      ctaHref: "/contact",
-      highlighted: false,
-      color: "border-zinc-200/60 dark:border-white/10",
-      features: {
-        ai: [
-          "Full access to laws, regulations & principles",
-          "Advanced search in the legal library",
-        ],
-        platform: [
-          "Unlimited or custom seats",
-          "Focus reading mode",
-          "Shared favorites & notes",
-        ],
-        support: ["Dedicated account manager"],
-      },
-    },
-  ],
+  ar: plansLibrary.ar.filter((plan) => FIRM_LIBRARY_PASS_IDS.includes(plan.id)),
+  en: plansLibrary.en.filter((plan) => FIRM_LIBRARY_PASS_IDS.includes(plan.id)),
 };

@@ -2,6 +2,52 @@ import { Users, ShieldCheck } from "@phosphor-icons/react";
 import { Plan, ComparisonCategory } from "./pricing.types";
 import { bookPriceText } from "../../lib/pricing/priceBook";
 import { FIRM_PLAN_SEATS } from "../../lib/pricing/firmSeats";
+import { firmBundleCards, namedSeatsAr, type FirmBundleCard } from "../../lib/pricing/librarySeats";
+
+// ─── The firm bundles (owner v9, 16 Dec 2026: decision 3 / OWN16-28) ──────────
+// «إدارة المكتب + المكتبة القانونية» for a firm: the office plan of five or
+// fifteen users WITH its NAMED library seats (one / two), never the library for
+// every user. No price is typed here: the card reads the price book
+// (cardPrice), so the one duration switch moves it; the seat sentence and the
+// next seat's price are librarySeats.ts's — the very words checkout prints
+// before payment (librarySeatCheckoutNotes).
+const BUNDLE_TARGET_AR: Readonly<Record<FirmBundleCard["officePlanId"], string>> = {
+  "firm-basic": "مكتب المحاماة — ٥ مستخدمين",
+  "firm-enterprise": "شركة المحاماة — ١٥ مستخدماً",
+};
+const BUNDLE_TARGET_EN: Readonly<Record<FirmBundleCard["officePlanId"], string>> = {
+  "firm-basic": "Law office — 5 users",
+  "firm-enterprise": "Law firm — 15 users",
+};
+function firmBundlePlan(card: FirmBundleCard, lang: "ar" | "en"): Plan {
+  const ar = lang === "ar";
+  const office = card.officePlanId === "firm-basic";
+  const seatsEn = card.namedLibrarySeats === 1 ? "one named library seat" : `${card.namedLibrarySeats} named library seats`;
+  return {
+    id: card.id,
+    name: ar ? "إدارة المكتب + المكتبة" : "Office + library",
+    badge: null,
+    periodMonthly: ar ? "ر.س / شهر" : "SAR / month",
+    periodYearly: ar ? "ر.س / سنة" : "SAR / year",
+    desc: ar ? "إدارة المكتب مع مقاعد للمكتبة القانونية بأسماء محامي الفريق." : "Office management with library seats held by named team lawyers.",
+    target: ar ? BUNDLE_TARGET_AR[card.officePlanId] : BUNDLE_TARGET_EN[card.officePlanId],
+    cta: ar ? (office ? "ابدأ كمكتب" : "ابدأ كشركة") : office ? "Start as an office" : "Start as a firm",
+    ctaHref: `/register/provider?type=firm&plan=${card.id}`,
+    highlighted: false,
+    color: "border-[#C8A762]/25",
+    includedSeats: card.officeUsers,
+    minimumSeats: card.officeUsers,
+    pricingFormulaLabel: ar ? namedSeatsAr(card.namedLibrarySeats) : seatsEn,
+    features: {
+      ai: [],
+      platform: ar
+        ? [card.seatsLineAr, `كل ما في «${office ? "مكتب المحاماة" : "شركة المحاماة"}»`, "يُسند المقعد لمحامٍ من الفريق باسمه من صفحة «مقاعد المكتبة»", card.extraSeatAr]
+        : [`Includes ${seatsEn}, not the library for every user`, `Everything in «${office ? "Law Office" : "Law Firm"}»`, "Each seat is assigned to a named team lawyer on the «Library seats» page", "Extra named seats: see the seat prices below"],
+      support: [],
+    },
+  };
+}
+const FIRM_BUNDLES = firmBundleCards();
 
 // ─── Law firms (owner answer ١٧٥, 2026-10-16) ─────────────────────────────────
 // Two plans replace the four yearly tiers:
@@ -64,6 +110,7 @@ export const plansFirms: { ar: Plan[]; en: Plan[] } = {
       },
       salesLine: { label: "مقاعد إضافية: تواصل مع المبيعات", href: "/contact?type=firm-seats" },
     },
+    ...FIRM_BUNDLES.map((card) => firmBundlePlan(card, "ar")),
   ],
   en: [
     {
@@ -108,6 +155,7 @@ export const plansFirms: { ar: Plan[]; en: Plan[] } = {
       },
       salesLine: { label: "Extra seats: contact sales", href: "/contact?type=firm-seats" },
     },
+    ...FIRM_BUNDLES.map((card) => firmBundlePlan(card, "en")),
   ],
 };
 

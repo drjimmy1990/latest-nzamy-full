@@ -21,10 +21,12 @@ import {
 
 const ALL: AudienceTab[] = ["individuals", "companies", "lawyers", "firms", "micro", "ngo", "government", "providers"];
 
-test("T-LIB30-07: the founder banner / link only on «محامون» and «مكاتب المحاماة»", () => {
-  assert.deepEqual([...FOUNDER_SURFACE_AUDIENCES], ["lawyers", "firms"]);
+// Owner v9 (16 Dec 2026, OWN15-06): «محامون» shows the founder offer in its
+// gold strip (PricingOfferStrip) — the banner would show it twice there.
+test("T-LIB30-07 + OWN15-06: the founder banner / link only on «مكاتب المحاماة»; «محامون» has the gold strip", () => {
+  assert.deepEqual([...FOUNDER_SURFACE_AUDIENCES], ["firms"]);
   for (const a of ALL) {
-    assert.equal(founderSurfaceOnPricing(a), a === "lawyers" || a === "firms", a);
+    assert.equal(founderSurfaceOnPricing(a), a === "firms", a);
   }
 });
 
