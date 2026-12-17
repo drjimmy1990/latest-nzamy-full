@@ -1,6 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
 import { dashboardLandingFor } from "@/lib/auth/dashboardLanding";
-import { FALLBACK_DASHBOARD_PATH } from "@/lib/auth/userTypes";
 import { relativeRedirect } from "@/lib/http/relativeRedirect";
 
 /**
@@ -19,6 +18,12 @@ import { relativeRedirect } from "@/lib/http/relativeRedirect";
  * on the home page, never on a guessed dashboard. Never cached.
  */
 export const dynamic = "force-dynamic";
+
+// After review (owner v9 rule ح١٧, release 30): the home page sends a signed-in
+// firm or company member back here, so a failed read lands on the home page
+// that stays (HomeRedirectGuard, homeRedirect.ts searchAsksPublicHome), never
+// a loop between the two.
+const PROFILE_READ_FAILED_PATH = "/?public=true";
 
 // A relative Location: behind nginx the request's own URL names the server's
 // inside address (localhost:3055), not nezamy.sa (owner package v3, 11-Dec).
@@ -42,7 +47,7 @@ export async function GET() {
   ]);
   if (profileRead.error) {
     console.error("[dashboard] profile read failed:", profileRead.error.code);
-    return go(FALLBACK_DASHBOARD_PATH);
+    return go(PROFILE_READ_FAILED_PATH);
   }
   const profile = profileRead.data as { user_type?: string | null; phone?: unknown; onboarding_completed?: unknown } | null;
 
