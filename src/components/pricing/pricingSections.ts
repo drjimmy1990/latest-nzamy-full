@@ -31,6 +31,7 @@ import { LIBRARY_TRIAL_PLAN } from "../../lib/campaigns/libraryTrialOffer.ts";
 import { FOUNDER_PLAN_CARDS, founderPlanEndsLine, founderPlanSeatsLine, type FounderPlanOffer } from "../../lib/pricing/founderPlanCards.ts";
 import { FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId } from "../../lib/membership/founderCampaigns.ts";
 import { LIBRARY_SEATS_PAGE_BY_ENTITY } from "../../lib/pricing/librarySeats.ts";
+import type { SeatSaleState } from "./memberPlans.ts";
 
 // ── the lawyers' tab (OWN15-06) ─────────────────────────────────────────────
 
@@ -118,14 +119,30 @@ export function plansHiddenByCycle<T extends CardPriceFields & { comingSoon?: bo
 
 // ── the client / company founder plans (file 10 §0, §4) ─────────────────────
 
-/** The card: open, or paused (its button is then the closed line). Nothing while loading or once the sale is over. */
-export function founderPlanCardShown(offer: FounderPlanOffer | null): boolean {
-  return offer?.state === "open" || offer?.state === "paused";
+/**
+ * The first instant after the sale's last day (`endsOn`, included, a Riyadh
+ * calendar day; Riyadh keeps +03:00 all year), or null. Review L4: a page left
+ * open drops the card and the strip line at that instant, without a reload.
+ */
+export function founderSaleEndMs(endsOn: string | null | undefined): number | null {
+  if (typeof endsOn !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) return null;
+  const start = Date.parse(`${endsOn}T00:00:00+03:00`);
+  return Number.isFinite(start) ? start + 86_400_000 : null;
 }
 
-/** The gold strip names the plan only while its sale is open. */
-export function founderPlanInStrip(offer: FounderPlanOffer | null): boolean {
-  return offer?.state === "open";
+const saleDayOver = (offer: FounderPlanOffer | null, nowMs: number | undefined): boolean => {
+  const end = founderSaleEndMs(offer?.endsOn);
+  return nowMs !== undefined && end !== null && nowMs >= end;
+};
+
+/** The card: open, or paused (its button is then the closed line). Nothing while loading or once the sale is over (also by the clock). */
+export function founderPlanCardShown(offer: FounderPlanOffer | null, nowMs?: number): boolean {
+  return (offer?.state === "open" || offer?.state === "paused") && !saleDayOver(offer, nowMs);
+}
+
+/** The gold strip names the plan only while its sale is open (and its last day has not passed). */
+export function founderPlanInStrip(offer: FounderPlanOffer | null, nowMs?: number): boolean {
+  return offer?.state === "open" && !saleDayOver(offer, nowMs);
 }
 
 /** The card's anchor on /pricing (the gold strip links to it). */
@@ -142,8 +159,9 @@ export function founderPlanReturnTo(id: FounderPlanCampaignId): string {
 export function founderPlanStripLine(
   id: FounderPlanCampaignId,
   offer: FounderPlanOffer | null,
+  nowMs?: number,
 ): { title: string; detail: string; href: string } | null {
-  if (!founderPlanInStrip(offer)) return null;
+  if (!founderPlanInStrip(offer, nowMs)) return null;
   const detail = [founderPlanSeatsLine(offer), founderPlanEndsLine(offer)].filter((l): l is string => l !== null).join(" · ");
   return { title: FOUNDER_PLAN_CARDS[id].titleAr, detail, href: `#${founderPlanAnchor(id)}` };
 }
@@ -194,4 +212,27 @@ export function librarySeatNoticeShown(audience: AudienceTab): boolean {
 export function librarySeatsPageForAudience(audience: AudienceTab): string | null {
   const entity = SEAT_ENTITY_BY_AUDIENCE[audience];
   return entity && Object.hasOwn(LIBRARY_SEATS_PAGE_BY_ENTITY, entity) ? LIBRARY_SEATS_PAGE_BY_ENTITY[entity] : null;
+}
+
+// ── review L2 / L3 (18 Dec 2026): requests while payment is paused; the seat sale ──
+
+/**
+ * What a signed-in click files while online payment is paused (owner ٢٤٦): a
+ * library pass goes out as a LIBRARY request in any section (approved by
+ * approveLibraryRequest, not as a tier); a firm bundle or extra named seats
+ * file nothing — an approval could grant the office tier but no named seat —
+ * and the page shows the paused line only.
+ */
+export function pausedRequestKind(planId: string, libraryMode: boolean): "plan" | "library" | "none" {
+  const entry = bookEntry(planId);
+  if (entry && ((entry.namedLibrarySeats ?? 0) > 0 || entry.kind === "seats")) return "none";
+  return libraryMode || entry?.kind === "library" ? "library" : "plan";
+}
+
+/** GET /api/v1/library-seats (status, body) → the seat sale state; no answer → "unavailable". */
+export function seatSaleFromReply(status: number | null, body: unknown): SeatSaleState {
+  if (status === 200) return (body as { canBuy?: unknown } | null)?.canBuy === false ? "owner-only" : "open";
+  if (status === 403) return "not-manager";
+  if (status === 401) return "unknown";
+  return "unavailable";
 }

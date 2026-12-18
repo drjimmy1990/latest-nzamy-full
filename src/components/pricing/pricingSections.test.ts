@@ -33,6 +33,9 @@ import {
   librarySeatNoticeShown,
   librarySeatsPageForAudience,
   plansHiddenByCycle,
+  founderSaleEndMs,
+  pausedRequestKind,
+  seatSaleFromReply,
 } from "./pricingSections.ts";
 
 const ALL: AudienceTab[] = ["individuals", "companies", "lawyers", "firms", "micro", "ngo", "government", "providers"];
@@ -182,4 +185,42 @@ test("the switch opens on a cycle the family's own plan is sold in: quarterly fo
   assert.equal(lawyerDefaultCycle([{ id: "consultant-independent" }, { id: "topup-500" }], cycles), "yearly");
   assert.equal(lawyerDefaultCycle([{ id: "topup-500" }], cycles), "quarterly", "no plan of its own: the first cycle");
   assert.equal(lawyerDefaultCycle([], []), "yearly");
+});
+
+test("review L4: a founder card and strip line go by themselves at the end of the last day (Riyadh), without a reload", () => {
+  const end = founderSaleEndMs("2027-01-25");
+  assert.equal(end, Date.parse("2027-01-26T00:00:00+03:00"), "the day after, 00:00 Riyadh");
+  assert.equal(founderSaleEndMs(null), null);
+  assert.equal(founderSaleEndMs("25/01/2027"), null);
+  const before = (end as number) - 1;
+  assert.equal(founderPlanCardShown(offer("open"), before), true);
+  assert.equal(founderPlanCardShown(offer("open"), end as number), false);
+  assert.equal(founderPlanCardShown(offer("paused"), end as number), false);
+  assert.equal(founderPlanInStrip(offer("open"), before), true);
+  assert.equal(founderPlanInStrip(offer("open"), end as number), false);
+  assert.equal(founderPlanStripLine("client-founder-2026", offer("open"), end as number), null);
+  assert.equal(founderPlanCardShown({ ...offer("open"), endsOn: null }, end as number), true, "no last day: the server's state alone");
+});
+
+test("review L2: while online payment is paused a library pass files a LIBRARY request; a firm bundle or seats file none", () => {
+  for (const id of ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]) assert.equal(pausedRequestKind(id, false), "library", id);
+  assert.equal(pausedRequestKind("lawyer-pro", false), "plan");
+  assert.equal(pausedRequestKind("lawyer-pro", true), "library", "the library section keeps its kind");
+  assert.equal(pausedRequestKind("lawyer-bundle", false), "plan");
+  for (const id of ["firm-bundle-5", "firm-bundle-15", LIBRARY_SEAT_ITEM_ID]) {
+    assert.equal(pausedRequestKind(id, false), "none", id);
+    assert.equal(pausedRequestKind(id, true), "none", id);
+  }
+  assert.equal(pausedRequestKind("biz-sm-pro", false), "plan", "a card outside the book: as before");
+});
+
+test("review L3: the seats API's answer → whether the seat cards may offer a purchase", () => {
+  assert.equal(seatSaleFromReply(200, { overview: {}, canBuy: true }), "open");
+  assert.equal(seatSaleFromReply(200, { overview: {} }), "open", "B: canBuy absent is true");
+  assert.equal(seatSaleFromReply(200, { overview: {}, canBuy: false }), "owner-only");
+  assert.equal(seatSaleFromReply(503, { error: "x" }), "unavailable", "the seat SQL not run (or the read failed): the same 503 checkout answers");
+  assert.equal(seatSaleFromReply(500, null), "unavailable");
+  assert.equal(seatSaleFromReply(null, null), "unavailable", "no answer at all");
+  assert.equal(seatSaleFromReply(403, { error: "x" }), "not-manager");
+  assert.equal(seatSaleFromReply(401, { error: "x" }), "unknown");
 });
