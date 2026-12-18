@@ -36,9 +36,7 @@ import { waitUntil } from "@/lib/docx/exportPolicy";
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
 import { financeErrorAr } from "@/lib/finance/financeErrorAr";
 import {
-  computeInvoiceVat,
   formatSar,
-  riyalsToHalalas,
   VAT_LEGACY_AR,
   VAT_LINE_AR,
   VAT_NOT_SUBJECT_AR,
@@ -46,6 +44,7 @@ import {
   RECHARGED_LINE_AR,
   type InvoiceVatSnapshot,
 } from "@/lib/finance/invoiceVat";
+import { ISSUER_VAT_INVALID_AR, manualStatementAmounts, statementConvertPreview } from "@/lib/finance/statementVatPreview";
 import { FEE_STATEMENT_LABEL_AR, PAY_DIRECTLY_AR, statementReference } from "@/lib/finance/invoiceMessage";
 import { invoiceLetterheadBlocks } from "@/lib/finance/invoiceLetterhead";
 import { toLatinDigits } from "@/lib/forms/latinDigits";
@@ -229,18 +228,15 @@ export function IssuerVatCard({ issuer, onSaved, isDark }: { issuer: IssuerState
   );
 }
 
-/** Under the fee input: what the statement will say, from the same SQL answer. */
-export function VatPreview({ feeText, issuer }: { feeText: string; issuer: IssuerState }) {
+/** Under the amount inputs: what the statement will say, from the same SQL answer. */
+export function VatPreview({ feeText, onBehalfText, issuer }: { feeText: string; onBehalfText: string; issuer: IssuerState }) {
   if (issuer.status !== "ready") return null;
   if (issuer.state === "invalid") {
-    return (
-      <p className="text-[11px] font-bold text-red-700 dark:text-red-400">
-        لن يصدر البيان: الرقم الضريبي المسجّل لجهة الإصدار غير صحيح. صحّحه أولاً.
-      </p>
-    );
+    return <p className="text-[11px] font-bold text-red-700 dark:text-red-400">{ISSUER_VAT_INVALID_AR}</p>;
   }
-  const sub = riyalsToHalalas(feeText);
-  const a = sub === null ? null : computeInvoiceVat(sub, issuer.state === "registered");
+  const amounts = manualStatementAmounts(feeText, onBehalfText);
+  const p = amounts.ok ? statementConvertPreview(amounts.totalHalalas, issuer, amounts.onBehalfHalalas) : null;
+  const a = p?.kind === "ready" ? p : null;
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] px-4 py-3 text-[11px] space-y-1">
       <Row k="الأتعاب قبل الضريبة" v={a ? formatSar(a.subtotalHalalas) : "—"} />
@@ -248,6 +244,7 @@ export function VatPreview({ feeText, issuer }: { feeText: string; issuer: Issue
         k={issuer.state === "registered" ? VAT_LINE_AR : "ضريبة القيمة المضافة"}
         v={issuer.state === "registered" ? (a ? formatSar(a.vatHalalas) : "—") : VAT_NOT_SUBJECT_AR}
       />
+      {amounts.ok && amounts.onBehalfHalalas > 0 && <Row k={PAID_ON_BEHALF_LINE_AR} v={formatSar(amounts.onBehalfHalalas)} />}
       <Row k="الإجمالي المستحق على الموكّل" v={a ? formatSar(a.totalHalalas) : "—"} strong />
     </div>
   );

@@ -122,6 +122,10 @@ export const EXPENSES_CHANGED_AR =
 export const EXPENSES_SPLIT_UNAVAILABLE_AR =
   "لم يصدر شيء: فصل المصروفات غير مفعّل بعد. يمكنك إصدار قيود الوقت وحدها الآن.";
 
+/** The same rule on a statement written by hand (20270120_10). */
+export const ON_BEHALF_UNAVAILABLE_AR =
+  "لم يصدر شيء: خانة المدفوعات باسم الموكّل غير مفعّلة بعد. يمكنك إصدار الأتعاب وحدها الآن.";
+
 /**
  * After review (release 30): a fee-statement page loaded before rule ح٢ sends
  * the statement's key and description but no expense ids. Issued, it would tax
@@ -157,6 +161,8 @@ export interface CreateInvoiceBody {
   caseTitle: string | null;
   /** The lawyer_expenses rows inside amountHalalas (a fee statement's). */
   expenseIds: string[] | null;
+  /** Manual form: the part of amountHalalas paid in the client's own name; 0 when there is none. */
+  paidOnBehalfHalalas: number;
 }
 
 /** null for absent/empty, the string itself, or false for any other type. */
@@ -219,10 +225,16 @@ export function parseCreateBody(
   if (ids !== null && !(Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every((x) => typeof x === "string" && UUID_RE.test(x)))) {
     return { ok: false, error: CREATE_INVALID_AR };
   }
+  // Never beside expenseIds: recorded expenses carry their own classification.
+  const onBehalf = b.paidOnBehalfHalalas ?? 0;
+  if (!isHalalas(onBehalf, 0) || onBehalf > b.amountHalalas || (onBehalf > 0 && ids !== null)) {
+    return { ok: false, error: CREATE_INVALID_AR };
+  }
   return {
     ok: true,
     value: {
       expenseIds: ids as string[] | null,
+      paidOnBehalfHalalas: onBehalf,
       idempotencyKey: b.idempotencyKey,
       amountHalalas: b.amountHalalas,
       clientId: f.clientId,
@@ -273,8 +285,11 @@ export async function createInvoiceWith(
 
   // Rule ح٢ (20270119_25): a statement with expenses goes to v4, which reads
   // and locks them, refuses an unclassified one and keeps what was paid in the
-  // client's name out of the taxable amount. Never v3 in its place.
-  const fn = c.expenseIds ? "create_lawyer_invoice_v4" : "create_lawyer_invoice_v3";
+  // client's name out of the taxable amount. A manual statement that names such
+  // a payment goes to v5 (20270120_10). Never v3 in their place: it taxes it all.
+  const fn = c.expenseIds ? "create_lawyer_invoice_v4"
+    : c.paidOnBehalfHalalas > 0 ? "create_lawyer_invoice_v5"
+    : "create_lawyer_invoice_v3";
   const { data, error } = await deps.admin.rpc(fn, {
     p_actor: input.userId,
     p_idempotency_key: c.idempotencyKey,
@@ -289,6 +304,7 @@ export async function createInvoiceWith(
     p_case_title: c.caseTitle,
     p_contract_id: c.contractId,
     ...(c.expenseIds ? { p_expense_ids: c.expenseIds } : {}),
+    ...(c.paidOnBehalfHalalas > 0 ? { p_paid_on_behalf_halalas: c.paidOnBehalfHalalas } : {}),
   });
 
   if (error) {
@@ -296,6 +312,10 @@ export async function createInvoiceWith(
     if (MISSING_FUNCTION.has(String(error.code ?? "")) && c.expenseIds) {
       console.error("[lawyer/finance POST] create_lawyer_invoice_v4 is missing — run 20270119_25_expense_recharge_kind.sql");
       return fail(503, EXPENSES_SPLIT_UNAVAILABLE_AR);
+    }
+    if (MISSING_FUNCTION.has(String(error.code ?? "")) && c.paidOnBehalfHalalas > 0) {
+      console.error("[lawyer/finance POST] create_lawyer_invoice_v5 is missing — run 20270120_10_manual_statement_paid_on_behalf.sql");
+      return fail(503, ON_BEHALF_UNAVAILABLE_AR);
     }
     if (MISSING_FUNCTION.has(String(error.code ?? ""))) {
       console.error(

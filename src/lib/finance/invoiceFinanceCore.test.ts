@@ -34,6 +34,7 @@ import {
   exceedsRemainingAr,
   LEGACY_COLLECT_BODY_AR,
   LEGACY_CREATE_BODY_AR,
+  ON_BEHALF_UNAVAILABLE_AR,
   COLLECT_UNAVAILABLE_AR,
   parseCollectBody,
   parseCreateBody,
@@ -128,6 +129,43 @@ test("rule ح٢ (owner v9): a statement with expenses goes to v4 with their ids,
   for (const bad of [[], ["x"], "x", [1], Array(501).fill(CARD)]) {
     assert.equal(parseCreateBody(invoiceBody({ expenseIds: bad })).ok, false, JSON.stringify(bad).slice(0, 20));
   }
+});
+
+test("rule ح٢ on a manual statement: money paid in the client's name goes to v5, and never to v3 in its place", async () => {
+  const ok = okCreate();
+  const reply = await createInvoiceWith({ admin: ok.client }, { userId: ME, body: invoiceBody({ amountHalalas: 150000, paidOnBehalfHalalas: 50000 }) });
+  assert.equal(reply.status, 200);
+  assert.equal(ok.log.length, 1);
+  assert.equal(ok.log[0].table, "create_lawyer_invoice_v5");
+  const sent = ok.log[0].payload as Record<string, unknown>;
+  assert.equal(sent.p_amount_halalas, 150000);
+  assert.equal(sent.p_paid_on_behalf_halalas, 50000);
+  assert.equal("p_expense_ids" in sent, false);
+
+  // Before its SQL runs: nothing is written, and the lawyer is told why.
+  for (const code of ["PGRST202", "42883"]) {
+    const before = fakeDb((q) => (q.op === "rpc" ? { data: null, error: { code, message: "missing" } } : undefined));
+    const r = await createInvoiceWith({ admin: before.client }, { userId: ME, body: invoiceBody({ paidOnBehalfHalalas: 1 }) });
+    assert.equal(r.status, 503);
+    assert.equal("body" in r && r.body.error, ON_BEHALF_UNAVAILABLE_AR);
+    assert.deepEqual(before.log.map((q) => q.table), ["create_lawyer_invoice_v5"]);
+  }
+});
+
+test("rule ح٢ on a manual statement: the amount is whole halalas, inside the total, and not mixed with recorded expenses", async () => {
+  for (const none of [undefined, null, 0]) {
+    const { client, log } = okCreate();
+    await createInvoiceWith({ admin: client }, { userId: ME, body: invoiceBody({ paidOnBehalfHalalas: none }) });
+    assert.equal(log[0].table, "create_lawyer_invoice_v3", String(none));
+    assert.equal("p_paid_on_behalf_halalas" in (log[0].payload as object), false);
+  }
+  assert.equal(parseCreateBody(invoiceBody({ paidOnBehalfHalalas: 100000 })).ok, true, "a statement of such payments only");
+  for (const bad of [-1, 1.5, "500", 100001, NaN, {}, true]) {
+    const r = parseCreateBody(invoiceBody({ paidOnBehalfHalalas: bad }));
+    assert.equal(!r.ok && r.error, CREATE_INVALID_AR, String(bad));
+  }
+  // a fee statement's expenses carry their own classification
+  assert.equal(parseCreateBody(invoiceBody({ paidOnBehalfHalalas: 500, expenseIds: [CARD] })).ok, false);
 });
 
 test("CODE-F01: a foreign or missing request / case / card answers the same 403 body", async () => {
@@ -358,9 +396,9 @@ test("the page sends this payment in halalas with its snapshot and key — never
 test("CODE-F22 + F21: the page issues with a form key in halalas, and the client type is never a hidden 'company'", () => {
   const page = readFileSync(join(ROOT, "src", "app", "dashboard", "lawyer", "finance", "page.tsx"), "utf8");
   const at = page.indexOf('"/api/v1/lawyer/finance", "POST"');
-  const call = page.slice(at, at + 600);
+  const call = page.slice(at, at + 760);
   assert.match(call, /idempotencyKey: createKey/);
-  assert.match(call, /amountHalalas: Math\.round\(feeNum \* 100\)/);
+  assert.match(call, /amountHalalas: amounts\.totalHalalas,/);
   assert.match(call, /clientId: pickedCard\.id/);
   assert.match(call, /clientType: newInvClientType/);
   assert.match(call, /timeoutMs: WRITE_TIMEOUT_MS/);

@@ -35,6 +35,7 @@ import {
 import { LedgerTabBody } from "@/components/dashboard/financeLedger/FinanceLedgerTabs";
 import { statementReference } from "@/lib/finance/invoiceMessage";
 import { invoiceMatchesSearch, vatIncludedRiyals } from "@/lib/finance/financePageRules";
+import { manualStatementAmounts } from "@/lib/finance/statementVatPreview";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
 
 /** Owner ٤٣٠: the label every fee statement carries (not a ZATCA e-invoice). DB/API names stay «invoice». */
@@ -245,6 +246,8 @@ export default function FinancePage() {
   const [newInvClient, setNewInvClient] = useState("");
   const [newInvDesc, setNewInvDesc] = useState("");
   const [newInvFee, setNewInvFee] = useState("");
+  // Rule ح٢: what the office paid in the client's own name; owed, and outside the VAT.
+  const [newInvOnBehalf, setNewInvOnBehalf] = useState("");
   const [newInvType, setNewInvType] = useState<FeeType>("full");
   const [newInvCase, setNewInvCase] = useState("");
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
@@ -696,13 +699,15 @@ export default function FinancePage() {
     const pickedCase = clientCases.find((c) => c.id === newInvCaseId)
       ?? (newInvCaseId ? { id: newInvCaseId, title: caseTitles[newInvCaseId] ?? "" } : null);
 
-    const feeNum = parseFloat(newInvFee);
     // قيمة سالبة أو صفرية كانت تمرّ إلى قاعدة البيانات (لا CHECK على
     // payments.amount) وتُطرح من كل مجموع في الصفحة، ولا توجد أداة إلغاء هنا.
-    if (!Number.isFinite(feeNum) || feeNum <= 0) {
-      setInvoiceError("أدخل قيمة أتعاب أكبر من صفر.");
+    const amounts = manualStatementAmounts(newInvFee, newInvOnBehalf);
+    if (!amounts.ok) {
+      setInvoiceError(amounts.error);
       return;
     }
+    const onBehalfOnly = amounts.totalHalalas === amounts.onBehalfHalalas;
+    const desc = newInvDesc || (onBehalfOnly ? "مبالغ مدفوعة باسم الموكّل" : "أتعاب نظامية متفق عليها");
 
     setInvoiceError(null);
     setIsSubmitting(true);
@@ -711,13 +716,14 @@ export default function FinancePage() {
       try {
         const res = await apiMutate<{ data: any }>("/api/v1/lawyer/finance", "POST", {
           idempotencyKey: createKey,
-          amountHalalas: Math.round(feeNum * 100),
+          amountHalalas: amounts.totalHalalas,
+          ...(amounts.onBehalfHalalas > 0 ? { paidOnBehalfHalalas: amounts.onBehalfHalalas } : {}),
           ...(pickedCard
             ? { clientId: pickedCard.id }
             : { client: newInvClient.trim(), clientType: newInvClientType }),
           ...(pickedCase ? { caseId: pickedCase.id } : { caseTitle: newInvCase || undefined }),
           ...(pickedContract ? { contractId: pickedContract.id } : {}),
-          description: newInvDesc || "أتعاب نظامية متفق عليها",
+          description: desc,
           feeType: newInvType,
         }, { timeoutMs: WRITE_TIMEOUT_MS });
         const d = res?.data;
@@ -735,6 +741,7 @@ export default function FinancePage() {
         setNewInvClient("");
         setNewInvDesc("");
         setNewInvFee("");
+        setNewInvOnBehalf("");
         setNewInvCase("");
         setNewInvClientId("");
         setNewInvClientType("");
@@ -774,8 +781,8 @@ export default function FinancePage() {
         client: pickedCard?.name ?? newInvClient,
         clientType: pickedCard?.clientType ?? newInvClientType,
         caseTitle: pickedCase?.title ?? (newInvCase || "—"),
-        desc: newInvDesc || "أتعاب نظامية متفق عليها",
-        totalFee: feeNum,
+        desc,
+        totalFee: amounts.totalHalalas / 100,
         paidAmount: 0,
         feeType: newInvType,
         status: "pending",
@@ -791,6 +798,7 @@ export default function FinancePage() {
       setNewInvClient("");
       setNewInvDesc("");
       setNewInvFee("");
+      setNewInvOnBehalf("");
       setNewInvCase("");
 
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
@@ -1972,7 +1980,7 @@ export default function FinancePage() {
                         <label htmlFor="inv-fee" className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400">قيمة الأتعاب المقررة قبل الضريبة (ر.س):</label>
                         <input
                           id="inv-fee"
-                          required
+                          required={!newInvOnBehalf.trim()}
                           type="text"
                           inputMode="decimal"
                           dir="ltr"
@@ -2000,8 +2008,31 @@ export default function FinancePage() {
                       </div>
                     </div>
 
+                    {/* القاعدة ح٢: ما دفعه المكتب باسم الموكّل يُستحق عليه ولا يدخل في وعاء الضريبة */}
+                    <div className="space-y-1.5">
+                      <label htmlFor="inv-on-behalf" className="block text-[11px] font-bold text-slate-500 dark:text-zinc-400">مدفوعات باسم الموكّل (ر.س) — اختياري:</label>
+                      <input
+                        id="inv-on-behalf"
+                        type="text"
+                        inputMode="decimal"
+                        dir="ltr"
+                        value={newInvOnBehalf}
+                        onChange={(e) => setNewInvOnBehalf(latinAmountInput(e.target.value))}
+                        aria-describedby="inv-on-behalf-hint"
+                        placeholder="مثال: ٥٠٠"
+                        className={`w-full rounded-2xl border px-4 py-3 text-[12px] outline-none focus:border-[#C8A762]/50 transition-all text-right font-semibold font-mono ${
+                          isDark ? "border-white/[0.08] bg-zinc-900/60 text-zinc-200" : "border-slate-200 bg-slate-50 text-slate-700"
+                        }`}
+                      />
+                      <p id="inv-on-behalf-hint" className="text-[10px] leading-relaxed text-slate-500 dark:text-zinc-400">
+                        رسوم أو مبالغ دفعتها وإيصالها باسم الموكّل نفسه: تُضاف إلى المستحق عليه ولا تُحسب عليها ضريبة.
+                        إن كان الإيصال باسمك أو باسم المكتب فاكتبها ضمن الأتعاب.
+                        وما سجّلته في تبويب «المصروفات» يصدر من بيان الأتعاب هناك، فلا تكرّره هنا.
+                      </p>
+                    </div>
+
                     {/* N01-11 (Q484): الضريبة ١٥٪ فقط مع رقم ضريبي، وإلا «غير خاضع» — من جواب الخادم نفسه */}
-                    <VatPreview feeText={newInvFee} issuer={issuer} />
+                    <VatPreview feeText={newInvFee} onBehalfText={newInvOnBehalf} issuer={issuer} />
 
                     {/* حقل تفاصيل الفاتورة */}
                     <div className="space-y-1.5">
