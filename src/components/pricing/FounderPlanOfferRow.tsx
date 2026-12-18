@@ -26,11 +26,12 @@ import { founderPlanAnchor, founderPlanCardShown, founderPlanForAudience, founde
  *
  * Arabic only, like the founder landing pages it links to.
  */
-export function FounderPlanOfferRow({ audience, isAr, offers }: { audience: AudienceTab; isAr: boolean; offers: FounderPlanOffers | null }) {
+export function FounderPlanOfferRow({ audience, isAr, offers, nowMs }: { audience: AudienceTab; isAr: boolean; offers: FounderPlanOffers | null; nowMs?: number }) {
   const vatRegistered = useVatRegistered();
   const id = founderPlanForAudience(audience);
   const offer = id && offers ? offers[id] : null;
-  if (!id || !isAr || !founderPlanCardShown(offer)) return null;
+  // review L4: gone at the end of the sale's last day by the page clock, without a reload
+  if (!id || !isAr || !founderPlanCardShown(offer, nowMs)) return null;
   const card = FOUNDER_PLAN_CARDS[id];
 
   return (

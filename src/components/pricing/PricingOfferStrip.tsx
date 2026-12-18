@@ -44,11 +44,14 @@ export function PricingOfferStrip({
   audience,
   isAr,
   founderOffers,
+  nowMs,
   onFounderLine,
 }: {
   audience: AudienceTab;
   isAr: boolean;
   founderOffers: FounderPlanOffers | null;
+  /** The page clock (useDeadlineClock): the founder plan line goes at its sale's end (review L4). */
+  nowMs?: number;
   onFounderLine?: () => void;
 }) {
   const { loading, isLoggedIn, userType, practiceKind } = useUser();
@@ -60,7 +63,7 @@ export function PricingOfferStrip({
     ? advocateLines.map((l) => ({ key: l.key, title: l.title, detail: l.detail, href: l.key === "founder" ? `#${FOUNDER_PLAN_ANCHOR}` : LAWS_OFFER_PATH }))
     : [];
   const id = founderPlanForAudience(audience);
-  const founder = id && isAr ? founderPlanStripLine(id, founderOffers ? founderOffers[id] : null) : null;
+  const founder = id && isAr ? founderPlanStripLine(id, founderOffers ? founderOffers[id] : null, nowMs) : null;
   if (founder) lines.push({ key: "founder-plan", ...founder });
   if (lines.length === 0) return null;
 

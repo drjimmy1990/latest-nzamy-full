@@ -67,7 +67,7 @@ export default function PlansPage() {
   const ar = lang === "ar";
   // Release 30 (owner v9, 16 Dec 2026, OWN16-12): «باقتك الحالية» first — the
   // same read and words as /pricing, so the two screens never disagree.
-  const memberRead = useMemberPlan();
+  const memberView = useMemberPlan();
 
   const category = userType === "lawyer" ? (practiceKind === "consultant" ? (firmMembership ? null : "consultant") : "lawyer")
     : userType === "firm" || userType === "individual" || userType === "provider" || userType === "ngo" || userType === "government" ? userType : null;
@@ -75,7 +75,7 @@ export default function PlansPage() {
     <Link href="/pricing" className="text-royal dark:text-gold">{ar ? "جميع الأسعار" : "Pricing"}</Link>
     <h1 className="text-2xl font-bold">{ar ? "قارن باقات حسابك" : "Compare plans for your account"}</h1>
     {loading ? "…" : !isLoggedIn ? <Link href="/login?next=/plans">{ar ? "سجّل الدخول للمقارنة" : "Sign in to compare"}</Link>
-      : category ? <><MemberPlanBlock read={memberRead} isAr={ar} /><Compare key={userId + category} category={category} ar={ar} /></>
+      : category ? <><MemberPlanBlock view={memberView} isAr={ar} /><Compare key={userId + category} category={category} ar={ar} /></>
       : <Link href="/pricing">{ar ? "اعرض خيارات حسابك في صفحة الأسعار" : "View pricing for this account"}</Link>}
   </main>;
 }

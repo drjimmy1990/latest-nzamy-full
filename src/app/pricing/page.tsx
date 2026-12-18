@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Navbar          from "@/components/Navbar";
 import Footer          from "@/components/Footer";
@@ -32,8 +32,13 @@ import { MemberPlanBlock } from "@/components/pricing/MemberPlanBlock";
 import { LibrarySeatsCard } from "@/components/pricing/LibrarySeatsCard";
 import { LawyerSectionTabs } from "@/components/pricing/LawyerSectionTabs";
 import { useMemberPlan } from "@/components/pricing/useMemberPlan";
-import { splitMemberPlans } from "@/components/pricing/memberPlans";
+import { memberCardMark, sectionCoveredLineAr, splitMemberPlans } from "@/components/pricing/memberPlans";
+import { useLibrarySeatSale } from "@/components/pricing/useLibrarySeatSale";
+import { useDeadlineClock } from "@/components/pricing/useDeadlineClock";
+import { FOUNDER_PLAN_CAMPAIGN_IDS } from "@/lib/membership/founderCampaigns";
+import { PRICING_PLANS_ATTR, PRICING_SESSION_ATTR, PRICING_SESSION_PENDING_ATTR } from "./_firstPaint/pricingFirstPaint";
 import {
+  founderSaleEndMs,
   hiddenByCycleNote,
   lawyerDefaultCycle,
   lawyerSectionPlans,
@@ -112,8 +117,17 @@ export default function PricingPage() {
   const shownSection: LawyerSection = libraryLock.locked && lawyerSection === "library" ? "all" : lawyerSection;
   // Release 30: the client / company founder plans' sale state and seats (one read for the strip and the cards).
   const founderOffers  = useFounderPlanOffers();
-  // OWN16-12: the plan the server grants this member now («باقتك الحالية»).
-  const memberRead     = useMemberPlan();
+  // Review L4: re-rendered when a founder sale's last day ends (Riyadh), so its card and strip line go by themselves.
+  const founderNow     = useDeadlineClock(FOUNDER_PLAN_CAMPAIGN_IDS.map((id) => founderSaleEndMs(founderOffers?.[id]?.endsOn)));
+  // OWN16-12: what the server records for this member now («باقتك الحالية»: plan, library, held plans).
+  const memberView     = useMemberPlan();
+  // Review L3: whether named seats can be bought now (the seats API: its 503 is checkout's «غير متاح بعد»).
+  const seatSale       = useLibrarySeatSale(isLoggedIn && !userLoading && librarySeatCardShown(audience));
+
+  // Review M3: the session is known — drop the first-paint mark (./_firstPaint), before paint.
+  useLayoutEffect(() => {
+    if (!userLoading) document.documentElement.removeAttribute(PRICING_SESSION_ATTR);
+  }, [userLoading]);
 
   // Open at the plans, not wherever the previous page was scrolled to.
   useEffect(() => {
@@ -158,17 +172,25 @@ export default function PricingPage() {
   const sectionPlans   = lawyersTab
     ? lawyerSectionPlans(shownSection, shownBilling, lawyerFamily, lawyerLibrary)
     : cardPlanList;
-  // OWN16-12: the lower plans wait behind «عرض الكل»; a failed read hides nothing.
-  const split          = splitMemberPlans(sectionPlans, memberRead);
-  const cardsOnScreen  = showAllPlans ? sectionPlans : split.shown;
+  // OWN16-12: the plans BELOW the member's wait behind «عرض الكل» (his own stays, review M1);
+  // a failed read hides nothing. Each card gets the member's line and, where checkout
+  // would refuse it now, a disabled button with the reason (memberCardMark).
+  const split          = splitMemberPlans(sectionPlans, memberView.plan);
+  const cardsOnScreen  = (showAllPlans ? sectionPlans : split.shown).map((p) => ({ ...p, ...memberCardMark(p.id, memberView, seatSale) }));
+  // Review M1: a section whose every card is below the plan says so, never stands empty.
+  const coveredLine    = showAllPlans ? null : sectionCoveredLineAr(memberView.plan, split.shown, split.lower);
   // A card the switch's cycle does not sell is named under the cards, never silently dropped.
   const hiddenNotes    = lawyersTab
     ? plansHiddenByCycle(cardsOnScreen, shownBilling, isAr ? "ar" : "en").map((p) => hiddenByCycleNote(p, isAr ? "ar" : "en")).filter((n): n is string => n !== null)
     : [];
-  // No flicker of another family's plans (F.md item 8): while the session
-  // resolves — and, for a member, while his plan is read — the plan area keeps
-  // its space but is not shown.
-  const plansPending   = tabsView.kind === "pending" || (isLoggedIn && memberRead.kind === "loading");
+  // No flicker of another family's plans (F.md item 8), and the server-drawn
+  // cards for a guest (review M3): while the session is unknown the plan area
+  // is unseen only in a browser holding a session cookie (the layout's
+  // first-paint mark, ./_firstPaint); once a member is known, while his plan
+  // is read. The switch, the strip and the sections wait for both.
+  const sessionPending = tabsView.kind === "pending";
+  const memberPending = isLoggedIn && memberView.plan.kind === "loading";
+  const plansPending   = sessionPending || memberPending;
   const faqList        = isAr ? faqs.ar : faqs.en;
 
   // Reset library mode when switching away from lawyers/firms
@@ -194,7 +216,7 @@ export default function PricingPage() {
           libraryMode={libraryMode} setLibraryMode={setLibraryMode}
           audienceTabs={tabsView.kind === "locked" ? "own" : tabsView.kind}
           libraryLocked={libraryLock.locked}
-          offerStrip={plansPending ? null : <PricingOfferStrip audience={audience} isAr={isAr} founderOffers={founderOffers} onFounderLine={() => setLawyerSection("all")} />}
+          offerStrip={plansPending ? null : <PricingOfferStrip audience={audience} isAr={isAr} founderOffers={founderOffers} nowMs={founderNow} onFounderLine={() => setLawyerSection("all")} />}
           sections={lawyersTab && !plansPending ? (
             <LawyerSectionTabs
               isAr={isAr} section={shownSection} setSection={setLawyerSection}
@@ -207,11 +229,16 @@ export default function PricingPage() {
           <PricingUrlReader onRead={setUrl} />
         </Suspense>
 
-        <div className={plansPending ? "invisible" : undefined} aria-busy={plansPending}>
+        <div
+          {...{ [PRICING_PLANS_ATTR]: "" }}
+          {...(sessionPending ? { [PRICING_SESSION_PENDING_ATTR]: "" } : {})}
+          className={memberPending ? "invisible" : undefined}
+          aria-busy={plansPending}
+        >
 
         {/* OWN16-12: «باقتك الحالية» first, with «عرض الكل» for the lower plans. */}
         <MemberPlanBlock
-          read={memberRead} isAr={isAr}
+          view={memberView} isAr={isAr}
           lowerCount={split.lower.length} showAll={showAllPlans}
           onToggle={() => setShowAllPlans((v) => !v)}
           onTopups={lawyersTab && shownSection !== "points" ? () => setLawyerSection("points") : undefined}
@@ -236,12 +263,27 @@ export default function PricingPage() {
 
         {/* Release 30 (file 10): the client founder on «أفراد», the company
             founder on «شركات» — the founder card on the right in Arabic. */}
-        <FounderPlanOfferRow audience={audience} isAr={isAr} offers={founderOffers} />
+        <FounderPlanOfferRow audience={audience} isAr={isAr} offers={founderOffers} nowMs={founderNow} />
 
         {/* Owner item 5: the offers meant for this signed-in user (the
             popup's offer stays here after it is closed). l11 O17 (register
             20): a visitor sees the offers meant for «زائر». */}
         <OffersList variant="strip" enabled={!userLoading} />
+
+        {/* Review M1: every card of this section is below the member's plan. */}
+        {coveredLine && (
+          <div className="mx-auto mb-8 mt-6 max-w-3xl px-4 text-center">
+            <p className="text-sm font-semibold text-ink-muted dark:text-gray-300">{isAr ? coveredLine : "Your current plan covers this section."}</p>
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={() => setShowAllPlans(true)}
+              className="mt-3 rounded-xl border border-royal/30 px-4 py-2 text-xs font-bold text-royal transition-colors hover:bg-royal/5 dark:border-gold/40 dark:text-gold dark:hover:bg-gold/10"
+            >
+              {isAr ? "عرض الكل" : "Show all"}
+            </button>
+          </div>
+        )}
 
         {/* Plan cards + enterprise + SME + quarterly */}
         <PricingCards
@@ -262,7 +304,7 @@ export default function PricingPage() {
         {/* OWN16-15 / OWN16-08 / OWN16-28: the named library seats — companies,
             government bodies, associations (with the legal-department notice)
             and law firms. */}
-        {librarySeatCardShown(audience) && <LibrarySeatsCard audience={audience} isAr={isAr} />}
+        {librarySeatCardShown(audience) && <LibrarySeatsCard audience={audience} isAr={isAr} sale={seatSale} />}
 
         {/* Explain Sub-Roles for B2G License */}
         {audience === "government" && (

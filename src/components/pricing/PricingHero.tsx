@@ -221,8 +221,9 @@ export function PricingHero({
         )}
         {sections}
 
-        {/* Library mode sub-toggle — only for lawyers and firms (the lawyers' sections replace it) */}
-        {(audience === "lawyers" || audience === "firms") && !libraryLocked && !sections && (
+        {/* Library mode sub-toggle — the firms' only: on «محامون» the three sections
+            replace it, and it is not drawn there even while they wait (release 30 review L1) */}
+        {audience === "firms" && !libraryLocked && (
           <motion.div
             key={`lib-toggle-${audience}`}
             initial={{ opacity: 0, y: 16 }}
