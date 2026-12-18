@@ -21,6 +21,7 @@ import { buyClickGate } from "@/lib/pricing/buyClickGate";
 import { requestEntitlement } from "@/lib/services/entitlementService";
 import { referencePriceFor } from "@/lib/pricing/priceDisplay";
 import { planEntitlementRequest } from "@/lib/pricing/planRequest";
+import { pausedRequestKind } from "./pricingSections";
 import { vatNoticeFor, VAT_UNREGISTERED_NOTICE } from "@/lib/pricing/vatNotice";
 import { useVatRegistered } from "@/hooks/useVatRegistered";
 import { cardLaunch, cardPrice, cardTotalWithVat, shownCards, type LaunchPriceMap } from "@/lib/pricing/cardPrice";
@@ -374,16 +375,27 @@ function SpotlightCard({
           </p>
         )}
 
+        {/* Release 30 review: the member's own line (his plan; when a same-level purchase starts). */}
+        {plan.memberNote && (
+          <p className={`mt-4 rounded-xl px-3 py-2 text-center text-xs font-semibold leading-6 ${
+            isHighlighted ? "bg-white/10 text-white" : "bg-royal/5 text-royal dark:bg-gold/10 dark:text-gold"
+          }`}>
+            {plan.memberNote}
+          </p>
+        )}
+
         {/* CTA — a signed-in member never sees a sign-up button (UX14). A
-            card not sold yet gets a disabled button, never a link (owner ٤٢٠). */}
-        {comingSoon ? (
+            card not sold yet gets a disabled button, never a link (owner ٤٢٠);
+            so does a card checkout would refuse now, with the reason (release
+            30 review: «قيد التوثيق», «غير متاح بعد»). */}
+        {comingSoon || plan.unavailableLabel ? (
           <button
             type="button"
             disabled
             aria-disabled="true"
             className="mt-7 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-100 px-6 py-3.5 text-sm font-bold tracking-wide text-slate-500 dark:bg-white/5 dark:text-gray-400"
           >
-            {soonText}
+            {comingSoon ? soonText : plan.unavailableLabel}
           </button>
         ) : memberBuy ? (
           // l16 (A-56, owner 25 Nov §7.7.1): a signed-in member's buy button is
@@ -716,7 +728,15 @@ export function PricingCards({ planList, billing, isAr, audience, libraryMode, l
       storage = null;
     }
     const couponCode = readRequestCoupon(storage);
-    void requestEntitlement({ ...planEntitlementRequest(plan, { libraryMode }), ...(couponCode ? { coupon_code: couponCode } : {}) }).then((res) => {
+    // Release 30 review L2: a library pass is a LIBRARY request in any section; a firm
+    // bundle or named seats file nothing (an approval could not make the seat) — the paused line only.
+    const ask = pausedRequestKind(plan.id, !!libraryMode);
+    if (ask === "none") {
+      setToast({ ok: false, msg: isAr ? SALE_PAUSED_LINE_AR : "Sales are paused — online payment is not switched on yet; buying opens as soon as it is." });
+      window.setTimeout(() => setToast(null), 8000);
+      return true;
+    }
+    void requestEntitlement({ ...planEntitlementRequest(plan, { libraryMode: ask === "library" }), ...(couponCode ? { coupon_code: couponCode } : {}) }).then((res) => {
       // l16 (A-56): the request's reference and that online payment is paused
       setToast(
         res.ok

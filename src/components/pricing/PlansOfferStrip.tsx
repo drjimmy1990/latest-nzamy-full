@@ -22,7 +22,8 @@ import { FOUNDER_PLAN_CAMPAIGNS, type FounderPlanCampaignId } from "@/lib/member
 import { lawyer30Choice } from "@/lib/pricing/plansStep";
 import { useFounderPlanOffers } from "@/hooks/useFounderPlanOffers";
 import { useAdvocateOffers } from "./useAdvocateOffers";
-import { founderPlanStripLine } from "./pricingSections";
+import { founderPlanStripLine, founderSaleEndMs } from "./pricingSections";
+import { useDeadlineClock } from "./useDeadlineClock";
 import { offerEndsLineAr } from "@/lib/offers/offerRules";
 import { PLANS_OFFER_STRIP, offerChoiceFor } from "@/lib/pricing/plansOfferStrip";
 import type { PlansCategory, PlansChoice } from "@/lib/pricing/plansStep";
@@ -75,11 +76,13 @@ function AdvocateOffers({ trial, selected, isAr, onChoice }: {
  * Release 30 (owner v9, 16 Dec 2026, file 10): a founder plan on sale (the
  * client founder for an individual) — its name, the server's seats left and
  * last day, and «استخدم العرض» to its own page (beside a sign-up form). Gone
- * while it loads, and by itself once the sale is not open.
+ * while it loads, and by itself once the sale is not open or its last day has
+ * ended (the page clock, release 30 review L4).
  */
 function FounderPlanLine({ id, isAr, keepForm }: { id: FounderPlanCampaignId; isAr: boolean; keepForm: boolean }) {
   const offers = useFounderPlanOffers();
-  const line = founderPlanStripLine(id, offers ? offers[id] : null);
+  const now = useDeadlineClock([founderSaleEndMs(offers?.[id]?.endsOn)]);
+  const line = founderPlanStripLine(id, offers ? offers[id] : null, now);
   if (!line || !isAr) return null;
   return (
     <div className="flex items-center gap-3 rounded-2xl border-2 border-gold bg-gold/5 px-4 py-2.5 dark:bg-gold/10">

@@ -15,6 +15,7 @@ import {
   LIBRARY_SEAT_RULES_AR,
 } from "@/lib/pricing/librarySeats";
 import { librarySeatNoticeShown, librarySeatsPageForAudience } from "./pricingSections";
+import { NOT_YET_AVAILABLE_AR, type SeatSaleState } from "./memberPlans";
 import { VatNoticeText } from "./VatNoticeText";
 
 /**
@@ -26,9 +27,12 @@ import { VatNoticeText } from "./VatNoticeText";
  * department. Every word and number is librarySeats.ts's (track B); no total
  * is computed here — the seat page prices the order on the server. The
  * button opens the account's own «مقاعد المكتبة» page (sign-in first for a
- * guest).
+ * guest). Review L3 (18 Dec 2026): when the seats' API answers that seats
+ * cannot be bought yet (the same 503 checkout answers before 20270119_60
+ * runs) the card says «غير متاح بعد» and has no button; when this manager's
+ * account is not the one that buys (B's canBuy) it says who buys.
  */
-export function LibrarySeatsCard({ audience, isAr }: { audience: AudienceTab; isAr: boolean }) {
+export function LibrarySeatsCard({ audience, isAr, sale = "unknown" }: { audience: AudienceTab; isAr: boolean; sale?: SeatSaleState }) {
   const { isLoggedIn, loading } = useUser();
   const page = librarySeatsPageForAudience(audience);
   if (!page) return null;
@@ -80,12 +84,25 @@ export function LibrarySeatsCard({ audience, isAr }: { audience: AudienceTab; is
           </p>
         )}
 
-        <Link
-          href={href}
-          className="mt-6 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-5 py-3 text-sm font-bold text-white transition hover:brightness-110 dark:bg-[#C8A762] dark:text-[#0B3D2E]"
-        >
-          {isAr ? "مقاعد المكتبة في حسابك" : "Library seats in your account"}
-        </Link>
+        {sale === "unavailable" ? (
+          <p role="status" className="mt-6 rounded-xl bg-slate-100 px-5 py-3 text-center text-sm font-bold text-slate-600 dark:bg-white/5 dark:text-gray-300">
+            {isAr ? `${NOT_YET_AVAILABLE_AR}: شراء مقاعد المكتبة بالاسم يُفتح قريباً.` : "Not available yet: buying named library seats opens soon."}
+          </p>
+        ) : (
+          <>
+            {sale === "owner-only" && (
+              <p className="mt-6 text-center text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                {isAr ? "تدير المقاعد من حسابك، ويشتري المقاعد الإضافية حساب الجهة وحده." : "You manage the seats; only the entity's own account buys more."}
+              </p>
+            )}
+            <Link
+              href={href}
+              className={`${sale === "owner-only" ? "mt-2" : "mt-6"} inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] px-5 py-3 text-sm font-bold text-white transition hover:brightness-110 dark:bg-[#C8A762] dark:text-[#0B3D2E]`}
+            >
+              {isAr ? "مقاعد المكتبة في حسابك" : "Library seats in your account"}
+            </Link>
+          </>
+        )}
         <Link href="/contact" className="mt-2.5 block text-center text-xs font-semibold text-[#0B3D2E] underline underline-offset-4 dark:text-[#C8A762]">
           {isAr ? "أكثر من ١٥ مقعداً: تواصل مع المبيعات" : "More than 15 seats: contact sales"}
         </Link>

@@ -151,7 +151,10 @@ test("the buy buttons go to /checkout only through buyButtonAction, wait while t
   assert.match(cards, /const action = buyButtonAction\(plan\.id, billing, payments, isLoggedIn\);/);
   assert.match(cards, /if \(action\.kind === "wait"\) return true;/);
   // l16 (A-59): an attached discount code may ride along
-  assert.match(cards, /requestEntitlement\(\{ \.\.\.planEntitlementRequest\(plan, \{ libraryMode \}\),/);
+  // release 30 review L2: the request's kind comes from pausedRequestKind; a firm bundle or seats file none
+  assert.match(cards, /requestEntitlement\(\{ \.\.\.planEntitlementRequest\(plan, \{ libraryMode: ask === "library" \}\),/);
+  const askAt = cards.indexOf("const ask = pausedRequestKind(plan.id, !!libraryMode);");
+  assert.ok(askAt > -1 && askAt < cards.indexOf("requestEntitlement({ ...planEntitlementRequest("), "no request is built before the kind is known");
   // the checkout branch sits after the /contact pass-through and before the request
   const contactAt = cards.indexOf("if (!isSubscribeCta(plan.ctaHref)) return false;");
   const payAt = cards.indexOf("const action = buyButtonAction(");

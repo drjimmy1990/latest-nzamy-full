@@ -215,8 +215,9 @@ test("checkout: the pay-per-piece CTA points at a client page that exists", () =
 test("checkout: /pricing asks for a plan by id, not by its display name", () => {
   const cards = code("components/pricing/PricingCards.tsx");
   assert.doesNotMatch(cards, /requested_ref:\s*plan\.name/);
-  // l16 (A-59): an attached discount code may ride along (manualRequest.readRequestCoupon)
-  assert.match(cards, /requestEntitlement\(\{ \.\.\.planEntitlementRequest\(plan, \{ libraryMode \}\),/);
+  // l16 (A-59): an attached discount code may ride along (manualRequest.readRequestCoupon);
+  // release 30 review L2 (18 Dec 2026): the kind comes from pausedRequestKind (a library pass is a library request)
+  assert.match(cards, /requestEntitlement\(\{ \.\.\.planEntitlementRequest\(plan, \{ libraryMode: ask === "library" \}\),/);
 });
 
 test("checkout: client signup keeps ?plan= and no longer offers the retired shield/group plans", () => {
