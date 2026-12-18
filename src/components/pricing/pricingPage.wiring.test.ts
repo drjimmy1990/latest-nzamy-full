@@ -103,3 +103,10 @@ test("review L2 / L3 / L5: a disabled button with its reason, the member's line 
   assert.match(seats, /sale === "unavailable" \? \(/);
   assert.match(seats, /NOT_YET_AVAILABLE_AR/);
 });
+
+test("review L6: /plans refuses before the click what /pricing refuses — a held plan, seats checkout cannot sell yet", () => {
+  assert.match(plans, /const seatSale = useLibrarySeatSale\(category === "firm"\);/);
+  assert.match(plans, /<Compare key=\{userId \+ category\} category=\{category\} ar=\{ar\} view=\{memberView\} seatSale=\{seatSale\} \/>/);
+  assert.match(plans, /const blocked = choice\.option \? memberCardMark\(choice\.option\.itemId, view, seatSale\) : \{\};/);
+  assert.match(plans, /\{href && name && \(blocked\.unavailableLabel/);
+});
