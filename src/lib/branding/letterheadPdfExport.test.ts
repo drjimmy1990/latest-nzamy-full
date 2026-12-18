@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { PDFDocument, PDFName, PDFRawStream, rgb } from "pdf-lib";
 import { PDF_TOO_LARGE_AR } from "./letterheadPdfLimits.ts";
 import { A4_PT, PDF_NOT_READABLE_AR } from "./letterheadPdf.ts";
-import { fontListHasArabic, letterheadHtml, letterheadPdfAnswer, MAX_EXPORT_CHARS, parseExportDocument, type LetterheadPdfDeps } from "./letterheadPdfExport.ts";
+import { fontFilesHaveArabic, fontListHasArabic, letterheadHtml, letterheadPdfAnswer, MAX_EXPORT_CHARS, parseExportDocument, type LetterheadPdfDeps } from "./letterheadPdfExport.ts";
 import type { BrandingOwner } from "./brandingServer.ts";
 import type { VaultForPrint } from "./vaultForPrint.ts";
 
@@ -132,4 +132,15 @@ test("H3: the server's Arabic fonts come before the Windows ones, and the printe
   }
   assert.equal(fontListHasArabic("Noto Naskh Arabic,Noto Naskh Arabic UI\nNoto Sans Arabic\n"), true);
   for (const none of ["", "\n", "  \n"]) assert.equal(fontListHasArabic(none), false);
+});
+
+test("H3 on a server without fc-list: an Arabic font file in the system font folders counts, a Latin-only folder does not", () => {
+  // the live server has fonts-noto-core (NotoNaskhArabic-Regular.ttf …) but no fontconfig tools
+  assert.equal(fontFilesHaveArabic(["DejaVuSans.ttf", "NotoNaskhArabic-Regular.ttf"]), true);
+  assert.equal(fontFilesHaveArabic(["NotoSansArabicUI-Bold.ttf"]), true);
+  assert.equal(fontFilesHaveArabic(["NotoKufiArabic-Regular.otf"]), true);
+  assert.equal(fontFilesHaveArabic(["Amiri-Regular.ttf"]), true);
+  for (const none of [[], ["DejaVuSans.ttf", "LiberationSerif-Regular.ttf"], ["NotoNaskhArabic-Regular.txt"], ["arabic-notes.md"]]) {
+    assert.equal(fontFilesHaveArabic(none), false, none.join(","));
+  }
 });

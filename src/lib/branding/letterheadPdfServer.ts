@@ -6,15 +6,18 @@
  * waits a short while for its turn, then is told the printer is busy.
  *
  * Ready = a Chromium is configured AND the system has a font that draws
- * Arabic (fontconfig, as Chromium uses it on Linux). Without one the page
- * would print as empty boxes, so the export stays off and the header print
- * stays. A missing font is looked for again every 10 minutes.
+ * Arabic (fontconfig's list, or the font files themselves when its tools are
+ * not installed, as on the live server). Without one the page would print as
+ * empty boxes, so the export stays off and the header print stays. A missing
+ * font is looked for again every 10 minutes.
  */
 import "server-only";
 import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { pdfConfigured } from "@/lib/journal/journal";
 import { renderIssuePdf } from "@/lib/journal/journalPdf";
-import { fontListHasArabic } from "./letterheadPdfExport";
+import { fontFilesHaveArabic, fontListHasArabic } from "./letterheadPdfExport";
 
 const WAIT_MS = 15_000;
 const STEP_MS = 250;
@@ -33,9 +36,32 @@ function arabicFontInstalled(): boolean {
   } catch {
     found = false;
   }
+  // no fc-list (fontconfig's tools not installed): look at the font files themselves
+  if (!found) found = fontFilesHaveArabic(systemFontFiles());
   if (!found) console.error("[branding/letterhead-pdf] no Arabic font found; the PDF on an uploaded letterhead stays off");
   arabicFont = { found, at: Date.now() };
   return found;
+}
+
+/** File names under the system font folders, three levels deep at most; an unreadable folder is skipped. */
+function systemFontFiles(): string[] {
+  const names: string[] = [];
+  const walk = (dir: string, depth: number) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (names.length >= 5000) return;
+      if (e.isDirectory()) {
+        if (depth < 3) walk(join(dir, e.name), depth + 1);
+      } else names.push(e.name);
+    }
+  };
+  for (const root of ["/usr/share/fonts", "/usr/local/share/fonts"]) walk(root, 0);
+  return names;
 }
 
 export const letterheadPrinterReady = (): boolean => pdfConfigured() && arabicFontInstalled();

@@ -154,3 +154,13 @@ export async function letterheadPdfAnswer(owner: BrandingOwner, body: unknown, d
 export function fontListHasArabic(fcList: string): boolean {
   return fcList.trim() !== "";
 }
+
+/**
+ * H3, a server with the fonts but without fontconfig's tools (the live server
+ * has fonts-noto-core and no fc-list): a font file whose name says Arabic, in
+ * the system font folders, counts. Chromium reads those folders itself.
+ */
+const ARABIC_FONT_FILE = /(arabic|naskh|kufi|amiri)[^/\\]*\.(ttf|otf|ttc)$/i;
+export function fontFilesHaveArabic(fileNames: readonly string[]): boolean {
+  return fileNames.some((name) => ARABIC_FONT_FILE.test(name));
+}
