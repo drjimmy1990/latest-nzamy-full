@@ -3,7 +3,18 @@ import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { requireVerifiedProvider } from "@/lib/auth/verifiedProviderServer";
 import { parseMarkBilled } from "@/lib/financeLedger/financeLedgerRules";
+import { statementReference } from "@/lib/finance/invoiceMessage";
 import { errorResponse } from "../../_financeLedger/server";
+
+/**
+ * Owner v9 (16 Dec 2026), rule ح٢: a statement's expenses are stamped by the
+ * invoice call itself. A request that still brings them comes from a page loaded
+ * before that rule, whose statement was issued with tax on every expense: its
+ * hours are stamped (so they are not billed again) and the answer names the
+ * statement to void; voiding it releases the hours.
+ */
+const staleStatementBilledAr = (ref: string) =>
+  `صدر بيان الأتعاب ${ref} من صفحة فُتحت قبل تحديث المنصة، وفيه مصروفات احتُسبت عليها الضريبة كاملة. رُبطت به قيود الوقت. ألغِ هذا البيان من «إدارة بيانات الأتعاب»، ثم حدّث الصفحة وأعد إصداره.`;
 
 /**
  * POST /api/v1/lawyer/fee-statement/billed  { paymentId, timeIds?, expenseIds? }
@@ -17,6 +28,11 @@ import { errorResponse } from "../../_financeLedger/server";
  * "invoice owner reads own invoices", 20261124_40). Only live, unbilled rows
  * the caller may update (writer / firm finance) are stamped; the answer says
  * how many, so a partial stamp is visible.
+ *
+ * Owner v9, rule ح٢ (20270119_25): expenses are no longer stamped here. The
+ * invoice call reads them, keeps what was paid in the client's name out of the
+ * tax and stamps them in the same transaction; an expense stamped onto another
+ * invoice would carry a tax it must not.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -45,7 +61,6 @@ export async function POST(request: NextRequest) {
     }
 
     let time = 0;
-    let expenses = 0;
     if (timeIds.length) {
       const { data, error } = await supabase
         .from("time_entries")
@@ -58,18 +73,13 @@ export async function POST(request: NextRequest) {
       time = (data ?? []).length;
     }
     if (expenseIds.length) {
-      const { data, error } = await supabase
-        .from("lawyer_expenses")
-        .update({ billed_payment_id: paymentId })
-        .in("id", expenseIds)
-        .is("billed_payment_id", null)
-        .is("voided_at", null)
-        .select("id");
-      if (error) return errorResponse(error, "lawyer/fee-statement/billed expenses");
-      expenses = (data ?? []).length;
+      return NextResponse.json(
+        { error: staleStatementBilledAr(statementReference(paymentId)), data: { time, expenses: 0, requested: timeIds.length + expenseIds.length } },
+        { status: 409 },
+      );
     }
     return NextResponse.json({
-      data: { time, expenses, requested: timeIds.length + expenseIds.length },
+      data: { time, expenses: 0, requested: timeIds.length },
     });
   } catch (err) {
     console.error("[lawyer/fee-statement/billed POST] unexpected:", err);

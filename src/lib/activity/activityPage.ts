@@ -86,3 +86,24 @@ export function mergeActivityPage<T extends { createdAt: string }>(
   }
   return { page: cut.map((k) => k.item), nextCursor: cut[cut.length - 1].item.createdAt };
 }
+
+/**
+ * After review (release 30, rule ح٨): `filtered` is a stream whose rows were
+ * left out by the reader's role AFTER the read; `rawOldest` is the oldest row
+ * READ when that read was full (null otherwise). The other streams' items
+ * older than it wait for the next page (the filtered stream's unseen rows lie
+ * there), and a page the filter left empty still carries a cursor, so the log
+ * neither skips lines nor ends early.
+ */
+export function mergeFilteredActivityPage<T extends { createdAt: string }>(
+  filtered: ActivityStream<T>,
+  rawOldest: string | null,
+  others: ReadonlyArray<ActivityStream<T>>,
+  pageSize: number,
+): ActivityPage<T> {
+  if (!filtered.full || rawOldest === null) return mergeActivityPage([filtered, ...others], pageSize);
+  const floor = timestampMicros(rawOldest);
+  const inWindow = others.map((s) => ({ items: s.items.filter((i) => timestampMicros(i.createdAt) >= floor), full: s.full }));
+  const merged = mergeActivityPage([filtered, ...inWindow], pageSize);
+  return merged.page.length > 0 ? merged : { page: [], nextCursor: rawOldest };
+}

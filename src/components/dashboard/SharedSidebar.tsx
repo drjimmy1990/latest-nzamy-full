@@ -19,6 +19,8 @@ import { useUser, logout } from "@/hooks/useUser";
 import { useGovernmentMenuRole } from "@/hooks/useGovernmentMenuRole";
 import { useAdminSettings } from "@/hooks/useAdminSettings";
 import { useClientGroupMembership } from "@/hooks/useClientGroupMembership";
+import CompanySpaceSwitch from "./CompanySpaceSwitch";
+import { companySpaceOptions } from "@/lib/nav/companySpace";
 import { getSidebarByUserType, getRoleLabel, withoutConsultantBlockedItems } from "@/constants/navigation";
 import { comingSoonToolIds } from "@/constants/navigation.comingSoon";
 import { useLiveTools } from "@/hooks/useLiveTools";
@@ -260,6 +262,13 @@ export default function SharedSidebar() {
       {isRealAdmin && (
         <AdminViewSwitch current={switchCurrentView(userType)} tone="auto" isAr={isAr} />
       )}
+
+      {/* Rule ح١٧ (owner v9): «لوحة الشركة» / «مساحتي الشخصية» for a company member. */}
+      <CompanySpaceSwitch
+        options={loading ? [] : companySpaceOptions({ sessionUserType, isCompanyMember: !!businessMembership, isFirmMember: !!firmMembership, menuUserType: userType })}
+        isDark={isDark}
+        onNavigate={() => setMobileOpen(false)}
+      />
 
       {/* «+ إضافة سريعة» (N3.3) — renders only inside the lawyer/firm
           layouts' QuickAddProvider; every other dashboard is unchanged. */}

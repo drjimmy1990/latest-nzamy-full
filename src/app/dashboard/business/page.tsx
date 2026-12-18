@@ -35,6 +35,7 @@ import {
   type ListRead,
 } from "@/lib/services/listRead";
 import PendingInvitationsBanner from "@/components/dashboard/PendingInvitationsBanner";
+import { FounderStatusBadge } from "@/components/membership/FounderStatusBadge";
 import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
 
 /**
@@ -340,6 +341,7 @@ export default function BusinessOverviewPage() {
             <h1 className="truncate text-2xl font-bold text-white">
               {accountName ?? "لوحة الشركة"}
             </h1>
+            <FounderStatusBadge onGreen />
             <p className="mt-1 text-sm text-emerald-300/80">
               اطلب خدمة قانونية عبر نظامي، وتابع طلبات شركتك ووثائقها من هنا.
             </p>

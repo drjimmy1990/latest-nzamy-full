@@ -12,6 +12,7 @@
  */
 import { isMissingBrandingAssetsTable, isOwnAssetPath } from "./brandingAssets.ts";
 import type { BrandingOwner, VaultRow } from "./brandingServer.ts";
+import { parsePdfMargins, type PdfMargins } from "./letterheadMargins.ts";
 
 export interface VaultForPrint {
   /** No print permission. Nothing was read. */
@@ -19,16 +20,26 @@ export interface VaultForPrint {
   row: VaultRow | null;
   docxPath: string | null;
   hasPdf: boolean;
+  /** W-11: the uploaded PDF letterhead; `margins` null = its owner has not set them, so it is not used. */
+  pdf: { path: string; margins: PdfMargins | null } | null;
   error: { code?: string; message?: string } | null;
+}
+
+export interface PrintAssetRow {
+  kind: string;
+  path: string;
+  /** Absent before 20270119_40. */
+  margin_top_mm?: number | null;
+  margin_bottom_mm?: number | null;
 }
 
 export interface VaultForPrintDeps {
   readVault: () => Promise<{ row: VaultRow | null; error: { code?: string; message?: string } | null }>;
-  readAssets: (vaultId: string) => Promise<{ data: { kind: string; path: string }[] | null; error: { code?: string; message?: string } | null }>;
+  readAssets: (vaultId: string) => Promise<{ data: PrintAssetRow[] | null; error: { code?: string; message?: string } | null }>;
 }
 
 export async function readVaultForPrintWith(owner: BrandingOwner, deps: VaultForPrintDeps): Promise<VaultForPrint> {
-  const empty = { denied: false, row: null, docxPath: null, hasPdf: false, error: null };
+  const empty = { denied: false, row: null, docxPath: null, hasPdf: false, pdf: null, error: null };
   if (!owner.permissions.print) return { ...empty, denied: true };
 
   const { row, error } = await deps.readVault();
@@ -42,10 +53,13 @@ export async function readVaultForPrintWith(owner: BrandingOwner, deps: VaultFor
   const rows = assets.data ?? [];
 
   const docx = rows.find((a) => a.kind === "letterhead_docx");
+  const pdf = rows.find((a) => a.kind === "letterhead_pdf" && isOwnAssetPath(a.path, owner.scope, owner.ownerId, "letterhead_pdf"));
+  const margins = pdf ? parsePdfMargins(pdf.margin_top_mm, pdf.margin_bottom_mm) : null;
   return {
     ...empty,
     row,
     docxPath: docx && isOwnAssetPath(docx.path, owner.scope, owner.ownerId, "letterhead_docx") ? docx.path : null,
-    hasPdf: rows.some((a) => a.kind === "letterhead_pdf" && isOwnAssetPath(a.path, owner.scope, owner.ownerId, "letterhead_pdf")),
+    hasPdf: !!pdf,
+    pdf: pdf ? { path: pdf.path, margins: margins?.ok ? margins.margins : null } : null,
   };
 }

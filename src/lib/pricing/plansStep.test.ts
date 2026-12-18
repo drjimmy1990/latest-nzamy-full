@@ -66,11 +66,13 @@ function pick(category: PlansCategory, itemId: string, billing: string, coupon: 
 
 // ── the config ──────────────────────────────────────────────────────────────
 
-test("level 1: the lawyer's four cards and the firm's three (the firm bundle has no price: C-1)", () => {
+// Owner v9 (16 Dec 2026): the firm bundle (decision 3 / OWN16-28) and the
+// client and company founder plans (file 10) are priced — C-1, C-2 and C-3
+// leave the unpriced list; the firm gets its bundle card like the lawyer.
+test("level 1: the lawyer's four cards and the firm's four (owner v9 priced the firm bundle)", () => {
   assert.deepEqual(PLANS_CONFIG.lawyer.cards.map((c) => c.key), ["library", "office", "bundle", "points"]);
-  assert.deepEqual(PLANS_CONFIG.firm.cards.map((c) => c.key), ["library", "office", "points"]);
-  assert.ok(MISSING_PRICES.some((m) => m.id === "C-1" && /المكتبة \+ إدارة المكتب/.test(m.nameAr)), "the firm bundle is listed as missing a price");
-  assert.equal(MISSING_PRICES.length, 5); // + C-5 «ربعي» (phase 2, the individual)
+  assert.deepEqual(PLANS_CONFIG.firm.cards.map((c) => c.key), ["library", "office", "bundle", "points"]);
+  assert.deepEqual(MISSING_PRICES.map((m) => m.id), ["C-4", "C-5"], "only the association founder offer and «ربعي» are unpriced");
 });
 
 test("every option is on sale in its billing and sold to the card's account type", () => {
@@ -91,6 +93,8 @@ test("level 2: durations, team sizes and point packs as the book sells them", ()
   const lib = (c: PlansCategory) => PLANS_CONFIG[c].cards.find((x) => x.key === "library")!.options.map((o) => o.itemId);
   assert.deepEqual(lib("lawyer"), ["lib-m1", "lib-q1", "lib-q2", "lib-annual"]);
   assert.deepEqual(lib("firm"), ["lib-q1", "lib-q2", "lib-annual"], "the firm: 3 / 6 / 12 months (ruling 2)");
+  // Owner v9 (16 Dec 2026, OWN16-26): the Article 18 consultant buys the library at the lawyer's prices — the same four passes as /pricing.
+  assert.deepEqual(lib("consultant"), lib("lawyer"), "the consultant's library is the lawyer's");
   const office = PLANS_CONFIG.lawyer.cards.find((x) => x.key === "office")!;
   assert.deepEqual(office.options.map((o) => `${o.itemId}:${o.billing}`), ["lawyer-pro:quarterly", "lawyer-pro:semiannual", "lawyer-pro:yearly"]);
   const bundle = PLANS_CONFIG.lawyer.cards.find((x) => x.key === "bundle")!;
@@ -98,6 +102,12 @@ test("level 2: durations, team sizes and point packs as the book sells them", ()
   const firmOffice = PLANS_CONFIG.firm.cards.find((x) => x.key === "office")!;
   assert.deepEqual(firmOffice.teamSizes, ["firm-basic", "firm-enterprise"]);
   assert.equal(firmOffice.options.length, 6);
+  const firmBundle = PLANS_CONFIG.firm.cards.find((x) => x.key === "bundle")!;
+  assert.deepEqual(firmBundle.teamSizes, ["firm-bundle-5", "firm-bundle-15"]);
+  assert.deepEqual(firmBundle.options.map((o) => `${o.itemId}:${o.billing}`), [
+    "firm-bundle-5:quarterly", "firm-bundle-5:semiannual", "firm-bundle-5:yearly",
+    "firm-bundle-15:quarterly", "firm-bundle-15:semiannual", "firm-bundle-15:yearly",
+  ]);
   for (const c of CATEGORIES) {
     const points = PLANS_CONFIG[c].cards.find((x) => x.key === "points")!;
     assert.deepEqual(points.options.map((o) => o.itemId), ["topup-500", "topup-1000", "topup-2500", "topup-5000", "topup-10000"], c);
@@ -112,9 +122,11 @@ test("no price in the config: no 3-digit figure and no «ر.س» in the module's
 });
 
 test("the sales lines link where the catalog links (/pricing cards)", () => {
+  // Owner v9 (OWN16-28): a team reaches the library through NAMED seats, never an open team library.
   const firmLibrary = PLANS_CONFIG.firm.cards.find((x) => x.key === "library")!.salesLine!;
-  assert.equal(firmLibrary.ar, "لفريق كامل: تواصل مع المبيعات");
-  assert.match(read("src/constants/pricing/pricing.library.ts"), new RegExp(`ctaHref: "${firmLibrary.href.replace(/[?]/g, "\\?")}"`));
+  assert.equal(firmLibrary.ar, "لأعضاء الفريق: مقاعد مكتبة بالاسم");
+  assert.equal(firmLibrary.href, "/pricing?audience=firms#library-seats");
+  assert.match(read("src/components/pricing/LibrarySeatsCard.tsx"), /id=\{LIBRARY_SEATS_ANCHOR\}/, "the anchor exists on /pricing");
   const seats = PLANS_CONFIG.firm.cards.find((x) => x.key === "office")!.salesLine!;
   assert.match(read("src/constants/pricing/pricing.firms.ts"), new RegExp(`salesLine: \\{ label: "${seats.ar}", href: "${seats.href.replace(/[?]/g, "\\?")}" \\}`));
   assert.equal(PLANS_CONFIG.lawyer.cards.find((x) => x.key === "library")!.salesLine, undefined);
@@ -130,6 +142,9 @@ test("labels: durations, team sizes (FIRM_PLAN_SEATS) and point packs", () => {
   assert.equal(optionLabel({ itemId: "topup-2500", billing: "once" }, "ar"), "٢٬٥٠٠ نقطة · صالحة ١٢ شهراً");
   assert.equal(firmTeamLabel("firm-basic", "ar"), "مكتب المحاماة — ٥ مقاعد");
   assert.equal(firmTeamLabel("firm-enterprise", "ar"), "شركة المحاماة — ١٥ مقعداً");
+  assert.equal(firmTeamLabel("firm-bundle-5", "ar"), "مكتب المحاماة — ٥ مستخدمين، مقعد مكتبة واحد بالاسم");
+  assert.equal(firmTeamLabel("firm-bundle-15", "ar"), "شركة المحاماة — ١٥ مستخدماً، مقعدان للمكتبة بالاسم");
+  assert.equal(firmTeamLabel("firm-bundle-15", "en"), "Law firm — 15 users, 2 named library seats");
   assert.equal(choiceName("lawyer", pick("lawyer", "lawyer-pro", "quarterly"), "ar"), "إدارة المكتب · ٣ أشهر");
   assert.equal(choiceName("firm", pick("firm", "firm-basic", "yearly"), "ar"), "إدارة المكتب · مكتب المحاماة — ٥ مقاعد · ١٢ شهراً");
   assert.equal(choiceName("lawyer", { card: "points", option: null, coupon: null }, "ar"), "نقاط الذكاء الاصطناعي");
@@ -176,6 +191,8 @@ test("nextForChoice: the checkout of the option, the code carried only where it 
   assert.equal(nextForChoice("lawyer", pick("lawyer", "lawyer-pro", "yearly", "LAWYER30")), "/checkout?item=lawyer-pro&billing=yearly", "LAWYER30 rides only with the library month");
   assert.equal(nextForChoice("firm", pick("firm", "lib-q1", "once", "LAWYER30")), "/checkout?item=lib-q1&billing=once", "LAWYER30 is not a firm's");
   assert.equal(nextForChoice("firm", pick("firm", "firm-enterprise", "semiannual", "FIRM10")), "/checkout?item=firm-enterprise&billing=semiannual&coupon=FIRM10");
+  assert.equal(nextForChoice("firm", pick("firm", "firm-bundle-5", "quarterly")), "/checkout?item=firm-bundle-5&billing=quarterly");
+  assert.deepEqual(choiceFromEntry("firm", { next: null, plan: "firm-bundle-15", billing: "semiannual" }), pick("firm", "firm-bundle-15", "semiannual"), "a /pricing bundle card's sign-up keeps the choice");
   assert.equal(nextForChoice("lawyer", pick("lawyer", "lawyer-pro", "yearly", "a b")), "/checkout?item=lawyer-pro&billing=yearly", "a malformed code is dropped");
   assert.equal(nextForChoice("lawyer", NO_PLANS_CHOICE), null, "free: no next");
   assert.equal(nextForChoice("lawyer", { card: "office", option: null, coupon: null }), null, "incomplete: no next");

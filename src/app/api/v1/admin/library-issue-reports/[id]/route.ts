@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/server";
 import { validateLibraryIssueStatusPatch } from "@/lib/services/feedbackInput";
 import { LIBRARY_ISSUE_REPORT_SELECT, libraryIssueReportDbErrorResponse, toLibraryIssueReportDto, type LibraryIssueReportRow } from "@/app/api/v1/library/issue-reports/_shared";
 
@@ -17,13 +17,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * PostgREST's `PGRST116` and get laundered into a 500.
  *
  * Owner ٢١٠: triage needs a staff role with tickets.manage and is audited.
- * The writes keep using the caller's RLS-scoped session client.
+ * Written with the service client after that check (release 30, M4): the row
+ * policies know the administrator, not the switches of the team panel.
  */
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const gate = await requireStaff("tickets.manage", { area: "library" });
     if (!gate.ok) return gate.response;
-    const supabase = await createClient();
+    const supabase = await createServiceClient();
     const { id } = await context.params;
 
     if (!UUID_RE.test(id)) {

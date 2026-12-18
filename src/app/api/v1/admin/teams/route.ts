@@ -201,7 +201,11 @@ export async function POST(request: NextRequest) {
     // under a stale role. Before 20261019_30 runs there is no table: the
     // invite goes on without a role (every admin keeps full access until it
     // runs, and its first apply makes every admin a super_admin).
-    if (!change.tableMissing) {
+    // Release 30 (L4): writing a role clears the permissions the super admin switched
+    // for the member, so a current member invited again under the role they already
+    // hold keeps their row as it is. A former member's old row is still rewritten.
+    const keepsRole = previousUserType === "admin" && previousRole === staffRole;
+    if (!change.tableMissing && !keepsRole) {
       const { error: staffError } = await adminClient
         .from("platform_staff")
         .upsert(

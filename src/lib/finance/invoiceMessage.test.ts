@@ -16,7 +16,8 @@ const base = {
   totalHalalas: 115000,
   paidHalalas: 0,
   vat: { rateBp: 1500 as const, subtotalHalalas: 100000, vatHalalas: 15000, totalHalalas: 115000,
-         vatNumber: "300000000000003", scope: "firm" as const, issuerName: "مكتب العدل" },
+         vatNumber: "300000000000003", scope: "firm" as const, issuerName: "مكتب العدل",
+         paidOnBehalfHalalas: 0, rechargedHalalas: 0 },
 };
 
 test("N01-13: the message states subtotal, VAT, the issuer's number, total and what is due — and that it is paid to the office", () => {

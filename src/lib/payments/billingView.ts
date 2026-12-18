@@ -1,4 +1,5 @@
 import { formatHalalas, orderLabelAr, orderLabelWithPointsAr, PAYABLE_ITEMS, type PayableItem } from "./catalog.ts";
+import { LIBRARY_SEAT_ITEM_ID, librarySeatsOrderLabelAr } from "../pricing/librarySeats.ts";
 import { BILLING_LABEL_AR, isBilling } from "../pricing/priceBook.ts";
 import { isBillingCompanyComplete } from "./moyasarConfig.ts";
 import { zatcaQrPayload } from "./zatcaQr.ts";
@@ -29,6 +30,8 @@ export interface BillingOrder {
   merchant?: string | null;
   /** l7: the number of this order's credit note (payment_credit_notes), when one was issued. */
   credit_note_number?: string | null;
+  /** Release 30: an extra-seat order's count of named library seats (metadata, read with the service client on the receipt). */
+  seat_count?: number | null;
 }
 /** One payment_credit_notes row (20261127_30), as the user's RLS client or the service client reads it. */
 export interface BillingCreditNote {
@@ -87,7 +90,9 @@ export function billingItemAr(itemId: string, catalog: Readonly<Record<string, P
   return orderLabelAr(itemId, catalog) ?? "عملية شراء";
 }
 /** An order's line: a top-up names the points its lot actually credited (Task F fix round 1), else billingItemAr. */
-export function billingOrderItemAr(order: Pick<BillingOrder, "item_id" | "credited_points">, catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS): string {
+export function billingOrderItemAr(order: Pick<BillingOrder, "item_id" | "credited_points" | "seat_count">, catalog: Readonly<Record<string, PayableItem>> = PAYABLE_ITEMS): string {
+  // release 30: extra named library seats name their count when it was read (the receipt)
+  if (order.item_id === LIBRARY_SEAT_ITEM_ID) return librarySeatsOrderLabelAr(order.seat_count);
   return orderLabelWithPointsAr(order.item_id, order.credited_points, catalog) ?? "عملية شراء";
 }
 /** «شهري» / «ربع سنوي» / «نصف سنوي» / «سنوي» / «دفعة واحدة» for an order's billing; null when unknown. */

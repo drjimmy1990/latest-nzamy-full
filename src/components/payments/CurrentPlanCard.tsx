@@ -19,6 +19,7 @@ import { useUser } from "@/hooks/useUser";
 import { isSupabaseMode } from "@/lib/services/api";
 import { currentPlanLabelAr } from "@/lib/pricing/currentPlanLabel";
 import { currentPlanView } from "./currentPlanView";
+import { FounderStatusBadge } from "@/components/membership/FounderStatusBadge";
 
 const PANEL =
   "bg-white/80 dark:bg-[#161b22]/80 backdrop-blur-xl rounded-[2rem] border border-slate-200/50 dark:border-white/[0.06] shadow-[0_20px_40px_-15px_rgba(11,61,46,0.04)]";
@@ -141,7 +142,10 @@ export function CurrentPlanCard({ plansHref }: { plansHref: string }) {
             <CrownSimple size={22} weight="fill" />
           </div>
           <div>
-            <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">{view.label}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-bold text-zinc-800 dark:text-zinc-100">{view.label}</p>
+              <FounderStatusBadge />
+            </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">باقتك الحالية</p>
           </div>
         </div>

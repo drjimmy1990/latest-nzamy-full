@@ -16,6 +16,7 @@ import {
   CONSULTANT_CHECK_FAILED_AR,
   CONSULTANT_PLAN_REFUSED_AR,
   CONSULTANT_REFUSED_PLAN_IDS,
+  FOUNDER_CLOSED_AR,
   NOT_FOR_SALE_AR,
   UNKNOWN_ITEM_AR,
 } from "@/lib/payments/checkoutCore";
@@ -41,16 +42,32 @@ import { readVatRegistered } from "@/lib/payments/vatStatus";
 import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { annualTopupDiscountLabelAr, readTopupTerms, type TopupTerms } from "@/lib/payments/annualTopupDiscount";
-import { bookEntry, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
-import { readUpgrade, upgradeCreditLineAr } from "@/lib/payments/upgradeProration";
+import { bookEntry, isFounderPlan, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
+import { readUpgrade, upgradeCreditLineAr, upgradeCreditSeatNoteAr } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
   founderDiscountBps,
   founderDiscountHalalas,
   founderDiscountLabelAr,
-  isActiveFounder,
+  founderDiscountDue,
 } from "@/lib/payments/founderDiscount";
 import { FOUNDER_TERMS_VERSION } from "@/lib/founder/founderTerms";
+import { isFounderPlanCampaignId } from "@/lib/membership/founderCampaigns";
+import { founderPlanCheckoutOpen, readFounderPlanSeats } from "@/lib/membership/founderPlanSale";
+import { checkoutCarry } from "@/lib/payments/checkoutCarry";
+import {
+  LIBRARY_SEATS_BAD_COUNT_AR,
+  LIBRARY_SEATS_NO_ENTITY_AR,
+  LIBRARY_SEATS_READ_FAILED_AR,
+  LIBRARY_SEATS_UNAVAILABLE_AR,
+  itemMakesSeats,
+  librarySeatCheckoutNotes,
+  parseSeatCountQuery,
+  quoteLibrarySeatsOrder,
+  readSeatEntity,
+  readSeatsHeld,
+} from "@/lib/payments/librarySeatCheckout";
+import { LIBRARY_SEAT_ABOVE_MAX_AR } from "@/lib/pricing/librarySeats";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, GATED_LIBRARY_PLAN_REFS } from "@/lib/library/pointsGate";
@@ -90,6 +107,9 @@ import {
  *   - S6b: the founder membership also gets the Turnstile widget
  *     (captchaRequired); the checkout route verifies its token before the
  *     seat is reserved. Every other item: no widget, unchanged.
+ *   - Owner v9 (16 Dec 2026): the client and company founder plans get the
+ *     widget too, no coupon field, and — while their own campaign is closed,
+ *     paused or over, or its SQL has not run — «باب الاشتراك مغلق حاليًا».
  */
 
 export const dynamic = "force-dynamic";
@@ -155,7 +175,12 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // (12-11): the form writes an accepted code here and takes a removed or
   // used one out (checkoutCouponUrl.ts), so a refresh keeps the box as it was.
   const initialCoupon = normalizeCouponCode(typeof sp.coupon === "string" ? sp.coupon : null);
-  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}`;
+  // Owner v9 (16 Dec 2026, file 10 §4): the campaign's name and the page he came from, kept through the sign-in redirect
+  const carry = checkoutCarry(sp);
+  // release 30 (track B): extra named library seats — the count from the link; the price is the server's (below)
+  const seatCount = item.kind === "seats" ? parseSeatCountQuery(sp.seats) : null;
+  if (item.kind === "seats" && seatCount === null) return <Notice title={LIBRARY_SEATS_BAD_COUNT_AR} />;
+  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${seatCount ? `&seats=${seatCount}` : ""}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}${carry.query}`;
 
   const supabase = await createClient();
   const {
@@ -211,6 +236,36 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     lawsOfferStage = gate.stage;
   }
   if (profile && !buyerAllowed(item, userType)) return <Notice title={AUDIENCE_REFUSED_AR} />;
+  // release 30 (track B): seats and firm bundles need the buyer's entity, as the POST reads it (checkoutCore 2s);
+  // extra seats are priced from the positions it holds. A failed read shows a notice, never a figure.
+  let seatEntityKind: string | null = null;
+  let seatPriced: Extract<ReturnType<typeof quoteLibrarySeatsOrder>, { ok: true }> | null = null;
+  if (itemMakesSeats(item)) {
+    const seatSvc = await createServiceClient();
+    const entity = await readSeatEntity(seatSvc, user.id);
+    if (!entity.ok) return <Notice title={entity.missing ? LIBRARY_SEATS_UNAVAILABLE_AR : LIBRARY_SEATS_READ_FAILED_AR} />;
+    if (!entity.entity || (item.kind !== "seats" && entity.entity.kind !== "firm")) return <Notice title={LIBRARY_SEATS_NO_ENTITY_AR} />;
+    seatEntityKind = entity.entity.kind;
+    if (item.kind === "seats") {
+      const held = await readSeatsHeld(seatSvc, entity.entity);
+      if (held === null) return <Notice title={LIBRARY_SEATS_READ_FAILED_AR} />;
+      const vatNow = await readVatRegistered(seatSvc).catch(() => null);
+      const seatQuote = quoteLibrarySeatsOrder(held, seatCount, undefined, vatPercentFor(vatNow === true));
+      if (!seatQuote.ok) {
+        return seatQuote.reason === "above_online_max"
+          ? <Notice title={LIBRARY_SEAT_ABOVE_MAX_AR} action={{ href: "/contact", label: "تواصل معنا" }} />
+          : <Notice title={LIBRARY_SEATS_BAD_COUNT_AR} />;
+      }
+      seatPriced = seatQuote;
+    }
+  }
+  // Owner v9 (16 Dec 2026): a founder plan's own sale, as the POST reads it
+  // (checkoutCore step 2f). A failed read shows the form: the POST refuses.
+  if (isFounderPlan(item) && isFounderPlanCampaignId(item.founderCampaign)) {
+    const sale = await readFounderPlanSeats(await createServiceClient());
+    const closed = sale.ok ? !founderPlanCheckoutOpen(sale.seats[item.founderCampaign].state) : sale.missing;
+    if (closed) return <Notice title={FOUNDER_CLOSED_AR} action={carry.returnTo ? { href: carry.returnTo, label: "العودة إلى صفحة العرض" } : null} />;
+  }
   // l16 (A-16 / A-17): an independent consultant is refused the office plans
   // before the card form loads — the POST's rule (checkoutCore step 2c), and a
   // failed read refuses too (fail-closed), never a guess.
@@ -250,7 +305,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   const vatRegistered = await readVatRegistered(await createServiceClient()).catch(() => null);
   const priced = lawsOfferStage
     ? quoteLawsOffer(lawsOfferStage, undefined, vatPercentFor(vatRegistered === true))
-    : quote(item.id, parsed.billing, undefined, new Date(), vatPercentFor(vatRegistered === true));
+    : seatPriced
+      ? seatPriced.quote
+      : quote(item.id, parsed.billing, undefined, new Date(), vatPercentFor(vatRegistered === true));
   let listed = priced.ok ? priced.netHalalas : item.prices[parsed.billing];
   let launchList = priced.ok && priced.launch ? priced.launch.listNetHalalas : null;
   // l11 O7 (register 49, founder terms ١٢): a top-up bought by a holder of a
@@ -293,11 +350,15 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       console.warn("[checkout] reading the library grants for the start date threw");
     }
   }
-  const itemNotes = checkoutItemNotes(item, {
-    libraryMinPoints,
-    libraryQuestionPoints: aiToolPointRange("library-assistant")[1],
-    billing: parsed.billing,
-  });
+  const itemNotes = [
+    ...checkoutItemNotes(item, {
+      libraryMinPoints,
+      libraryQuestionPoints: aiToolPointRange("library-assistant")[1],
+      billing: parsed.billing,
+    }),
+    // release 30 (track B): positions and prices, the seat's period, OWN16-15's notice before paying
+    ...librarySeatCheckoutNotes(item, { billing: parsed.billing, entityKind: seatEntityKind, lines: seatPriced?.lines }),
+  ];
   // l18 (٢٣٩): a pending licence — the plan activates after the approval
   const notes = licenceHeldNote ? [licenceHeldNote, ...itemNotes] : itemNotes;
 
@@ -307,6 +368,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // extra: the POST decides (and refuses rather than guess). Never for the
   // founder membership.
   let creditHalalas = 0;
+  // release 30 review M2: the credit of a firm bundle is its office part; its seat keeps running
+  let creditSeatKept = false;
   let founderHalalas = 0;
   let founderBps: number | undefined;
   // Review m1: the refusal is shown INSIDE the section, never as a whole-page
@@ -318,7 +381,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     try {
       const held = await readUpgrade(await createServiceClient(), { userId: user.id, tier: item.tier, now: new Date(), ranks: TIER_RANK });
       if (held?.kind === "refused") upgradeRefusal = held.error;
-      if (held?.kind === "credit") creditHalalas = held.creditHalalas;
+      if (held?.kind === "credit") {
+        creditHalalas = held.creditHalalas;
+        creditSeatKept = held.parts.some((p) => p.seatKept === true);
+      }
     } catch {
       console.warn("[checkout] reading the held plans threw");
     }
@@ -326,7 +392,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   if (priced.ok && !lawsOfferStage && founderDiscountApplies(item.kind)) {
     try {
       const svc = await createServiceClient();
-      if ((await isActiveFounder(svc, user.id, new Date())) === true) {
+      if (!isFounderPlan(item) && (await founderDiscountDue(svc, user.id, item.kind, new Date())) === true) {
         // the founder_topup_discount_bps rate, within founder_topup_discount_expires (l8: the membership year).
         // l9 (register 14 items 29 / 32): top-ups AND plans / library; off the LISTED price, and only when it
         // saves more than a running launch price — never both (checkoutCore 3c does the same)
@@ -378,7 +444,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
 
   let couponsReady = false;
   // no coupon ever applies to a point top-up or the founder membership (couponFieldShown)
-  if (item.kind !== "topup" && item.kind !== "membership") {
+  if (item.kind !== "topup" && item.kind !== "membership" && !isFounderPlan(item)) {
     try {
       couponsReady = await couponsAvailable(await createServiceClient());
     } catch {
@@ -447,6 +513,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         {creditHalalas > 0 ? (
           <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
             {upgradeCreditLineAr(creditHalalas)} — بحسب الأيام المتبقية منها، وتبدأ الباقة الجديدة من اليوم
+            {creditSeatKept ? <span className="mt-1 block text-xs font-medium">{upgradeCreditSeatNoteAr}</span> : null}
           </p>
         ) : null}
         {founderHalalas > 0 ? (
@@ -484,15 +551,16 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
           {/* v3 §8 (12-11): keyed on the item and billing only — the form writes its own
               code to `coupon=`, and a new code from a link is a new prop it previews */}
           <MoyasarCheckout
-            key={`${parsed.itemId}|${parsed.billing}`}
+            key={`${parsed.itemId}|${parsed.billing}|${seatCount ?? ""}`}
             itemId={parsed.itemId}
             billing={parsed.billing}
             couponsEnabled={couponFieldShown(item, couponsReady)}
             initialCoupon={couponFieldShown(item, couponsReady) ? initialCoupon : null}
             founderTermsVersion={item.kind === "membership" ? FOUNDER_TERMS_VERSION : null}
-            captchaRequired={item.kind === "membership"}
+            captchaRequired={item.kind === "membership" || isFounderPlan(item)}
             refusedAr={upgradeRefusal}
             freeActivationNotes={{ trial: trialNote, code: freeCodeNote }}
+            seatCount={seatCount}
           />
         </div>
 
@@ -508,6 +576,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             سياسة الاسترداد
           </Link>
         </p>
+        {carry.returnTo ? (
+          <Link href={carry.returnTo} className="mt-4 inline-flex min-h-[44px] items-center text-sm font-bold text-[#0B3D2E] underline underline-offset-4 dark:text-[#C8A762]">
+            العودة إلى الصفحة السابقة
+          </Link>
+        ) : null}
         </HideWhenActivated>
         </CheckoutActivationProvider>
       </section>

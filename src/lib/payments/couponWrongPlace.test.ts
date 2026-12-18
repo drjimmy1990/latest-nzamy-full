@@ -196,7 +196,8 @@ test("L-23 client: a refused preview or start shows the server's link; /checkout
   // the form writes its own code to `coupon=`; a new code from a link is still
   // previewed (pageCouponToPreview, checkoutCouponUrl.test.ts)
   const page = codeOnly(read("app", "checkout", "page.tsx"));
-  assert.match(page, /<MoyasarCheckout\s+key=\{`\$\{parsed\.itemId\}\|\$\{parsed\.billing\}`\}/);
+  // release 30 (track B): + the seat count the page priced (a new count is a new price); the form never writes it
+  assert.match(page, /<MoyasarCheckout\s+key=\{`\$\{parsed\.itemId\}\|\$\{parsed\.billing\}\|\$\{seatCount \?\? ""\}`\}/);
   assert.match(form, /pageCoupon: couponsEnabled \? initialCoupon : null,/);
 });
 

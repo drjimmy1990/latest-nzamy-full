@@ -9,6 +9,7 @@
 import "server-only";
 import type { createServiceClient } from "@/lib/supabase/server";
 import { getMoyasarConfig } from "@/lib/access-control";
+import { REFUND_WAITS_REPLY } from "@/lib/admin/refundWaiting";
 import { createMoyasarClient } from "@/lib/payments/moyasarClient";
 import { REFUND_NOTICE_AR, refundOrderWith } from "@/lib/payments/refundCore";
 import { recordNotification } from "@/lib/notify";
@@ -18,7 +19,8 @@ type Svc = Awaited<ReturnType<typeof createServiceClient>>;
 
 /**
  * After the admin approved or rejected a LAWYER's verification: activates the
- * founder seat he paid for while pending, or refunds it in full. Never throws;
+ * founder seat he paid for while pending, or refunds it in full (the super admin's
+ * decision; any other member's leaves the refund waiting for him). Never throws;
  * 'none' for a lawyer without such a seat.
  */
 export async function settleFounderSeatAfterDecision(
@@ -26,14 +28,15 @@ export async function settleFounderSeatAfterDecision(
   actorId: string,
   userId: string,
   decision: "approve" | "reject",
-  /** l21 fixer (M1): partner_ops — the refund records this reason and is audited before money moves. */
-  monitored: { role: string; reason: string } | null = null,
+  /** Owner v9 ح٢١ (release 30): true when anyone but the super admin decided — nothing is refunded here, the order waits for him. */
+  refundWaits = false,
 ): Promise<FounderVerificationResult> {
   return settleFounderSeatOnVerification(
     {
       admin,
-      refund: (orderId) =>
-        refundOrderWith(
+      refund: (orderId) => {
+        if (refundWaits) return Promise.resolve(REFUND_WAITS_REPLY);
+        return refundOrderWith(
           {
             admin,
             gateway: async () => {
@@ -49,8 +52,8 @@ export async function settleFounderSeatAfterDecision(
           orderId,
           actorId,
           true,
-          monitored ? { monitored } : {},
-        ),
+        );
+      },
       notify: (n) => recordNotification(n),
       notifyAdmins: async (n) => {
         const { error } = await admin.rpc("library_monitor_notify_admins", { p_title: n.title, p_body: n.body, p_href: n.href });

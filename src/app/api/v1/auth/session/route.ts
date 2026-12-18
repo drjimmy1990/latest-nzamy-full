@@ -41,8 +41,10 @@ export async function GET() {
   // with the profile. A failed read counts as "not a member": the landing
   // falls back to the type's own dashboard, which is today's behaviour.
   let isActiveFirmMember = false;
+  // Rule ح١٧ (owner v9): the same read for a company member.
+  let isActiveBusinessMember = false;
   if (outcome === "ok" && user) {
-    const [profileRead, membershipRead] = await Promise.all([
+    const [profileRead, membershipRead, companyRead] = await Promise.all([
       supabase
         .from("profiles")
         .select("user_type")
@@ -55,6 +57,7 @@ export async function GET() {
         .eq("status", "active")
         .limit(1)
         .maybeSingle(),
+      supabase.from("business_members").select("id").eq("user_id", user.id).eq("status", "active").limit(1).maybeSingle(),
     ]);
     profile = profileRead.data;
     if (membershipRead.error) {
@@ -62,9 +65,14 @@ export async function GET() {
     } else {
       isActiveFirmMember = !!membershipRead.data;
     }
+    if (companyRead.error) {
+      console.error("[auth/session] company membership read failed:", companyRead.error.message, companyRead.error.code);
+    } else {
+      isActiveBusinessMember = !!companyRead.data;
+    }
   }
 
-  const decision = sessionResponseFor(outcome, user?.id ?? null, profile, isActiveFirmMember);
+  const decision = sessionResponseFor(outcome, user?.id ?? null, profile, isActiveFirmMember, isActiveBusinessMember);
 
   // Owner item 18 (batch l7): the new-login alert of a STAFF account, at the
   // password step (aal1) — the moment that tells the admin a password leaked.

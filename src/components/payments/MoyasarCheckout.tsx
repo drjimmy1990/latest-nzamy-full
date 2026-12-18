@@ -150,13 +150,14 @@ async function startCheckout(
   couponCode: string | null,
   founderTermsVersion: string | null,
   turnstileToken: string | null,
+  seatCount: number | null = null,
 ): Promise<StartResult | "signed-out"> {
   let res: Response;
   try {
     res = await fetch("/api/v1/payments/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(checkoutRequestBody(itemId, billing, couponCode, founderTermsVersion, turnstileToken)),
+      body: JSON.stringify(checkoutRequestBody(itemId, billing, couponCode, founderTermsVersion, turnstileToken, seatCount)),
       cache: "no-store",
     });
   } catch {
@@ -304,7 +305,10 @@ export default function MoyasarCheckout({
   captchaRequired = false,
   refusedAr = null,
   freeActivationNotes = null,
+  seatCount = null,
 }: {
+  /** Release 30 (track B): the count of extra named library seats the page priced; sent with every checkout POST. */
+  seatCount?: number | null;
   /** l20: a code from the page's `&coupon=` (the free month's one-click link), applied once on arrival. */
   initialCoupon?: string | null;
   itemId: string;
@@ -432,7 +436,7 @@ export default function MoyasarCheckout({
     setPhase({ kind: "starting" });
     const turnstileToken = captchaRequired ? (captcha.token ?? null) : null;
     try {
-      const result = await startCheckout(itemId, billing, couponCode.current, termsVersion.current, turnstileToken);
+      const result = await startCheckout(itemId, billing, couponCode.current, termsVersion.current, turnstileToken, seatCount);
       // review I3: activated meanwhile (the code box) — a late 200 / 409 never replaces the success card
       if (activated.current) return;
       if (result === "signed-out") {
@@ -600,7 +604,7 @@ export default function MoyasarCheckout({
       if (!held) return null;
       if (!intentNeedsRefresh(held.resp, held.at, Date.now())) return held.resp;
       const spent = captchaNow.current;
-      const fresh = await startCheckout(itemId, billing, couponCode.current, termsVersion.current, spent.token);
+      const fresh = await startCheckout(itemId, billing, couponCode.current, termsVersion.current, spent.token, seatCount);
       if (captchaRequired) spent.spend();
       if (activated.current) return null;
       if (fresh === "signed-out") {
@@ -672,7 +676,7 @@ export default function MoyasarCheckout({
         setNotice(FORM_FAILED_AR);
       }
     })();
-  }, [ready, itemId, billing, router, captchaRequired]);
+  }, [ready, itemId, billing, router, captchaRequired, seatCount]);
 
   // Owner 18 Nov: card number, expiry and CVC typed on an Arabic keyboard
   // become Latin digits as they are typed (Moyasar's mask keeps 0-9 only and

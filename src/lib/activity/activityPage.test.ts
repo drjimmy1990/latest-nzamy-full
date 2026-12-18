@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mergeActivityPage, timestampMicros } from "./activityPage.ts";
+import { mergeActivityPage, mergeFilteredActivityPage, timestampMicros } from "./activityPage.ts";
 
 interface Row { id: string; createdAt: string }
 
@@ -101,8 +101,46 @@ test("a page made entirely of one timestamp still moves on (the documented limit
 test("both activity routes page through the helper, not their own stream-full rule", () => {
   for (const rel of [["lawyer", "activity"], ["firm", "activity"]]) {
     const route = readFileSync(join(process.cwd(), "src", "app", "api", "v1", ...rel, "route.ts"), "utf8");
-    assert.match(route, /import \{ mergeActivityPage \} from "@\/lib\/activity\/activityPage";/, rel.join("/"));
+    // After review (release 30): the firm log also imports mergeFilteredActivityPage.
+    assert.match(route, /import \{ mergeActivityPage(, mergeFilteredActivityPage)? \} from "@\/lib\/activity\/activityPage";/, rel.join("/"));
     assert.match(route, /mergeActivityPage\(/, rel.join("/"));
     assert.doesNotMatch(route, /items\.slice\(0, PAGE_SIZE\)/, `${rel.join("/")}: a page is still cut by hand`);
   }
+});
+
+// After review (release 30, rule ح٨): the office log leaves out lines the reader
+// may not open AFTER the read. A page the filter emptied must still carry a
+// cursor, and the other stream must not run past the rows actually read.
+function walkFiltered(events: readonly Row[], others: readonly Row[], keep: (r: Row) => boolean, pageSize: number): string[] {
+  const served: string[] = [];
+  let before: string | null = null;
+  for (let guard = 0; guard < 1000; guard += 1) {
+    const raw = readStream(events, before, pageSize);
+    const other = readStream(others, before, pageSize);
+    const { page, nextCursor } = mergeFilteredActivityPage(
+      { items: raw.filter(keep), full: raw.length === pageSize },
+      raw.length === pageSize ? raw[raw.length - 1].createdAt : null,
+      [{ items: other, full: other.length === pageSize }],
+      pageSize,
+    );
+    served.push(...page.map((r) => r.id));
+    if (nextCursor === null) return served;
+    assert.notEqual(nextCursor, before, "the cursor made no progress");
+    before = nextCursor;
+  }
+  throw new Error("did not finish");
+}
+
+test("after review: lines left out by the reader's role neither end the log early nor hide older lines", () => {
+  const events: Row[] = [];
+  for (let m = 0; m < 30; m += 1) events.push({ id: `e${m}`, createdAt: at(m) });
+  const others: Row[] = [0, 3, 11, 12, 25].map((m) => ({ id: `a${m}`, createdAt: at(m, 500) }));
+  // Only the five oldest events are his: a whole page of newer ones is left out.
+  const keep = (r: Row) => Number(r.id.slice(1)) < 5;
+  const served = walkFiltered(events, others, keep, 4);
+  const expected = [...events.filter(keep), ...others].map((r) => r.id).sort();
+  assert.equal(new Set(served).size, served.length, "a line was served twice");
+  assert.deepEqual([...served].sort(), expected, "a line was never served");
+  const route = readFileSync(join(process.cwd(), "src/app/api/v1/firm/activity/route.ts"), "utf8");
+  assert.ok(route.includes("mergeFilteredActivityPage("));
 });

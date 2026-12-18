@@ -31,7 +31,8 @@ import {
   type LetterheadPermission,
   type LetterheadPermissions,
 } from "./firmLetterheadPermissions";
-import { readVaultForPrintWith, type VaultForPrint } from "./vaultForPrint";
+import { isMissingMarginColumns } from "./letterheadMargins";
+import { readVaultForPrintWith, type PrintAssetRow, type VaultForPrint } from "./vaultForPrint";
 
 export interface BrandingOwner {
   scope: BrandingScope;
@@ -133,8 +134,11 @@ export async function readVaultForPrint(supabase: SupabaseClient, owner: Brandin
   return readVaultForPrintWith(owner, {
     readVault: () => readOwnVault(supabase, owner),
     readAssets: async (vaultId) => {
-      const { data, error } = await supabase.from("branding_assets").select("kind, path").eq("vault_id", vaultId);
-      return { data: data as { kind: string; path: string }[] | null, error };
+      const full = await supabase.from("branding_assets").select("kind, path, margin_top_mm, margin_bottom_mm").eq("vault_id", vaultId);
+      if (!isMissingMarginColumns(full.error)) return { data: full.data as PrintAssetRow[] | null, error: full.error };
+      // before 20270119_40: the letterhead has no margins, so the export keeps the generated header
+      const base = await supabase.from("branding_assets").select("kind, path").eq("vault_id", vaultId);
+      return { data: base.data as PrintAssetRow[] | null, error: base.error };
     },
   });
 }

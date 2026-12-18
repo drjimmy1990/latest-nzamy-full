@@ -2,7 +2,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { requireVerifiedProvider } from "@/lib/auth/verifiedProviderServer";
 import {
-  EXPENSE_SELECT,
   LIST_PAGE_SIZE,
   TIME_SELECT,
   buildFeeStatement,
@@ -12,7 +11,7 @@ import {
   type ExpenseRow,
   type TimeRow,
 } from "@/lib/financeLedger/financeLedgerRules";
-import { errorResponse, labelRows } from "../_financeLedger/server";
+import { errorResponse, labelRows, withExpenseKind } from "../_financeLedger/server";
 
 /**
  * GET /api/v1/lawyer/fee-statement?caseId=…|clientId=…&from=YYYY-MM-DD&to=YYYY-MM-DD
@@ -82,8 +81,8 @@ export async function GET(request: NextRequest) {
       if (f.to) q = q.lte("work_date", f.to);
       return q;
     };
-    const expenseRowsQuery = () => {
-      let q = supabase.from("lawyer_expenses").select(EXPENSE_SELECT);
+    const expenseRowsQuery = (columns: string) => {
+      let q = supabase.from("lawyer_expenses").select(columns);
       if (f.caseId) q = q.eq("case_request_id", f.caseId);
       if (f.clientId) q = q.eq("lawyer_client_id", f.clientId);
       if (f.from) q = q.gte("spent_on", f.from);
@@ -110,9 +109,9 @@ export async function GET(request: NextRequest) {
       timeRowsQuery()
         .is("voided_at", null).eq("billable", true).is("billed_payment_id", null)
         .order("work_date", { ascending: true }).limit(LIST_PAGE_SIZE + 1),
-      expenseRowsQuery()
+      withExpenseKind((columns) => expenseRowsQuery(columns)
         .is("voided_at", null).eq("billable", true).is("billed_payment_id", null)
-        .order("spent_on", { ascending: true }).limit(LIST_PAGE_SIZE + 1),
+        .order("spent_on", { ascending: true }).limit(LIST_PAGE_SIZE + 1)),
       timeHead().not("voided_at", "is", null),
       expenseHead().not("voided_at", "is", null),
       timeHead().is("voided_at", null).eq("billable", false),

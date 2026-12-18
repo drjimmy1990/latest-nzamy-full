@@ -133,6 +133,8 @@ const TODAY: Record<string, [number, number]> = {
   "library-assistant": [5, 5],
   "canvas-card": [10, 10],
   "case-brief": [30, 150],
+  // Owner v9 (16 Dec 2026), rule ح١٢: the short message's price.
+  "business-letter": [5, 5],
   "brief-check": [200, 200],
   "contract-review": [250, 250],
   "contract-negotiator": [150, 150],
@@ -506,7 +508,8 @@ test("٢١٦: the price list does not say points are deducted on every use (enfo
 test("library subscription buttons point to live routes", () => {
   assert.doesNotMatch(library, /ctaHref: "\/subscribe\?plan=lib-/);
   assert.equal((library.match(/\/laws\/subscribe\?plan=lib-/g) ?? []).length, 8); // l20: + lib-m1
-  assert.equal((library.match(/\/contact\?type=firm-library/g) ?? []).length, 6);
+  // Owner v9 (16 Dec 2026, OWN16-28): no firm library card through sales — a team buys named seats.
+  assert.equal((library.match(/\/contact\?type=firm-library/g) ?? []).length, 0);
 });
 
 test("individual pricing pyramid includes approved plans and per-service pricing", () => {

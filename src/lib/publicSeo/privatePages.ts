@@ -69,6 +69,7 @@ export const PRIVATE_PATH_PREFIXES: readonly string[] = Object.freeze([
   "/ai/runs",
   "/ai/contract-drafter",
   "/ai/simple-contract",
+  "/ai/business-letter",
   "/ai/najiz-optimizer",
   "/ai/assistant",
   "/ai/corp",

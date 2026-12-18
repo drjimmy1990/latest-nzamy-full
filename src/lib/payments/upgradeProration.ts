@@ -35,6 +35,14 @@
  *     stacked to start in the future is credited in full.
  *   - credit = floor(paidNet × remainingDays / periodDays) per row, in
  *     halalas (never more than was paid), summed.
+ *   - Release 30 review M2 (18 Dec 2026): a firm bundle («إدارة المكتب +
+ *     المكتبة القانونية», namedLibrarySeats) is credited for its OFFICE part
+ *     only: paidNet × the office plan's list price ÷ the bundle's list price,
+ *     at the order's billing (creditableNetHalalas). Its named library seat
+ *     keeps running to its own end (library_seats is not tied to the
+ *     subscription the upgrade cancels), so crediting it too would leave the
+ *     firm a free seat. The checkout says so before paying
+ *     (upgradeCreditSeatNoteAr).
  *   - The credit comes off the net BEFORE VAT; VAT (15 %) is recomputed on
  *     what is left (the coupon rule's applyDiscount). If less than
  *     MIN_CHARGE_HALALAS would be left the checkout is refused: Moyasar
@@ -48,6 +56,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { planEndsAtMs, tierRank, type TierRankTable } from "../entitlementGrantRules.ts";
 import { formatHalalas } from "./catalog.ts";
+import { bookEntry } from "../pricing/priceBook.ts";
 
 export const DAY_MS = 86_400_000;
 /** Moyasar's smallest charge (1 SAR). A credit leaving less is refused. */
@@ -62,6 +71,10 @@ export const UPGRADE_CREDIT_TOO_BIG_AR =
 export const UPGRADE_NO_COUPON_AR = "لا يُجمع كود الخصم مع خصم المتبقي من باقتك الحالية";
 export const UPGRADE_PENDING_AR = "لديك طلب ترقية آخر قيد الدفع — أكمله أو انتظر انتهاء مهلته";
 export const UPGRADE_FAILED_AR = "تعذّر حساب المتبقي من باقتك الحالية، حاول مرة أخرى بعد قليل";
+
+/** Review M2 (release 30): under the credit line when the credit comes from a firm bundle. */
+export const upgradeCreditSeatNoteAr =
+  "يُحتسب المتبقي من جزء إدارة المكتب فقط؛ ويبقى مقعد المكتبة بالاسم في باقتك الحالية سارياً حتى نهاية مدته، فلا يُخصم من السعر.";
 
 /** «يُخصم المتبقي من باقتك الحالية: ١٬٢٣٤٫٥٦ ر.س» */
 export function upgradeCreditLineAr(creditHalalas: number): string {
@@ -94,6 +107,8 @@ export interface SourceOrderRow {
   user_id: string | null;
   kind: string;
   item_id?: string | null;
+  /** payment_orders.billing (not null in the table); the bundle's office share is read at it. */
+  billing?: string | null;
   status: string;
   live: boolean | null;
   net_halalas: number;
@@ -104,6 +119,10 @@ export interface CreditPart {
   subscriptionId: string;
   orderId: string;
   paidNetHalalas: number;
+  /** A firm bundle only (review M2): the office part of paidNet the credit is pro-rated from. */
+  creditableNetHalalas?: number;
+  /** A firm bundle only: its named library seat keeps running and is not credited. */
+  seatKept?: true;
   periodDays: number;
   remainingDays: number;
   creditHalalas: number;
@@ -146,6 +165,31 @@ export function orderCreditable(order: SourceOrderRow | null | undefined, userId
   if (order.metadata?.already_entitled === true) return false;
   if (order.item_id && NO_CREDIT_PLAN_IDS.includes(order.item_id)) return false;
   return Number.isSafeInteger(order.net_halalas) && order.net_halalas > 0;
+}
+
+/**
+ * Review M2 (release 30): the part of what was paid that an upgrade may credit.
+ * A firm bundle: paidNet × office list ÷ bundle list at the order's billing,
+ * rounded down; a billing the bundle does not list falls back to its smallest
+ * office share (the seat is never credited). Any other order: paidNet.
+ */
+export function creditableNetHalalas(order: SourceOrderRow): number {
+  const paid = order.net_halalas;
+  const entry = order.item_id ? bookEntry(order.item_id) : undefined;
+  if (!entry || !entry.namedLibrarySeats || !entry.grantsPlan) return paid;
+  const office = bookEntry(entry.grantsPlan);
+  if (!office) return 0;
+  const shares: Array<[number, number]> = [];
+  for (const [billing, price] of Object.entries(entry.prices)) {
+    const officePrice = office.prices[billing as keyof typeof office.prices];
+    if (price && officePrice && price.sar > 0) shares.push([officePrice.sar, price.sar]);
+    if (billing === order.billing && price && officePrice && price.sar > 0) {
+      return Math.min(paid, Math.floor((paid * officePrice.sar) / price.sar));
+    }
+  }
+  if (shares.length === 0) return 0;
+  const [num, den] = shares.reduce((a, b) => (a[0] * b[1] <= b[0] * a[1] ? a : b));
+  return Math.min(paid, Math.floor((paid * num) / den));
 }
 
 function parseMs(raw: string | null | undefined): number {
@@ -192,12 +236,16 @@ export function upgradeDecision(input: {
     if (!orderCreditable(order, input.userId)) continue;
     const startMs = parseMs(r.current_period_start ?? r.started_at);
     const endMs = parseMs(r.current_period_end);
-    const c = rowCredit(order.net_halalas, startMs, endMs, nowMs);
+    const creditable = creditableNetHalalas(order);
+    const c = rowCredit(creditable, startMs, endMs, nowMs);
     if (c.creditHalalas <= 0) continue;
     parts.push({
       subscriptionId: r.id,
       orderId: order.id,
       paidNetHalalas: order.net_halalas,
+      ...(order.item_id && bookEntry(order.item_id)?.namedLibrarySeats
+        ? { creditableNetHalalas: creditable, seatKept: true as const }
+        : {}),
       periodDays: c.periodDays,
       remainingDays: c.remainingDays,
       creditHalalas: c.creditHalalas,
@@ -228,6 +276,7 @@ export function prorationMetadata(decision: Extract<UpgradeDecision, { kind: "cr
       subscription_id: p.subscriptionId,
       order_id: p.orderId,
       paid_net_halalas: p.paidNetHalalas,
+      ...(p.seatKept ? { creditable_net_halalas: p.creditableNetHalalas, seat_kept: true } : {}),
       period_days: p.periodDays,
       remaining_days: p.remainingDays,
       credit_halalas: p.creditHalalas,
@@ -288,7 +337,7 @@ export async function readHeldPlans(
   if (orderIds.length > 0) {
     const { data: paid, error: ordersErr } = await admin
       .from("payment_orders")
-      .select("id, user_id, kind, item_id, status, live, net_halalas, metadata")
+      .select("id, user_id, kind, item_id, billing, status, live, net_halalas, metadata")
       .eq("user_id", input.userId)
       .in("id", orderIds)
       .limit(orderIds.length);

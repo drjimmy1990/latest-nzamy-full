@@ -21,7 +21,7 @@
 import { formatHalalas, resolveItem, sellableItem, type Billing, type PayableItem, type VatMode } from "./catalog.ts";
 import type { CheckoutResponse } from "./checkoutRules.ts";
 import { VAT_NOTICE, VAT_UNREGISTERED_NOTICE } from "../pricing/vatNotice.ts";
-import { BILLING_LABEL_AR, isBilling } from "../pricing/priceBook.ts";
+import { BILLING_LABEL_AR, isBilling, isFounderPlan } from "../pricing/priceBook.ts";
 import { FOUNDER_CREDITS, FOUNDER_LIBRARY_DAYS, FOUNDER_MEMBERSHIP_MONTHS } from "../membership/founderPlan.ts";
 import { libraryExpiryLockLineAr } from "../points/pointsExpiryNotice.ts";
 import { libraryPlanCheckoutGateLineAr } from "../library/pointsGate.ts";
@@ -140,6 +140,8 @@ export function parseCheckoutQuery(
   if (!itemId || !b || !isBilling(b)) return { ok: false };
   // l28 Track O: the paid welcome month is not on sale generically; billed once, the page asks its gate
   if (itemId === LAWS_OFFER_ITEM_ID) return b === "once" && resolveItem(itemId) ? { ok: true, itemId, billing: b } : { ok: false };
+  // release 30 (track B): extra named library seats are priced by the page from the entity's positions; yearly only
+  if (itemId === "library-seats") return b === "yearly" && resolveItem(itemId) ? { ok: true, itemId, billing: b } : { ok: false };
   const sold = sellableItem(itemId);
   if (sold && Object.hasOwn(sold.prices, b)) return { ok: true, itemId, billing: b };
   const known = resolveItem(itemId);
@@ -238,6 +240,16 @@ export function checkoutItemNotes(
     if (gate) notes.push(gate);
     return notes;
   }
+  // Owner v9 (16 Dec 2026, file 10 §2–3): what the year and the seat give
+  if (isFounderPlan(item)) {
+    return [
+      item.grantsPlan === "ind-ai"
+        ? "الباقة الذكية لمدة سنة: ٦٠ سؤالاً و٥ عقود مبسّطة (قيد التفعيل) في سنة الاشتراك"
+        : "باقة الشركات الاحترافية لمدة سنة، لخمسة مستخدمين",
+      FOUNDER_PLAN_DISCOUNT_LINE_AR,
+      FOUNDER_PLAN_FIRST_YEAR_LINE_AR,
+    ];
+  }
   if (item.kind === "plan" && ctx.billing && item.libraryByBilling) {
     // Batch l14: the ERP + library bundle — the library pass this cycle
     // brings, and the 50-point rule that comes with any library grant.
@@ -265,6 +277,12 @@ export function checkoutItemNotes(
   }
   return [];
 }
+
+/** Owner v9 (file 10 §2–3): the founder's continuing 15 %, in the words both plans share. */
+export const FOUNDER_PLAN_DISCOUNT_LINE_AR =
+  "خصم ١٥٪ قبل الضريبة على شحن النقاط والخدمات الإضافية التي تبيعها المنصة نفسها، ما دام اشتراكك السنوي مستمراً؛ وإن وُجد عرض عام أكبر فالأقل سعراً وحده، ولا يُجمع خصمان";
+export const FOUNDER_PLAN_FIRST_YEAR_LINE_AR =
+  "هذا السعر للسنة الأولى وحدها، ولا تُخصم أي دفعة تلقائياً عند انتهائها";
 
 /**
  * l11 O7: the in-tool top-up modal reads no account data before the pack is
@@ -326,6 +344,8 @@ export function parseCheckoutResponse(body: unknown): CheckoutResponse | null {
   if (!b.callbackUrl.endsWith(`?order=${encodeURIComponent(b.orderId)}`)) return null;
   const expiresAt = b.expiresAt === undefined || b.expiresAt === null ? null : b.expiresAt;
   if (expiresAt !== null && !isText(expiresAt)) return null;
+  // review H1: a seat hold is a whole number of milliseconds up to an hour, or absent
+  if (b.seatHoldMs !== undefined && (!isInt(b.seatHoldMs) || b.seatHoldMs < 1 || b.seatHoldMs > 60 * 60 * 1000)) return null;
   // P7: a couponed quote carries listNet / discount / couponCode, all three,
   // and listNet − discount must be the charged net.
   const hasCoupon = q.discount !== undefined || q.couponCode !== undefined;
@@ -380,6 +400,7 @@ export function parseCheckoutResponse(body: unknown): CheckoutResponse | null {
       : { net: q.net, vat: q.vat, total: q.total, vatMode: q.vatMode, ...extras },
     callbackUrl: b.callbackUrl,
     expiresAt,
+    ...(isInt(b.seatHoldMs) ? { seatHoldMs: b.seatHoldMs } : {}),
   };
 }
 
@@ -396,15 +417,26 @@ export const INTENT_REFRESH_MS = 50 * 60 * 1000;
 export const INTENT_EXPIRY_MARGIN_MS = 10 * 60 * 1000;
 
 /**
+ * Release 30 (review H1): an order holding a founder seat is renewed when
+ * less than this is left of the hold, so a 3-D Secure step started now
+ * still ends inside it. The new checkout re-reserves (founder_plan_reserve
+ * moves a live hold to the new order with 15 fresh minutes); with no seat
+ * left it refuses, and nothing is charged.
+ */
+export const SEAT_HOLD_MARGIN_MS = 8 * 60 * 1000;
+
+/**
  * True when the held intent must be replaced before paying: within
  * INTENT_EXPIRY_MARGIN_MS of its expires_at, or — when Moyasar sent none or
  * an unreadable one — INTENT_REFRESH_MS after it was received.
  */
 export function intentNeedsRefresh(
-  resp: Pick<CheckoutResponse, "expiresAt">,
+  resp: Pick<CheckoutResponse, "expiresAt" | "seatHoldMs">,
   receivedAt: number,
   now: number,
 ): boolean {
+  // measured on the payer's own clock from when the answer arrived, so a wrong device clock cannot skip it
+  if (typeof resp.seatHoldMs === "number" && now - receivedAt >= resp.seatHoldMs - SEAT_HOLD_MARGIN_MS) return true;
   const expires = resp.expiresAt ? Date.parse(resp.expiresAt) : Number.NaN;
   if (Number.isFinite(expires)) return now >= expires - INTENT_EXPIRY_MARGIN_MS;
   return now - receivedAt >= INTENT_REFRESH_MS;
@@ -801,11 +833,12 @@ export const FREE_ACTIVATION_NOTE_AR = "هذا الكود يغطي المبلغ 
  * Whether /checkout shows the coupon field: once 20261026_20 has run
  * (couponServer.couponsAvailable), never for a point top-up (no coupon
  * ever applies to one — owner, pricing doc §13أ.3) and never for the founder
- * membership (its first-year price is already discounted; nothing stacks).
+ * membership or a founder plan (the price is already discounted; nothing stacks).
  */
-export function couponFieldShown(item: Pick<PayableItem, "kind"> & { id?: string }, couponsReady: boolean): boolean {
+export function couponFieldShown(item: Pick<PayableItem, "kind" | "founderCampaign"> & { id?: string }, couponsReady: boolean): boolean {
   // l28 Track O: no code of any kind on the paid welcome month (checkoutCore 2L refuses one)
-  return couponsReady && item.kind !== "topup" && item.kind !== "membership" && item.id !== LAWS_OFFER_ITEM_ID;
+  // release 30 (track B): nor on extra named library seats (checkoutCore 0s refuses one)
+  return couponsReady && item.kind !== "topup" && item.kind !== "membership" && item.kind !== "seats" && !isFounderPlan(item) && item.id !== LAWS_OFFER_ITEM_ID;
 }
 
 // ── the checkout request ────────────────────────────────────────────────────
@@ -827,10 +860,13 @@ export function checkoutRequestBody(
   couponCode: string | null,
   founderTermsVersion: string | null,
   turnstileToken: string | null = null,
+  seatCount: number | null = null,
 ): Record<string, unknown> {
   return {
     itemId,
     billing,
+    // release 30 (track B): the count of extra named library seats; the server prices them
+    ...(seatCount ? { seatCount } : {}),
     ...(couponCode ? { couponCode } : {}),
     ...(founderTermsVersion ? { acceptFounderTerms: true, founderTermsVersion } : {}),
     ...(turnstileToken ? { turnstileToken } : {}),

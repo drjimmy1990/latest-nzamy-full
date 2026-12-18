@@ -1,12 +1,12 @@
 /**
- * partnerOpsNotice.ts — tells the super admins when the executive partner
- * (partner_ops) creates or cancels a payment link or refunds a payment
+ * partnerOpsNotice.ts — tells the super admins when another member of the team
+ * creates or cancels a payment link or refunds a payment
  * (owner package v4.5, file 01 §2–§3, TC-18). The audit row is written by
  * the route (logAdminAction) or, for a refund, by refundCore before money
  * moves and by finish_payment_refund after; this is the owner's notice.
  *
  * Server only. Never throws and never changes the route's answer: a notice
- * that fails is logged. A role other than partner_ops sends nothing.
+ * that fails is logged. The super admin's own action sends nothing.
  */
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/server";
@@ -37,7 +37,7 @@ export async function notifySuperAdminsOfPartnerAction(role: unknown, action: Pa
       console.error("[partnerOps] no super admin to notify of", action.kind);
       return;
     }
-    const notice = partnerMoneyNotice(action);
+    const notice = partnerMoneyNotice(action, role);
     await Promise.all(ids.map((userId) => recordNotification({ userId, ...notice })));
   } catch (err) {
     console.error("[partnerOps] notifying the super admins failed:", action.kind, err instanceof Error ? err.message : err);

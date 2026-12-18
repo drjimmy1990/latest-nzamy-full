@@ -73,7 +73,7 @@ import {
 } from "./couponRules.ts";
 import { isMissingPaymentsObject, SWEEP_LOOKBACK_MS } from "./fulfillDecision.ts";
 import { isMissingFeatureColumn } from "../library/optionalColumn.ts";
-import { activeLaunchPrice, bookEntry, PRICE_BOOK, type BookEntry } from "../pricing/priceBook.ts";
+import { activeLaunchPrice, bookEntry, isFounderPlan, PRICE_BOOK, type BookEntry } from "../pricing/priceBook.ts";
 import { SUPERSEDE_WINDOW_MS } from "./checkoutRules.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
 import { readUpgrade, UPGRADE_FAILED_AR, UPGRADE_NO_COUPON_AR } from "./upgradeProration.ts";
@@ -83,13 +83,14 @@ import {
   founderDiscountApplies,
   founderDiscountBps,
   founderDiscountHalalas,
-  isActiveFounder,
+  founderDiscountDue,
 } from "./founderDiscount.ts";
 import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { isFullDiscount } from "./fullDiscount.ts";
 import { alreadyRedeemedBody, readOwnRedemption, usedInOrderBody } from "./ownRedemption.ts";
 import { discountNotForItemReply, grantCodeWrongPlace } from "./couponWrongPlace.ts";
 import { isGrantCouponType } from "./couponGrantRules.ts";
+import { couponForAccount } from "../offers/couponForAccount.ts";
 
 export const COUPON_COLUMNS =
   "id, code, discount_type, discount_value, min_order_amount, eligible_user_types, max_uses, used_count, valid_from, valid_until, active, max_discount_pct, excluded_kinds, metadata, plan_granted";
@@ -125,6 +126,7 @@ export async function couponsAvailable(admin: SupabaseClient): Promise<boolean> 
  * quote() charges by, so the coupon is refused exactly while the launch price
  * is charged, and accepted again on the listed price once the campaign ends.
  * P3 (the founder membership) must keep its discounted prices visible here.
+ * Owner v9, 16 Dec 2026: a founder plan's price is its discount, always.
  */
 export function itemIsDiscounted(
   itemId: string,
@@ -133,7 +135,7 @@ export function itemIsDiscounted(
   book: Readonly<Record<string, BookEntry>> = PRICE_BOOK,
 ): boolean {
   const entry = bookEntry(itemId, book);
-  return !!entry && activeLaunchPrice(entry, billing, now) !== null;
+  return !!entry && (isFounderPlan(entry) || activeLaunchPrice(entry, billing, now) !== null);
 }
 
 /** The code sits on another of the buyer's orders that may still be paid. */
@@ -371,7 +373,7 @@ export async function priceWithCoupon(admin: SupabaseClient, input: CouponPricin
     }
     return unavailable();
   }
-  const row = data as CouponRow | null;
+  const row = couponForAccount(data as CouponRow | null, input.userId); // a code given to chosen accounts is unknown to any other
   if (!row) return { ok: false, status: 400, error: COUPON_INVALID_AR };
   // D3 (owner emergency package 2026-12-07): HIS earlier activation of this
   // code (a grant code, or a 100 % code) — told so with its receipt. Only his
@@ -542,7 +544,7 @@ export async function validateCouponWith(deps: ValidateDeps, input: ValidateInpu
   // tie goes to the founder discount. A failed founder read is checkout's 503.
   let replacesFounder = false;
   if (founderDiscountApplies(q.item.kind)) {
-    const founder = await isActiveFounder(admin, input.userId, now);
+    const founder = await founderDiscountDue(admin, input.userId, q.item.kind, now);
     if (founder === null) return { status: 503, body: { error: FOUNDER_DISCOUNT_FAILED_AR } };
     if (founder) {
       const bps = await founderDiscountBps(admin);

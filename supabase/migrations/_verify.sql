@@ -11087,3 +11087,342 @@ select 'team_two_step: linking marks the account nezamy_team, every linked accou
        and not exists (select 1 from public.team_controls tc join auth.users u on u.id = tc.user_id
                         where u.raw_app_meta_data ->> 'nezamy_team' is distinct from 'true') as ok;
 -- <<< verify:team_two_step
+
+-- ===== Release 30 (owner package v9, 17–18 Dec 2026) =====
+-- Run order: 20270119_10, _20 … _25, _30, _31, _40, _50, _51, _52, _54, _55, _60 before the deploy; _53 AFTER the deploy only.
+-- 20270119_11 (lawyer founder ends 25 Jan) is optional and waits for the owner: its block stays f until it runs.
+-- >>> verify:20270119_10_client_business_founder_plans
+-- verify r30_founder_plans (20270119_10): read-only. Every line must be t.
+select '20270119_10 two campaigns, both configured' as check,
+       (select count(*) = 2 and bool_and(s.state <> 'closed') from public.founder_plan_seats() s) as ok
+union all
+select '20270119_10 counts never pass the capacity',
+       (select bool_and(s.active + s.reserved + s.lapsed <= s.capacity) from public.founder_plan_seats() s)
+union all
+select '20270119_10 the lawyer plan still has its own count',
+       (select f.capacity > 0 and f.seats_left >= 0 from public.founder_seat_summary() f)
+union all
+select '20270119_10 seat functions know the two plans and keep the lawyer rules',
+       pg_get_functiondef('public.founder_reserve_seat(uuid, uuid)'::regprocedure) like '%founder_plan_reserve%'
+       and pg_get_functiondef('public.founder_reserve_seat(uuid, uuid)'::regprocedure) like '%not_advocate%'
+       and pg_get_functiondef('public.founder_activate(uuid)'::regprocedure) like '%founder_plan_activate%'
+       and pg_get_functiondef('public.founder_activate(uuid)'::regprocedure) like '%pending_verification%'
+union all
+select '20270119_10 the status is kept by paid years only',
+       pg_get_functiondef('public.founder_sync_continuity(uuid)'::regprocedure)
+         like '%and sub.status in (''active'', ''expired'', ''past_due'', ''cancelled'')%and exists (select 1 from public.payment_orders o where o.id::text = sub.metadata ->> ''order_id'' and o.status = ''paid'');%'
+union all
+select '20270119_10 plan biz-sm-pro exists', exists (select 1 from public.subscription_plans p where p.id = 'biz-sm-pro' and p.tier = 'pro')
+union all
+select '20270119_10 the public counter reads the lawyer campaign only',
+       to_regprocedure('public.library_counter_real(text)') is null
+       or pg_get_functiondef(to_regprocedure('public.library_counter_real(text)')) like '%founder-2026%'
+union all
+select '20270119_10 office tools read the lawyer campaign only',
+       to_regprocedure('public.office_plan_entitled(uuid)') is null
+       or pg_get_functiondef(to_regprocedure('public.office_plan_entitled(uuid)')) like '%founder-2026%'
+union all
+select '20270119_10 storage alert reads the lawyer campaign only',
+       to_regprocedure('public.founder_storage_usage()') is null
+       or pg_get_functiondef(to_regprocedure('public.founder_storage_usage()')) like '%founder-2026%'
+union all
+select '20270119_10 service role only',
+       not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                    where n.nspname = 'public'
+                      and p.proname in ('founder_grace_days', 'founder_plan_config', 'founder_plan_taken', 'founder_plan_reserve',
+                                        'founder_plan_activate', 'founder_plan_seats', 'founder_sync_continuity',
+                                        'founder_manual_grant', 'founder_manual_revoke', 'founder_reserve_seat', 'founder_activate')
+                      and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE')))
+union all
+select '20270119_10 reminders table closed to sessions',
+       (select c.relrowsecurity from pg_class c where c.oid = 'public.founder_plan_reminders'::regclass)
+       and not has_table_privilege('anon', 'public.founder_plan_reminders', 'SELECT')
+       and not has_table_privilege('authenticated', 'public.founder_plan_reminders', 'SELECT');
+-- <<< verify:20270119_10_client_business_founder_plans
+-- >>> verify:20270119_11_lawyer_founder_ends_25_jan
+-- verify r30_lawyer_founder_end (20270119_11, optional file): read-only. Must be t once it ran.
+select '20270119_11 the lawyer founder sale no longer ends on 31 Jan 2027' as check,
+       (select s.value ->> 'ends_on' is distinct from '2027-01-31' from public.platform_settings s where s.key = 'founder_campaign') as ok;
+-- <<< verify:20270119_11_lawyer_founder_ends_25_jan
+-- >>> verify:20270119_20_consultations_private
+-- verify:consultations_private (owner v9, rule ح٦). Read-only. Before 20270119_20: f. After it: t.
+-- A later re-run of 20261206_12 or 20261017_41 puts the old bodies back: f again — run 20270119_20 again.
+-- Docker: supabase/tests/rls/r30c_consultations_private.test.sql
+select 'consultations_private: a firm consultation is read and changed by its people only; sharing it is for its filer and its lawyer (run 20270119_20)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, 'sr.type = ''consultation''') > 0 and p.prosecdef
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.case_visible(text)')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'sr.type <> ''consultation''') > 0 and p.prosecdef
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.can_manage_case_team(text)')), false)
+       and (select count(*) = 2 from pg_catalog.pg_policies
+             where schemaname = 'public' and policyname = 'firm consultation: its people only'
+               and permissive = 'RESTRICTIVE' and tablename in ('service_requests', 'consultations')) as ok;
+-- <<< verify:20270119_20_consultations_private
+-- >>> verify:20270119_21_firm_activity_by_role
+-- verify:firm_activity_by_role (owner v9, rule ح٨). Read-only. Before 20270119_21: f. After it: t.
+-- Docker: supabase/tests/rls/r30c_firm_activity_by_role.test.sql
+select 'firm_activity_by_role: the details of a firm''s log follow the reader''s role (run 20270119_21)' as check,
+       exists (select 1 from pg_catalog.pg_policies
+                where schemaname = 'public' and tablename = 'activity_events' and permissive = 'RESTRICTIVE'
+                  and policyname = 'firm activity: details by role' and cmd = 'SELECT')
+       and coalesce((select p.prosecdef and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.firm_activity_detail(uuid, uuid, uuid, text)')), false) as ok;
+-- <<< verify:20270119_21_firm_activity_by_role
+-- >>> verify:20270119_22_trainee_restricted_documents
+-- verify:trainee_restricted_documents (owner v9, rule ح٩). Read-only. Before 20270119_22: f. After it: t.
+-- Docker: supabase/tests/rls/r30c_trainee_restricted_documents.test.sql
+select 'trainee_restricted_documents: a firm trainee reads only his own uploads on a restricted case (run 20270119_22)' as check,
+       exists (select 1 from pg_catalog.pg_policies
+                where schemaname = 'public' and tablename = 'attachments' and permissive = 'RESTRICTIVE'
+                  and policyname = 'restricted case documents: not for a trainee' and cmd = 'SELECT')
+       and coalesce((select p.prosecdef and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.trainee_on_restricted_case(text)')), false) as ok;
+-- <<< verify:20270119_22_trainee_restricted_documents
+-- >>> verify:20270119_23_firm_deadlines_and_court_roles
+-- verify:firm_deadlines_and_court_roles (owner v9, rules ح٣ and ح٢٣). Read-only. Before 20270119_23: f. After it: t.
+-- Docker: supabase/tests/rls/r30c_firm_deadlines_and_court_roles.test.sql
+select 'firm_deadlines_and_court_roles: no-case deadlines to their owner and managers, closing named and limited, court rows by firm role (run 20270119_23)' as check,
+       exists (select 1 from pg_catalog.pg_policies where schemaname = 'public' and tablename = 'deadlines'
+                  and policyname = 'firm deadline: no-case rows' and permissive = 'RESTRICTIVE' and cmd = 'SELECT')
+       and (select count(*) = 6 from pg_catalog.pg_policies where schemaname = 'public' and permissive = 'RESTRICTIVE'
+                  and tablename in ('hearings', 'case_stages', 'deadlines') and policyname like 'firm court rows by role (%')
+       and exists (select 1 from pg_catalog.pg_trigger where tgrelid = 'public.deadlines'::regclass
+                  and tgname = 'trg_10_firm_deadline_status' and not tgisinternal and tgenabled = 'O')
+       and coalesce((select not p.prosecdef and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.my_deadlines()')), false) as ok;
+-- <<< verify:20270119_23_firm_deadlines_and_court_roles
+-- >>> verify:20270119_24_licence_change_review
+-- verify:licence_change_review (owner v9, rule ح٥). Read-only. Before 20270119_24: f. After it: t.
+-- Docker: supabase/tests/rls/r30c_licence_change_review.test.sql
+select 'licence_change_review: a verified lawyer''s new licence number goes back to review, the old one is kept (run 20270119_24)' as check,
+       exists (select 1 from pg_catalog.pg_trigger g
+                where g.tgrelid = 'public.lawyer_profiles'::regclass and g.tgname = 'trg_lawyer_licence_change_review' and g.tgenabled = 'O')
+       and coalesce((select p.prosecdef and p.prosrc like '%licence_history%' from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.lawyer_licence_change_review()')), false) as ok;
+-- <<< verify:20270119_24_licence_change_review
+-- >>> verify:20270119_25_expense_recharge_kind
+-- verify:expense_recharge_kind (owner v9, rule ح٢). Read-only. Before 20270119_25: f. After it: t.
+-- Docker: supabase/tests/rls/r30c_expense_recharge_kind.test.sql
+select 'expense_recharge_kind: expenses are classified, an unclassified one is never billed, VAT leaves out what was paid in the client''s name (run 20270119_25)' as check,
+       exists (select 1 from pg_catalog.pg_trigger g
+                where g.tgrelid = 'public.lawyer_expenses'::regclass and g.tgname = 'trg_01_lawyer_expenses_recharge' and g.tgenabled = 'O')
+       and coalesce((select p.prosecdef and p.prosrc like '%paid_on_behalf_halalas%'
+                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                            and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.create_lawyer_invoice_v4(uuid,text,bigint,text,text,uuid,text,text,text,text,text,text,uuid[])')), false)
+       and exists (select 1 from information_schema.column_privileges c
+                    where c.table_schema = 'public' and c.table_name = 'lawyer_expenses' and c.column_name = 'recharge_kind'
+                      and c.grantee = 'authenticated' and c.privilege_type = 'UPDATE')
+       and coalesce((select p.prosrc like '%recharge_kind%' from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.finance_row_guard()')), false) as ok;
+-- <<< verify:20270119_25_expense_recharge_kind
+-- >>> verify:targeted_offers (owner package v9, OWN16-04: an offer or a grant for chosen accounts)
+-- Run 20270119_30 any time after 20261201_20. Before it: f. After it: t. Read-only.
+select 'targeted_offers: an offer may be for chosen accounts only; offer_targets, offer_target_requests and both functions are server-only; the founder and guest rules still hold (run 20270119_30)' as check,
+       coalesce((select pg_catalog.strpos(d, 'accounts') > 0 and pg_catalog.strpos(d, 'provider') > 0 and pg_catalog.strpos(d, 'guest') > 0
+                   from (select pg_catalog.pg_get_constraintdef(c.oid) d from pg_catalog.pg_constraint c
+                          where c.conrelid = to_regclass('public.offers') and c.conname = 'offers_audience_check') x), false)
+       and (select pg_catalog.count(*) = 3 from pg_catalog.pg_constraint c where c.conrelid = to_regclass('public.offers')
+             and c.conname in ('offers_accounts_audience_check', 'offers_guest_verification_check', 'offers_founder_audience_check'))
+       and coalesce((select r.relrowsecurity from pg_catalog.pg_class r where r.oid = to_regclass('public.offer_targets')), false)
+       and not exists (select 1 from pg_catalog.pg_policy p where p.polrelid = to_regclass('public.offer_targets'))
+       and not coalesce(pg_catalog.has_table_privilege('authenticated', to_regclass('public.offer_targets'), 'SELECT'), true)
+       and coalesce((select r.relrowsecurity from pg_catalog.pg_class r where r.oid = to_regclass('public.offer_target_requests')), false)
+       and not exists (select 1 from pg_catalog.pg_policy p where p.polrelid = to_regclass('public.offer_target_requests'))
+       and not coalesce(pg_catalog.has_table_privilege('authenticated', to_regclass('public.offer_target_requests'), 'SELECT'), true)
+       and (select pg_catalog.count(*) = 2
+                   and pg_catalog.bool_and(p.prosecdef and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE'))
+              from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.offer_targeted_create(uuid, uuid[], jsonb, text, integer, uuid, text, uuid)'),
+                             to_regprocedure('public.offer_target_claim(uuid, uuid, timestamptz)'))) as ok;
+-- <<< verify:targeted_offers
+-- >>> verify:activity_signals (owner package v9, OWN15-02: the activity label)
+-- Run 20270119_31 any time after 20261215_60. Before it: f. After it: t. Read-only.
+select 'activity_signals: account_activity_signals(uuid[]) exists, is read-only (stable), security definer with an empty search_path, service role only (run 20270119_31)' as check,
+       coalesce((select p.prosecdef and p.provolatile = 's' and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_activity_signals(uuid[])')), false) as ok;
+-- <<< verify:activity_signals
+-- >>> verify:20270119_40_letterhead_pdf_margins
+-- 20270119_40_letterhead_pdf_margins.sql — read-only; every row must be t.
+select '20270119_40 margins: both columns are there (integer, nullable)' as label,
+       (select count(*) = 2 from information_schema.columns
+         where table_schema = 'public' and table_name = 'branding_assets'
+           and column_name in ('margin_top_mm', 'margin_bottom_mm')
+           and data_type = 'integer' and is_nullable = 'YES') as ok
+union all
+select '20270119_40 margins: the limits are enforced by the table',
+       exists (select 1 from pg_constraint
+                where conrelid = 'public.branding_assets'::regclass and conname = 'branding_assets_pdf_margins' and convalidated)
+union all
+select '20270119_40 margins: sessions cannot write them, guests cannot read them',
+       not has_column_privilege('authenticated', 'public.branding_assets', 'margin_top_mm', 'UPDATE')
+   and not has_column_privilege('authenticated', 'public.branding_assets', 'margin_bottom_mm', 'UPDATE')
+   and not has_column_privilege('anon', 'public.branding_assets', 'margin_top_mm', 'SELECT')
+union all
+select '20270119_40 margins: RLS is on for branding_assets',
+       (select relrowsecurity from pg_class where oid = 'public.branding_assets'::regclass);
+-- <<< verify:20270119_40_letterhead_pdf_margins
+-- >>> verify:20270119_50_member_consent_all_entities
+-- read-only checks for 20270119_50_member_consent_all_entities.sql (label, ok)
+select 'r30 G1: the consent guard runs BEFORE INSERT OR UPDATE on the four membership tables (run 20270119_50 again after any re-run of 20260921_03 / 20260922_02)' as check,
+       (select count(*) = 4 from pg_catalog.pg_trigger g
+         where not g.tgisinternal and g.tgname like 'trg\_%\_members\_invitation\_answer'
+           and g.tgtype::int & 4 = 4 and g.tgtype::int & 16 = 16 and g.tgtype::int & 2 = 2) as ok
+union all
+select 'r30 G1: government_members and ngo_members carry accepted_at',
+       (select count(*) = 2 from information_schema.columns
+         where table_schema = 'public' and table_name in ('government_members', 'ngo_members') and column_name = 'accepted_at')
+union all
+select 'r30 G1: no insert / update policy on a membership table admits an administrator''s session',
+       (select count(*) = 0 from pg_catalog.pg_policies
+         where schemaname = 'public' and tablename in ('firm_members', 'business_members', 'government_members', 'ngo_members')
+           and cmd in ('INSERT', 'UPDATE', 'ALL')
+           and coalesce(qual, '') || coalesce(with_check, '') like '%is_admin()%')
+union all
+select 'r30 G1: information - active firm / company members without an acceptance date: '
+         || (select count(*) from (select 1 from public.firm_members where status = 'active' and accepted_at is null
+                                   union all
+                                   select 1 from public.business_members where status = 'active' and accepted_at is null) q)
+         || ' (they stay members; always true)',
+       true;
+-- <<< verify:20270119_50_member_consent_all_entities
+-- >>> verify:20270119_51_staff_authenticator_reset
+-- read-only checks for 20270119_51_staff_authenticator_reset.sql (label, ok)
+select 'r30 M3: staff_authenticator_reset() is security definer, empty search_path, service role only' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.staff_authenticator_reset(uuid,uuid,text)')), false) as ok
+union all
+select 'r30 M3: is_admin() asks a team-marked account for a verified authenticator (run 20270119_51 again after any re-run of 20261127_50 / 20261230_10)',
+       pg_catalog.strpos(pg_catalog.pg_get_functiondef('public.is_admin()'::regprocedure), 'nezamy_team') > 0
+       and pg_catalog.strpos(pg_catalog.pg_get_functiondef('public.is_admin()'::regprocedure), 'staff_role = ''marketing''') > 0;
+-- <<< verify:20270119_51_staff_authenticator_reset
+-- >>> verify:20270119_52_refund_claim_super_admin
+-- read-only check for 20270119_52_refund_claim_super_admin.sql (label, ok)
+select 'r30 M7 (owner v9 ح٢١): claim_payment_refund admits the super admin only; service role only, empty search_path (run 20270119_52)' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and p.prosrc like '%v_role is distinct from ''super_admin''%'
+                        and p.prosrc not like '%in (''super_admin'', ''partner_ops'')%'
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.claim_payment_refund(uuid,uuid,text)')), false) as ok;
+-- <<< verify:20270119_52_refund_claim_super_admin
+-- >>> verify:20270119_53_admin_direct_writes
+-- read-only checks for 20270119_53_admin_direct_writes.sql (label, ok)
+select 'r30 M4: no session policy on money, entitlements, licences or a panel switch lets an administrator write without public.is_super_admin() (run 20270119_53 again after any re-run of the files that created them)' as check,
+       (select count(*) = 0 from pg_catalog.pg_policies p
+         where p.schemaname = 'public'
+           and p.tablename in ('entitlement_requests', 'invitations', 'lawyer_profiles', 'provider_profiles', 'broadcasts', 'articles',
+                               'blog_sections', 'journal_entries', 'journal_issues', 'journal_issue_entries', 'support_tickets',
+                               'community_reports', 'library_issue_reports', 'feature_requests', 'contact_messages', 'case_disbursements', 'court_cost_notices')
+           and p.cmd in ('ALL', 'INSERT', 'UPDATE', 'DELETE')
+           and coalesce(p.qual, '') || coalesce(p.with_check, '') like '%is_admin()%'
+           and coalesce(p.qual, '') || coalesce(p.with_check, '') not like '%is_super_admin()%') as ok
+union all
+select 'r30 M4: the administrators still read invitations, broadcasts, articles and support tickets',
+       (select count(*) = 4 from pg_catalog.pg_policies p
+         where p.schemaname = 'public' and p.cmd = 'SELECT'
+           and p.policyname in ('invitations_admin_read', 'broadcasts_admin_read', 'articles_admin_read', 'support_tickets_admin_read'));
+-- <<< verify:20270119_53_admin_direct_writes
+-- >>> verify:20270119_54_staff_permissions_role_check
+-- read-only check for 20270119_54_staff_permissions_role_check.sql (label, ok)
+select 'r30 L3: staff_permissions_change also takes the role its lists were computed for; service role only, empty search_path (run 20270119_54)' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and p.prosrc like '%v_role is distinct from p_role%' and p.prosrc like '%for update%'
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.staff_permissions_change(uuid,uuid,text,text[],text[],timestamptz,text)')), false) as ok;
+-- <<< verify:20270119_54_staff_permissions_role_check
+-- >>> verify:20270119_55_entity_full_answers
+-- read-only checks for 20270119_55_entity_full_answers.sql (label, ok)
+select 'r30 OWN16-23: the three entity tables carry full_answers_verified_at and its guard trigger (run 20270119_55)' as check,
+       (select count(*) = 3 from information_schema.columns where table_schema = 'public' and column_name = 'full_answers_verified_at'
+          and table_name in ('business_profiles', 'government_profiles', 'ngo_profiles'))
+       and (select count(*) = 3 from pg_catalog.pg_trigger where tgname = 'entity_full_answers_guard' and not tgisinternal and tgenabled <> 'D') as ok
+union all
+select 'r30 OWN16-23: no session may write the mark',
+       coalesce((select bool_and(not has_column_privilege(r.role, 'public.' || c.table_name, c.column_name, 'UPDATE')
+                                 and not has_column_privilege(r.role, 'public.' || c.table_name, c.column_name, 'INSERT'))
+                   from information_schema.columns c, (values ('anon'), ('authenticated')) as r(role)
+                  where c.table_schema = 'public' and c.column_name = 'full_answers_verified_at'), false)
+union all
+select 'r30 OWN16-23: the reader, the state and the switch are service role only with an empty search_path',
+       (select count(*) = 3 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                 and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                 and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                 and not has_function_privilege('anon', p.oid, 'EXECUTE'))
+          from pg_catalog.pg_proc p
+         where p.oid in (to_regprocedure('public.entity_full_answers_of(uuid)'), to_regprocedure('public.entity_full_answers_state(uuid)'),
+                         to_regprocedure('public.entity_full_answers_set(uuid,uuid,boolean,text)')));
+-- <<< verify:20270119_55_entity_full_answers
+-- >>> verify:20270119_60_library_named_seats
+-- read-only checks for 20270119_60_library_named_seats.sql (label, ok)
+select 'r30 named library seats: library_seats + library_seat_events exist with RLS on and no session access (run 20270119_60)' as check,
+       coalesce((select bool_and(c.relrowsecurity) and count(*) = 2 from pg_catalog.pg_class c
+                  where c.oid in (to_regclass('public.library_seats'), to_regclass('public.library_seat_events'))), false)
+       and coalesce(not has_table_privilege('authenticated', 'public.library_seats', 'SELECT')
+                    and not has_table_privilege('anon', 'public.library_seats', 'SELECT')
+                    and not has_table_privilege('authenticated', 'public.library_seat_events', 'SELECT')
+                    and not has_table_privilege('anon', 'public.library_seat_events', 'SELECT'), false) as ok
+union all
+select 'r30 named library seats: one row per order slot; a holder''s points pointer is cleared with its lot; no unique index refuses the next period''s seat (re-run 20270119_60)',
+       exists (select 1 from pg_catalog.pg_constraint where conname = 'library_seats_order_slot_key')
+       and exists (select 1 from pg_catalog.pg_constraint c
+                    where c.conrelid = to_regclass('public.library_seats') and c.contype = 'f'
+                      and c.confrelid = to_regclass('public.points_lots') and c.confdeltype = 'n')
+       and to_regclass('public.library_seats_one_per_person') is null
+       and to_regclass('public.library_seats_entity_holder_idx') is not null
+union all
+select 'r30 named library seats: payment_orders accepts the kind seats and every earlier kind',
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''seats''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''membership''') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), '''service''') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = to_regclass('public.payment_orders') and c.conname = 'payment_orders_kind_check'), false)
+union all
+select 'r30 named library seats: the twelve seat functions are service role only with an empty search_path',
+       (select count(*) = 12 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                 and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                 and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                 and not has_function_privilege('anon', p.oid, 'EXECUTE'))
+          from pg_catalog.pg_proc p
+         where p.oid in (to_regprocedure('public.library_seat_entity_of(uuid)'), to_regprocedure('public.library_seat_managed_entity(uuid)'),
+                         to_regprocedure('public.library_seat_holder_ok(text,uuid,uuid)'), to_regprocedure('public.library_seat_holder_gone(text,uuid,uuid)'),
+                         to_regprocedure('public.library_seat_active_for(uuid)'), to_regprocedure('public.library_seat_plan_refs(uuid)'),
+                         to_regprocedure('public.library_seats_held(text,uuid)'), to_regprocedure('public.library_seat_reserve(uuid)'),
+                         to_regprocedure('public.library_seat_fulfil(uuid,integer,text,timestamp with time zone,timestamp with time zone,integer)'),
+                         to_regprocedure('public.library_seat_assign(uuid,uuid,uuid)'), to_regprocedure('public.library_seat_withdraw(uuid,uuid)'),
+                         to_regprocedure('public.library_seats_overview(text,uuid)')))
+union all
+select 'r30 named library seats: no account awaiting deletion is named; a test-mode seat opens the library to test accounts only; positions are seats running now',
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.library_seat_holder_ok(text,uuid,uuid)')), 'account_deletion_requests') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.library_seat_active_for(uuid)')), 'is_test_account') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.library_seat_plan_refs(uuid)')), 'is_test_account') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.library_seats_held(text,uuid)')), 's.starts_at <= now()') > 0), false)
+union all
+select 'r30 named library seats: every change of holder counts unless the previous one left; a renewed bundle carries its holder',
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.library_seat_assign(uuid,uuid,uuid)')), 'library_seat_holder_gone') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.library_seat_fulfil(uuid,integer,text,timestamp with time zone,timestamp with time zone,integer)')), '''renewal''') > 0), false)
+union all
+select 'r30 named library seats: library_access_for still answers admin, exception and type, and a named seat opens it (re-run 20270119_60 after 20261231_10)',
+       coalesce((select pg_catalog.strpos(d, 'library_seat_active_for') > 0 and pg_catalog.strpos(d, 'acts_as_platform_staff') > 0
+                        and pg_catalog.strpos(d, 'ends_with_subscription') > 0
+                   from (select pg_catalog.pg_get_functiondef(to_regprocedure('public.library_access_for(uuid)')) as d) x), false)
+union all
+select 'r30 named library seats: a refund closes the order''s seats and keeps the l14 grant rule (re-run 20270119_60 after 20261204_20)',
+       coalesce((select pg_catalog.strpos(d, 'library_seats') > 0 and pg_catalog.strpos(d, 'o.kind in (''plan'', ''library'')') > 0
+                        and pg_catalog.strpos(d, 'set ends_at = greatest(starts_at + interval ''1 second'', now_at)') > 0
+                   from (select pg_catalog.pg_get_functiondef(to_regprocedure('public.finish_payment_refund(uuid,text,text)')) as d) x), false);
+-- <<< verify:20270119_60_library_named_seats

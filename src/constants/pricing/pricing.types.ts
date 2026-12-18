@@ -51,6 +51,15 @@ export interface Plan {
   salesLine?: { label: string; href: string };
   /** Small grey line under the card (owner answer ٢١٣: «* تطبق الشروط والأحكام»). */
   footnote?: string;
+  /**
+   * Release 30 review (18 Dec 2026): set by /pricing for the signed-in member
+   * only (memberCardMark) — a line above the button («باقتك الحالية…», when a
+   * same-level purchase starts), and a reason instead of the buy button
+   * («قيد التوثيق», «غير متاح بعد»): the card keeps its price, the button is
+   * disabled with that label. Checkout decides every sale regardless.
+   */
+  memberNote?: string;
+  unavailableLabel?: string;
   companySize?: CompanySize | CompanySize[];
   forLegalDept?: boolean;
   /** Commission percentage for InDrive-style provider plans */

@@ -16,6 +16,7 @@ const read = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.u
 const IN_TOOL: Record<string, string> = {
   "quick-answer": "app/ai/assistant/_QuickAnswerMode.tsx",
   communicate: "app/ai/legal-opinion/_components/ShortMessagePanel.tsx",
+  "business-letter": "app/ai/business-letter/_components/BusinessLetterTool.tsx",
   "analyze-strength": "app/ai/wargaming/_StrengthPath.tsx",
   "brief-check": "app/ai/draft/_BriefReviewTab.tsx",
   "case-brief": "components/ai/caseBrief/CaseBriefStudio.tsx",

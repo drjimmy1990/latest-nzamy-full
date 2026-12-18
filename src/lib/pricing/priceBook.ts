@@ -88,8 +88,12 @@ export const INDIVIDUAL_CYCLES: readonly Cycle[] = CYCLES;
  * `membership` (P3): a one-payment founder membership. It grants no tier and
  * no points: activation (founder_activate, 20261101_10) writes a seat,
  * credits, a library grant and the badge. Billed once, so no saved card.
+ * `seats` (release 30, owner v9, 16 Dec 2026): named library seats an entity
+ * buys for its lawyers or legal department (library-seats). It grants the
+ * BUYER nothing: fulfilment writes unassigned seats (20270119_60) that the
+ * manager names.
  */
-export type BookItemKind = "plan" | "library" | "topup" | "membership";
+export type BookItemKind = "plan" | "library" | "topup" | "membership" | "seats";
 
 /** The paid tiers a plan grants — a subset of ServerTier in src/lib/access-control.ts. */
 export type ServerTierLiteral = "ai" | "pro" | "max" | "corp" | "enterprise";
@@ -172,6 +176,30 @@ export interface BookEntry {
    * prices it only through catalog.quoteLawsOffer with the stage it read.
    */
   readonly stagePrices?: Readonly<Record<LawsOfferPaidStage, number>>;
+  /**
+   * Owner v9, 16 Dec 2026 (file 10 §2–3): a FOUNDER PLAN — sold for one year
+   * with a numbered seat of this campaign (20270119_10), never without one.
+   * The plan it activates is `grantsPlan`, so the account holds exactly what a
+   * paid order of that plan gives; the seat brings the status. Only the two
+   * founder plans have both fields (isFounderPlan).
+   */
+  readonly founderCampaign?: string;
+  /** The `subscription_plans` id the order activates when it is not the entry's own id. */
+  readonly grantsPlan?: string;
+  /**
+   * Owner v9, 16 Dec 2026 (decision 3 / OWN16-28): the NAMED library seats an
+   * order of this plan brings the buyer's firm — 1 with five users, 2 with
+   * fifteen — never the library for every user. Fulfilment writes them
+   * unassigned for the period of the plan it activates (library_seat_fulfil,
+   * 20270119_60); the manager names their holders. Only the firm bundles.
+   */
+  readonly namedLibrarySeats?: number;
+  /**
+   * Per cycle, the library pass a named seat matches: its library-assistant
+   * points are the seat's (library_plan_points of that pass, per seat). The
+   * firm bundles and the extra seat (yearly: lib-annual).
+   */
+  readonly seatLibraryByCycle?: Readonly<Partial<Record<Cycle, LibraryPart>>>;
 }
 
 /** The library half of a bundle cycle: the library plan it grants and for how many days. */
@@ -186,6 +214,10 @@ function freezeEntry(entry: BookEntry): BookEntry {
   if (entry.libraryByCycle) {
     for (const part of Object.values(entry.libraryByCycle)) if (part) Object.freeze(part);
     Object.freeze(entry.libraryByCycle);
+  }
+  if (entry.seatLibraryByCycle) {
+    for (const part of Object.values(entry.seatLibraryByCycle)) if (part) Object.freeze(part);
+    Object.freeze(entry.seatLibraryByCycle);
   }
   if (entry.stagePrices) Object.freeze(entry.stagePrices);
   if (Array.isArray(entry.buyers)) Object.freeze(entry.buyers);
@@ -330,6 +362,65 @@ function membership(id: string, labelAr: string, sar: number, buyers: readonly s
 }
 
 /**
+ * A founder plan (owner v9, 16 Dec 2026): one yearly price, one campaign of
+ * seats, and the plan its order activates. Every generic plan path (free-plan
+ * codes, the coupon product picker, a tier grant) leaves it out through
+ * isFounderPlan: without a seat it must never be granted.
+ */
+function founderPlan(
+  id: string,
+  labelAr: string,
+  yearly: number,
+  tier: ServerTierLiteral,
+  buyers: readonly string[],
+  grantsPlan: string,
+): BookEntry {
+  const base = plan(id, labelAr, { yearly }, tier, buyers);
+  return freezeEntry({ ...base, prices: { ...base.prices }, buyers: [...buyers], founderCampaign: id, grantsPlan });
+}
+
+/** The library pass a named seat matches per professional cycle (the lawyer bundle's own parts). */
+const SEAT_LIBRARY_PARTS: Readonly<Record<Exclude<Cycle, "monthly">, LibraryPart>> = Object.freeze({
+  quarterly: Object.freeze({ planRef: "lib-q1", days: 90 }),
+  semiannual: Object.freeze({ planRef: "lib-q2", days: 180 }),
+  yearly: Object.freeze({ planRef: "lib-annual", days: 365 }),
+});
+
+/**
+ * A firm bundle (owner v9, 16 Dec 2026, decision 3): the office plan
+ * `grantsPlan` (firm-basic / firm-enterprise — its tier, its users, its
+ * features: the order activates that very row) plus `seats` NAMED library
+ * seats for the same period. No libraryByCycle: the firm account gets no
+ * pass of its own.
+ */
+function firmBundle(
+  id: string,
+  labelAr: string,
+  prices: Partial<Record<Exclude<Cycle, "monthly">, number>>,
+  tier: ServerTierLiteral,
+  grantsPlan: string,
+  seats: number,
+): BookEntry {
+  const base = plan(id, labelAr, prices, tier, ["firm"]);
+  const parts: Partial<Record<Cycle, LibraryPart>> = {};
+  for (const c of PROFESSIONAL_CYCLES) {
+    if (c === "monthly" || prices[c] === undefined) continue;
+    parts[c] = { ...SEAT_LIBRARY_PARTS[c] };
+  }
+  return freezeEntry({
+    ...base,
+    prices: { ...base.prices },
+    buyers: ["firm"],
+    grantsPlan,
+    namedLibrarySeats: seats,
+    seatLibraryByCycle: parts,
+  });
+}
+
+/** The extra named seat's item id (librarySeats.ts LIBRARY_SEAT_ITEM_ID holds it). */
+const LIBRARY_SEATS_ID = "library-seats";
+
+/**
  * The book. The professionals' MONTHLY cycle is retired (the owner confirmed
  * on 26 Oct 2026 that the 399 monthly plan is cancelled; professionals never
  * pay monthly — pricing doc §2 rule 1): checkout refuses it (410), while
@@ -359,7 +450,11 @@ function membership(id: string, labelAr: string, sar: number, buyers: readonly s
  * lawyers only (advocates only since 20261122_10). Its window (18 Nov → 17 Dec
  * 2026, Riyadh days, 20261122_10) and its 1,096 seats are
  * enforced at checkout and in SQL (founder_reserve_seat), not by a launch
- * price here. There is no client or business founder plan.
+ * price here. Owner v9, 16 Dec 2026 (file 10 §2–3) adds the CLIENT founder
+ * plan (296, individuals, 496 seats: one year of ind-ai) and the COMPANY
+ * founder plan (21,096, company accounts, 9 seats: one year of the
+ * professional company plan biz-sm-pro, listed at 24,988); their seats,
+ * window and pause live in SQL per campaign (20270119_10), never here.
  * Owner package of 1 Nov 2026 (§6.2.1, q329 — Wave 1 task 5): individuals
  * buy yearly only. ind-ai is sold yearly at 365 before VAT (owner, 13 Dec 2026), with no launch price;
  * ind-preventive and ind-litigation are retired in every cycle.
@@ -377,8 +472,14 @@ function membership(id: string, labelAr: string, sar: number, buyers: readonly s
  *     like lawyer-pro, plus the matching library pass (lib-q1 90 days /
  *     lib-q2 180 / lib-annual 365) with that pass's library-assistant points.
  *   The old bundle prices of 25 Oct (1,990 / 3,790 / 6,990) are void.
- * Still waiting: consultant-independent (the consultant row of l14), the 365
- * legal-protection plan and its 496-seat founder offer (٤٢٠, «قريباً»).
+ * Release 30, track B (owner v9, 16 Dec 2026 — decision 3 / OWN16-28 and
+ * file 08): the FIRM bundles «إدارة المكتب + المكتبة القانونية» (firm-bundle-5:
+ * 3,562 / 6,707 / 12,495; firm-bundle-15: 6,367 / 12,062 / 22,865) activate
+ * firm-basic / firm-enterprise and bring one / two NAMED library seats; the
+ * extra named seat `library-seats` is priced by its position (librarySeats.ts).
+ * Still waiting: consultant-independent (the consultant row of l14). The
+ * 496-seat founder offer it once waited for is the client founder plan above
+ * (owner v9, 16 Dec 2026), on the smart plan and not on a separate one.
  */
 export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
   "lawyer-pro": plan(
@@ -473,6 +574,41 @@ export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
   "topup-5000": topup("topup-5000", "شحن ٥٬٠٠٠ (٥٬٠٠٠ نقطة)", 5000, 5000, 12, PROFESSIONAL_BUYERS),
   "topup-10000": topup("topup-10000", "شحن ١٠٬٠٠٠ (١٠٬٠٠٠ نقطة)", 10000, 10000, 12, PROFESSIONAL_BUYERS),
   "lawyer-founder-2026": membership("lawyer-founder-2026", "باقة المحامي المؤسس", 2996, ["lawyer"]),
+  // Owner v9, 16 Dec 2026 (decision 3 / OWN16-28, file 08): «إدارة المكتب +
+  // المكتبة القانونية» for firms, before VAT, with ONE named library seat (five
+  // users) or TWO (fifteen) — never the library for every user.
+  "firm-bundle-5": firmBundle(
+    "firm-bundle-5",
+    "إدارة المكتب + المكتبة القانونية — مكتب المحاماة (٥ مستخدمين، مقعد مكتبة واحد بالاسم)",
+    { quarterly: 3562, semiannual: 6707, yearly: 12495 },
+    "corp",
+    "firm-basic",
+    1,
+  ),
+  "firm-bundle-15": firmBundle(
+    "firm-bundle-15",
+    "إدارة المكتب + المكتبة القانونية — شركة المحاماة (١٥ مستخدماً، مقعدان للمكتبة بالاسم)",
+    { quarterly: 6367, semiannual: 12062, yearly: 22865 },
+    "enterprise",
+    "firm-enterprise",
+    2,
+  ),
+  // Owner v9 (OWN16-15 / file 08 «مقاعد المكتبة للشركات»): extra named seats,
+  // yearly, priced by each seat's position in the entity (librarySeats.ts
+  // ladder: 6,990 / 4,990 / 3,990, above 15 by quote). No listed billing:
+  // never on sale generically; checkout prices it from the seats the entity
+  // already holds (quoteLibrarySeats), never from the browser.
+  [LIBRARY_SEATS_ID]: freezeEntry({
+    id: LIBRARY_SEATS_ID,
+    kind: "seats",
+    labelAr: "مقاعد المكتبة القانونية بالاسم — سنوي",
+    prices: {},
+    buyers: ["firm", "corporate", "government", "ngo"],
+    seatLibraryByCycle: { yearly: { ...SEAT_LIBRARY_PARTS.yearly } },
+  }),
+  // Owner v9, 16 Dec 2026 (file 10 §2–3): before VAT, one year, one seat each.
+  "client-founder-2026": founderPlan("client-founder-2026", "باقة العميل المؤسس — نظامي", 296, "ai", ["individual"], "ind-ai"),
+  "business-founder-2026": founderPlan("business-founder-2026", "باقة الشركة المؤسسة — نظامي", 21096, "pro", ["corporate"], "biz-sm-pro"),
   // Batch l28 Track O (owner package 6 Dec 2026 §٥ + his 3-stage spec): the
   // /laws-offer welcome month once its free stage ends — 150 SAR before VAT
   // from day 10 to day 40 after the stored start, then 300 for good. The same
@@ -501,6 +637,13 @@ export function bookEntry(id: string, book: Readonly<Record<string, BookEntry>> 
 /** True while the entry is on sale: not retired, not coming soon, and some billing still sold. */
 export function isOnSale(entry: BookEntry): boolean {
   return !entry.retired && !entry.comingSoon && offeredBillings(entry).length > 0;
+}
+
+/** A founder plan (client / company): sold only with a seat of its campaign. The lawyer membership is not one. */
+export function isFounderPlan(
+  item: { readonly founderCampaign?: string } | null | undefined,
+): boolean {
+  return typeof item?.founderCampaign === "string" && item.founderCampaign !== "";
 }
 
 /**

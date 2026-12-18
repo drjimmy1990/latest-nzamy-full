@@ -11,6 +11,7 @@ import {
   type BrandingFields,
 } from "@/lib/branding/brandingVault";
 import { BRANDING_FILES_BUCKET } from "@/lib/branding/brandingAssets";
+import { letterheadPrinterReady } from "@/lib/branding/letterheadPdfServer";
 import { readOwnVault, readVaultForPrint, resolveBrandingCaller, type VaultRow } from "@/lib/branding/brandingServer";
 import { base32Token, resolveLawyerVerifyCard, type VerifyCardState } from "@/lib/branding/verifyCard";
 
@@ -115,7 +116,7 @@ export async function GET(request: NextRequest) {
     licence = { number: verified ? ((f?.license_number as string | null) || null) : null, verified };
   }
 
-  const { row, error, denied, docxPath, hasPdf } = await readVaultForPrint(supabase, owner);
+  const { row, error, denied, docxPath, hasPdf, pdf } = await readVaultForPrint(supabase, owner);
   if (denied) {
     return NextResponse.json({ error: "لا تملك صلاحية طباعة هذا الورق المروّس" }, { status: 403, headers: NO_STORE });
   }
@@ -180,6 +181,8 @@ export async function GET(request: NextRequest) {
       logoUrl,
       letterheadDocxUrl,
       hasLetterheadPdf: hasPdf,
+      // W-11: the export writes on it once its margins are set and the server can print
+      letterheadPdf: pdf ? { margins: pdf.margins, ready: letterheadPrinterReady() } : null,
       licence,
       profile,
       verifyCard,

@@ -15,6 +15,7 @@ import { DRAFT_KIND_IDS } from "./draftKinds.ts";
 /** The registry tools a screen may price (the echo tests are never shown). */
 export const PRICED_AI_TOOL_IDS = [
   "communicate",
+  "business-letter",
   "najiz-optimizer",
   "quick-answer",
   "library-assistant",

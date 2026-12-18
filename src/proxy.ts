@@ -765,7 +765,9 @@ async function signedInSignupPageRedirect(req: NextRequest, pathname: string): P
         .eq("id", user.id)
         .maybeSingle();
       if (profileError) return passThrough;
-      const home = dashboardPathFor((profile as { user_type?: string | null } | null)?.user_type ?? "");
+      const homeType = (profile as { user_type?: string | null } | null)?.user_type ?? "";
+      // Rule ح١٧ (owner v9): these two may be a firm's or a company's member; GET /dashboard decides.
+      const home = homeType === "individual" || homeType === "lawyer" ? "/dashboard" : dashboardPathFor(homeType);
       const params = req.nextUrl.searchParams;
       dest = pathname.toLowerCase().startsWith("/login") ? postLoginPath(params.get("next") ?? params.get("from"), home) : home;
     }
@@ -897,6 +899,8 @@ const PROTECTED = [
   // l12 simpledraft (owner ١٢٣): the individual's and the business's simplified
   // contract drafter needs an account; the page itself turns away other types.
   "/ai/simple-contract",
+  // Owner v9 (16 Dec 2026), rule ح١٢: the company's official letter needs an account.
+  "/ai/business-letter",
   // l28 (owner ٩): /ai/analyze-strength is a 308 to /ai/wargaming?path=strength (next.config.ts).
   "/ai/najiz-optimizer",
   // l28 (owner ٩): /ai/brief-check is a 308 to /ai/draft?tab=review (next.config.ts); /ai/draft is above.

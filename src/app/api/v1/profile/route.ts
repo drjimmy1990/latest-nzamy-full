@@ -38,7 +38,8 @@ import { isHeldLicenceDbError, LICENCE_HELD_AR } from "@/lib/auth/accountBan";
 import { confirmedPhoneTakenElsewhere, isConfirmedPhoneDbError, PHONE_TAKEN_AR, PHONE_TAKEN_CODE, PROFILE_PHONE_CHANGE_LIMIT } from "@/lib/phoneOtp/confirmedPhone";
 import { rateLimit } from "@/lib/rateLimit";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
-import { licenceFormatIssue, normaliseLicence } from "@/lib/lawyerSignup/licenceFormat";
+import { licenceFormatIssue } from "@/lib/lawyerSignup/licenceFormat";
+import { licenceChanged, licenceSavePlan, type LicenceRow } from "@/lib/licence/licenceChange";
 import {
   resolveBusinessProfileScope,
   applyDelegation,
@@ -768,21 +769,28 @@ export async function PATCH(request: Request) {
   // R9a (l11): a CHANGED advocate licence number must look like one (digits,
   // and the separators the lawyers' registry uses). Unchanged values pass, so
   // an older number on file never blocks saving the rest of the profile.
-  if (typeof lawyerUpdates.license_number === "string" && licenceFormatIssue(lawyerUpdates.license_number)) {
+  // Owner v9 (16 Dec 2026), rule ح٥: a changed number on a VERIFIED account sends
+  // it back to review (licenceChange.ts). After review (release 30): without his
+  // row nothing is guessed and the number is left as it is, but the rest of the
+  // save goes through; the review is written last, by itself (licenceSavePlan).
+  let licenceReview: Record<string, unknown> | null = null;
+  let licenceSkipped = false;
+  if ("license_number" in lawyerUpdates) {
     // The caller's own row, by the verified id (readOwnLawyerRow, plan item N2).
     const { data: current, error: currentErr } = await readOwnLawyerRow(user.id);
     if (currentErr) {
-      console.error("[api/v1/profile] licence read failed:", currentErr.message, currentErr.code);
-    } else {
-      const row = current as { license_number?: string | null; practice_kind?: string | null } | null;
-      const changed = normaliseLicence(row?.license_number ?? null) !== normaliseLicence(lawyerUpdates.license_number);
-      if (changed && row?.practice_kind !== "consultant") {
-        return NextResponse.json(
-          { error: licenceFormatIssue(lawyerUpdates.license_number), field: "license_number" },
-          { status: 422 },
-        );
-      }
+      console.error("[api/v1/profile] licence read failed, the number is not saved:", currentErr.message, currentErr.code);
     }
+    const row = currentErr ? null : (current as (LicenceRow & { practice_kind?: string | null }) | null);
+    const next = typeof lawyerUpdates.license_number === "string" ? lawyerUpdates.license_number : null;
+    const formatIssue = typeof lawyerUpdates.license_number === "string" ? licenceFormatIssue(lawyerUpdates.license_number) : null;
+    if (!currentErr && formatIssue && licenceChanged(row?.license_number, next) && row?.practice_kind !== "consultant") {
+      return NextResponse.json({ error: formatIssue, field: "license_number" }, { status: 422 });
+    }
+    const plan = licenceSavePlan(lawyerUpdates, row, !!currentErr, new Date().toISOString());
+    licenceReview = plan.review;
+    licenceSkipped = plan.licenceSkipped;
+    for (const key of Object.keys(lawyerUpdates)) if (!(key in plan.sessionUpdates)) delete lawyerUpdates[key];
   }
 
   // l16 D-51: an independent consultant is never listed in the public lawyer
@@ -929,6 +937,7 @@ export async function PATCH(request: Request) {
   }
 
   let roleProfile = null;
+  const lawyerRowTouched = Object.keys(lawyerUpdates).length > 0 || licenceReview !== null;
   if (Object.keys(lawyerUpdates).length > 0) {
     // RETURNING user_id only: `.select()` would be RETURNING *, and since
     // 20261016_10 the session may not read the private columns (42501). The
@@ -958,6 +967,56 @@ export async function PATCH(request: Request) {
     }
     // «الظهور في الدليل», specialties, years and the link are on the city pages.
     revalidateLawyerCityPages();
+  }
+
+  // Rule ح٥: the new number, «قيد التحقق» and the number kept in the history, in one
+  // update, LAST: after review (release 30) the account goes to review only once the
+  // rest of the save went through. The service client: the session may not write
+  // the status. Only a row that is still verified is touched; one that stopped
+  // being verified meanwhile takes the number as an ordinary write.
+  if (licenceReview) {
+    const service = await createServiceClient();
+    const { data: reviewed, error } = await service
+      .from("lawyer_profiles")
+      .update(licenceReview)
+      .eq("user_id", user.id)
+      .eq("verification_status", "verified")
+      .select("user_id");
+    if (error) {
+      if (isHeldLicenceDbError(error)) {
+        return NextResponse.json({ error: LICENCE_HELD_AR, field: "license_number" }, { status: 409 });
+      }
+      console.error("[api/v1/profile] licence review update failed:", error.message, error.code);
+      return NextResponse.json({ error: AR.saveFailed }, { status: 500 });
+    }
+    if ((reviewed ?? []).length === 0) {
+      const { error: plainError } = await supabase
+        .from("lawyer_profiles")
+        .update({ license_number: licenceReview.license_number })
+        .eq("user_id", user.id)
+        .select("user_id")
+        .single();
+      if (plainError) {
+        if (isHeldLicenceDbError(plainError)) {
+          return NextResponse.json({ error: LICENCE_HELD_AR, field: "license_number" }, { status: 409 });
+        }
+        console.error("[api/v1/profile] licence number update failed:", plainError.message, plainError.code);
+        return NextResponse.json({ error: AR.saveFailed }, { status: 500 });
+      }
+      licenceReview = null;
+    } else {
+      const { error: noticeError } = await service.rpc("library_monitor_notify_admins", {
+        p_title: "محامٍ موثَّق غيّر رقم ترخيصه",
+        p_body: "عاد حسابه إلى «قيد التحقق» حتى تراجع الرقم الجديد. الرقم المعتمد سابقًا محفوظ في بطاقته.",
+        p_href: `/dashboard/admin/provider-verification?user=${user.id}`,
+      });
+      if (noticeError) console.warn("[api/v1/profile] licence review notice failed:", noticeError.code);
+      // He is no longer verified, so he leaves the city pages (/lawyers/in).
+      revalidateLawyerCityPages();
+    }
+  }
+
+  if (lawyerRowTouched) {
     // The write succeeded, so a failed read-back is logged, not a 500.
     const { data: saved, error: readBackError } = await readOwnLawyerRow(user.id);
     if (readBackError) {
@@ -1033,5 +1092,5 @@ export async function PATCH(request: Request) {
     businessProfile = data;
   }
 
-  return NextResponse.json({ profile, roleProfile, entitySettings, businessProfile });
+  return NextResponse.json({ profile, roleProfile, entitySettings, businessProfile, ...(licenceReview ? { licenceReview: true } : {}), ...(licenceSkipped ? { licenceSkipped: true } : {}) });
 }

@@ -11,6 +11,7 @@ import {
   FOUNDER_INVITE_TRIAL_SOURCE,
   isFounderInviteTrialCandidate,
 } from '@/lib/library/pointsGate';
+import { mergeSeatPlanRefs, parseSeatPlanRefs } from '@/lib/library/librarySeatAccess';
 
 /**
  * The IO half of ./libraryAccess.ts: reads and writes
@@ -44,13 +45,53 @@ function logMissingTableOnce(): void {
   );
 }
 
+let missingSeatFunctionLogged = false;
+
+/**
+ * Release 30 (owner v9, OWN16-08 / OWN16-15): the passes the user's named
+ * library seats stand for now (public.library_seat_plan_refs, 20270119_60),
+ * read with the service client. [] = no seat; null = the read failed, which
+ * every caller treats as no seat (logged). Before the SQL runs the function
+ * is missing: no seat (logged once). Never throws.
+ */
+async function readSeatPlanRefs(userId: string): Promise<string[] | null> {
+  try {
+    const supabase = await createServiceClient();
+    const { data, error } = await supabase.rpc('library_seat_plan_refs', { p_user: userId });
+    if (error) {
+      if (isMissingGrantFunction(error.code)) {
+        if (!missingSeatFunctionLogged) {
+          missingSeatFunctionLogged = true;
+          console.warn('[libraryAccess] library_seat_plan_refs does not exist yet (20270119_60 not applied); no named seat opens the library');
+        }
+        return [];
+      }
+      console.error('[libraryAccess] library_seat_plan_refs failed:', error.code, error.message);
+      return null;
+    }
+    return parseSeatPlanRefs(data);
+  } catch (err) {
+    console.error('[libraryAccess] library_seat_plan_refs threw:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 /**
  * True when the user holds a library grant whose window covers now:
- * starts_at <= now < ends_at. Any failure — the table missing, a query error,
- * a missing env — answers false (fail closed to the tier) and never throws.
+ * starts_at <= now < ends_at, or (release 30) a named library seat that opens
+ * the library to him now. Any failure — the table missing, a query error, a
+ * missing env — answers false for that read (fail closed to the tier) and
+ * never throws.
  */
 export async function hasActiveLibraryGrant(userId: string): Promise<boolean> {
   if (typeof userId !== 'string' || userId.length === 0) return false;
+  const [grant, seatRefs] = await Promise.all([hasActiveLibraryGrantRow(userId), readSeatPlanRefs(userId)]);
+  if (grant) return true;
+  if (seatRefs && seatRefs.length > 0) return true;
+  return false;
+}
+
+async function hasActiveLibraryGrantRow(userId: string): Promise<boolean> {
   try {
     const supabase = await createServiceClient();
     const nowIso = new Date().toISOString();
@@ -81,10 +122,16 @@ export async function hasActiveLibraryGrant(userId: string): Promise<boolean> {
  * 50-point gate: a paid plan or the founder is gated, a trial / invitation /
  * admin grant is not). [] = no active grant; null = the read failed (the
  * caller treats it as no grant: fail closed to the tier, as above). A missing
- * table answers [] (logged once).
+ * table answers [] (logged once). Release 30: a named library seat adds the
+ * pass it stands for (mergeSeatPlanRefs; a failed seat read is no seat).
  */
 export async function activeLibraryGrantPlanRefs(userId: string): Promise<string[] | null> {
   if (typeof userId !== 'string' || userId.length === 0) return [];
+  const [grantRefs, seatRefs] = await Promise.all([activeLibraryGrantRowRefs(userId), readSeatPlanRefs(userId)]);
+  return mergeSeatPlanRefs(grantRefs, seatRefs);
+}
+
+async function activeLibraryGrantRowRefs(userId: string): Promise<string[] | null> {
   try {
     const supabase = await createServiceClient();
     const nowIso = new Date().toISOString();

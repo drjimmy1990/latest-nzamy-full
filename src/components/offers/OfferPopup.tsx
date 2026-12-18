@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { X } from "@phosphor-icons/react";
+import { Gift, X } from "@phosphor-icons/react";
 import { isSupabaseMode } from "@/lib/services/api";
 import { fetchTermsStatus } from "@/lib/legal/termsAcceptanceClient";
 import { POPUP_SESSION_PREFIX, popupAllowedOnPath, type OfferCardDto } from "@/lib/offers/offerRules";
+import { MANAGEMENT_TAG_AR, managementPopupAllowedOnPath, popupSeenKey } from "@/lib/offers/targetedOffers";
 import { fetchOffers, forgetOffers, reportOfferEvent } from "./useOffers";
 import { fetchCampaignLadder } from "./useCampaignLadder";
 import { ladderHoldsPopup } from "@/lib/campaigns/campaignLadderView";
@@ -32,6 +33,12 @@ import { OfferCard } from "./OfferCard";
  *     shows it as a secondary line. A failed ladder read holds nothing.
  *     The ladder is the lawyer's: another account (known from the shared
  *     session, no request) never reads it (fix pass F4).
+ *
+ *   - Owner v9 OWN16-04 (16 Dec 2026): what the management GAVE this account
+ *     (`giftPopupId`) comes first, once per offer — the server never names it
+ *     again after it was shown or closed. It opens on the dashboard's home page
+ *     only (managementPopupAllowedOnPath), is not a step of the staged offers,
+ *     and waits in «العروض» until it is taken or ends.
  *
  * Mounted once in src/app/dashboard/layout.tsx.
  */
@@ -61,6 +68,7 @@ function markSeen(key: string): void {
 export default function OfferPopup() {
   const pathname = usePathname();
   const allowed = isSupabaseMode && popupAllowedOnPath(pathname);
+  const giftAllowed = isSupabaseMode && managementPopupAllowedOnPath(pathname);
   const [shown, setOffer] = useState<{ userId: string; card: OfferCardDto } | null>(null);
   const attempted = useRef<string | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -80,8 +88,17 @@ export default function OfferPopup() {
       const terms = await fetchTermsStatus();
       if (!live || terms.kind === "needs_acceptance") return;
       const reply = await fetchOffers();
-      if (!live || !reply || !reply.popupId || !reply.sessionKey) return;
-      if (seen(reply.sessionKey)) return;
+      if (!live || !reply || !reply.sessionKey) return;
+      const gift = reply.offers.find((o) => o.id === reply.giftPopupId);
+      if (gift && !seen(popupSeenKey(gift, reply.sessionKey))) {
+        if (!giftAllowed) return; // it opens on the next visit to the home page, before any ordinary offer
+        attempted.current = userId;
+        markSeen(popupSeenKey(gift, reply.sessionKey));
+        setOffer({ userId, card: gift });
+        reportOfferEvent(gift.id, "impression");
+        return;
+      }
+      if (!reply.popupId || seen(reply.sessionKey)) return;
       const card = reply.offers.find((o) => o.id === reply.popupId);
       if (!card) return;
       const ladder = ladderWanted.current ? await fetchCampaignLadder(userId) : null;
@@ -94,7 +111,7 @@ export default function OfferPopup() {
     return () => {
       live = false;
     };
-  }, [allowed, userId, userLoading]);
+  }, [allowed, giftAllowed, userId, userLoading]);
 
   const dismiss = () => {
     if (!offer) return;
@@ -114,7 +131,7 @@ export default function OfferPopup() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offer]);
 
-  if (!offer || !allowed) return null;
+  if (!offer || !(offer.gift ? giftAllowed : allowed)) return null;
 
   return (
     <div className="fixed inset-0 z-[150] flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm" dir="rtl" onClick={dismiss}>
@@ -123,14 +140,21 @@ export default function OfferPopup() {
         aria-modal="true"
         aria-label={offer.title}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-md rounded-2xl border border-[#C8A762]/40 bg-white p-6 pt-10 shadow-2xl dark:border-[#C8A762]/30 dark:bg-zinc-900"
+        className={`relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#C8A762]/40 bg-white p-6 pt-10 shadow-2xl dark:border-[#C8A762]/30 dark:bg-zinc-900 ${offer.gift ? "nz-founder-rise" : ""}`}
       >
+        {offer.gift ? (
+          <div className="-mx-6 -mt-10 mb-5 bg-gradient-to-l from-[#0B3D2E] to-[#145c46] px-6 pb-5 pt-8 text-center text-white">
+            <Gift size={44} weight="duotone" className="nz-founder-sparkle mx-auto !opacity-100 text-[#E6C987]" aria-hidden />
+            <p className="mt-2 text-lg font-extrabold">{MANAGEMENT_TAG_AR}</p>
+            <p className="mt-1 text-[13px] text-white/85">منحتك إدارة نظامي ما يلي — استفد منه الآن.</p>
+          </div>
+        ) : null}
         <button
           ref={closeRef}
           type="button"
           onClick={dismiss}
           aria-label="إغلاق"
-          className="absolute end-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-white/5"
+          className={`absolute end-3 top-3 flex h-8 w-8 items-center justify-center rounded-lg ${offer.gift ? "text-white hover:bg-white/15" : "text-slate-500 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-white/5"}`}
         >
           <X size={16} aria-hidden />
         </button>

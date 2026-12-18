@@ -193,8 +193,9 @@ test("release 18: the staff mails are never addressed to a no-email placeholder"
   assert.ok(login.indexOf('admin.rpc("admin_login_seen"') < login.indexOf("realEmailOrNull("), "the login row is still written");
   assert.ok(login.indexOf("realEmailOrNull(") < login.indexOf("sendEmail("), "checked before the sender is called");
   const notice = server.slice(server.indexOf("export async function sendStaffSecurityNotice("));
-  assert.match(notice, /const to = realEmailOrNull\(email\);\s*if \(!to\) return;/);
-  assert.match(notice, /await sendEmail\(\{ to, subject: heading, text, html, tag: "admin_mfa_change" \}\);/);
+  // release 30 (review M-1): the notice also says whether it left
+  assert.match(notice, /const to = realEmailOrNull\(email\);\s*if \(!to\) return "not_sent";/);
+  assert.match(notice, /const sent = await sendEmail\(\{ to, subject: heading, text, html, tag: "admin_mfa_change" \}\);/);
   assert.ok(notice.indexOf("realEmailOrNull(") < notice.indexOf("sendEmail("));
 });
 

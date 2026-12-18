@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { canSeeClientFees, firmRoleMap, withCardFees } from "@/lib/services/clientFeeVisibility";
 import { readCardFees } from "../clients/_feeVisibility";
+import { consultationsOrFilter, sharedConsultationRequestIds } from "@/lib/firm/consultationPrivacy";
 import {
   OFFICE_CASE_RECEIVERS,
   buildOfficeGraph,
@@ -184,6 +185,7 @@ export async function GET() {
     const firmRoles = firmRoleMap(memberRows, ownedIds);
     const feesVisible = (owner: string | null, firmId: string | null) => !!owner && canSeeClientFees(uid, { owner_user_id: owner, firm_id: firmId }, firmRoles);
 
+    const sharedConsultations = await sharedConsultationRequestIds(supabase, uid);
     const [casesRes, clientsRes, contractsRes, consultationsRes] = await Promise.all([
       supabase
         .from("service_requests")
@@ -212,7 +214,8 @@ export async function GET() {
       supabase
         .from("consultations")
         .select("id, requester_user_id, lawyer_user_id, firm_id, lawyer_client_id, mode, specialty, scheduled_at, status, converted_case_request_id, fee_sar, fee_paid", { count: "exact" })
-        .or(officeOwnRowsFilter("lawyer_user_id", uid, firmIds))
+        // Owner v9, rule ح٦: his own consultations and the ones shared with him.
+        .or(consultationsOrFilter(uid, sharedConsultations, true))
         .neq("status", "cancelled")
         .order("created_at", { ascending: false })
         .limit(CONSULTATION_CAP),

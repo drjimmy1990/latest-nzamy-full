@@ -77,6 +77,7 @@ const AR = {
   memberNotFound: "العضو غير موجود.",
   cannotEditOwner: "لا يمكن تعديل عضوية مالك الشركة.",
   notAcceptedYet: "لا يمكن تفعيل العضوية قبل أن يقبل المدعوّ الدعوة بنفسه.",
+  removedNeedsInvite: "أُزيل هذا العضو من الفريق. أرسل له دعوة جديدة، ويعود بعد أن يقبلها بنفسه.",
 } as const;
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ memberId: string }> }) {
@@ -145,6 +146,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
     const existingAcceptedAt = (existing as { accepted_at?: string | null }).accepted_at ?? null;
     if (decision.patch.status === "active" && existingAcceptedAt === null) {
       return NextResponse.json({ error: AR.notAcceptedYet }, { status: 409 });
+    }
+    // r30 G1: a removed member comes back only by a new invitation and his own
+    // answer (20270119_50 holds the same rule).
+    if (existing.status === "removed" && decision.patch.status !== undefined && decision.patch.status !== "removed") {
+      return NextResponse.json({ error: AR.removedNeedsInvite }, { status: 409 });
     }
 
     const { data, error } = await supabase

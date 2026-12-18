@@ -33,6 +33,7 @@ import {
 } from "@/lib/services/clientDashboardCards";
 import { MODE_COPY } from "@/constants/clientConsultationData";
 import PendingInvitationsBanner from "@/components/dashboard/PendingInvitationsBanner";
+import { FounderStatusBadge } from "@/components/membership/FounderStatusBadge";
 import { fadeUp } from "./_data";
 import { unavailableSections } from "./_summarySections";
 
@@ -658,7 +659,7 @@ export default function ClientDashboard() {
           <div className="relative">
             <div className="flex items-start gap-3 mb-4">
               <div>
-                <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight flex items-center gap-2">
+                <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight flex flex-wrap items-center gap-2">
                   {/* «خالد» used to be the fallback here — a literal, so every
                       client whose name had not loaded was greeted by SOMEBODY
                       ELSE'S first name. That is what shot 18 caught: the auditor
@@ -668,6 +669,7 @@ export default function ClientDashboard() {
                       A name we do not have is not a name to guess. */}
                   {firstName ? `أهلاً، ${firstName}` : "أهلاً بك"}
                   <Sparkle size={26} weight="fill" className="text-[#C8A762]" />
+                  <FounderStatusBadge onGreen />
                 </h1>
                 {/* Derived, and absent when there is nothing to say. This line
                     was the literal string «لديك قضيتان نشطتان يتابعهما محاموك

@@ -31,6 +31,7 @@
 import {
   PRICE_BOOK,
   BILLINGS,
+  isFounderPlan,
   isOnSale,
   launchPriceOn,
   offeredBillings,
@@ -72,9 +73,18 @@ export type PayableItem = Readonly<{
    * bundle), per billing — grantPurchase grants it with the plan.
    */
   libraryByBilling?: Readonly<Partial<Record<Billing, LibraryPart>>>;
+  /** A founder plan's campaign of seats (owner v9, 16 Dec 2026; priceBook.isFounderPlan). */
+  founderCampaign?: string;
+  /** The plan row a founder plan's order activates (`ind-ai`, `biz-sm-pro`); grantedPlanId reads it. A firm bundle's too (firm-basic / firm-enterprise). */
+  grantsPlan?: string;
+  /** Release 30 (owner v9, decision 3): the named library seats a firm bundle's order brings (1 / 2). */
+  namedLibrarySeats?: number;
+  /** Release 30: the library pass a named seat matches per billing (its library-assistant points). */
+  seatLibraryByBilling?: Readonly<Partial<Record<Billing, LibraryPart>>>;
   /**
    * Plans renew automatically (owner ٢٤٦), so only they keep the card. A
-   * library pass, a top-up and the founder membership are billed once: false.
+   * library pass, a top-up and the founder membership are billed once: false —
+   * and so is a founder plan: its price is for the first year only.
    */
   saveCard: boolean;
   /**
@@ -124,7 +134,11 @@ function toPayable(entry: BookEntry): PayableItem {
     ...(entry.points !== undefined ? { points: entry.points } : {}),
     ...(entry.pointsValidityMonths !== undefined ? { pointsValidityMonths: entry.pointsValidityMonths } : {}),
     ...(entry.libraryByCycle ? { libraryByBilling: entry.libraryByCycle } : {}),
-    saveCard: entry.kind === "plan", // never for "membership": billed once, no auto-renew
+    ...(entry.founderCampaign ? { founderCampaign: entry.founderCampaign } : {}),
+    ...(entry.grantsPlan ? { grantsPlan: entry.grantsPlan } : {}),
+    ...(entry.namedLibrarySeats ? { namedLibrarySeats: entry.namedLibrarySeats } : {}),
+    ...(entry.seatLibraryByCycle ? { seatLibraryByBilling: entry.seatLibraryByCycle } : {}),
+    saveCard: entry.kind === "plan" && !isFounderPlan(entry), // never for "membership": billed once, no auto-renew
     buyers: entry.buyers === "any" ? "any" : Object.freeze([...entry.buyers]),
     ...(entry.launchPrices ? { launchPrices: entry.launchPrices } : {}),
     ...(entry.stagePrices
@@ -187,6 +201,11 @@ export function orderLabelWithPointsAr(
     return topupLabelAr({ ...entry, points: creditedPoints });
   }
   return orderLabelAr(itemId, catalog);
+}
+
+/** The `subscription_plans` id an order of this plan activates: its own, or the one a founder plan names. */
+export function grantedPlanId(item: Pick<PayableItem, "id" | "grantsPlan">): string {
+  return item.grantsPlan ?? item.id;
 }
 
 /** SELL: the item for an id only while it is on sale, or undefined. */

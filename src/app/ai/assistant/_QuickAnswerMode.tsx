@@ -32,6 +32,7 @@ import {
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import PracticalInvitation from "@/components/ai/PracticalInvitation";
 import { answerPresentationFor, isPracticalOutput } from "@/lib/ai/answerPresentation";
+import { useAnswerLevel } from "@/hooks/useAnswerLevel";
 
 /**
  * l28 Track M item A (owner ٩): the «سؤال سريع» mode of «المستشار القانوني
@@ -92,6 +93,8 @@ function QuickAnswerTool() {
   // Owner v3 (09 item 3): the question this answer is for, so the invitation fits his case.
   const [askedQuestion, setAskedQuestion] = useState<string | null>(null);
   const user = useUser();
+  // OWN16-23: a verified entity's people get the full answer; the promise line says the same
+  const level = useAnswerLevel(!user.loading && user.isLoggedIn && answerPresentationFor(user.userType) !== "full");
   const run = useAiRun("quick-answer");
   // l6-pay: back from an in-place top-up, the refused question is still here
   useToolDraft("quick-answer", (d) => {
@@ -175,7 +178,7 @@ function QuickAnswerTool() {
   return (
     <div className={`max-w-3xl mx-auto p-5 md:p-8 space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`} dir="rtl">
       <p className={`text-[13px] ${muted}`}>
-        {answerPresentationFor(user.userType) === "full"
+        {answerPresentationFor(user.userType) === "full" || level?.level === "full"
           ? "سؤال محدد ← إجابة مختصرة من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص استندت إليه."
           : "سؤال محدد ← إجابة عملية مبسّطة مبنية على أنظمة المملكة ومبادئ القضاء."}
       </p>

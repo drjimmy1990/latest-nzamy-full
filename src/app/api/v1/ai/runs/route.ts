@@ -31,7 +31,8 @@ import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
 import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
 import { readOfficeAiGate } from "@/lib/ai/officeAiGate";
 import { enforceLibraryDevice } from "@/lib/library/deviceLimitServer";
-import { answerPresentationFor, presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
+import { presentationForViewer, presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
+import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
 
 /**
  * /api/v1/ai/runs — the AI tools (docs/plans/2026-10-26-ai-services-n8n-plan.md
@@ -195,10 +196,13 @@ export async function POST(request: NextRequest) {
     // 100-character preview — also for a paid fallback if the last free
     // question was taken meanwhile.
     let previewOnly = false;
+    // OWN16-23: his own type, or the team's mark on the entity he belongs to.
+    const presentation = await presentationForViewer(userType, user.id, entityFullAnswersOf);
     const actor: RunActor = {
       userId: user.id,
       userType,
       practiceKind: practice,
+      presentation,
       displayName: typeof profile?.display_name === "string" ? profile.display_name : null,
       freeQuestionTool: freeTool,
       // Owner decision (22-23 Nov 2026): a consultant's firm membership, read for a consultant only.
@@ -309,9 +313,9 @@ export async function POST(request: NextRequest) {
       body,
     );
     // Owner v3 (09 item 3): an individual (and any type not positively read as
-    // professional) gets the practical answer — no markers, no citations, no
+    // professional, but for a verified entity's people, OWN16-23) gets the practical answer — no markers, no citations, no
     // source lists; the run row keeps them for the background check.
-    const presented = presentRunFor(reply.body, requestedTool(body), answerPresentationFor(userType));
+    const presented = presentRunFor(reply.body, requestedTool(body), presentation);
     return NextResponse.json(presented, { status: reply.status, headers: NO_STORE });
   } catch (err) {
     console.error("[ai/runs] POST failed:", (err as { name?: string } | null)?.name ?? "error");
@@ -359,7 +363,7 @@ export async function GET(request: NextRequest) {
     const rows = data ?? [];
     const isAdmin = rows.some((r) => r.status === "review") && (await viewerIsAdmin(supabase, auth.user.id));
     // Owner v3 (09 item 3): an individual's rows, old ones included, carry no sources (fails closed).
-    const presentation = await readViewerPresentation(supabase, auth.user.id);
+    const presentation = await readViewerPresentation(supabase, auth.user.id, entityFullAnswersOf);
     const runs = rows.map((r) => runForViewer(presentRunFor(r, r.tool, presentation), isAdmin));
     return NextResponse.json({ runs }, { headers: NO_STORE });
   } catch (err) {

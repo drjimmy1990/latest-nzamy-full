@@ -10,7 +10,7 @@ import {
   toExpenseDto,
   type ExpenseRow,
 } from "@/lib/financeLedger/financeLedgerRules";
-import { errorResponse, labelRows, resolveRowFirm } from "../_financeLedger/server";
+import { errorResponse, labelRows, resolveRowFirm, withExpenseKind } from "../_financeLedger/server";
 
 /**
  * /api/v1/lawyer/expenses — «المصروفات» (owner TODO F3/F4; public.lawyer_expenses,
@@ -20,7 +20,11 @@ import { errorResponse, labelRows, resolveRowFirm } from "../_financeLedger/serv
  *
  * GET  ?caseId=&clientId=&from=&to=&voided=1 → { data, truncated }
  * POST { caseRequestId?, lawyerClientId?, spentOn?, category, description,
- *        amountHalalas, billable? } → { data } (201)
+ *        amountHalalas, billable?, rechargeKind? } → { data } (201)
+ *
+ * rechargeKind (owner v9, rule ح٢): a supplier's expense charged on, or money
+ * paid in the client's own name. Left out, the expense waits for the firm's
+ * accountant (PATCH), and no statement that carries it is issued.
  */
 
 export async function GET(request: NextRequest) {
@@ -30,16 +34,18 @@ export async function GET(request: NextRequest) {
     const { user, supabase } = auth;
     const f = parseListFilters((k) => request.nextUrl.searchParams.get(k));
 
-    let query = supabase.from("lawyer_expenses").select(EXPENSE_SELECT);
-    if (f.caseId) query = query.eq("case_request_id", f.caseId);
-    if (f.clientId) query = query.eq("lawyer_client_id", f.clientId);
-    if (f.from) query = query.gte("spent_on", f.from);
-    if (f.to) query = query.lte("spent_on", f.to);
-    if (!f.includeVoided) query = query.is("voided_at", null);
-    const { data, error } = await query
-      .order("spent_on", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(LIST_PAGE_SIZE + 1);
+    const { data, error } = await withExpenseKind((columns) => {
+      let query = supabase.from("lawyer_expenses").select(columns);
+      if (f.caseId) query = query.eq("case_request_id", f.caseId);
+      if (f.clientId) query = query.eq("lawyer_client_id", f.clientId);
+      if (f.from) query = query.gte("spent_on", f.from);
+      if (f.to) query = query.lte("spent_on", f.to);
+      if (!f.includeVoided) query = query.is("voided_at", null);
+      return query
+        .order("spent_on", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(LIST_PAGE_SIZE + 1);
+    });
     if (error) return errorResponse(error, "lawyer/expenses GET");
     const rows = ((data ?? []) as unknown as ExpenseRow[]).slice(0, LIST_PAGE_SIZE);
     const names = await labelRows(supabase, rows);
@@ -69,7 +75,7 @@ export async function POST(request: NextRequest) {
     const firm = await resolveRowFirm(supabase, input.caseRequestId, input.lawyerClientId);
     if (!firm.ok) return firm.response;
 
-    const { data, error } = await supabase
+    const { data, error } = await withExpenseKind((columns) => supabase
       .from("lawyer_expenses")
       .insert({
         created_by: user.id,
@@ -81,9 +87,11 @@ export async function POST(request: NextRequest) {
         description: input.description,
         amount_halalas: input.amountHalalas,
         billable: input.billable,
+        // (a database without the column yet records the expense as before)
+        ...(input.rechargeKind && columns !== EXPENSE_SELECT ? { recharge_kind: input.rechargeKind } : {}),
       })
-      .select(EXPENSE_SELECT)
-      .single();
+      .select(columns)
+      .single());
     if (error || !data) return errorResponse(error, "lawyer/expenses POST");
     const row = data as unknown as ExpenseRow;
     const names = await labelRows(supabase, [row]);

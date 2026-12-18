@@ -8,8 +8,14 @@ import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { stampProfileVerifiedAt } from "@/lib/auth/profileVerifiedStamp";
 import { settleFounderSeatAfterDecision } from "@/lib/membership/founderVerificationServer";
 import { settleFirmMembersHeldPlansAfterApproval, settleHeldPlansAfterDecision } from "@/lib/payments/heldPlanActivationServer";
-import { notifySuperAdminsOfPartnerAction } from "@/lib/auth/partnerOpsNotice";
-import { licenceDecisionRefundMonitor } from "@/lib/auth/partnerOpsNoticeText";
+import {
+  REJECTION_MONEY_WAITS_AR,
+  REVIEWER_REFUND_UNRECORDED_AR,
+  REVIEWER_REFUND_WAITS_AR,
+  ordersUnmarked,
+  ordersWaiting,
+  refundWaitsForSuperAdmin,
+} from "@/lib/admin/refundWaiting";
 import { isFakeTestLicence, isFakeLicenceDbError, FAKE_LICENCE_REFUSAL_AR } from "@/lib/lawyerSignup/fakeLicence";
 import {
   hasProfileLicencePath,
@@ -256,15 +262,16 @@ export async function PATCH(
   // ── Notify the applicant + fire n8n (best-effort, non-blocking) ─────────────
   // firm updates target owner_user_id, which === userId here, so notifying
   // userId reaches the right person in all three table cases.
-  await recordNotification({
-    userId,
-    title: action === "approve" ? "تم اعتماد حسابك" : "لم يُقبل طلب التحقق",
-    body:
-      action === "approve"
-        ? "تهانينا! تم توثيق حسابك ويمكنك الآن استخدام كامل المزايا."
-        : `نعتذر، لم تتم الموافقة على طلب التحقق.${reason ? ` السبب: ${reason}` : ""}`,
-    href: "/dashboard",
-  });
+  // Release 30 (review L-3): a rejection is told after the settlements below, so
+  // it can say that what he paid waits to be returned.
+  if (action === "approve") {
+    await recordNotification({
+      userId,
+      title: "تم اعتماد حسابك",
+      body: "تهانينا! تم توثيق حسابك ويمكنك الآن استخدام كامل المزايا.",
+      href: "/dashboard",
+    });
+  }
   await dispatchVerificationToN8n({
     userId,
     name: updatedName,
@@ -272,25 +279,25 @@ export async function PATCH(
     status: newStatus as "verified" | "rejected",
   });
 
-  // ── l21 fixer (review M1): partner_ops never refunds silently ─────────────
-  // A refund this decision triggers runs on the monitored path: the reason
-  // («رفض توثيق الرخصة» + his typed reason) is recorded and audited before
-  // money moves, and the super admins are notified for each refunded order.
-  // null for every other role — unchanged.
-  const refundMonitor = licenceDecisionRefundMonitor(gate.role, action === "approve" ? "approve" : "reject", reason);
+  // ── Owner v9 ح٢١ (16 Dec 2026, release 30): the super admin alone refunds ──
+  // His own decision refunds at once, as before. Any other member's records the
+  // decision; an order it leaves owed back is marked, the administrators are told,
+  // and it waits for him on the payments page. The customer is told of a refund
+  // only when it has run.
+  const refundWaits = refundWaitsForSuperAdmin(gate.role);
 
   // ── l7 (decision 1): a founder seat paid while the licence was pending ─────
   // approve → activated; reject → the full refund. Never fails the decision.
   const founder =
     updatedType === "lawyer"
-      ? await settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", refundMonitor)
+      ? await settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", refundWaits)
       : null;
   // ── l18 (owner ٢٣٩): professional plans paid while the licence was pending ─
   // approve → activated from today; reject → the full refund. Lawyer AND firm.
   // Never fails the decision.
   const heldPlans =
     updatedType === "lawyer" || updatedType === "firm"
-      ? await settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", true, "own", refundMonitor)
+      ? await settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", true, "own", refundWaits)
       : null;
   // ── l19 (owner ٢٤٢): approving a FIRM also releases the held professional ──
   // plans of its active member lawyers (each keyed on that member); a member
@@ -299,24 +306,38 @@ export async function PATCH(
   // own licence). Never fails the decision.
   const memberHeldPlans =
     updatedType === "firm" && action === "approve" && updatedFirmId
-      ? await settleFirmMembersHeldPlansAfterApproval(adminClient, gate.userId, updatedFirmId, userId, refundMonitor)
+      ? await settleFirmMembersHeldPlansAfterApproval(adminClient, gate.userId, updatedFirmId, userId, refundWaits)
       : null;
 
-  // l21 fixer (M1): one notice to the super admins per order the partner's decision refunded
-  if (refundMonitor) {
-    const refundedOrders = [
-      ...(founder?.outcome === "refunded" && founder.orderId ? [founder.orderId] : []),
-      ...(heldPlans?.refunded ?? []),
-      ...(memberHeldPlans?.members.flatMap((m) => m.result.refunded) ?? []),
-    ];
-    for (const orderId of refundedOrders) {
-      await notifySuperAdminsOfPartnerAction(gate.role, { kind: "refund", orderId, totalHalalas: null, reason: refundMonitor.reason });
-    }
+  // Review L-1 / M-2: only an order marked and left owed back «waits»; a plan whose
+  // grant failed is still held (the admins are alerted), and an order whose mark
+  // could not be written is named, so the super admin can be told.
+  const waitingOrders = [
+    ...(heldPlans ? ordersWaiting(heldPlans) : []),
+    ...(memberHeldPlans?.members.flatMap((m) => ordersWaiting(m.result)) ?? []),
+  ];
+  const moneyWaits = refundWaits && (founder?.outcome === "refund_pending" || waitingOrders.length > 0);
+  const unrecorded = [
+    ...(founder?.outcome === "refund_unrecorded" && founder.orderId ? [founder.orderId] : []),
+    ...(heldPlans ? ordersUnmarked(heldPlans) : []),
+    ...(memberHeldPlans?.members.flatMap((m) => ordersUnmarked(m.result)) ?? []),
+  ];
+
+  // ── the rejection notice (review L-3): what he paid, when it was not refunded at once ─
+  if (action === "reject") {
+    const moneyOwed =
+      founder?.outcome === "refund_pending" || founder?.outcome === "refund_unrecorded" || (heldPlans?.review.length ?? 0) > 0;
+    await recordNotification({
+      userId,
+      title: "لم يُقبل طلب التحقق",
+      body: `نعتذر، لم تتم الموافقة على طلب التحقق.${reason ? ` السبب: ${reason}` : ""}${moneyOwed ? ` ${REJECTION_MONEY_WAITS_AR}` : ""}`,
+      href: "/dashboard",
+    });
   }
 
   // ── Response ───────────────────────────────────────────────────────────────
   const actionLabel = action === "approve" ? "اعتماد" : "رفض";
-  const message = `تم ${actionLabel} ${updatedName} بنجاح`;
+  const message = `تم ${actionLabel} ${updatedName} بنجاح${moneyWaits ? `. ${REVIEWER_REFUND_WAITS_AR[action === "approve" ? "approve" : "reject"]}` : ""}${unrecorded.length > 0 ? ` ${REVIEWER_REFUND_UNRECORDED_AR(unrecorded)}` : ""}`;
 
   return NextResponse.json({
     success: true,
@@ -327,6 +348,8 @@ export async function PATCH(
       type: updatedType,
       status: newStatus,
     },
+    ...(moneyWaits ? { refundWaits: true } : {}),
+    ...(unrecorded.length > 0 ? { refundUnrecorded: unrecorded } : {}),
     ...(founder && founder.outcome !== "none" ? { founderSeat: founder.outcome } : {}),
     ...(heldPlans && heldPlans.activated.length + heldPlans.refunded.length + heldPlans.review.length > 0 ? { heldPlans } : {}),
     ...(memberHeldPlans && (memberHeldPlans.members.length > 0 || memberHeldPlans.skipped.length > 0 || memberHeldPlans.readFailed)

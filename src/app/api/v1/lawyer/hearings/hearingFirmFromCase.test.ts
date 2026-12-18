@@ -54,6 +54,6 @@ test("A-39: readCallerHearingFirmId itself is unchanged (HIGH: three callers)", 
 });
 
 test("A-39 / B-05: the firm-role check still runs before the POST writes", () => {
-  assert.match(post, /const firmRoleRefusal = await firmCourtWriteRefusal\(supabase, user\.id, auth\.userType\);\s*if \(firmRoleRefusal\) return firmRoleRefusal;/);
-  assert.ok(post.indexOf("firmCourtWriteRefusal") < post.indexOf("resolveCaseRowFirmId(supabase"));
+  assert.match(post, /const firmRoleRefusal = await firmCourtWriteRefusal\(supabase, user\.id, auth\.userType, workFirmId\);\s*if \(firmRoleRefusal\) return firmRoleRefusal;/);
+  assert.ok(post.indexOf("firmCourtWriteRefusal") < post.indexOf(".insert("));
 });

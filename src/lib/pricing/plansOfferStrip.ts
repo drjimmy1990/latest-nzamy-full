@@ -9,14 +9,17 @@
  *     end date on the server clock), so an ended offer is simply not answered.
  *     Nothing here holds a date.
  *   - A proposed offer is a title and one line: no link, no price, no button.
- *     The founding-client offer is the owner's preview wording (v3, «معاينة
- *     الباقات»: «عرض العميل المؤسس» / «سنة أولى بسعر خاص»), shown «قريباً».
+ *     Owner v9 (16 Dec 2026, file 10): the founding-client offer is no longer
+ *     proposed — «باقة العميل المؤسس» is on sale, so the individual's strip
+ *     names it live (`founderPlan`: the server's sale state and seats) and the
+ *     «قريباً» preview line is gone.
  *   - Advocates use their dedicated campaign endpoints. Firms have no offer.
  *
  * Pure: relative imports only, so `node --test` loads it.
  */
 
 import { FOUNDER_PLAN_ID } from "../membership/founderPlan.ts";
+import type { FounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 import { PLANS_CONFIG, type PlansCategory, type PlansChoice } from "./plansStep.ts";
 
 export interface ProposedOffer {
@@ -32,15 +35,9 @@ export interface PlansStripConfig {
   live: boolean;
   /** Proposed (not approved) offers: dashed gold, «قريباً». */
   proposed: readonly ProposedOffer[];
+  /** A founder plan this category buys: named while its sale is open (release 30). */
+  founderPlan?: FounderPlanCampaignId;
 }
-
-const FOUNDING_CLIENT: ProposedOffer = Object.freeze({
-  id: "C-2",
-  titleAr: "عرض العميل المؤسس",
-  titleEn: "The founding client offer",
-  lineAr: "سنة أولى بسعر خاص",
-  lineEn: "A first year at a special price",
-});
 
 export const PLANS_OFFER_STRIP: Readonly<Record<PlansCategory, PlansStripConfig>> = Object.freeze({
   lawyer: Object.freeze({ live: false, proposed: Object.freeze([]) }),
@@ -49,13 +46,13 @@ export const PLANS_OFFER_STRIP: Readonly<Record<PlansCategory, PlansStripConfig>
   provider: Object.freeze({ live: false, proposed: Object.freeze([]) }),
   consultant: Object.freeze({ live: false, proposed: Object.freeze([]) }),
   firm: Object.freeze({ live: false, proposed: Object.freeze([]) }),
-  individual: Object.freeze({ live: true, proposed: Object.freeze([FOUNDING_CLIENT]) }),
+  individual: Object.freeze({ live: true, proposed: Object.freeze([]), founderPlan: "client-founder-2026" as const }),
 });
 
 /** Whether the category's plans step carries the strip at all. */
 export function stripShown(category: PlansCategory): boolean {
   const cfg = PLANS_OFFER_STRIP[category];
-  return category === "lawyer" || cfg.live || cfg.proposed.length > 0;
+  return category === "lawyer" || cfg.live || cfg.proposed.length > 0 || !!cfg.founderPlan;
 }
 
 /**

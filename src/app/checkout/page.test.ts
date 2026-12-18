@@ -89,10 +89,11 @@ test("MoyasarCheckout POSTs the checkout from the click, never from an effect", 
   // with a coupon (P7) the code rides along; without one the body is unchanged
   // (checkoutRequestBody, checkoutView.test.ts); the founder terms consent (owner ١٦) when ticked
   // S6b: and this attempt's Turnstile token (founder membership only)
-  assert.match(form, /JSON\.stringify\(checkoutRequestBody\(itemId, billing, couponCode, founderTermsVersion, turnstileToken\)\)/);
-  // the refresh near its expiry sends the same coupon and the same consent, never dropping either
+  // release 30 (track B): and the count of extra named library seats the page priced
+  assert.match(form, /JSON\.stringify\(checkoutRequestBody\(itemId, billing, couponCode, founderTermsVersion, turnstileToken, seatCount\)\)/);
+  // the refresh near its expiry sends the same coupon, the same consent and the same seat count, never dropping any
   assert.equal(
-    form.match(/startCheckout\(itemId, billing, couponCode\.current, termsVersion\.current, (turnstileToken|spent\.token)\)/g)?.length,
+    form.match(/startCheckout\(itemId, billing, couponCode\.current, termsVersion\.current, (turnstileToken|spent\.token), seatCount\)/g)?.length,
     2,
   );
   assert.match(form, /onClick=\{onStart\}/);
@@ -150,7 +151,10 @@ test("the buy buttons go to /checkout only through buyButtonAction, wait while t
   assert.match(cards, /const action = buyButtonAction\(plan\.id, billing, payments, isLoggedIn\);/);
   assert.match(cards, /if \(action\.kind === "wait"\) return true;/);
   // l16 (A-59): an attached discount code may ride along
-  assert.match(cards, /requestEntitlement\(\{ \.\.\.planEntitlementRequest\(plan, \{ libraryMode \}\),/);
+  // release 30 review L2: the request's kind comes from pausedRequestKind; a firm bundle or seats file none
+  assert.match(cards, /requestEntitlement\(\{ \.\.\.planEntitlementRequest\(plan, \{ libraryMode: ask === "library" \}\),/);
+  const askAt = cards.indexOf("const ask = pausedRequestKind(plan.id, !!libraryMode);");
+  assert.ok(askAt > -1 && askAt < cards.indexOf("requestEntitlement({ ...planEntitlementRequest("), "no request is built before the kind is known");
   // the checkout branch sits after the /contact pass-through and before the request
   const contactAt = cards.indexOf("if (!isSubscribeCta(plan.ctaHref)) return false;");
   const payAt = cards.indexOf("const action = buyButtonAction(");
@@ -183,7 +187,8 @@ test("owner ١٦: the founder checkout carries an UNCHECKED terms checkbox; «م
 
 test("S6b: the founder checkout carries a Turnstile token per attempt, spends it after every POST, and a captcha 403 is retryable", () => {
   // the page turns the widget on for the founder membership only
-  assert.match(page, /captchaRequired=\{item\.kind === "membership"\}/);
+  // owner v9 (16 Dec 2026): the client and company founder plans hold a seat too
+  assert.match(page, /captchaRequired=\{item\.kind === "membership" \|\| isFounderPlan\(item\)\}/);
   assert.match(form, /useTurnstile\(\{ isAr: true, theme, action: CHECKOUT_TURNSTILE_ACTION \}\)/);
   // the widget is rendered only when captchaRequired (other items load no script)
   const widgets = form.match(/\{captchaRequired \? <TurnstileWidget control=\{captcha\} isAr \/> : null\}/g) ?? [];
@@ -195,7 +200,7 @@ test("S6b: the founder checkout carries a Turnstile token per attempt, spends it
   assert.match(form, /if \(!captchaReady\) return;/);
   // one token per attempt: spent in finally (any answer) and after the refresh POST
   assert.match(form, /\} finally \{\s*if \(captchaRequired\) captcha\.spend\(\);\s*inFlight\.current = false;/);
-  assert.match(form, /spent\.token\);\s*if \(captchaRequired\) spent\.spend\(\);/);
+  assert.match(form, /spent\.token, seatCount\);\s*if \(captchaRequired\) spent\.spend\(\);/);
   // a captcha 403 is checked before the audience mapping, and is not final
   const captchaAt = form.indexOf("=== CHECKOUT_CAPTCHA_CODE");
   const audienceAt = form.indexOf("audience: res.status === 403");

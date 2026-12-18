@@ -65,6 +65,8 @@ export interface VerificationRequest {
   licencePhotoOnFile?: boolean | null;
   /** Lawyer and firm rows (l19 review, pay S1): the licence expiry date on the file, YYYY-MM-DD, or null. */
   license_expiry?: string | null;
+  /** Owner v9, rule ح٥: «تغيّر رقم الترخيص بعد الاعتماد …», with the number approved before. */
+  previousLicence?: string | null;
 }
 
 interface VerificationListResponse {

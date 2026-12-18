@@ -3,8 +3,13 @@
 /**
  * LetterheadExportBar — q345: a finished AI document, as a real .docx or as print
  * or PDF, on the lawyer's or the firm's letterhead. Costs nothing: the document
- * was paid for when it was written, and the export never leaves the browser
- * except to fetch the logo and the template.
+ * was paid for when it was written. Word and the header print never leave the
+ * browser, except to fetch the logo and the template.
+ *
+ * W-11 (owner v9 decision 4, 16 Dec 2026): when the office uploaded a PDF
+ * letterhead and set its margins, the PDF button writes on that paper instead.
+ * The server prints it (letterheadPdfKit), and the note says the text goes
+ * there. If that fails, the reason is shown and the header print comes back.
  *
  * Who sees it: letterheadScopesFor. Clients and everyone else get nothing, and
  * keep the buttons the tools already had. The firm scope is offered to a lawyer
@@ -19,13 +24,13 @@
  * left without Word and print. Nowhere is an empty header printed.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { FileDoc, Printer, SpinnerGap, Warning, Info } from "@phosphor-icons/react";
+import { FileDoc, FilePdf, Printer, SpinnerGap, Warning, Info } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { stripCitationMarkers } from "@/lib/ai/citationMarkers";
 import type { BrandingScope } from "@/lib/branding/brandingVault";
 import {
-  exportableBlocks, letterheadExportChoice, letterheadIdentityUsable, letterheadScopesFor, LETTERHEAD_EMPTY_AR,
+  exportableBlocks, letterheadExportChoice, letterheadIdentityUsable, letterheadScopesFor, LETTERHEAD_EMPTY_AR, uploadedPdfChoice,
 } from "@/lib/docx/exportPolicy";
 import type { DocBlock } from "@/lib/docx/ooxml";
 import LetterheadPrintDocument from "./LetterheadPrintDocument";
@@ -53,7 +58,8 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
   const { isDark } = useTheme();
   const { state, identityFor } = useLetterhead(scope);
   const identity = identityFor();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"word" | "pdf" | null>(null);
+  const [pdfFailed, setPdfFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // A count, not a flag: some browsers never fire afterprint, and the next click must still print.
   const [printRun, setPrintRun] = useState(0);
@@ -78,11 +84,13 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
   const data = state.status === "ready" ? state.data : null;
   const empty = state.status === "ready" && !letterheadIdentityUsable(identity);
   const disabled = !identity || empty || safe.length === 0;
+  const pdf = uploadedPdfChoice(data?.letterheadPdf);
+  const uploaded = pdf.use === "uploaded";
   const button = `flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[12px] font-semibold disabled:opacity-50 ${isDark ? "border-white/[0.07] text-zinc-300" : "border-zinc-200 text-zinc-600"}`;
 
   async function downloadWord() {
     if (!identity || busy) return;
-    setBusy(true);
+    setBusy("word");
     setMessage(null);
     try {
       const { downloadDocx } = await import("./exportKit");
@@ -91,7 +99,23 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "تعذّر إنشاء ملف Word — انسخ النص");
     } finally {
-      setBusy(false);
+      setBusy(null);
+    }
+  }
+
+  async function downloadPdf() {
+    if (busy) return;
+    setBusy("pdf");
+    setMessage(null);
+    try {
+      const { downloadOnUploadedLetterhead } = await import("./letterheadPdfKit");
+      await downloadOnUploadedLetterhead({ scope, blocks: safe, filename });
+      setPdfFailed(false);
+    } catch (err) {
+      setPdfFailed(true);
+      setMessage(err instanceof Error ? err.message : "تعذّر إنشاء ملف PDF على ورقك المرفوع.");
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -107,12 +131,19 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
           {scopes.map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
         </select>
       )}
-      <button type="button" onClick={() => void downloadWord()} disabled={disabled || busy} className={button}>
-        {busy ? <SpinnerGap size={14} className="animate-spin" /> : <FileDoc size={14} />} Word على الورق الرسمي (.docx)
+      <button type="button" onClick={() => void downloadWord()} disabled={disabled || busy !== null} className={button}>
+        {busy === "word" ? <SpinnerGap size={14} className="animate-spin" /> : <FileDoc size={14} />} Word على الورق الرسمي (.docx)
       </button>
-      <button type="button" onClick={() => setPrintRun((n) => n + 1)} disabled={disabled} className={button}>
-        <Printer size={14} /> طباعة / حفظ PDF على الورق الرسمي
-      </button>
+      {uploaded && (
+        <button type="button" onClick={() => void downloadPdf()} disabled={safe.length === 0 || busy !== null} className={button}>
+          {busy === "pdf" ? <SpinnerGap size={14} className="animate-spin" /> : <FilePdf size={14} />} PDF على ورقك المرفوع
+        </button>
+      )}
+      {(!uploaded || pdfFailed) && (
+        <button type="button" onClick={() => setPrintRun((n) => n + 1)} disabled={disabled} className={button}>
+          <Printer size={14} /> طباعة / حفظ PDF على الورق الرسمي
+        </button>
+      )}
     </>
   );
   const notes = (
@@ -123,8 +154,8 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
       {empty && (
         <p className={`flex w-full items-center gap-1 text-[11px] ${muted}`}><Warning size={12} /> {LETTERHEAD_EMPTY_AR}</p>
       )}
-      {data?.hasLetterheadPdf && (
-        <p className={`flex w-full items-center gap-1 text-[11px] ${muted}`}><Info size={12} /> ملف PDF المرفوع لا يُدمج؛ تُطبع ترويسة الهوية</p>
+      {pdf.note && (
+        <p className={`flex w-full items-start gap-1 text-[11px] leading-5 ${muted}`}><Info size={12} className="mt-1 flex-shrink-0" /> {pdf.note}</p>
       )}
       {message && <p className={`flex w-full items-center gap-1 text-[11px] ${muted}`} role="status"><Warning size={12} /> {message}</p>}
       {printRun > 0 && identity && (

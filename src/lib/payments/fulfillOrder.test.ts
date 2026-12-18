@@ -87,7 +87,8 @@ test("grantPurchase keys every grant on the order", () => {
   assert.match(plan, /if \(decision\.keepExisting\) return \{ ok: true, alreadyEntitled: true \}/);
   assert.match(plan, /p_order: order\.id,/);
   assert.match(plan, /p_user: order\.user_id,/);
-  assert.match(plan, /p_plan_id: item\.id,/);
+  // release 30 (owner v9, 16 Dec 2026): a founder plan grants the plan it sells, under that plan's own id
+  assert.match(plan, /p_plan_id: grantedPlanId\(item\),/);
   assert.match(plan, /p_tier: tier,/);
   assert.match(plan, /p_billing: order\.billing,/);
   assert.match(plan, /p_period_start: window\.start\.toISOString\(\),/);
@@ -111,7 +112,12 @@ test("a later call on a closed order still reports a refund review or a refund �
   const run = body(fulfill, "async function run(");
   const early = run.slice(run.indexOf('if (order.status === "paid" || order.status === "refunded")'));
   const block = early.slice(0, early.indexOf("\n  }\n"));
-  assert.match(block, /already_entitled === true[\s\S]{0,80}"already_entitled"/, "metadata.already_entitled → reason already_entitled");
+  // release 30 (review L-3): a plan whose licence was refused is named first; any other order owed back keeps already_entitled
+  assert.match(
+    block,
+    /already_entitled === true\s*\?\s*order\.kind === "plan" && \(order\.metadata\?\.licence_rejected === true \|\| order\.metadata\?\.licence_review === true\)\s*\?\s*LICENCE_REJECTED_REASON\s*:\s*"already_entitled"/,
+    "metadata.already_entitled → reason licence_rejected for a refused licence, else already_entitled",
+  );
   assert.match(block, /order\.status === "refunded"[\s\S]{0,40}"order_refunded"/, "a refunded order → reason order_refunded");
 });
 

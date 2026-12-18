@@ -254,6 +254,8 @@ export async function activateFullDiscountWith(
   const kind = input.item.kind === "plan" || input.item.kind === "library" ? input.item.kind : null;
   // a top-up, the founder membership or a service is never activated free (س٢١٣ ب; couponRules refuses them earlier)
   if (!kind) return fail(400, COUPON_NOT_FOR_ITEM_AR);
+  // release 30 (track B): nor a firm bundle — its named library seats are made from a paid order only
+  if (input.item.namedLibrarySeats) return fail(400, COUPON_NOT_FOR_ITEM_AR);
   if (!Number.isSafeInteger(input.listNetHalalas) || input.listNetHalalas <= 0) return fail(400, COUPON_INVALID_AR);
   if (kind === "plan" && !ranks) {
     console.error("[coupons/free] a plan activation without the tier ranking");

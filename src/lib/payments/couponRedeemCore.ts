@@ -112,6 +112,7 @@ import { redeemDoneAr } from "./freeActivationView.ts";
 import { ALREADY_REDEEMED_CODE, alreadyRedeemedBody, readOwnRedemption, usedInOrderBody } from "./ownRedemption.ts";
 import { supersedeAfterActivation } from "./supersedeAfterActivation.ts";
 import type { MoyasarClient } from "./moyasarClient.ts";
+import { couponForAccount } from "../offers/couponForAccount.ts";
 import {
   LIBRARY_TRIAL_BILLING,
   findLibraryTrialCampaign,
@@ -398,7 +399,7 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
     if (!isMissingPaymentsObject(error.code)) console.error("[coupons/redeem] reading the coupon failed:", error.code);
     return fail(503, REDEEM_UNAVAILABLE_AR);
   }
-  const row = data as CouponRedeemRow | null;
+  const row = couponForAccount(data as CouponRedeemRow | null, input.userId); // a code given to chosen accounts is unknown to any other
   // not a campaign's code and not a row of public.coupons: unknown
   if (!row) return fail(400, COUPON_INVALID_AR);
   // D3 (owner emergency package 2026-12-07): HIS earlier activation of this
@@ -452,8 +453,8 @@ async function redeemOnce(deps: RedeemDeps, input: { userId: string; code: unkno
     const grantable = grantablePlan(row.plan_granted, billing, catalog);
     const item = grantable ? resolveItem(grantable.id, catalog) : undefined;
     const listNet = item && typeof billing === "string" && Object.hasOwn(item.prices, billing) ? item.prices[billing as Billing] : undefined;
-    // l18: a plan (with its tier) or a library pass
-    const grantableKind = !!item && ((item.kind === "plan" && !!item.tier) || item.kind === "library");
+    // l18: a plan (with its tier) or a library pass; release 30: never a firm bundle (its seats come from a paid order only)
+    const grantableKind = !!item && ((item.kind === "plan" && !!item.tier && !item.namedLibrarySeats) || item.kind === "library");
     if (!item || !grantableKind || typeof listNet !== "number" || listNet <= 0) {
       console.error("[coupons/redeem] a free-plan code names no plan on sale:", row.id);
       return fail(400, COUPON_INVALID_AR);

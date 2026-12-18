@@ -8,6 +8,10 @@
  *     small /founder link (FounderCampaignLink) — never both, and never on
  *     «أفراد», «شركات», «منشآت صغيرة», «جمعيات», «جهات حكومية» or
  *     «مقدمو الخدمات».
+ *   - Owner v9, 16 Dec 2026 (OWN15-06): on «محامون» the gold offers strip
+ *     (PricingOfferStrip: the founder lawyer and LAWYER30, above the one
+ *     duration switch) is that surface, so the banner and its link stay on
+ *     «مكاتب المحاماة» only — the founder offer is never shown twice.
  *   - `?tab=` is read like `?audience=` (the Article 18 refusal links to
  *     /pricing?tab=<role>), and either may name a tab or an account type.
  *
@@ -16,8 +20,8 @@
 import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
 import { USER_TYPE_TO_AUDIENCE } from "./audienceForUserType.ts";
 
-/** The tabs the founder campaign belongs to (the founder offer is for the advocate lawyer). */
-export const FOUNDER_SURFACE_AUDIENCES: readonly AudienceTab[] = Object.freeze(["lawyers", "firms"]);
+/** The tabs the founder banner shows on (the founder offer is for the advocate lawyer; «محامون» has the gold strip instead). */
+export const FOUNDER_SURFACE_AUDIENCES: readonly AudienceTab[] = Object.freeze(["firms"]);
 
 /** Whether the /pricing founder banner (or its fallback link) may render on this tab. */
 export function founderSurfaceOnPricing(audience: AudienceTab): boolean {

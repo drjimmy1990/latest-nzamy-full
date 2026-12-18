@@ -48,7 +48,7 @@ const DEADLINES_LIMIT = 500;
 
 async function readOpenDeadlines(): Promise<{ rows: FeedDeadline[]; truncated: boolean } | null> {
   try {
-    const res = await fetch(`/api/v1/lawyer/deadlines?status=open&limit=${DEADLINES_LIMIT}`, { cache: "no-store" });
+    const res = await fetch(`/api/v1/lawyer/deadlines?status=open&scope=mine&limit=${DEADLINES_LIMIT}`, { cache: "no-store" });
     if (!res.ok) return null;
     const body = (await res.json().catch(() => null)) as { data?: DeadlineWire[]; total?: unknown } | null;
     if (!Array.isArray(body?.data)) return null;

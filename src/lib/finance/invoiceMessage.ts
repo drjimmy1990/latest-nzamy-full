@@ -11,7 +11,7 @@
  * it states the statement — subtotal, VAT (Q484) or «غير خاضع», total, what is
  * still due — and that payment goes to the office directly.
  */
-import { formatSar, VAT_LINE_AR, VAT_NOT_SUBJECT_AR, type InvoiceVatSnapshot } from "./invoiceVat.ts";
+import { formatSar, PAID_ON_BEHALF_LINE_AR, VAT_LINE_AR, VAT_NOT_SUBJECT_AR, type InvoiceVatSnapshot } from "./invoiceVat.ts";
 
 /** Owner ٤٣٠ — the label every fee statement carries (same text as the finance page). */
 export const FEE_STATEMENT_LABEL_AR = "بيان أتعاب — ليست فاتورة ضريبية إلكترونية";
@@ -64,6 +64,7 @@ export function buildInvoiceMessage(input: InvoiceMessageInput): InvoiceMessage 
         ? [VAT_LINE_AR, formatSar(input.vat.vatHalalas)]
         : ["ضريبة القيمة المضافة", VAT_NOT_SUBJECT_AR],
     );
+    if (input.vat.paidOnBehalfHalalas > 0) details.push([PAID_ON_BEHALF_LINE_AR, formatSar(input.vat.paidOnBehalfHalalas)]);
     if (input.vat.vatNumber) details.push(["الرقم الضريبي للمُصدِر", input.vat.vatNumber]);
   }
   details.push(["الإجمالي", formatSar(input.totalHalalas)]);

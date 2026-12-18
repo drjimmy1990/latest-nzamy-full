@@ -108,6 +108,7 @@ export const CORPORATE_SIDEBAR: SidebarGroup[] = [
       { label: "التفويض", labelEn: "Delegations", href: "/dashboard/business/delegations", icon: "Key" },
       // WP-6 B-5/B-6 — a real roster over public.business_members.
       { label: "إدارة الفريق", labelEn: "Team", href: "/dashboard/business/team", icon: "UsersThree" },
+      { label: "مقاعد المكتبة", labelEn: "Library Seats", href: "/dashboard/business/library-seats", icon: "BookOpen" }, // release 30 (track B)
       // Owner decision ٣٦ (2026-10-17): the company data, edited by the owner or
       // a delegate registered in «التفويض» — for ANY account type that belongs
       // to the company (/api/v1/business/profile).
@@ -129,6 +130,13 @@ export const CORPORATE_SIDEBAR: SidebarGroup[] = [
     items: [
       // Owner ١٢٣ (batch l12): the business's «صائغ العقود المبسّط»; «قيد التفعيل» until the tool is live (liveToolId).
       { label: "صائغ العقود المبسّط", labelEn: "Simple Contract Drafter", href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" },
+    ],
+  },
+  // Owner v9 (16 Dec 2026), rule ح١٢: an administrative or commercial letter; hidden until the tool runs for the account.
+  {
+    title: "المراسلات", titleEn: "Correspondence",
+    items: [
+      { label: "خطاب رسمي", labelEn: "Official Letter", href: "/ai/business-letter", icon: "Envelope", badge: "قيد التفعيل", liveToolId: "business-letter" },
     ],
   },
   {
@@ -168,6 +176,13 @@ export const MICRO_SIDEBAR: SidebarGroup[] = [
     items: [
       // l27 (owner q٦٤): the small business has «صائغ العقود المبسّط» like the individual; «قيد التفعيل» until the tool is live (liveToolId).
       { label: "صائغ العقود المبسّط", labelEn: "Simple Contract Drafter", href: "/ai/simple-contract", icon: "PencilSimple", badge: "قيد التفعيل", liveToolId: "simple-contract" },
+    ],
+  },
+  // Owner v9 (16 Dec 2026), rule ح١٢: an administrative or commercial letter; hidden until the tool runs for the account.
+  {
+    title: "المراسلات", titleEn: "Correspondence",
+    items: [
+      { label: "خطاب رسمي", labelEn: "Official Letter", href: "/ai/business-letter", icon: "Envelope", badge: "قيد التفعيل", liveToolId: "business-letter" },
     ],
   },
   {
@@ -215,8 +230,9 @@ export const PROVIDER_SIDEBAR: SidebarGroup[] = [
   {
     title: "السوق والطلبات", titleEn: "Market & Requests",
     items: [
-      { label: "الطلبات المتاحة", labelEn: "Browse Market",  href: "/dashboard/provider/requests", icon: "Storefront", badge: "قريباً" }, // owner ١١٥: no server feed yet, the page is DashboardComingSoon outside demo
-      { label: "عروضي الجارية",  labelEn: "My Offers",      href: "/dashboard/provider/requests?tab=active", icon: "Package", badge: "قريباً" },
+      // Owner v9 (16 Dec 2026), rule ح١٨: what customers gave him, apart from what he ordered himself.
+      { label: "طلبات العملاء",  labelEn: "Customer Requests", href: "/dashboard/provider/requests",  icon: "Storefront" },
+      { label: "طلباتي",         labelEn: "My Orders",         href: "/dashboard/provider/my-orders", icon: "ListChecks" },
       // «روابطي الترويجية» is gone for good (owner items ١٣٤ + ١٣٥ — the second
       // copy of the same screen). القاعدة ٣٨ forbids advertising a discount on
       // legal work, so this is a regulatory deletion with nothing to restore.
@@ -270,6 +286,7 @@ export const GOVERNMENT_SIDEBAR: SidebarGroup[] = [
       { label: "الامتثال القانوني", labelEn: "Compliance",   href: "/dashboard/government/compliance",      icon: "ShieldCheck", gateKey: "gov-compliance", badge: "قريباً" },
       { label: "المستشارون الخارجيون", labelEn: "Counsel",   href: "/dashboard/government/external-counsel", icon: "UserCircle", gateKey: "gov-counsel", badge: "قريباً" },
       { label: "التقارير",          labelEn: "Reports",      href: "/dashboard/government/reports",         icon: "ChartBar", gateKey: "gov-reports", badge: "قريباً" },
+      { label: "مقاعد المكتبة",     labelEn: "Library Seats", href: "/dashboard/government/library-seats", icon: "BookOpen" }, // release 30 (track B)
     ],
   },
   {
@@ -331,6 +348,7 @@ export const NGO_SIDEBAR: SidebarGroup[] = [
     title: "إدارة الجمعية", titleEn: "NGO Management",
     items: [
       { label: "المتطوعون",           labelEn: "Volunteers",  href: "/dashboard/ngo/volunteers",   icon: "Users", gateKey: "ngo-volunteers" },
+      { label: "مقاعد المكتبة",       labelEn: "Library Seats", href: "/dashboard/ngo/library-seats", icon: "BookOpen" }, // release 30 (track B)
       { label: "العقود والاتفاقيات",  labelEn: "Contracts",   href: "/dashboard/ngo/contracts",    icon: "FileText", badge: "قريباً" },
       { label: "الماليات والتبرعات",  labelEn: "Finance",     href: "/dashboard/ngo/finance",      icon: "Money", gateKey: "ngo-donations", badge: "قريباً" },
       { label: "الأوقاف والأصول",      labelEn: "Awqaf & Assets", href: "/dashboard/ngo/awqaf",     icon: "Buildings", gateKey: "ngo-awqaf", badge: "قريباً" },

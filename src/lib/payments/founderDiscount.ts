@@ -41,6 +41,15 @@
  * Founder member = a founder_seats row of the founder campaign with status
  * 'active' whose discount window (above) has not ended at `now`.
  *
+ * Owner v9, 16 Dec 2026 (file 10 §2–3): a CLIENT founder and a COMPANY founder
+ * have the same rate on the point packs and the library passes — the extra
+ * services the platform itself sells — and not on their yearly plan
+ * (FOUNDER_PLAN_DISCOUNT_KINDS). It runs while the status does: the seat's end,
+ * which a renewal moves, plus the renewal grace (founderPlanSeatRuns). The
+ * length setting above is the lawyer campaign's and does not shorten theirs.
+ * founderDiscountDue is the one question checkout, the coupon preview and the
+ * /checkout page ask; never-two-discounts is decided there as before.
+ *
  * Money: the discount is floor(net × bps / 10000) halalas off the net BEFORE
  * VAT; VAT is recomputed on the rest (couponRules.applyDiscount).
  *
@@ -49,6 +58,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItemKind } from "./catalog.ts";
+import { FOUNDER_PLAN_CAMPAIGN_IDS, founderPlanSeatRuns } from "../membership/founderCampaigns.ts";
 
 /** A table / column / function of a migration not applied yet (fulfillDecision.isMissingPaymentsObject, copied: this module is also imported by the browser, and fulfillDecision imports node:crypto). */
 const MISSING_CODES: readonly string[] = ["42P01", "42703", "42883", "PGRST202", "PGRST204", "PGRST205"];
@@ -61,6 +71,8 @@ export const FOUNDER_DISCOUNT_PCT = FOUNDER_DISCOUNT_DEFAULT_BPS / 100;
 export const FOUNDER_DISCOUNT_SETTING_KEY = "founder_topup_discount_bps";
 /** The kinds the founder discount applies to (F12; l9 adds every plan and library subscription — never "membership"). */
 export const FOUNDER_DISCOUNT_KINDS: readonly ItemKind[] = Object.freeze(["topup", "plan", "library"] as ItemKind[]);
+/** What a client or company founder's discount applies to (owner v9): never a plan, his own yearly one included. */
+export const FOUNDER_PLAN_DISCOUNT_KINDS: readonly ItemKind[] = Object.freeze(["topup", "library"] as ItemKind[]);
 /** src/lib/membership/founderPlan.ts FOUNDER_CAMPAIGN_ID (founderDiscount.test.ts holds them equal). */
 export const FOUNDER_DISCOUNT_CAMPAIGN_ID = "founder-2026";
 
@@ -274,4 +286,48 @@ export async function isActiveFounder(admin: SupabaseClient, userId: string, now
     console.error("[payments/founder-discount] reading the founder seat threw:", err instanceof Error ? err.message : "unknown");
     return null;
   }
+}
+
+/**
+ * Owner v9: whether `userId` is a client or company founder whose status runs
+ * at `now` (founderPlanSeatRuns). Fails as isActiveFounder does: a missing
+ * table is false, any other read error is null.
+ */
+export async function isFounderPlanMember(admin: SupabaseClient, userId: string, now: Date = new Date()): Promise<boolean | null> {
+  try {
+    const { data, error } = await admin
+      .from("founder_seats")
+      .select("campaign_id, status, ends_at")
+      .eq("user_id", userId)
+      .in("campaign_id", [...FOUNDER_PLAN_CAMPAIGN_IDS])
+      .eq("status", "active")
+      .limit(5);
+    if (error) {
+      if (MISSING_CODES.includes(error.code ?? "")) return false;
+      console.error("[payments/founder-discount] reading the founder plan seat failed:", error.code);
+      return null;
+    }
+    return (Array.isArray(data) ? data : []).some((seat) => founderPlanSeatRuns(seat, now));
+  } catch (err) {
+    console.error("[payments/founder-discount] reading the founder plan seat threw:", err instanceof Error ? err.message : "unknown");
+    return null;
+  }
+}
+
+/**
+ * Is the founder rate due to `userId` on an item of `kind` at `now`? A lawyer
+ * founder by his campaign's window and kinds; a client or company founder by
+ * his seat and FOUNDER_PLAN_DISCOUNT_KINDS. null = could not tell: the caller
+ * answers 503 rather than charge a founder the full price.
+ */
+export async function founderDiscountDue(
+  admin: SupabaseClient,
+  userId: string,
+  kind: string,
+  now: Date = new Date(),
+): Promise<boolean | null> {
+  if (!founderDiscountApplies(kind)) return false;
+  const lawyer = await isActiveFounder(admin, userId, now);
+  if (lawyer !== false) return lawyer;
+  return (FOUNDER_PLAN_DISCOUNT_KINDS as readonly string[]).includes(kind) ? isFounderPlanMember(admin, userId, now) : false;
 }

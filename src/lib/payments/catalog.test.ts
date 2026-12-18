@@ -55,9 +55,15 @@ const EXPECTED_IDS = [
   "topup-5000",
   "topup-10000",
   "lawyer-founder-2026",
+  "client-founder-2026",
+  "business-founder-2026",
   // l28 Track O: the paid /laws-offer welcome month — resolvable, never sold generically
   // (no listed billing; checkout prices it with quoteLawsOffer — lawsOfferCheckout.test.ts)
   "laws-offer",
+  // release 30 (owner v9, decision 3 / OWN16-28): the firm bundles and the extra named seat
+  "firm-bundle-5",
+  "firm-bundle-15",
+  "library-seats",
 ];
 
 // ─── quote ───────────────────────────────────────────────────────────────────
@@ -249,6 +255,9 @@ test("prices and grants as the owner set them (net halalas)", () => {
     "topup-5000":             { prices: { once: 500000 } },
     "topup-10000":            { prices: { once: 1000000 } },
     "lawyer-founder-2026":    { prices: { once: 299600 } },
+    // owner v9, 16 Dec 2026 (file 10 §2–3)
+    "client-founder-2026":    { prices: { yearly: 29600 }, tier: "ai" },
+    "business-founder-2026":  { prices: { yearly: 2109600 }, tier: "pro" },
   };
   for (const [id, want] of Object.entries(expected)) {
     const item = PAYABLE_ITEMS[id];
@@ -314,9 +323,9 @@ test("every top-up carries its points and their validity", () => {
   }
 });
 
-test("only plans save the card (auto-renew)", () => {
+test("only plans save the card (auto-renew) — and no founder plan: its price is for the first year (owner v9)", () => {
   for (const item of Object.values(PAYABLE_ITEMS)) {
-    assert.equal(item.saveCard, item.kind === "plan", item.id);
+    assert.equal(item.saveCard, item.kind === "plan" && !item.founderCampaign, item.id);
   }
 });
 
@@ -346,8 +355,14 @@ test("each item's buyers: plans to their own audience, the library to profession
     "topup-5000": PRO,
     "topup-10000": PRO,
     "lawyer-founder-2026": ["lawyer"],
+    "client-founder-2026": ["individual"],
+    "business-founder-2026": ["corporate"],
     // l28 Track O: the paid welcome month, practising lawyers only (Article 18)
     "laws-offer": ["lawyer"],
+    // release 30: firms buy the bundles; the entities that hold seats buy more of them
+    "firm-bundle-5": ["firm"],
+    "firm-bundle-15": ["firm"],
+    "library-seats": ["firm", "corporate", "government", "ngo"],
   };
   assert.deepEqual(Object.keys(want).sort(), [...EXPECTED_IDS].sort());
   for (const [id, buyers] of Object.entries(want)) assert.deepEqual(PAYABLE_ITEMS[id].buyers, buyers, id);
@@ -540,7 +555,9 @@ test("20261204_20 plus owner 13-Dec override match every plan price in the book"
   const block = sql.slice(at, sql.indexOf(";", at));
   const num = "(null|\\d+)(?:::numeric)?";
   const rows = [...block.matchAll(new RegExp(`\\('([a-z-]+)',\\s*${num},\\s*${num},\\s*${num},\\s*${num}\\)`, "g"))];
-  const plans = Object.values(PAYABLE_ITEMS).filter((i) => i.kind === "plan");
+  // a founder plan has no row of its own: its order activates grantsPlan (founderPlansSql.test.ts);
+  // nor a firm bundle (release 30): its order activates firm-basic / firm-enterprise
+  const plans = Object.values(PAYABLE_ITEMS).filter((i) => i.kind === "plan" && !i.grantsPlan);
   assert.equal(rows.length, plans.length, "one row per plan in the book");
   assert.deepEqual(rows.map((r) => r[1]).sort(), plans.map((p) => p.id).sort());
   const col = (v: string) => (v === "null" ? undefined : Number(v) * 100);

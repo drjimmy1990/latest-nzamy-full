@@ -117,7 +117,8 @@ export function parseLibraryAccessMap(value: unknown): LibraryAccessMap {
   return out;
 }
 
-export type LibraryAccessVia = "admin" | "override" | "type" | "no_profile";
+/** "seat" (release 30, 20270119_60): the database opened it for the named holder of an entity's library seat. */
+export type LibraryAccessVia = "admin" | "override" | "type" | "no_profile" | "seat";
 
 export interface LibraryAccessDecision {
   allowed: boolean;
@@ -149,8 +150,15 @@ export function libraryAccessDecision(input: {
  * v3: the database's answer (public.library_access_for) clamped to the same
  * rule, so a stored switch or exception never opens an individual. Any other
  * decision is returned as it is.
+ *
+ * Owner v9 (16 Dec 2026, OWN16-08 / OWN16-15): the one exception is a named
+ * library seat (via "seat"). A company, government body or association buys
+ * it for a member of its legal department, and the database opens it only to
+ * that member, only while the team has verified the legal department
+ * (20270119_60, library_seat_holder_ok). It opens no other individual.
  */
 export function clampLibraryAccessDecision(decision: LibraryAccessDecision): LibraryAccessDecision {
+  if (decision.via === "seat") return decision;
   return decision.allowed && neverOpen(decision.accountKey) ? { allowed: false, accountKey: decision.accountKey, via: "type" } : decision;
 }
 

@@ -26,6 +26,14 @@
  *             only). Until then lawyer-pro and consultant-independent orders
  *             got one 'plan_monthly' lot of 1,500 points; those lots stay as
  *             they are and are read like any other lot (balance, refunds).
+ *             The row's plan_id is the plan the item GRANTS (grantedPlanId): the
+ *             item itself, or ind-ai / biz-sm-pro for a founder plan.
+ *             After a plan is granted the founder status follows its end
+ *             (founder_sync_continuity, best-effort).
+ *   client-founder-2026 / business-founder-2026 (release 30, owner v9, 16 Dec
+ *             2026) → the seat FIRST (deps.activateFounder: founder_activate,
+ *             20270119_10), then the plan year — never the plan without the
+ *             seat, never the seat without the plan (grantFounderPlan).
  *   library → grantLibraryAccess({ source: 'purchase', orderId }), then (l7,
  *             owner 18 Nov) the plan's library-assistant points:
  *             credit_wallet_points(user, 50 / 120 / 300, 'plan', the grant's
@@ -84,11 +92,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { planGrantDecision, type ActivePlanRow, type TierRankTable } from "../entitlementGrantRules.ts";
 import type { LibraryGrantSource, LibraryPlanRef } from "../libraryAccess.ts";
-import { resolveItem, type Billing, type PayableItem } from "./catalog.ts";
+import { grantedPlanId, resolveItem, type Billing, type PayableItem } from "./catalog.ts";
 import { addMonthsUtc, isMissingPaymentsObject, planWindow } from "./fulfillDecision.ts";
 import { readLibraryPlanPoints } from "../points/pointsSettings.ts";
 import { grantedTopupPoints } from "./topupBonus.ts";
 import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
+import { syncFounderContinuity } from "../membership/founderPlanContinuity.ts";
+import { LIBRARY_SEAT_TERM_MONTHS } from "../pricing/librarySeats.ts";
 
 /** The columns of a claimed payment_orders row a grant reads. */
 export interface PurchaseOrder {
@@ -105,11 +115,18 @@ export interface PurchaseOrder {
 export type FounderRefundReason = "seat_unavailable" | "not_verified" | "already_member";
 
 /**
+ * Release 30: a paid client / company founder plan that gave nothing —
+ * seat_unavailable and already_member as above, the account is not of the
+ * plan's type (not_eligible), or a higher plan runs and is never replaced.
+ */
+export type FounderPlanRefundReason = "seat_unavailable" | "already_member" | "not_eligible" | "higher_plan";
+
+/**
  * Why a paid order granted nothing and waits for an admin refund — the founder
  * reasons, and (l28 fix round 1, review I2b) a laws-offer order paid by a
  * lawyer who had already claimed the welcome offer.
  */
-export type RefundReason = FounderRefundReason | "laws_offer_claimed";
+export type RefundReason = FounderRefundReason | FounderPlanRefundReason | "laws_offer_claimed";
 
 /**
  * ok with alreadyEntitled true: paid, nothing granted, refund review. For a
@@ -123,6 +140,8 @@ export type GrantPurchaseResult =
       refundReason?: RefundReason;
       /** l7 (decision 1): a membership paid by a lawyer whose licence is still being checked — the seat waits. */
       founderPending?: boolean;
+      /** Release 30 (review L3): a founder plan's year end as granted (it may start after a running plan); absent when unread. */
+      planEndsAt?: string;
     }
   | { ok: false; error: string; missing?: boolean };
 
@@ -330,7 +349,7 @@ async function grantPlan(
     const { data: granted, error: grantErr } = await admin.rpc("grant_plan_subscription", {
       p_order: order.id,
       p_user: order.user_id,
-      p_plan_id: item.id,
+      p_plan_id: grantedPlanId(item),
       p_tier: tier,
       p_billing: order.billing,
       p_period_start: window.start.toISOString(),
@@ -361,6 +380,119 @@ async function grantPlan(
   // retry of an older one included — credits no lot. Lots credited before
   // stay as they are.
   return { ok: true, alreadyEntitled: false };
+}
+
+/**
+ * Release 30: a paid client / company founder plan. The seat is taken first
+ * (founder_activate, atomic per campaign), so a payment that finds no seat
+ * grants nothing; then the plan year. A retry finds its own seat («already»)
+ * and goes on to the plan, which is keyed on the order. A higher plan that
+ * runs is kept (grantPlan), and the seat goes back before the refund review.
+ */
+async function grantFounderPlan(
+  deps: GrantPurchaseDeps,
+  order: PurchaseOrder,
+  item: PayableItem,
+  paymentMethodId: string | null,
+  now: Date,
+): Promise<GrantPurchaseResult> {
+  const refund = (refundReason: FounderPlanRefundReason): GrantPurchaseResult => ({ ok: true, alreadyEntitled: true, refundReason });
+  if (!deps.activateFounder) return { ok: false, error: "founder plan order without activateFounder" };
+  const { data, error } = await deps.activateFounder(order.id);
+  if (error) return failure("founder_activate", error);
+  if (data === "full") return refund("seat_unavailable");
+  if (data === "not_eligible") return refund("not_eligible");
+  if (data === "already") {
+    // this order's own seat (a retry), or a seat he holds from another order
+    const { data: row, error: readErr } = await deps.admin.from("founder_seats").select("status").eq("order_id", order.id).maybeSingle();
+    if (readErr) return failure("founder seat read", readErr);
+    const status = (row as { status?: unknown } | null)?.status;
+    // review L4: before the stamp only the higher-plan give-back below revokes this order's seat — a retry keeps that reason
+    if (status === "revoked") return refund("higher_plan");
+    if (status !== "active" && status !== "lapsed") return refund("already_member");
+  } else if (data !== "activated") {
+    return { ok: false, error: `founder_activate answered ${String(data).slice(0, 40)}` };
+  }
+
+  const plan = await grantPlan(deps, order, item, paymentMethodId, now);
+  if (plan.ok && !plan.alreadyEntitled) {
+    // review L3: the year's real end for the buyer's notice. A failed read leaves it out, never the grant.
+    try {
+      const { data: row } = await deps.admin.from("subscriptions").select("current_period_end")
+        .eq("user_id", order.user_id).eq("metadata->>order_id", order.id).limit(1);
+      const end = Array.isArray(row) ? (row[0] as { current_period_end?: unknown } | undefined)?.current_period_end : null;
+      return typeof end === "string" && Number.isFinite(Date.parse(end)) ? { ...plan, planEndsAt: end } : plan;
+    } catch {
+      return plan;
+    }
+  }
+  if (!plan.ok) return plan;
+  const { error: revokeErr } = await deps.admin.rpc("founder_revoke", { p_order: order.id, p_reason: "higher_plan" });
+  if (revokeErr) return failure("founder_revoke", revokeErr);
+  return refund("higher_plan");
+}
+
+/**
+ * Release 30 (track B; owner v9, decision 3 / file 08): the named library
+ * seats an order makes — library_seat_fulfil (20270119_60), once per order
+ * ('already' on a retry). Each seat carries the library-assistant points of
+ * the pass it stands for (the setting library_plan_points, as a library pass
+ * of that length); they reach the holder when the manager names one. Any
+ * other answer leaves the order unfulfilled: the sweep retries and an admin
+ * sees it (the plan of a bundle, already granted, stays).
+ */
+async function fulfilSeats(
+  admin: SupabaseClient,
+  order: PurchaseOrder,
+  input: { seats: number; planRef: LibraryPlanRef; starts: string; ends: string },
+): Promise<GrantPurchaseResult> {
+  const points = await readLibraryPlanPoints(admin, input.planRef);
+  const { data, error } = await admin.rpc("library_seat_fulfil", {
+    p_order: order.id,
+    p_seats: input.seats,
+    p_plan_ref: input.planRef,
+    p_starts: input.starts,
+    p_ends: input.ends,
+    p_points_per_seat: points > 0 ? points : 0,
+  });
+  if (error) return failure("library_seat_fulfil", error);
+  if (data === "created" || data === "already") return { ok: true, alreadyEntitled: false };
+  return { ok: false, error: `library_seat_fulfil answered ${String(data).slice(0, 40)}` };
+}
+
+/** A firm bundle's seats: for the period of the office plan this order granted. */
+async function grantBundleSeats(deps: GrantPurchaseDeps, order: PurchaseOrder, item: PayableItem): Promise<GrantPurchaseResult> {
+  const part = item.seatLibraryByBilling && Object.hasOwn(item.seatLibraryByBilling, order.billing)
+    ? item.seatLibraryByBilling[order.billing as Billing]
+    : undefined;
+  if (!part || !item.namedLibrarySeats) return { ok: false, error: `bundle ${item.id} has no seats for ${order.billing}` };
+  const { data, error } = await deps.admin
+    .from("subscriptions")
+    .select("id, current_period_start, current_period_end")
+    .eq("user_id", order.user_id)
+    .eq("metadata->>order_id", order.id)
+    .limit(1);
+  if (error) return failure("bundle subscription read", error);
+  const row = (Array.isArray(data) ? data[0] : null) as { current_period_start?: unknown; current_period_end?: unknown } | null;
+  const starts = typeof row?.current_period_start === "string" ? row.current_period_start : null;
+  const ends = typeof row?.current_period_end === "string" ? row.current_period_end : null;
+  if (!starts || !ends) return { ok: false, error: "bundle subscription has no period yet" };
+  return await fulfilSeats(deps.admin, order, { seats: item.namedLibrarySeats, planRef: part.planRef, starts, ends });
+}
+
+/** Extra seats: the count the checkout priced (metadata.library_seats), 12 months from now. */
+async function grantExtraSeats(deps: GrantPurchaseDeps, order: PurchaseOrder, item: PayableItem, now: Date): Promise<GrantPurchaseResult> {
+  const frozen = (order.metadata?.library_seats ?? null) as { count?: unknown } | null;
+  const count = frozen?.count;
+  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) return { ok: false, error: "seat order without a count" };
+  const part = item.seatLibraryByBilling?.yearly;
+  if (!part) return { ok: false, error: `seat item ${item.id} has no pass` };
+  return await fulfilSeats(deps.admin, order, {
+    seats: count,
+    planRef: part.planRef,
+    starts: now.toISOString(),
+    ends: addMonthsUtc(now, LIBRARY_SEAT_TERM_MONTHS).toISOString(),
+  });
 }
 
 async function grantMembership(deps: GrantPurchaseDeps, order: PurchaseOrder): Promise<GrantPurchaseResult> {
@@ -406,12 +538,20 @@ export async function grantPurchase(
     const now = opts.now ?? new Date();
 
     if (item.kind === "plan") {
-      const planResult = await grantPlan(deps, order, item, opts.paymentMethodId ?? null, now);
+      const grant = item.founderCampaign ? grantFounderPlan : grantPlan;
+      const planResult = await grant(deps, order, item, opts.paymentMethodId ?? null, now);
       // Batch l14: the ERP + library bundle brings its library pass too — only
       // once the plan itself is granted (or was, on a retry). A plan kept
       // because a higher one runs (alreadyEntitled) grants nothing more: the
       // order waits for an admin refund whole.
       if (!planResult.ok || planResult.alreadyEntitled) return planResult;
+      // a renewal moves the end of a client / company founder status; the plan stands whatever this answers
+      await syncFounderContinuity(deps.admin, order.user_id);
+      // release 30: a firm bundle's named library seats, for the plan's own period
+      if (item.namedLibrarySeats) {
+        const seats = await grantBundleSeats(deps, order, item);
+        if (!seats.ok) return seats;
+      }
       const part = item.libraryByBilling && Object.hasOwn(item.libraryByBilling, order.billing)
         ? item.libraryByBilling[order.billing as Billing]
         : undefined;
@@ -422,6 +562,9 @@ export async function grantPurchase(
     if (item.kind === "membership") {
       return await grantMembership(deps, order);
     }
+
+    // release 30: extra named library seats
+    if (item.kind === "seats") return await grantExtraSeats(deps, order, item, now);
 
     if (item.kind === "library") {
       // l28 Track O: the welcome month is granted by its own SQL function, never the generic pass

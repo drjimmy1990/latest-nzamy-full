@@ -382,16 +382,23 @@ export async function GET() {
       //    ones still ahead. Own read, independent of `hearingRows`: a
       //    failure here must not blank the hearings-derived critical
       //    deadlines already computed, and vice versa.
-      Promise.resolve(
-        supabase
-          .from("deadlines")
-          .select("id, title, due_date, case_request_id", { count: "exact" })
-          .eq("owner_user_id", uid)
-          .eq("status", "open")
-          .lte("due_date", criticalDeadlineEnd)
-          .order("due_date", { ascending: true })
-          .limit(10),
-      )
+      //    Owner v9 rule ح٣ (after review, release 30): the same «مهلي» as the
+      //    radar's default view — his own and those of the cases given to him
+      //    (my_deadlines(), 20270119_23); his own alone until that is run.
+      (async () => {
+        const readOpen = (mine: boolean) => {
+          const query = mine
+            ? supabase.rpc("my_deadlines", {}, { count: "exact" }).select("id, title, due_date, case_request_id")
+            : supabase.from("deadlines").select("id, title, due_date, case_request_id", { count: "exact" }).eq("owner_user_id", uid);
+          return query
+            .eq("status", "open")
+            .lte("due_date", criticalDeadlineEnd)
+            .order("due_date", { ascending: true })
+            .limit(10);
+        };
+        const first = await readOpen(true);
+        return first.error?.code === "PGRST202" || first.error?.code === "42883" ? await readOpen(false) : first;
+      })()
         .then(({ data, error, count }) => {
           if (error) {
             console.error("[lawyer/dashboard/summary] deadlines read failed:", error.message);

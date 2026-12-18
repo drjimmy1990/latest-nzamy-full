@@ -9,9 +9,11 @@
  *
  * WHAT IT IS: a private store. The office uploads, replaces, downloads and
  * deletes its files here. The AI tools' Word export merges into the uploaded
- * .docx (q345, src/lib/docx/letterheadDocx.ts). The platform does NOT print over
- * the PDF background, and the stamp / signature are not placed on any output:
- * the screen says so (BrandingAssetsPanel).
+ * .docx (q345, src/lib/docx/letterheadDocx.ts). Owner v9 decision 4, 16 Dec
+ * 2026 (W-11): the PDF export writes on the uploaded PDF page, between the
+ * margins its owner chose (letterheadPdfExport.ts); this replaces the older
+ * rule that the PDF was stored only. The stamp / signature are placed on no
+ * output: the screen says so (BrandingAssetsPanel).
  *
  * WHERE: the private `branding-files` bucket, a SEPARATE bucket from the
  * logo's `branding` (whose 1 MB image-only shape _verify.sql pins), under the
@@ -57,7 +59,7 @@ export const BRANDING_ASSET_SPEC: Record<BrandingAssetKind, BrandingAssetSpec> =
   },
   letterhead_pdf: {
     label: "الورق المروّس الكامل (PDF بمقاس A4)",
-    hint: "تصميم المطبوعات الجاهز كملف PDF.",
+    hint: "تصميم المطبوعات الجاهز كملف PDF. تُستخدم صفحته الأولى، وتحدّد هوامشه عند الرفع.",
     accept: ".pdf,application/pdf",
     maxBytes: BRANDING_DOC_MAX_BYTES,
     maxLabel: "٥ ميجابايت",

@@ -147,7 +147,13 @@ test("the membership read goes through the RLS client — service_role only for 
   // verified user id only (plan item N2). The third is owner ٢٣٥'s (batch
   // l18): the caller's own stored number, and whether ANOTHER account has the
   // new number confirmed (a yes/no — no other column of any account is read).
-  assert.equal(routeSource.match(/await createServiceClient\(\)/g)?.length, 3);
+  // The fourth is owner v9's rule ح٥ (16 Dec 2026): the changed licence number and
+  // «قيد التحقق» in one update of the caller's own, still verified, row.
+  assert.equal(routeSource.match(/await createServiceClient\(\)/g)?.length, 4);
+  assert.match(
+    routeSource,
+    /\.update\(licenceReview\)\s*\r?\n\s*\.eq\("user_id", user\.id\)\s*\r?\n\s*\.eq\("verification_status", "verified"\)/,
+  );
   assert.match(routeSource, /const svc = await createServiceClient\(\);\s*const \{ data: own \} = await svc\.from\("profiles"\)\.select\("phone"\)\.eq\("id", user\.id\)\.maybeSingle\(\);/);
   assert.match(
     routeSource,

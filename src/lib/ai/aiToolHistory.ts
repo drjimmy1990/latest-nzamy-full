@@ -89,6 +89,7 @@ export function withRunParam(href: string, runId: string): string {
  * an empty form. Each one's page result is the hook's own state:
  *   quick-answer      _QuickAnswerMode (answer)          useAiRun("quick-answer")
  *   communicate       ShortMessagePanel (output.text)    useAiRun("communicate")
+ *   business-letter   BusinessLetterTool (output.text)   useAiRun("business-letter")
  *   analyze-strength  _StrengthPath (asStrengthReport)   useAiRun("analyze-strength")
  *   brief-check       _BriefReviewTab (asBriefCheckReport) useAiRun("brief-check")
  *   case-brief        CaseBriefStudio (asCaseBrief)      useAiRun("case-brief")
@@ -106,6 +107,7 @@ export function withRunParam(href: string, runId: string): string {
 export const AI_REOPEN_IN_TOOL: ReadonlySet<string> = new Set([
   "quick-answer",
   "communicate",
+  "business-letter",
   "analyze-strength",
   "brief-check",
   "case-brief",
