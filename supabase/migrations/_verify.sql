@@ -11426,3 +11426,18 @@ select 'r30 named library seats: a refund closes the order''s seats and keeps th
                         and pg_catalog.strpos(d, 'set ends_at = greatest(starts_at + interval ''1 second'', now_at)') > 0
                    from (select pg_catalog.pg_get_functiondef(to_regprocedure('public.finish_payment_refund(uuid,text,text)')) as d) x), false);
 -- <<< verify:20270119_60_library_named_seats
+-- >>> verify:20270120_10_manual_statement_paid_on_behalf
+-- verify:manual_statement_paid_on_behalf (owner v9, rule ح٢). Read-only. Before 20270120_10: f. After it: t.
+-- Docker: supabase/tests/rls/manual_statement_paid_on_behalf.test.sql
+select 'manual_statement_paid_on_behalf: a manual statement keeps what was paid in the client''s name out of the VAT; server only; v3 and v4 still there (run 20270120_10)' as check,
+       coalesce((select p.prosecdef
+                        and p.prosrc like '%(p_amount_halalas - p_paid_on_behalf_halalas) * vat_rate_bp%'
+                        and p.prosrc like '%''paid_on_behalf_halalas'', p_paid_on_behalf_halalas%'
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p
+                  where p.oid = to_regprocedure('public.create_lawyer_invoice_v5(uuid,text,bigint,text,text,uuid,text,text,text,text,text,text,bigint)')), false)
+       and to_regprocedure('public.create_lawyer_invoice_v3(uuid,text,bigint,text,text,uuid,text,text,text,text,text,text)') is not null
+       and to_regprocedure('public.create_lawyer_invoice_v4(uuid,text,bigint,text,text,uuid,text,text,text,text,text,text,uuid[])') is not null as ok;
+-- <<< verify:20270120_10_manual_statement_paid_on_behalf

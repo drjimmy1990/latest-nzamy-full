@@ -46,9 +46,20 @@ test("N01-13: no payment link is claimed anywhere — the statement is paid to t
 });
 
 test("N01-11: the form shows subtotal / VAT / total from the server's issuer answer; the fee is entered before VAT", () => {
-  assert.match(page, /<VatPreview feeText=\{newInvFee\} issuer=\{issuer\} \/>/);
+  assert.match(page, /<VatPreview feeText=\{newInvFee\} onBehalfText=\{newInvOnBehalf\} issuer=\{issuer\} \/>/);
   assert.match(page, /قيمة الأتعاب المقررة قبل الضريبة/);
   assert.match(tools, /apiGet<Record<string, unknown>>\("\/api\/v1\/lawyer\/finance\/issuer"\)/);
+});
+
+test("rule ح٢: the manual form asks what was paid in the client's name, and sends it apart from the fee", () => {
+  assert.match(page, /id="inv-on-behalf"/);
+  assert.match(page, /const amounts = manualStatementAmounts\(newInvFee, newInvOnBehalf\);/);
+  assert.match(page, /amountHalalas: amounts\.totalHalalas,/);
+  assert.match(page, /\.\.\.\(amounts\.onBehalfHalalas > 0 \? \{ paidOnBehalfHalalas: amounts\.onBehalfHalalas \} : \{\}\)/);
+  // the preview is the same arithmetic as the fee statement's confirm box
+  assert.match(tools, /statementConvertPreview\(amounts\.totalHalalas, issuer, amounts\.onBehalfHalalas\)/);
+  // a typed amount never survives into the next statement
+  assert.equal(page.match(/setNewInvOnBehalf\(""\)/g)?.length, 2);
 });
 
 test("dark mode: the tools use no text-gray-100/200 (they are dark surfaces in dark mode)", () => {

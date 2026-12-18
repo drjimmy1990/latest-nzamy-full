@@ -82,7 +82,7 @@ export interface InvoiceVatSnapshot {
   vatNumber: string | null;
   scope: "lawyer" | "firm";
   issuerName: string;
-  /** Owner v9, rule ح٢ (create_lawyer_invoice_v4); 0 on every other statement. */
+  /** Owner v9, rule ح٢ (create_lawyer_invoice_v4 and _v5); 0 on every other statement. */
   paidOnBehalfHalalas: number;
   /** The part of subtotalHalalas that is supplier expenses charged on. */
   rechargedHalalas: number;
