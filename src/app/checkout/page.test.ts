@@ -45,8 +45,11 @@ test("/checkout: a guest goes to /login?next=<this page>; the gateway and the au
   assert.match(page, /import \{ viewerGatewayState \} from "@\/lib\/payments\/testModeAccess"/);
   assert.match(
     page,
-    /gatewayAllowsCheckout\(\s*await viewerGatewayState\(await getPaymentGatewayStatus\(\), \{\s*userId: async \(\) => user\.id,\s*admin: \(\) => createServiceClient\(\),\s*\}\),\s*\)/,
+    /const gateway = await viewerGatewayState\(await getPaymentGatewayStatus\(\), \{\s*userId: async \(\) => user\.id,\s*admin: \(\) => createServiceClient\(\),\s*\}\);\s*gatewayOn = gatewayAllowsCheckout\(gateway\);/,
   );
+  // release 32: the one decision the page makes of it — anything else leaves the gateway off
+  assert.match(page, /let gatewayOn = false;/);
+  assert.equal(page.match(/gatewayOn = /g)?.length, 2);
   assert.ok(page.indexOf("viewerGatewayState(") > page.indexOf("redirect(`/login"), "the viewer is signed in first");
   assert.match(page, /<Notice title=\{MOYASAR_DISABLED_MESSAGE_AR\} \/>/);
   assert.match(page, /!buyerAllowed\(item, userType\)\) return <Notice title=\{AUDIENCE_REFUSED_AR\} \/>/);

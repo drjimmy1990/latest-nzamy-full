@@ -23,6 +23,7 @@ import {
   samePlanCreditedIds,
   upgradeDecision,
   creditAtPrice,
+  upgradeStartsTodayAr,
   upgradeWaitsLineAr,
   UPGRADE_FAILED_AR,
   UPGRADE_NO_COUPON_AR,
@@ -451,7 +452,9 @@ test("wiring: the checkout, its page and the code preview all ask with the item 
   assert.match(src("./checkoutCore.ts"), /readHeldPlans\(admin, \{ userId: user\.id, tier: q\.item\.tier, itemId: q\.item\.id, now, ranks: deps\.ranks \}\)/);
   assert.match(src("./couponServer.ts"), /readUpgrade\(admin, \{ userId: input\.userId, tier: q\.item\.tier, itemId: q\.item\.id, now, ranks: deps\.ranks \}\)/);
   // the buyer is told before paying when the bundle and its seat start
-  assert.match(src("../../app/checkout/page.tsx"), /creditStartsSeat \? "وتبدأ الباقة ومقعد المكتبة بالاسم من يوم الدفع" : "وتبدأ الباقة الجديدة من اليوم"/);
+  assert.equal(upgradeStartsTodayAr(true), "وتبدأ الباقة ومقعد المكتبة بالاسم من يوم الدفع");
+  assert.equal(upgradeStartsTodayAr(false), "وتبدأ الباقة الجديدة من اليوم");
+  assert.match(src("../../app/checkout/page.tsx"), /\{upgradeStartsTodayAr\(creditStartsSeat\)\}/);
   assert.match(src("../../app/checkout/page.tsx"), /creditStartsSeat = upgradeCredit\.parts\.some\(\(p\) => p\.samePlan === true\);/);
   assert.match(src("./fulfillCore.ts"), /firmBundle: isFirmBundle\(order\.item_id\),/);
   assert.match(src("../../app/checkout/page.tsx"), /readUpgrade\(await createServiceClient\(\), \{ userId: user\.id, tier: item\.tier, itemId: item\.id, now: new Date\(\), ranks: TIER_RANK \}\)/);

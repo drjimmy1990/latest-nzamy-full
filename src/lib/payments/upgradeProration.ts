@@ -120,6 +120,11 @@ export function upgradeCreditLineAr(creditHalalas: number): string {
   return `يُخصم المتبقي من باقتك الحالية: ${formatHalalas(creditHalalas)}`;
 }
 
+/** After the credit line: what starts today — the firm bundle on its own plain plan brings its named seat with it. */
+export function upgradeStartsTodayAr(withSeat: boolean): string {
+  return withSeat ? "وتبدأ الباقة ومقعد المكتبة بالاسم من يوم الدفع" : "وتبدأ الباقة الجديدة من اليوم";
+}
+
 /** Before paying, when what is left of the plain plan covers the bundle's whole price: it waits, and nothing comes off (creditAtPrice «waits»). */
 export function upgradeWaitsLineAr(endsAt: string): string {
   return `المتبقي من باقتك الحالية يغطي سعر هذه الباقة كاملًا، فلا يُخصم من السعر شيء، وتبدأ الباقة ومقعد المكتبة بالاسم بعد انتهاء باقتك الحالية في ${billingDateAr(endsAt)}`;

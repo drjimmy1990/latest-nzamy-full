@@ -43,7 +43,7 @@ import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { annualTopupDiscountLabelAr, readTopupTerms, type TopupTerms } from "@/lib/payments/annualTopupDiscount";
 import { bookEntry, isFounderPlan, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
-import { creditAtPrice, readUpgrade, UPGRADE_CREDIT_TOO_BIG_AR, upgradeCreditLineAr, upgradeCreditSeatNoteAr, upgradeWaitsLineAr, type UpgradeDecision } from "@/lib/payments/upgradeProration";
+import { creditAtPrice, readUpgrade, UPGRADE_CREDIT_TOO_BIG_AR, upgradeCreditLineAr, upgradeCreditSeatNoteAr, upgradeStartsTodayAr, upgradeWaitsLineAr, type UpgradeDecision } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
   founderDiscountBps,
@@ -529,7 +529,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         ) : null}
         {creditHalalas > 0 ? (
           <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-            {upgradeCreditLineAr(creditHalalas)} — بحسب الأيام المتبقية منها، {creditStartsSeat ? "وتبدأ الباقة ومقعد المكتبة بالاسم من يوم الدفع" : "وتبدأ الباقة الجديدة من اليوم"}
+            {upgradeCreditLineAr(creditHalalas)} — بحسب الأيام المتبقية منها، {upgradeStartsTodayAr(creditStartsSeat)}
             {creditSeatKept ? <span className="mt-1 block text-xs font-medium">{upgradeCreditSeatNoteAr}</span> : null}
           </p>
         ) : null}
