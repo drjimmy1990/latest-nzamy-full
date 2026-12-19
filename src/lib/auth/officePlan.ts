@@ -134,7 +134,7 @@ export function officePlanRefusalBody(feature?: OfficeFeature | null, audience: 
  * closes it and the ways out (assertOfficePlan.ts, officeScopeRefusal).
  */
 export function officeScopeMessageAr(feature: OfficeFeature, space: "personal" | "firm", userType?: string | null): string {
-  const name = FEATURE_AR[feature];
+  const name = feature === "finance" ? "الحسابات المالية" : FEATURE_AR[feature];
   if (space === "firm") {
     return `${name} في لوحة المكتب متاحة في ${FIRM_PLANS_AR}، ومكتبك غير مشترك فيها الآن. راجع إدارة مكتبك.`;
   }

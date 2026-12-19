@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { recordActivity, RequestEvent } from "@/lib/events";
@@ -91,6 +91,9 @@ export async function POST(request: NextRequest) {
     }
     if (!caseRow) return NextResponse.json({ error: "القضية غير موجودة أو لا تملك صلاحية الوصول إليها." }, { status: 404 });
     const firmId = (caseRow as { firm_id: string | null }).firm_id ?? null;
+    // owner v10 (19 Dec 2026), R30 Q17: on a private case or card, his own plan; on the office's, the office's.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "finance", firmId, input.caseRequestId);
+    if (closed) return closed;
 
     const { data, error } = await supabase
       .from("legal_ledger_entries")

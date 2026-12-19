@@ -1,4 +1,4 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
@@ -225,6 +225,9 @@ export async function PUT(
     }
     const rowFirm = await resolveCaseFileFirmId(supabase, user.id, (kase as { firm_id?: string | null } | null)?.firm_id ?? null);
     if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+    // owner v10 (19 Dec 2026), R30 Q17: on a private case or card, his own plan; on the office's, the office's.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "cases", rowFirm.firmId, caseId);
+    if (closed) return closed;
 
     const row = {
       case_request_id: caseId,

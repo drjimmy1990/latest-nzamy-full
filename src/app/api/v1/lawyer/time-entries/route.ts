@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import {
@@ -74,6 +74,9 @@ export async function POST(request: NextRequest) {
 
     const firm = await resolveRowFirm(supabase, input.caseRequestId, input.lawyerClientId);
     if (!firm.ok) return firm.response;
+    // owner v10 (19 Dec 2026), R30 Q17: on a private case or card, his own plan; on the office's, the office's.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "finance", firm.firmId, input.caseRequestId);
+    if (closed) return closed;
 
     // The pomodoro session must be the caller's own (work_sessions RLS:
     // user_id = auth.uid()), so nobody blocks a colleague's session.

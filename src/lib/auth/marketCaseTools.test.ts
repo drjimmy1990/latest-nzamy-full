@@ -97,7 +97,7 @@ function handler(src: string, method: string): string {
 test("L20-06: the case tools wrap the office gate with the market-case exemption, on the path's case id, before any write", () => {
   for (const [rel, methods] of EXEMPT) {
     const src = code(rel);
-    assert.match(src, /import \{ officePlanRefusal, officeRefusalUnlessMarketCase \} from "@\/lib\/auth\/assertOfficePlan";/, rel);
+    assert.match(src, /import \{ officePlanRefusal, officeRefusalUnlessMarketCase(, officeScopeRefusal)? \} from "@\/lib\/auth\/assertOfficePlan";/, rel);
     for (const m of methods) {
       const h = handler(src, m);
       assert.match(

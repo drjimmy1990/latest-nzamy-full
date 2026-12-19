@@ -171,6 +171,8 @@ test("a member's private record follows his own plan: the refusal says so and na
   assert.ok(trainee.includes("من لوحة المكتب") && !trainee.includes("اشترك"));
   const firm = officeScopeMessageAr("hearings", "firm", "lawyer");
   assert.ok(firm.includes("ومكتبك غير مشترك") && isOfficePlanMessage(firm) && !firm.includes("اشترك في"));
+  // the feature's name «الحسابات المالية للمكتب» is not said of a personal space
+  assert.ok(officeScopeMessageAr("finance", "personal", "lawyer").startsWith("الحسابات المالية في مساحتك الشخصية "));
   const body = officeScopeRefusalBody("cases", "personal", "lawyer");
   assert.equal(body.error, officeScopeMessageAr("cases", "personal", "lawyer"));
   assert.equal(body.code, OFFICE_PLAN_REQUIRED_CODE);
@@ -192,6 +194,18 @@ test("the routes ask the plan of the space the row is stored in, before it is wr
   asked(`${api}/tasks/route.ts`, '? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "tasks", firmId, caseId) : null;', "tasks");
   // a deadline on no case belongs to neither space: the person's plan, as before
   asked(`${api}/deadlines/route.ts`, '? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "deadlines", firmId, caseRequestId) : null;', "deadlines");
+  // money, the file's stages and its maps: the space of the case or of the card they are on
+  const on = (feature: string, firm: string, kase: string) =>
+    `const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "${feature}", ${firm}, ${kase});`;
+  asked(`${api}/time-entries/route.ts`, on("finance", "firm.firmId", "input.caseRequestId"), "time_entries");
+  asked(`${api}/expenses/route.ts`, on("finance", "firm.firmId", "input.caseRequestId"), "lawyer_expenses");
+  asked(`${api}/trust/route.ts`, on("finance", "firmId", "input.caseRequestId"), "client_trust_ledger");
+  asked(`${api}/ledger/route.ts`, on("finance", "firmId", "input.caseRequestId"), "legal_ledger_entries");
+  asked(`${api}/case-stages/[caseId]/route.ts`, on("cases", "stageFirmId", "caseId"), "case_stages");
+  asked(`${api}/case-graph/[caseId]/boards/route.ts`, on("cases", "rowFirm.firmId", "caseId"), "canvas_boards");
+  const map = code(`${api}/case-graph/[caseId]/route.ts`);
+  const asks = map.indexOf(on("cases", "rowFirm.firmId", "caseId"));
+  assert.ok(asks > 0 && asks < map.indexOf(".insert(row)"), "the map asks before its first save");
   // the database holds cases and cards; the answer says which plan is missing
   assert.match(post("src/app/api/v1/service-requests/route.ts"),
     /const limit = limitRefusal\(reqError\);\s*if \(limit\) return \(await officeScopeRefusal\([^\n]+, "cases", firmId\)\)\s*\?\? NextResponse\.json\(limitRefusalBody\(limit\), \{ status: limit\.status \}\);/);

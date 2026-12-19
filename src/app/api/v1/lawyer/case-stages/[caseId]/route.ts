@@ -1,4 +1,4 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -258,6 +258,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (caseRow as { firm_id: string | null }).firm_id);
     if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
     const stageFirmId = rowFirm.firmId;
+    // owner v10 (19 Dec 2026), R30 Q17: on a private case or card, his own plan; on the office's, the office's.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "cases", stageFirmId, caseId);
+    if (closed) return closed;
 
     const { data: maxPos } = await supabase
       .from("case_stages")

@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import {
@@ -104,6 +104,9 @@ export async function POST(request: NextRequest) {
     if (cardError) return errorResponse(cardError, "lawyer/trust POST card");
     if (!card) return NextResponse.json({ error: "الموكل غير موجود أو لا تملك صلاحية الوصول إليه." }, { status: 404 });
     const firmId = (card as { firm_id: string | null }).firm_id ?? null;
+    // owner v10 (19 Dec 2026), R30 Q17: on a private case or card, his own plan; on the office's, the office's.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "finance", firmId, input.caseRequestId);
+    if (closed) return closed;
 
     const { data: bal, error: balError } = await supabase.rpc("client_trust_balance", { p_client: input.lawyerClientId });
     if (balError) {
