@@ -24,6 +24,7 @@ import {
   type CheckoutDeps,
   type CheckoutInput,
 } from "./checkoutCore.ts";
+import { readTopupTerms } from "./annualTopupDiscount.ts";
 import { FOUNDER_DISCOUNT_FAILED_AR } from "./founderDiscount.ts";
 import { ALREADY_ENTITLED_CODE } from "./alreadyEntitled.ts";
 import { UPGRADE_DOWNGRADE_AR } from "./upgradeProration.ts";
@@ -169,7 +170,7 @@ test("without the seat the subscriber's own terms are unchanged (5 % on topup-10
   assert.deepEqual(reductions(inserted(log)!), ["annual_discount"]);
 });
 
-test("a company founder: 15 % off a point pack with no bonus; with the live bonus the larger of the two, never both", async () => {
+test("a company founder (owner v10, R30 Q6): 15 % off a point pack AND its bonus points", async () => {
   const seats = [seat("business-founder-2026")];
   const plain = db("corporate", { seats, settings: { ...LIVE_SETTINGS, topup_bonus_pct: {} } });
   await startCheckoutWith({ admin: plain.client, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "topup-500" }));
@@ -178,9 +179,44 @@ test("a company founder: 15 % off a point pack with no bonus; with the live bonu
 
   const live = db("corporate", { seats });
   await startCheckoutWith({ admin: live.client, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "topup-500" }));
-  assert.equal(inserted(live.log)!.net_halalas, 50000, "200 bonus points are worth more than 75 SAR (founder_bonus_rule: higher_only)");
-  assert.deepEqual(reductions(inserted(live.log)!), []);
-  assert.equal((inserted(live.log)!.metadata.topup as { points: number }).points, 700);
+  assert.equal(inserted(live.log)!.net_halalas, 42500);
+  assert.equal(inserted(live.log)!.total_halalas, 48875, "VAT on the reduced net");
+  assert.deepEqual(reductions(inserted(live.log)!), ["founder_discount"], "one price reduction, whatever else he holds");
+  assert.deepEqual(inserted(live.log)!.metadata.topup, { base_points: 500, bonus_pct: 40, bonus_points: 200, points: 700 });
+
+  // a company founder who also bought the yearly library (10 %): the larger one, 15 %, not 25 %
+  const pass = { starts_at: "2026-12-20T00:00:00.000Z", ends_at: "2027-12-20T00:00:00.000Z" };
+  const settings = { ...LIVE_SETTINGS, annual_topup_discount_pct: { "lib-annual": { "topup-500": 10 } } };
+  const both = db("corporate", { seats, settings }, (q) => (q.table === "library_access_grants" && has(q, "eq", "source", "purchase") ? { data: [pass] } : undefined));
+  await startCheckoutWith({ admin: both.client, client: moyasar().client, now: () => NOW, ranks: RANKS }, input({ itemId: "topup-500" }));
+  assert.equal(inserted(both.log)!.net_halalas, 42500);
+  assert.deepEqual(reductions(inserted(both.log)!), ["founder_discount"]);
+});
+
+test("R30 Q6 is the company founder's alone: the client founder, the advocate founder and a company whose status ended do not get the 15 % with the bonus", async () => {
+  const run = async (who: string, itemId: string, opts: DbOpts, at = NOW) => {
+    const { client: admin, log } = db(who, opts);
+    const r = await startCheckoutWith({ admin, client: moyasar().client, now: () => at, ranks: RANKS }, input({ itemId }));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const o = inserted(log)!;
+    return [o.net_halalas, (o.metadata.topup as { points: number }).points, reductions(o)];
+  };
+  // the live rule (higher_only): the bonus is worth more than the 15 %, so the price is the listed one
+  assert.deepEqual(await run("individual", "topup-250", { seats: [seat("client-founder-2026")] }), [25000, 300, []]);
+  assert.deepEqual(await run("lawyer", "topup-500", { seats: [seat("founder-2026")] }), [50000, 700, []]);
+  for (const over of [{ status: "lapsed" }, { status: "revoked" }, { status: "reserved" }, { ends_at: null }]) {
+    assert.deepEqual(await run("corporate", "topup-500", { seats: [seat("business-founder-2026", over)] }), [50000, 700, []], JSON.stringify(over));
+  }
+  assert.deepEqual(await run("corporate", "topup-500", { seats: [seat("business-founder-2026")] }, new Date("2027-12-27T00:00:00Z")), [50000, 700, []], "after the 7 days of grace");
+  assert.deepEqual(await run("corporate", "topup-500", {}), [50000, 700, []], "a company without the plan");
+  // the admin's global switch still rules the two others
+  const settings = { ...LIVE_SETTINGS, founder_bonus_rule: { mode: "both" } };
+  assert.deepEqual(await run("lawyer", "topup-500", { seats: [seat("founder-2026")], settings }), [42500, 700, ["founder_discount"]]);
+});
+
+test("the founder's campaign cannot be read while his discount is weighed: «failed», never a guess", async () => {
+  const { client: admin } = db("corporate", { seatsErr: "XX000" });
+  assert.equal(await readTopupTerms(admin, { userId: USER, packId: "topup-500", netHalalas: 50000, points: 500, founderHalalas: 7500, now: NOW }), "failed");
 });
 
 const COUPON = (pct: number) => ({

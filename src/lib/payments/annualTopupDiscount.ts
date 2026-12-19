@@ -38,7 +38,8 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { bookEntry } from "../pricing/priceBook.ts";
-import { activeFounderSeat, founderDiscountHalalas, MISSING_CODES } from "./founderDiscount.ts";
+import { FOUNDER_PLAN_CAMPAIGNS } from "../membership/founderCampaigns.ts";
+import { activeFounderSeat, founderDiscountHalalas, founderPlanCampaignsHeld, MISSING_CODES } from "./founderDiscount.ts";
 import {
   DEFAULT_FOUNDER_BONUS_MODE,
   founderVsBonus,
@@ -204,7 +205,7 @@ export async function readYearlyHoldings(
 const plansOnPack = (map: AnnualTopupDiscountMap, packId: string): string[] => Object.keys(map).filter((id) => annualTopupPct(map, id, packId) > 0);
 
 /** The largest percent among what he holds — one discount, never a sum; null when none. */
-function bestAnnual(map: AnnualTopupDiscountMap, held: readonly string[], packId: string): { planId: string; pct: number } | null {
+export function bestAnnual(map: AnnualTopupDiscountMap, held: readonly string[], packId: string): { planId: string; pct: number } | null {
   let best: { planId: string; pct: number } | null = null;
   for (const planId of held) {
     const pct = annualTopupPct(map, planId, packId);
@@ -242,7 +243,7 @@ export interface TopupTerms {
  *   1. the founder discount and the subscriber's are never added — the lower
  *      price wins (a tie goes to the subscriber's: it keeps the bonus);
  *   2. a founder discount that stands is weighed against the bonus
- *      (founder_bonus_rule, topupBonus.founderVsBonus);
+ *      (readFounderModeFor, topupBonus.founderVsBonus);
  *   3. the subscriber's discount comes with the bonus (decision 12), and also
  *      when the founder gave his discount up for the bonus in step 2.
  */
@@ -270,10 +271,22 @@ export function decideTopupTerms(input: {
 }
 
 /**
+ * How this founder's discount meets the pack's bonus: a company founder keeps
+ * both (owner v10, 19 Dec 2026, R30 Q6 — his campaign's own rule, so the global
+ * switch never gives it to the others); anyone else by founder_bonus_rule.
+ * "failed": his campaign could not be read.
+ */
+export async function readFounderModeFor(admin: SupabaseClient, userId: string, now: Date): Promise<FounderBonusMode | "failed"> {
+  const held = await founderPlanCampaignsHeld(admin, userId, now);
+  if (held === null) return "failed";
+  return held.some((id) => FOUNDER_PLAN_CAMPAIGNS[id].topupDiscountKeepsBonus) ? "both" : readFounderBonusMode(admin);
+}
+
+/**
  * The terms of one top-up for this buyer now, from the live settings and his
- * subscription — the ONE read both checkout (checkoutCore 3e) and the
+ * yearly holdings — the ONE read both checkout (checkoutCore 3e) and the
  * /checkout page make, so what he is shown is what he is charged. `founderHalalas`
- * is his founder discount on this pack (0 = none). "failed": his subscription
+ * is his founder discount on this pack (0 = none). "failed": what he holds
  * could not be read.
  */
 export async function readTopupTerms(
@@ -282,12 +295,14 @@ export async function readTopupTerms(
 ): Promise<TopupTerms | "failed"> {
   const annual = await readAnnualTopupDiscount(admin, input.userId, input.packId, input.now);
   if (annual === "failed") return "failed";
+  const founderMode = input.founderHalalas > 0 ? await readFounderModeFor(admin, input.userId, input.now) : DEFAULT_FOUNDER_BONUS_MODE;
+  if (founderMode === "failed") return "failed";
   return decideTopupTerms({
     netHalalas: input.netHalalas,
     points: input.points,
     bonusPct: await readTopupBonusPct(admin, input.packId),
     founderHalalas: input.founderHalalas,
-    founderMode: input.founderHalalas > 0 ? await readFounderBonusMode(admin) : DEFAULT_FOUNDER_BONUS_MODE,
+    founderMode,
     annual,
   });
 }

@@ -26,6 +26,9 @@
  *     discount and a bonus gets the LARGER one, valued at 1 point = 1 SAR
  *     (100 halalas); a tie goes to the discount (cash, the same tie rule as
  *     founderDiscount.bestDiscount). With "both" he keeps both.
+ *     Owner v10 (19 Dec 2026, R30 Q6): a COMPANY founder always keeps both —
+ *     his campaign's own rule (founderCampaigns.topupDiscountKeepsBonus),
+ *     whatever this switch says.
  *
  * Pure apart from the client it is handed (type-only Supabase import), so
  * `node --test` loads it.
