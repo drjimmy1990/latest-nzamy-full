@@ -1,4 +1,5 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
+import { officeAudienceFor, officePlanMessageAr, officeScopeMessageAr } from "@/lib/auth/officePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { consultationAccess, consultationWriteRefusal } from "@/lib/firm/consultationPrivacy";
@@ -11,7 +12,8 @@ import {
 } from "../../_shared";
 import { withWalkInClients } from "../../_walkInClient";
 import {
-  buildConsultationLinkPatch, convertConsultation, planClientCard, cardNameFrom, isWalkInConsultation,
+  buildConsultationLinkPatch, cardMissingAr, convertConsultation, planClientCard, cardNameFrom, isWalkInConsultation,
+  type CardMissing,
 } from "./convertConsultationCore";
 import { propagateLink } from "../../../clients/_link";
 import { readOwnFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
@@ -50,7 +52,8 @@ import { limitRefusal, limitRefusalBody, type LimitRefusal } from "@/lib/api/dbE
  * assertLinkableAccount: the consultation the caller just proved write access
  * to IS the prior relationship that guard looks for.
  *
- * Best effort: any failure is logged and answers null — the conversion goes
+ * Best effort: any failure is logged and answers null with the reason
+ * (`missing`, said to the lawyer as `clientCardNote`) — the conversion goes
  * on exactly as before, with no card. A retry is safe: the lookup finds the
  * card a previous attempt created, and propagateLink has already pointed this
  * consultation at it.
@@ -63,7 +66,7 @@ async function resolveClientCard(
   clientName: string | undefined,
   clientPhone: string | null | undefined,
   clientEmail: string | null | undefined,
-): Promise<{ id: string | null; created: boolean }> {
+): Promise<{ id: string | null; created: boolean; missing?: CardMissing }> {
   const plan = planClientCard({
     lawyerClientId: row.lawyer_client_id,
     requesterUserId: row.requester_user_id,
@@ -71,7 +74,7 @@ async function resolveClientCard(
     lawyerUserId: row.lawyer_user_id,
   });
   if (plan.kind === "keep") return { id: plan.lawyerClientId, created: false };
-  if (plan.kind === "none") return { id: null, created: false };
+  if (plan.kind === "none") return { id: null, created: false, missing: { why: "no_account" } };
 
   try {
     // Owner v10 (19 Dec 2026), R30 Q17: the card is the consultation's — the
@@ -80,7 +83,7 @@ async function resolveClientCard(
     // it must not see, and refuse every expense on the case (finance_target_ok).
     // What the firm account holds is the office's, its platform requests too.
     const own = row.firm_id ? { firmId: null } : await readOwnFirmId(supabase, callerId);
-    if ("error" in own) return { id: null, created: false };
+    if ("error" in own) return { id: null, created: false, missing: { why: "failed" } };
     const cardFirmId = row.firm_id ?? own.firmId;
     const cards = supabase.from("lawyer_clients").select("id").eq("client_user_id", plan.clientUserId);
     const { data: found, error: findError } = await (
@@ -93,12 +96,12 @@ async function resolveClientCard(
       .maybeSingle();
     if (findError) {
       console.error("[lawyer/consultations/[id]/convert POST] card lookup failed:", findError.message, findError.code);
-      return { id: null, created: false };
+      return { id: null, created: false, missing: { why: "failed" } };
     }
     if (found?.id) return { id: found.id as string, created: false };
 
     const name = cardNameFrom(clientName);
-    if (!name) return { id: null, created: false };
+    if (!name) return { id: null, created: false, missing: { why: "no_name" } };
 
     // A profile number in a shape the card rules refuse is dropped, not stored.
     const phone = checkSaudiPhone(clientPhone ?? null);
@@ -119,7 +122,10 @@ async function resolveClientCard(
       .single();
     if (insertError || !card) {
       console.error("[lawyer/consultations/[id]/convert POST] card insert failed:", insertError?.message, insertError?.code);
-      return { id: null, created: false };
+      const missing: CardMissing = limitRefusal(insertError)
+        ? { why: "plan", sentence: officeScopeMessageAr("clients", cardFirmId ? "firm" : "personal", userType) }
+        : { why: "failed" };
+      return { id: null, created: false, missing };
     }
     // Backfill the account's other rows this caller may update (the same call
     // POST /api/v1/lawyer/clients makes when it links a card).
@@ -127,7 +133,7 @@ async function resolveClientCard(
     return { id: card.id as string, created: true };
   } catch (err) {
     console.error("[lawyer/consultations/[id]/convert POST] card resolution threw:", err);
-    return { id: null, created: false };
+    return { id: null, created: false, missing: { why: "failed" } };
   }
 }
 
@@ -160,9 +166,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status });
     // Owner v9 (16 Dec 2026), rule ح٤: the follow-up of a market request is free —
     // his own consultation, in no firm, on a request a client filed and he was given.
+    // Owner v10 (19 Dec 2026), R30 Q17: the case is stored in the consultation's
+    // space, so that space's plan answers too.
+    const closed = officeLocked ?? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "cases", row.firm_id);
     const stillLocked = row.lawyer_user_id === user.id && !row.firm_id
-      ? await officeRefusalUnlessMarketCase(officeLocked, supabase, user.id, [row.request_id])
-      : officeLocked;
+      ? await officeRefusalUnlessMarketCase(closed, supabase, user.id, [row.request_id])
+      : closed;
     if (stillLocked) return stillLocked;
 
     // Prove write access (RLS: only can_access_case_row(lawyer_user_id, firm_id)
@@ -195,6 +204,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // free side (rule ح٤: the case only — the client directory is a paid tool).
     let cardId: string | null = row.lawyer_client_id;
     let cardCreated = false;
+    let cardMissing: CardMissing | null = officeLocked ? { why: "plan", sentence: officePlanMessageAr("clients", officeAudienceFor(auth.userType)) } : null;
     if (!row.converted_case_request_id && !officeLocked) {
       const hydrated = (await hydrateConsultations(supabase, [row])).get(row.id);
       const resolved = await resolveClientCard(
@@ -202,6 +212,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       );
       cardId = resolved.id;
       cardCreated = resolved.created;
+      cardMissing = resolved.missing ?? null;
     }
 
     const newId = crypto.randomUUID();
@@ -384,6 +395,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       ...(repaired ? { repaired: true } : {}),
       ...(cardId ? { lawyerClientId: cardId } : {}),
       ...(cardCreated ? { clientCardCreated: true } : {}),
+      ...(cardMissing && !cardId ? { clientCardNote: cardMissingAr(cardMissing) } : {}),
     });
   } catch (err) {
     console.error("[lawyer/consultations/[id]/convert POST] Unexpected error:", err);

@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { taskNeedsOfficePlan } from "@/lib/auth/officePages";
 import { dbErrorJson, dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
@@ -311,6 +311,9 @@ export async function POST(request: NextRequest) {
       : await firmForRecord(supabase, user.id, { requestedScope: entityScope, userType: auth.userType });
     if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
     const firmId = scope.firmId;
+    const closed = taskNeedsOfficePlan({ caseId, assigneeUserId, callerId: user.id })
+      ? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "tasks", firmId, caseId) : null;
+    if (closed) return closed;
 
     // The roster is read only when the body names someone other than the
     // caller; null and "myself" need no lookup.

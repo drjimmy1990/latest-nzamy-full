@@ -20,6 +20,7 @@ import { apiGet } from "@/lib/services/api";
 import type { WorkflowRequest } from "@/lib/workflowStore";
 import { isLawyerCaseRow } from "../../cases/_caseListRules";
 import { useWorkSpace } from "@/hooks/useWorkSpace";
+import SpaceLockGate from "@/components/limits/SpaceLockGate";
 import { cardInSpace } from "@/lib/nav/workSpace";
 import {
   clientOptionValue, clientOptionLabel, parseClientOptionValue, orderPickable,
@@ -71,7 +72,17 @@ interface Props {
   onSaved: (c: Contract) => void;
 }
 
-export default function ContractFormModal({ isDark, onClose, initial, onSaved }: Props) {
+/** A new contract opens only in a space his plan reaches; one he has is edited as before. */
+export default function ContractFormModal(props: Props) {
+  if (props.initial) return <ContractForm {...props} />;
+  return (
+    <SpaceLockGate what="contract" isDark={props.isDark} onClose={props.onClose}>
+      <ContractForm {...props} />
+    </SpaceLockGate>
+  );
+}
+
+function ContractForm({ isDark, onClose, initial, onSaved }: Props) {
   const isEdit = !!initial;
   // R30 Q17 (owner v10, 19 Dec 2026): a contract already filed keeps its space;
   // a new one takes the dashboard's. Cards and cases are offered from it alone.

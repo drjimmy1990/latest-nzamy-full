@@ -160,7 +160,7 @@ test("rule ح٤: converting a market consultation is free — its own lawyer, no
   assert.match(h, /if \(officeLocked && officeLocked\.status !== 403\) return officeLocked;/);
   assert.match(
     h,
-    /const stillLocked = row\.lawyer_user_id === user\.id && !row\.firm_id\s*\? await officeRefusalUnlessMarketCase\(officeLocked, supabase, user\.id, \[row\.request_id\]\)\s*: officeLocked;\s*if \(stillLocked\) return stillLocked;/,
+    /const stillLocked = row\.lawyer_user_id === user\.id && !row\.firm_id\s*\? await officeRefusalUnlessMarketCase\(closed, supabase, user\.id, \[row\.request_id\]\)\s*: closed;\s*if \(stillLocked\) return stillLocked;/,
   );
   assert.ok(h.indexOf("if (stillLocked)") < h.search(/\.update\(|\.insert\(/), "decided before any write");
   assert.match(h, /if \(!row\.converted_case_request_id && !officeLocked\)/, "the free side gets no client card from it");

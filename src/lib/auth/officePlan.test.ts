@@ -19,6 +19,8 @@ import {
   officeGateDecision,
   officePlanMessageAr,
   officePlanRefusalBody,
+  officeScopeMessageAr,
+  officeScopeRefusalBody,
   storageQuotaCheck,
   storageQuotaFullAr,
 } from "./officePlan.ts";
@@ -155,6 +157,49 @@ test("cases and clients are held by the database (one constant), not by an API g
     assert.equal(src.includes("officePlanRefusal("), false, rel);
     assert.ok(src.includes("limitRefusal("), `${rel} maps plan_limit:*`);
   }
+});
+
+// Owner v10 (19 Dec 2026), R30 Q17: «تتبع باقته الشخصية».
+test("a member's private record follows his own plan: the refusal says so and names both ways out", () => {
+  const mine = officeScopeMessageAr("contracts", "personal", "lawyer");
+  for (const part of ["العقود في مساحتك الشخصية", "باشتراكك أنت", "وباقة مكتبك لا تشملها", "من لوحة المكتب", "اشترك في الباقة"]) {
+    assert.ok(mine.includes(part), part);
+  }
+  assert.ok(isOfficePlanMessage(mine), "the screens draw the plans' link beside it");
+  // «إدارة المكتب» is a lawyer's plan: another member is sent to the office only
+  const trainee = officeScopeMessageAr("tasks", "personal", "individual");
+  assert.ok(trainee.includes("من لوحة المكتب") && !trainee.includes("اشترك"));
+  const firm = officeScopeMessageAr("hearings", "firm", "lawyer");
+  assert.ok(firm.includes("ومكتبك غير مشترك") && isOfficePlanMessage(firm) && !firm.includes("اشترك في"));
+  const body = officeScopeRefusalBody("cases", "personal", "lawyer");
+  assert.equal(body.error, officeScopeMessageAr("cases", "personal", "lawyer"));
+  assert.equal(body.code, OFFICE_PLAN_REQUIRED_CODE);
+  assert.equal(body.linkHref, OFFICE_PLAN_PRICING_HREF);
+});
+
+test("the routes ask the plan of the space the row is stored in, before it is written", () => {
+  const post = (rel: string) => { const src = code(rel); return src.slice(src.indexOf("export async function POST")); };
+  const asked = (rel: string, call: string, insertInto: string) => {
+    const src = post(rel);
+    const at = src.indexOf(call);
+    assert.ok(at > 0, `${rel}: ${call}`);
+    assert.ok(src.slice(at, at + call.length + 60).includes("if (closed) return closed;"), `${rel}: the answer is returned`);
+    assert.ok(at < src.indexOf(`.from("${insertInto}")\n      .insert(`), `${rel}: before the row is written`);
+  };
+  const api = "src/app/api/v1/lawyer";
+  asked(`${api}/contracts/route.ts`, 'const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "contracts", firmId);', "contracts");
+  asked(`${api}/hearings/route.ts`, 'const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "hearings", firmId, linkedCaseId);', "hearings");
+  asked(`${api}/tasks/route.ts`, '? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "tasks", firmId, caseId) : null;', "tasks");
+  // a deadline on no case belongs to neither space: the person's plan, as before
+  asked(`${api}/deadlines/route.ts`, '? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "deadlines", firmId, caseRequestId) : null;', "deadlines");
+  // the database holds cases and cards; the answer says which plan is missing
+  assert.match(post("src/app/api/v1/service-requests/route.ts"),
+    /const limit = limitRefusal\(reqError\);\s*if \(limit\) return \(await officeScopeRefusal\([^\n]+, "cases", firmId\)\)\s*\?\? NextResponse\.json\(limitRefusalBody\(limit\), \{ status: limit\.status \}\);/);
+  assert.match(post(`${api}/clients/route.ts`),
+    /const limit = limitRefusal\(error\);\s*if \(limit\) return \(await officeScopeRefusal\([^\n]+, "clients", scope\.firmId\)\)\s*\?\? NextResponse\.json\(limitRefusalBody\(limit\), \{ status: limit\.status \}\);/);
+  const helper = code("src/lib/auth/assertOfficePlan.ts");
+  assert.match(helper, /officeGateDecision\(await supabase\.rpc\("my_office_scope_locked", \{ p_firm: firmId \}\)\)/);
+  assert.match(helper, /return caseId \? officeRefusalUnlessMarketCase\(locked, supabase, user\.id, \[caseId\]\) : locked;/);
 });
 
 test("the upload screen asks for the 1 GB check and maps the trigger's token", () => {

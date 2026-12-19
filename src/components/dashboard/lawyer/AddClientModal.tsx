@@ -14,6 +14,7 @@ import { checkSaudiPhone, checkOptionalEmail, FORMAT_ONLY_NOTE } from "@/lib/ser
 import { FLAG_CONFIG } from "@/constants/lawyerClientsData";
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
 import { useWorkSpace } from "@/hooks/useWorkSpace";
+import SpaceLockGate from "@/components/limits/SpaceLockGate";
 import type { WorkSpace } from "@/lib/nav/workSpace";
 import DualDatePicker from "@/components/ui/DualDatePicker";
 import {
@@ -116,7 +117,16 @@ function step0Issue(
 // must never let a lawyer attach one to a new client.
 const OFFERABLE_FLAGS = CLIENT_FLAGS.filter(f => f !== "corporate");
 
-export default function AddClientModal({ isDark, onClose, onCreated, space }: {
+/** The form opens only in a space his plan reaches. */
+export default function AddClientModal(props: Parameters<typeof AddClientForm>[0]) {
+  return (
+    <SpaceLockGate space={props.space} what="client" isDark={props.isDark} onClose={props.onClose}>
+      <AddClientForm {...props} />
+    </SpaceLockGate>
+  );
+}
+
+function AddClientForm({ isDark, onClose, onCreated, space }: {
   /** The space the card is filed in; absent = the dashboard this page belongs to (useWorkSpace). */
   space?: WorkSpace;
   isDark: boolean;

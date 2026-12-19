@@ -27,6 +27,8 @@ import { saudiCalendarDate } from "@/lib/services/enactmentCountdown";
 import TestAccountBadge from "@/components/ui/TestAccountBadge";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OfficeLockedAction, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { SpaceLockChip } from "@/components/limits/SpaceLockGate";
+import { useSpaceLock } from "@/hooks/useSpaceLock";
 import { officeControlState } from "@/lib/auth/officeControls";
 import { NEZAMY_SERVICE_PATH_AR, WALK_IN_BOOKING_LOCKED_AR, convertLocked } from "@/lib/consultations/consultationOfficeLocks";
 
@@ -245,6 +247,7 @@ export default function ConsultationsPage() {
   const [showBooking, setShowBooking] = useState(bookParam === "1");
   // Owner v9, rule ح١: booking a walk-in client is an office tool — said from the start.
   const officeGate = useOfficeGateFor("office");
+  const personalLock = useSpaceLock("personal"); // R30 Q17: his own plan, not his office's
   const bookingControl = officeControlState(officeGate);
   const lockAudience = officeLockAudienceOf(user.userType);
   const [tab, setTab] = useState<TabKey>("all");
@@ -343,6 +346,7 @@ export default function ConsultationsPage() {
             onClick={() => setShowBooking(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors">
             <Plus size={15} weight="bold" /> استشارة جديدة
+            <SpaceLockChip space="personal" />
           </motion.button>
           ) : null}
         </div>
@@ -460,7 +464,7 @@ export default function ConsultationsPage() {
         )}
         {listState === "ready" && rows.map((c) => (
           <ConsultCard key={c.id} c={c} isDark={isDark} card={card}
-            convertLock={convertLocked(officeGate.locked, c, user.userId)
+            convertLock={convertLocked(officeGate.locked, c, user.userId, personalLock.state === "locked")
               ? <OfficeLockedAction label="تحويل لقضية" plan={lockAudience} className="flex items-center gap-1 rounded-lg border border-amber-400/30 px-2.5 py-1.5 text-[11px] font-bold text-amber-600 hover:bg-amber-400/10 dark:text-amber-400" />
               : null}
             onAction={(action) => setActionTarget({ consultation: c, action })} />

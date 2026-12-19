@@ -27,6 +27,7 @@ import { useWorkSpace } from "@/hooks/useWorkSpace";
 import { cardInSpace, type WorkSpace } from "@/lib/nav/workSpace";
 import SpaceNoteLine from "../SpaceNoteLine";
 import { bookingDateError } from "../../consultations/_bookingDate";
+import SpaceLockGate from "@/components/limits/SpaceLockGate";
 
 // ─── Booking modal config ──────────────────────────────────────────────────
 
@@ -64,7 +65,16 @@ export const MODE_CHIP_CLS: Record<ConsultationMode, string> = {
 
 // ─── Booking Modal ──────────────────────────────────────────────────────────
 
-export default function BookingModal({ space, isDark, onClose, lawyerUserId, sessionLoading = false }: {
+/** The form opens only in a space his plan reaches. */
+export default function BookingModal(props: Parameters<typeof BookingForm>[0]) {
+  return (
+    <SpaceLockGate space={props.space} what="consultation" isDark={props.isDark} onClose={props.onClose}>
+      <BookingForm {...props} />
+    </SpaceLockGate>
+  );
+}
+
+function BookingForm({ space, isDark, onClose, lawyerUserId, sessionLoading = false }: {
   /**
    * Whose consultation this is (owner v10, 19 Dec 2026, R30 Q17): "firm" from
    * the firm's consultations page, "personal" from the member's own. Required:

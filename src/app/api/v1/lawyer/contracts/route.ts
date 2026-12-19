@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
@@ -364,6 +364,9 @@ export async function POST(request: NextRequest) {
       if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
       firmId = scope.firmId;
     }
+    // No exemption for a platform client's case: the contracts are the plan's, as for a lawyer in no firm.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "contracts", firmId);
+    if (closed) return closed;
 
     const { data, error } = await supabase
       .from("contracts")

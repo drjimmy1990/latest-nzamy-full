@@ -18,6 +18,7 @@ import {
 } from "@/lib/services/consultationSchedule";
 import DualDatePicker from "@/components/ui/DualDatePicker";
 import { toArabicDigits } from "@/lib/services/arabicCount";
+import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
 import {
   CONSULTATION_MODES,
   CONSULTATION_MODE_AR,
@@ -152,6 +153,9 @@ export default function ConsultationActionModal({ consultation, action, isDark, 
 
   // ── convert ──
   const [convertTitle, setConvertTitle] = useState(`قضية من استشارة: ${consultation.title}`);
+  // The case was made without the client's card: said before the dialog closes.
+  const [converted, setConverted] = useState<{ updated: LawyerConsultation; caseRequestId: string; note: string } | null>(null);
+  const close = () => (converted ? onDone(converted.updated, { caseRequestId: converted.caseRequestId }) : onClose());
 
   useEffect(() => { setOverlapWarning(null); }, [scheduledDate, scheduledTime, duration]);
 
@@ -287,9 +291,13 @@ export default function ConsultationActionModal({ consultation, action, isDark, 
         const updated = await deliverConsultationOpinion(consultation.id, opinionText.trim());
         onDone(updated);
       } else if (action === "convert") {
-        const { consultation: updated, caseRequestId } = await convertConsultationToCase(consultation.id, {
+        const { consultation: updated, caseRequestId, clientCardNote } = await convertConsultationToCase(consultation.id, {
           title: convertTitle.trim(),
         });
+        if (clientCardNote) {
+          setConverted({ updated, caseRequestId, note: clientCardNote });
+          return;
+        }
         onDone(updated, { caseRequestId });
       }
     } catch (err) {
@@ -310,13 +318,13 @@ export default function ConsultationActionModal({ consultation, action, isDark, 
   const isDestructive = action === "cancel";
   const showFooterButton =
     (action !== "opinion" || !opinionAlreadyDelivered) &&
-    (action !== "convert" || !alreadyConverted);
+    (action !== "convert" || (!alreadyConverted && !converted));
 
   return (
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) close(); }}
     >
       <motion.div
         initial={{ scale: 0.95, opacity: 0, y: 10 }}
@@ -327,7 +335,7 @@ export default function ConsultationActionModal({ consultation, action, isDark, 
       >
         <div className="flex items-center justify-between mb-5">
           <h3 className={`text-[16px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>{title}</h3>
-          <button onClick={onClose} className={`flex h-7 w-7 items-center justify-center rounded-full ${isDark ? "bg-white/[0.07] text-zinc-400 hover:text-white" : "bg-zinc-100 text-zinc-500 hover:text-black"}`}>
+          <button onClick={close} className={`flex h-7 w-7 items-center justify-center rounded-full ${isDark ? "bg-white/[0.07] text-zinc-400 hover:text-white" : "bg-zinc-100 text-zinc-500 hover:text-black"}`}>
             <X size={16} />
           </button>
         </div>
@@ -439,7 +447,15 @@ export default function ConsultationActionModal({ consultation, action, isDark, 
           )}
 
           {action === "convert" && (
-            alreadyConverted ? (
+            converted ? (
+              <div role="status" className="space-y-3">
+                <p className={`text-[13px] leading-6 ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{converted.note}</p>
+                <LimitRefusalLink message={converted.note} className="text-[12px] text-royal" />
+                <button type="button" onClick={close} className="w-full rounded-xl bg-[#0B3D2E] py-2.5 text-[13px] font-bold text-[#C8A762] hover:bg-[#092e22]">
+                  حسناً
+                </button>
+              </div>
+            ) : alreadyConverted ? (
               <div className="space-y-2">
                 <p className={`text-[12px] ${isDark ? "text-zinc-400" : "text-slate-600"}`}>حُوِّلت هذه الاستشارة إلى قضية بالفعل.</p>
                 <Link href={`${basePath}/cases/${consultation.convertedCaseRequestId}`} className="inline-block text-[12px] font-bold text-royal hover:underline">

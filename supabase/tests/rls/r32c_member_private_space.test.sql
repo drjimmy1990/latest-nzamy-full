@@ -134,6 +134,14 @@ select t.eq('the firm account moves the office''s hearing onto such a case', t.o
   || t.one('O', $$update public.hearings set case_request_id = 'case-mkt-o' where title = 'تُنقل' returning firm_id::text$$), '1' || t.f()::text);
 select t.eq('… a member does not', t.rows('L', $$update public.hearings set case_request_id = 'case-mkt-l' where title = 'جلسة تُنقل'$$), 'ERR 42501');
 
+-- ── 2d. the question the routes and the forms ask before anything is written
+-- (the office pays here; none of its members has a plan of his own)
+select t.eq(p || ': his own space is closed', t.one(p, 'select public.my_office_scope_locked()::text'), 'true') from unnest(array['L','M','PM','T','S']) p;
+select t.eq(p || ': the office''s is open', t.one(p, format('select public.my_office_scope_locked(%L)::text', t.f())), 'false') from unnest(array['L','M','PM','T','S']) p;
+select t.eq('the firm account has one space', t.one('O', 'select public.my_office_scope_locked()::text') || t.one('O', format('select public.my_office_scope_locked(%L)::text', t.f())), 'falsefalse');
+select t.eq('a lawyer of another office is told nothing of this one', t.one('X', format('select public.my_office_scope_locked(%L)::text', t.f())), 'true');
+select t.eq('a client and the platform''s staff are not asked for a plan', t.one('C', 'select public.my_office_scope_locked()::text') || t.one('A', format('select public.my_office_scope_locked(%L)::text', t.f())), 'falsefalse');
+
 -- ── 3. nobody opens it to the office ────────────────────────────────────────
 select t.eq('the firm account adds itself to no private case', t.rows('O', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('case-own', t.u('O'), t.f(), t.u('O'))$$), 'ERR 42501');
 select t.eq('the managing partner adds himself to no private case', t.rows('PM', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('case-own', t.u('PM'), t.f(), t.u('PM'))$$), 'ERR 42501');

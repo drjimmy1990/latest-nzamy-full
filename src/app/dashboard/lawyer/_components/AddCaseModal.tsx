@@ -16,6 +16,7 @@ import CourtPicker from "./CourtPicker";
 import { caseSavedStatusLine, cardNamed, isAddCaseDirty } from "./addCaseForm";
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
 import SpaceNoteLine from "./SpaceNoteLine";
+import SpaceLockGate from "@/components/limits/SpaceLockGate";
 
 interface Props {
   onClose: () => void;
@@ -45,7 +46,16 @@ interface Props {
 
 type Priority = "critical" | "high" | "normal";
 
-export default function AddCaseModal({ onClose, isDark, user, space }: Props) {
+/** The form opens only in a space his plan reaches. */
+export default function AddCaseModal(props: Props) {
+  return (
+    <SpaceLockGate space={props.space} what="case" isDark={props.isDark} onClose={props.onClose}>
+      <AddCaseForm {...props} />
+    </SpaceLockGate>
+  );
+}
+
+function AddCaseForm({ onClose, isDark, user, space }: Props) {
   // The case and the client card it creates go to the same space.
   const { twoSpaces, spaceScope } = useWorkSpace(space);
   const [step, setStep] = useState<1 | 2>(1);

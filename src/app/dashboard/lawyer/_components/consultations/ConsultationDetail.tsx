@@ -27,6 +27,7 @@ import ConsultationActionModal, { type ConsultationAction } from "./Consultation
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OfficeLockChip, OfficeLockedAction, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
 import { convertLocked } from "@/lib/consultations/consultationOfficeLocks";
+import { useSpaceLock } from "@/hooks/useSpaceLock";
 import { CONSULTATION_READ_ONLY_AR } from "@/lib/firm/consultationPrivacy";
 import { RequestZipDownloadButton } from "@/components/attachments/ZipDownloadButton";
 
@@ -91,6 +92,7 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
   const user = useUser();
   // A-12: the client card is a page OfficePlanGuard locks on the free side.
   const officeGate = useOfficeGateFor("office");
+  const personalLock = useSpaceLock("personal"); // R30 Q17: his own plan, not his office's
 
   // ── The consultation itself ──
   const [consultation, setConsultation] = useState<LawyerConsultation | null>(null);
@@ -296,7 +298,7 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
             <FileText size={14} /> تسليم الرأي القانوني
           </button>
         )}
-        {showConvertAction && convertLocked(officeGate.locked, consultation, user.userId) ? (
+        {showConvertAction && convertLocked(officeGate.locked, consultation, user.userId, personalLock.state === "locked") ? (
           <OfficeLockedAction label="تحويل إلى قضية" plan={officeLockAudienceOf(user.userType)} />
         ) : showConvertAction ? (
           <button onClick={() => setActiveAction("convert")} className={actionBtnCls("neutral")}>

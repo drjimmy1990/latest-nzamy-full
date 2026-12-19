@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
@@ -328,6 +328,9 @@ export async function POST(request: NextRequest) {
     const rowFirm = await resolveCaseRowFirmId(supabase, user.id, caseFirmId);
     if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
     const firmId = rowFirm.firmId;
+    const closed = caseRequestId
+      ? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "deadlines", firmId, caseRequestId) : null;
+    if (closed) return closed;
 
     let insertRow: Record<string, unknown>;
     let computation: {

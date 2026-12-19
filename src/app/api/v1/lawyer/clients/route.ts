@@ -14,6 +14,7 @@ import { canSeeClientFees, withCardFees, withFeesVisibleTo } from "@/lib/service
 import { readCallerFirmRoles, readCardFees } from "./_feeVisibility";
 import { limitRefusal, limitRefusalBody } from "@/lib/api/dbErrorCore";
 import { firmForRecord } from "@/lib/auth/firmRecordScope";
+import { officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 
 /**
  * /api/v1/lawyer/clients — Phase 2 (خطة_البناء_الكاملة_٢٠٢٦-٠٩-٠٢.md §6).
@@ -458,7 +459,8 @@ export async function POST(request: NextRequest) {
     if (error || !data) {
       console.error("[lawyer/clients POST] insert error:", error?.message, error?.details, error?.code);
       const limit = limitRefusal(error);
-      if (limit) return NextResponse.json(limitRefusalBody(limit), { status: limit.status });
+      if (limit) return (await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "clients", scope.firmId))
+        ?? NextResponse.json(limitRefusalBody(limit), { status: limit.status });
       const { status, message } = dbErrorResponse(error);
       return NextResponse.json({ error: message }, { status });
     }

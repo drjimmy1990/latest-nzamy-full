@@ -20,7 +20,9 @@ export function convertLocked(
   officeLocked: boolean,
   c: { lawyerUserId: string | null; requesterUserId: string | null; firmId: string | null },
   userId: string | null | undefined,
+  /** Owner v10 (19 Dec 2026), R30 Q17: a member's personal space follows his own plan (useSpaceLock). */
+  personalClosed = false,
 ): boolean {
-  if (!officeLocked) return false;
+  if (!officeLocked && !(personalClosed && !c.firmId)) return false;
   return !!c.firmId || !isMarketClaimedCase({ assigned_to: c.lawyerUserId, requester_user_id: c.requesterUserId }, userId);
 }

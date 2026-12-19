@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
@@ -236,6 +236,8 @@ export async function POST(request: NextRequest) {
       firmId = scope.firmId;
       workFirmId = firmId;
     }
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "hearings", firmId, linkedCaseId);
+    if (closed) return closed;
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» adds none of these rows
     // to a case of his firm, nor one of the firm's on no case.
     const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, workFirmId);

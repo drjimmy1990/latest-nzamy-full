@@ -6,7 +6,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { cardInSpace, entityScopeFor, isOwnPrivateRow, spaceNote, workSpaceOfPath, worksInTwoSpaces } from "./workSpace.ts";
+import { cardInSpace, entityScopeFor, isOwnPrivateRow, spaceLockNote, spaceNote, workSpaceOfPath, worksInTwoSpaces } from "./workSpace.ts";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -61,6 +61,51 @@ test("spaceNote: the line says who sees the case, and where the other space is",
   assert.equal(spaceNote("personal", { userType: "lawyer", role: "trainee" }).link, null, "the trainee opens no office case");
   assert.equal(spaceNote("personal", { userType: "lawyer", role: "hr_manager" }).link, null);
   assert.equal(spaceNote("firm", { userType: "individual", role: "legal_secretary" }).link, null, "no lawyer dashboard of his own");
+});
+
+// «تتبع باقته الشخصية»: said before the form is filled, with both ways out.
+test("spaceLockNote: what closes the space, the office's page and his own plan", () => {
+  const lawyer = { userType: "lawyer", role: "lawyer" };
+  const mine = spaceLockNote("personal", lawyer, "case", true);
+  assert.match(mine.text, /مساحتك الشخصية تتبع باقتك أنت لا باقة مكتبك، وباقتك الحالية لا تشمل إضافة القضايا فيها/);
+  assert.deepEqual(mine.links, [
+    { href: "/dashboard/firm/cases", label: "افتح القضية في لوحة المكتب" },
+    { href: "/pricing", label: "اطّلع على الباقات" },
+  ]);
+  for (const [what, page] of [["consultation", "consultations"], ["client", "clients"], ["contract", "contracts"], ["hearing", "hearings"], ["task", "tasks"]] as const) {
+    assert.equal(spaceLockNote("personal", lawyer, what, true).links[0].href, `/dashboard/firm/${page}`, what);
+  }
+  // no link to a space that is closed too, or to a page where his role adds nothing
+  assert.deepEqual(spaceLockNote("personal", lawyer, "case", false).links.map((l) => l.href), ["/pricing"]);
+  assert.deepEqual(spaceLockNote("personal", { userType: "lawyer", role: "finance_manager" }, "case", true).links.map((l) => l.href), ["/pricing"]);
+  const trainee = spaceLockNote("personal", { userType: "individual", role: "trainee" }, "case", true);
+  assert.deepEqual(trainee.links, [], "a trainee adds no case, and «إدارة المكتب» is a lawyer's plan");
+  assert.match(trainee.text, /راجع إدارة مكتبك/);
+  assert.deepEqual(spaceLockNote("personal", { userType: "individual", role: "trainee" }, "hearing", true).links.map((l) => l.href), ["/dashboard/firm/hearings"]);
+  // the firm's plan ended and his own runs
+  const office = spaceLockNote("firm", lawyer, "contract", true);
+  assert.match(office.text, /باقة مكتبك الحالية لا تشمل إضافة العقود/);
+  assert.deepEqual(office.links, [{ href: "/dashboard/lawyer/contracts", label: "أضف العقد في مساحتي الشخصية" }]);
+  assert.deepEqual(spaceLockNote("firm", lawyer, "contract", false).links, []);
+});
+
+test("the forms stay closed in a space his plan does not reach, and the buttons say so", () => {
+  const gate = read("components/limits/SpaceLockGate.tsx");
+  assert.match(gate, /if \(lock\.state === "open"\) return <>\{children\}<\/>;/);
+  for (const [f, what, form] of [
+    ["app/dashboard/lawyer/_components/AddCaseModal.tsx", "case", "AddCaseForm"],
+    ["app/dashboard/lawyer/_components/consultations/BookingModal.tsx", "consultation", "BookingForm"],
+    ["components/dashboard/lawyer/AddClientModal.tsx", "client", "AddClientForm"],
+    ["app/dashboard/lawyer/_components/contracts/ContractFormModal.tsx", "contract", "ContractForm"],
+  ]) {
+    assert.match(read(f), new RegExp(`<SpaceLockGate ${what === "contract" ? "" : "space=\\{props\\.space\\} "}what="${what}" isDark=\\{props\\.isDark\\} onClose=\\{props\\.onClose\\}>\\s*<${form} \\{\\.\\.\\.props\\} />`), f);
+  }
+  // an edit of a contract he has is not an addition
+  assert.match(read("app/dashboard/lawyer/_components/contracts/ContractFormModal.tsx"), /if \(props\.initial\) return <ContractForm \{\.\.\.props\} \/>;/);
+  for (const f of ["AddHearingModal", "AddTaskModal"]) assert.match(read(`app/dashboard/lawyer/_components/${f}.tsx`), /<SpaceLockLine lock=\{spaceLock\} /, f);
+  for (const f of ["cases", "consultations", "clients", "contracts"]) assert.match(read(`app/dashboard/lawyer/${f}/page.tsx`), /<SpaceLockChip space="personal" \/>/, f);
+  const hook = read("hooks/useSpaceLock.ts");
+  assert.match(hook, /rpc\("my_office_scope_locked", \{ p_firm: firmId \}\)/);
 });
 
 test("spaceNote for a consultation", () => {

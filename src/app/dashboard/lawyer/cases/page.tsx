@@ -31,6 +31,7 @@ import type { CaseStatus, CaseType, CourtDegree, Priority, ViewMode, KanbanGroup
 import AddCaseModal from "../_components/AddCaseModal";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { SpaceLockChip } from "@/components/limits/SpaceLockGate";
 import { OFFICE_MARKET_CASES_NOTE_AR, isMarketClaimedCase } from "@/lib/auth/officePages";
 import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
 import CaseStageBar from "../_components/CaseStageBar";
@@ -858,6 +859,7 @@ export default function CasesPage() {
           <button onClick={() => setShowAddCase(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors">
             <Plus size={15} weight="bold" />قضية جديدة
+            <SpaceLockChip space="personal" />
           </button>
           )}
         </div>

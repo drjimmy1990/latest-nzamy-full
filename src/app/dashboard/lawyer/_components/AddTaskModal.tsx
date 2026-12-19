@@ -11,6 +11,8 @@ import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
 import { TASK_ASSIGNEE_LABEL_AR, assigneeOptionLabelAr } from "@/lib/services/item59Labels";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { useWorkSpace } from "@/hooks/useWorkSpace";
+import { useSpaceLock } from "@/hooks/useSpaceLock";
+import { SpaceLockLine } from "@/components/limits/SpaceLockGate";
 import type { WorkSpace } from "@/lib/nav/workSpace";
 
 interface Props {
@@ -57,6 +59,8 @@ export default function AddTaskModal({ onClose, isDark, space: givenSpace }: Pro
   // server refuses them there too (taskNeedsOfficePlan).
   const officeGate = useOfficeGateFor("office");
   const freeSide = officeGate.locked || officeGate.pending; // A-11: no colleague or case link until the gate answers
+  // R30 Q17: a private case follows his own plan; the office's cases stay open to him here.
+  const spaceLock = useSpaceLock(space);
   const showAssignee = !freeSide && (assigneeOptions?.length ?? 0) >= 1;
 
   const inputCls = `w-full rounded-xl border px-3 py-2.5 text-[13px] outline-none disabled:opacity-50 ${
@@ -172,6 +176,9 @@ export default function AddTaskModal({ onClose, isDark, space: givenSpace }: Pro
                 onChange={(id, caseTitle) => { setCaseId(id); setCaseRef(caseTitle); }}
                 isDark={isDark}
               />
+              <SpaceLockLine lock={spaceLock} what="task" isDark={isDark}>
+                {space === "personal" && "ويبقى لك هنا أن تضيف مهمة لنفسك، أو تربطها بقضية من قضايا المكتب أو بقضية وصلتك من المنصة."}
+              </SpaceLockLine>
             </div>
             )}
 

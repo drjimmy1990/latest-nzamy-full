@@ -12,7 +12,8 @@
 --        firm_id null  → his own office plan or founder seat;
 --        firm_id set   → that firm's (its owner's plan or seat, or the plan
 --                        keyed on the firm).
---      public.office_scope_capped(user, firm). Everything else stays: who is
+--      public.office_scope_capped(user, firm); a session asks it of itself with
+--      public.my_office_scope_locked(firm). Everything else stays: who is
 --      exempt (a demo account, staff, a client, a company), an account with no
 --      entitlement at all, the firm's own account, the already-counted case or
 --      card that is merely edited, the lock, the error tokens. The count is per
@@ -43,7 +44,7 @@
 --   20261126_50 / 20261206_70 (and the trigger trg_solo_lawyer_client_cap, whose
 --   column list now has firm_id); drop trigger trg_05_private_case_row on the eight
 --   tables below; drop function public.private_case_row_no_firm(),
---   public.office_scope_capped(uuid, uuid), public.firm_account_case(text, uuid)
+--   public.my_office_scope_locked(uuid), public.office_scope_capped(uuid, uuid), public.firm_account_case(text, uuid)
 --   (after client_note_scope_ok() from 20261017_41, and 20270121_31 rolled back), public.office_plan_entitled_self(uuid),
 --   public.office_plan_entitled_firm(uuid).
 -- =============================================================================
@@ -131,6 +132,25 @@ revoke all on function public.office_scope_capped(uuid, uuid) from public, anon,
 grant execute on function public.office_plan_entitled_self(uuid) to service_role;
 grant execute on function public.office_plan_entitled_firm(uuid) to service_role;
 grant execute on function public.office_scope_capped(uuid, uuid) to service_role;
+
+-- The same question for the caller, before a form is filled or a row is written:
+-- is the space it would be stored in closed to him? A firm he is not in is.
+create or replace function public.my_office_scope_locked(p_firm uuid default null)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select auth.uid() is not null
+     and (public.office_scope_capped(auth.uid(), p_firm)
+          or (p_firm is not null
+              and not exists (select 1 from public.firm_members m where m.firm_id = p_firm and m.user_id = auth.uid() and m.status = 'active')
+              and not exists (select 1 from public.firm_profiles f where f.id = p_firm and f.owner_user_id = auth.uid())
+              and not exists (select 1 from public.profiles p where p.id = auth.uid() and p.user_type = 'admin')));
+$$;
+revoke all on function public.my_office_scope_locked(uuid) from public, anon;
+grant execute on function public.my_office_scope_locked(uuid) to authenticated, service_role;
 
 -- 2) the two caps: the live bodies, asking the row's own scope.
 
