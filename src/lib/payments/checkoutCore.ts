@@ -939,7 +939,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // plus the admin-set bonus (topup_bonus_pct), frozen in the order
   // (metadata.topup) so the grant credits exactly what the buyer was shown. A
   // founder member with both a discount and a bonus gets the larger one only
-  // (founder_bonus_rule, default "higher_only"; a tie keeps the discount).
+  // (founder_bonus_rule, default "higher_only"; a tie keeps the discount);
+  // a company founder keeps both (owner v10, 19 Dec 2026, R30 Q6).
   // Owner v9 (16 Dec 2026, decision 12): a yearly subscriber's percent off the
   // pack's price, with the bonus, and never beside the founder discount
   // (readTopupTerms). Top-ups take no coupon (couponRules) and have no launch

@@ -7,8 +7,9 @@
  * each write; nothing here is a code constant:
  *   - min_topup_by_account_type   (l12, owner Q87: individual 100, every other type 500)
  *   - topup_bonus_pct             (owner v9, 16 Dec 2026: bonus % per pack — 0 / 20 / 40 / 50)
- *   - annual_topup_discount_pct   (owner v9: the yearly smart-plan subscriber's % off packs 100 / 250)
- *   - founder_bonus_rule          (l12, ١٥٢: founder discount vs bonus — the higher only by default)
+ *   - annual_topup_discount_pct   (owner v9 / v10: a yearly subscriber's % off the packs, per plan)
+ *   - founder_bonus_rule          (l12, ١٥٢: founder discount vs bonus — the higher only by default;
+ *                                  a company founder always keeps both, owner v10)
  *   - ai_draft_prices             (l12, owner N6: the legal drafter's price per kind)
  *   - founder_topup_discount_bps  (the founder's top-up discount rate, 1500 = 15 %)
  *   - founder_topup_discount_expires (how long it runs: the membership year by default)
@@ -41,13 +42,12 @@ import {
 } from "@/lib/payments/topupBonus";
 import {
   ANNUAL_TOPUP_DISCOUNT_KEY,
-  annualTopupPct,
   DEFAULT_ANNUAL_TOPUP_DISCOUNT,
   MAX_ANNUAL_TOPUP_DISCOUNT_PCT,
   parseAnnualTopupDiscount,
   type AnnualTopupDiscountMap,
 } from "@/lib/payments/annualTopupDiscount";
-import { INDIVIDUAL_TOPUP_IDS } from "@/lib/payments/individualTopup";
+import { annualAdminFields, annualAdminMap, annualAdminRows, type AnnualAdminFields } from "@/lib/payments/annualTopupAdmin";
 import { DRAFT_KIND_IDS, DRAFT_KINDS, DRAFT_PRICES_KEY, parseDraftPrices } from "@/lib/ai/draftKinds";
 import { canSaveSettings, readAdminSettings, type SettingsLoad } from "../_settingsRead";
 import { SettingsLoadFailed } from "../_SettingsLoadFailed";
@@ -104,7 +104,7 @@ export function PaymentRulesCard() {
   const [bonus, setBonus] = useState<Record<string, string>>({});
   const [bonusMode, setBonusMode] = useState<FounderBonusMode>("higher_only");
   const [annualStored, setAnnualStored] = useState<AnnualTopupDiscountMap>(DEFAULT_ANNUAL_TOPUP_DISCOUNT);
-  const [annualPct, setAnnualPct] = useState<Record<string, string>>({});
+  const [annualPct, setAnnualPct] = useState<AnnualAdminFields>({});
   const [draftPrices, setDraftPrices] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
@@ -134,7 +134,7 @@ export function PaymentRulesCard() {
         setBonusMode(parseFounderBonusMode(s[FOUNDER_BONUS_RULE_KEY]));
         const annual = parseAnnualTopupDiscount(s[ANNUAL_TOPUP_DISCOUNT_KEY]);
         setAnnualStored(annual);
-        setAnnualPct(Object.fromEntries(INDIVIDUAL_TOPUP_IDS.map((id) => [id, String(annualTopupPct(annual, "ind-ai", id))])));
+        setAnnualPct(annualAdminFields(annual));
         const prices = parseDraftPrices(s[DRAFT_PRICES_KEY]);
         setDraftPrices(Object.fromEntries(DRAFT_KIND_IDS.map((k) => [k, String(prices[k])])));
         const map = (s[MIN_TOPUP_KEY] && typeof s[MIN_TOPUP_KEY] === "object" ? s[MIN_TOPUP_KEY] : DEFAULT_MIN_TOPUP_SAR) as Record<string, unknown>;
@@ -167,6 +167,7 @@ export function PaymentRulesCard() {
     setStatus({ key, ...r });
     if (r.ok) setStored((p) => ({ ...p, [key]: true }));
     setSaving(null);
+    return r.ok;
   }
 
   const whole = (v: string): number | null => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : null);
@@ -224,18 +225,16 @@ export function PaymentRulesCard() {
   }
 
   function saveAnnualDiscount() {
-    const packs: Record<string, number> = {};
-    for (const id of INDIVIDUAL_TOPUP_IDS) {
-      const raw = annualPct[id]?.trim() ?? "";
-      const n = raw === "" ? 0 : whole(raw);
-      if (n === null || n > MAX_ANNUAL_TOPUP_DISCOUNT_PCT) {
-        setStatus({ key: ANNUAL_TOPUP_DISCOUNT_KEY, ok: false, text: `أدخل نسبة صحيحة بين 0 و${MAX_ANNUAL_TOPUP_DISCOUNT_PCT} لكل حزمة.` });
-        return;
-      }
-      packs[id] = n;
+    const value = annualAdminMap(annualStored, annualPct);
+    if (!value) {
+      setStatus({ key: ANNUAL_TOPUP_DISCOUNT_KEY, ok: false, text: `أدخل نسبة صحيحة بين 0 و${MAX_ANNUAL_TOPUP_DISCOUNT_PCT} لكل حزمة.` });
+      return;
     }
-    // another plan's percents, if one is ever added, stay as stored
-    void save(ANNUAL_TOPUP_DISCOUNT_KEY, { ...annualStored, "ind-ai": packs });
+    void save(ANNUAL_TOPUP_DISCOUNT_KEY, value).then((ok) => {
+      if (!ok) return;
+      setAnnualStored(value);
+      setAnnualPct(annualAdminFields(value));
+    });
   }
 
   function saveDraftPrices() {
@@ -342,23 +341,31 @@ export function PaymentRulesCard() {
         </section>
 
         <section className={`border-t pt-6 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
-          <p className={label}>خصم مشترك «الباقة الذكية» السنوية على حزم الشحن (٪ من السعر قبل الضريبة){notStored(ANNUAL_TOPUP_DISCOUNT_KEY)}</p>
+          <p className={label}>خصم أصحاب الاشتراكات السنوية على حزم الشحن (٪ من السعر قبل الضريبة){notStored(ANNUAL_TOPUP_DISCOUNT_KEY)}</p>
           <p className={`mt-1 ${hint}`}>
-            قرار المالك (١٦ ديسمبر ٢٠٢٦): ٥٪ على حزمة ١٠٠ و١٥٪ على حزمة ٢٥٠، مع نقاط المكافأة. لا يُجمع مع خصم المؤسس (يُطبَّق الأكبر) ولا مع كود خصم.
-            لم تُحدَّد بعد نسب لمشتركي باقات المحامين والمكاتب السنوية، فلا خصم لهم.
+            قرار المالك (١٦ و١٩ ديسمبر ٢٠٢٦): يأخذ صاحب الاشتراك السنوي الساري هذه النسبة مع نقاط المكافأة. لا يُجمع خصمان: إن كان له أكثر من اشتراك أو خصم مؤسس
+            طُبِّق الأكبر، ولا يُقبل كود خصم على الشحن. النسبة لحساب صاحب الباقة وحده، ولا تشمل حسابات أعضاء المكتب.
+            الحقول الفارغة لباقة تعني: لم تُحدَّد لها نسبة بعد، ولا خصم لها.
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {INDIVIDUAL_TOPUP_IDS.map((id) => (
-              <label key={id} className={`flex flex-col gap-1 ${hint}`}>
-                {packLabel(id)}
-                <input
-                  className={input}
-                  inputMode="numeric"
-                  value={annualPct[id] ?? ""}
-                  onChange={(e) => setAnnualPct((p) => ({ ...p, [id]: e.target.value }))}
-                  aria-label={`خصم المشترك السنوي: ${packLabel(id)}`}
-                />
-              </label>
+          <div className="mt-3 space-y-4">
+            {annualAdminRows(annualStored).map((row) => (
+              <fieldset key={row.planId}>
+                <legend className={`text-xs font-bold ${isDark ? "text-zinc-300" : "text-slate-600"}`}>{row.nameAr}</legend>
+                <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  {row.packs.map((id) => (
+                    <label key={id} className={`flex flex-col gap-1 ${hint}`}>
+                      {packLabel(id)}
+                      <input
+                        className={input}
+                        inputMode="numeric"
+                        value={annualPct[row.planId]?.[id] ?? ""}
+                        onChange={(e) => setAnnualPct((p) => ({ ...p, [row.planId]: { ...p[row.planId], [id]: e.target.value } }))}
+                        aria-label={`خصم المشترك السنوي: ${row.nameAr}، ${packLabel(id)}`}
+                      />
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
             ))}
           </div>
           <div className="mt-3">{saveButton(ANNUAL_TOPUP_DISCOUNT_KEY, saveAnnualDiscount)}</div>
@@ -369,7 +376,7 @@ export function PaymentRulesCard() {
           <p className={label}>خصم المؤسس مع النقاط الإضافية على الشحن{notStored(FOUNDER_BONUS_RULE_KEY)}</p>
           <p className={`mt-1 ${hint}`}>
             إذا اجتمع للعضو المؤسس على حزمة واحدة خصم المؤسس ونقاط إضافية: «الأعلى فقط» يعطيه الأكبر قيمةً منهما (النقطة = ريال)، وعند التساوي الخصم؛
-            و«الاثنان معاً» يعطيه كليهما.
+            و«الاثنان معاً» يعطيه كليهما. والشركة التي تحمل صفة «شركة مؤسسة» تحصل دائماً على الخصم والنقاط الإضافية معاً، أياً كان هذا الاختيار (قرار المالك ١٩ ديسمبر ٢٠٢٦).
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <label className={`flex items-center gap-2 ${hint}`}>

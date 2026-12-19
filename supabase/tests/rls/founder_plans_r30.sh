@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# founder_plans_r30.sh — proves 20270119_10 and 20270119_11 (release 30, track A:
+# founder_plans_r30.sh — proves 20270119_10 (release 30, track A:
 # the client and company founder plans) on a throw-away Postgres.
 #
 # Usage (Git Bash, repo root):  bash supabase/tests/rls/founder_plans_r30.sh
@@ -13,7 +13,7 @@
 #
 # 1. the live chain (the founder, refund and counter chains of the l14 and l21
 #    tests), under production's search_path;
-# 2. 20270119_10 twice, a third time with an EMPTY search_path, 20270119_11 twice;
+# 2. 20270119_10 twice, a third time with an EMPTY search_path;
 # 3. founder_plans_r30.test.sql (every assertion raises), the _verify_parts files;
 # 4. concurrency: 60 companies for 9 seats, then 2 sessions for 1 seat, then 40
 #    late payments for 3 free seats — pgbench, one transaction each.
@@ -105,12 +105,7 @@ echo "── 20270119_10, run 2"; run_file "$MIG"
 echo "── 20270119_10, run 3 (empty search_path)"; run_file "$MIG" "-c search_path="
 [ "$(q "select value ->> 'capacity' from public.platform_settings where key = 'founder_client_campaign'")" = 495 ] || { echo "a re-run overwrote an admin's value"; exit 1; }
 q "update public.platform_settings set value = jsonb_set(value, '{capacity}', '496') where key = 'founder_client_campaign'" >/dev/null
-q "update public.platform_settings set value = jsonb_set(value, '{ends_on}', '\"2027-01-31\"') where key = 'founder_campaign'" >/dev/null
-echo "── 20270119_11 twice"; run_file "$M/20270119_11_lawyer_founder_ends_25_jan.sql"; run_file "$M/20270119_11_lawyer_founder_ends_25_jan.sql"
-q "update public.platform_settings set value = jsonb_set(value, '{ends_on}', '\"2027-02-03\"') where key = 'founder_campaign'" >/dev/null
-run_file "$M/20270119_11_lawyer_founder_ends_25_jan.sql" >/dev/null
-[ "$(q "select value ->> 'ends_on' from public.platform_settings where key = 'founder_campaign'")" = 2027-02-03 ] || { echo "20270119_11 overwrote an admin's date"; exit 1; }
-for p in 20270119_10_client_business_founder_plans 20270119_11_lawyer_founder_ends_25_jan; do
+for p in 20270119_10_client_business_founder_plans; do
   echo "── _verify_parts/$p"; run_file "$M/_verify_parts/$p.sql" | tee "$D/verify"
   if grep -q '| f$' "$D/verify"; then [ "$NEG" = paid ] && echo "(a verify line is false, as the control expects)" || { echo "a verify line is false"; exit 1; }; fi
 done

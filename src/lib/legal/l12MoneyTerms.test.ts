@@ -15,9 +15,9 @@ const SRC = join(import.meta.dirname, "..", "..");
 const read = (p: string) => readFileSync(join(SRC, p), "utf8");
 const POINT = "النقطة = ريال سعودي واحد قبل ضريبة القيمة المضافة";
 
-test("one version for /terms and /founder-terms, later than l9's 2026-11-21", () => {
+test("the version of /terms, later than l9's 2026-11-21; /founder-terms has a later one of its own (owner v10, 19 Dec 2026)", () => {
   assert.equal(CURRENT_TERMS_VERSION, "2026-11-22");
-  assert.equal(FOUNDER_TERMS_VERSION, CURRENT_TERMS_VERSION);
+  assert.ok(FOUNDER_TERMS_VERSION > CURRENT_TERMS_VERSION);
   // Batch l20 (owner ٢٦٤): «آخر تحديث» moved to the batch's date; the version stays.
   assert.equal(TERMS_LAST_UPDATED_AR, "٣٠ نوفمبر ٢٠٢٦");
 });
@@ -34,6 +34,8 @@ test("the re-ask modal names this version's changes (not l9's clauses 14–15)",
   assert.ok(gate.includes("وأقل شحنة للفرد ١٠٠ نقطة ولغيره ٥٠٠ نقطة"));
   assert.ok(gate.includes("ما دام لم يُصرف شيء من نقاطها"));
   assert.ok(!gate.includes("وأُضيف إليها البند ١٤"));
+  // owner v10 (19 Dec 2026): a founder discount can come with the bonus points now, and /terms never spoke of it
+  assert.doesNotMatch(gate, /خصم المؤسس|founder discount/);
 });
 
 test("l12 N9 (market) rides on the same version: /terms §٦ — no commission deducted before payout; seo4 (٢٦٥ + ٢٣٤) says how the market works", () => {

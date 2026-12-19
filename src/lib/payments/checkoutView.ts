@@ -246,7 +246,7 @@ export function checkoutItemNotes(
       item.grantsPlan === "ind-ai"
         ? "الباقة الذكية لمدة سنة: ٦٠ سؤالاً و٥ عقود مبسّطة (قيد التفعيل) في سنة الاشتراك"
         : "باقة الشركات الاحترافية لمدة سنة، لخمسة مستخدمين",
-      FOUNDER_PLAN_DISCOUNT_LINE_AR,
+      item.grantsPlan === "ind-ai" ? FOUNDER_PLAN_DISCOUNT_LINE_AR : FOUNDER_BUSINESS_DISCOUNT_LINE_AR,
       FOUNDER_PLAN_FIRST_YEAR_LINE_AR,
     ];
   }
@@ -278,9 +278,12 @@ export function checkoutItemNotes(
   return [];
 }
 
-/** Owner v9 (file 10 §2–3): the founder's continuing 15 %, in the words both plans share. */
+/** Owner v9 (file 10 §2–3): the client founder's continuing 15 %. */
 export const FOUNDER_PLAN_DISCOUNT_LINE_AR =
   "خصم ١٥٪ قبل الضريبة على شحن النقاط والخدمات الإضافية التي تبيعها المنصة نفسها، ما دام اشتراكك السنوي مستمراً؛ وإن وُجد عرض عام أكبر فالأقل سعراً وحده، ولا يُجمع خصمان";
+/** Owner v10 (19 Dec 2026, R30 Q6): the company founder's 15 % comes with the pack's bonus points (topupDiscountKeepsBonus). */
+export const FOUNDER_BUSINESS_DISCOUNT_LINE_AR =
+  "خصم ١٥٪ قبل الضريبة على شحن النقاط مع نقاط المكافأة معاً، وعلى الخدمات الإضافية التي تبيعها المنصة نفسها، ما دام اشتراكك السنوي مستمراً؛ وإن وُجد عرض عام أكبر فالأقل سعراً وحده، ولا يُجمع خصمان";
 export const FOUNDER_PLAN_FIRST_YEAR_LINE_AR =
   "هذا السعر للسنة الأولى وحدها، ولا تُخصم أي دفعة تلقائياً عند انتهائها";
 

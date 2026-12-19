@@ -26,6 +26,12 @@ export interface FounderPlanCampaign {
   readonly statusEn: string;
   /** Its landing page. */
   readonly path: string;
+  /**
+   * Does the 15 % on a point pack come together with the pack's bonus points?
+   * Owner v10 (19 Dec 2026, R30 Q6): yes for the company founder. Otherwise
+   * the platform's founder_bonus_rule decides, as for the advocate founder.
+   */
+  readonly topupDiscountKeepsBonus: boolean;
 }
 
 export const FOUNDER_PLAN_CAMPAIGNS: Readonly<Record<FounderPlanCampaignId, FounderPlanCampaign>> = Object.freeze({
@@ -36,6 +42,7 @@ export const FOUNDER_PLAN_CAMPAIGNS: Readonly<Record<FounderPlanCampaignId, Foun
     statusAr: "عميل مؤسس",
     statusEn: "Founding client",
     path: "/founder/client",
+    topupDiscountKeepsBonus: false,
   }),
   "business-founder-2026": Object.freeze({
     id: "business-founder-2026",
@@ -44,6 +51,7 @@ export const FOUNDER_PLAN_CAMPAIGNS: Readonly<Record<FounderPlanCampaignId, Foun
     statusAr: "شركة مؤسسة",
     statusEn: "Founding company",
     path: "/founder/business",
+    topupDiscountKeepsBonus: true,
   }),
 });
 

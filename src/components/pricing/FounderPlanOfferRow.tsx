@@ -61,6 +61,16 @@ export function FounderPlanOfferRow({ audience, isAr, offers, nowMs }: { audienc
             </table>
             <p className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">{card.termAr}</p>
 
+            {card.scopeAr.length > 0 ? (
+              <dl className="mt-4 space-y-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                {card.scopeAr.map((part) => (
+                  <div key={part.titleAr}>
+                    <dt className="inline font-bold text-[#0B3D2E] dark:text-[#E6CD8E]">{part.titleAr}: </dt>
+                    <dd className="inline">{part.shortAr}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : null}
             <ul className="mt-4 space-y-2">
               {card.benefitsAr.map((benefit) => (
                 <li key={benefit} className="flex items-start gap-2 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">

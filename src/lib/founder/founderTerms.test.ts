@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import {
   FOUNDER_PROTECTION_ITEMS,
@@ -7,11 +8,13 @@ import {
   FOUNDER_TERMS_PENDING_NOTE,
   FOUNDER_TERMS_PUBLISHED,
   FOUNDER_TERMS_TITLE,
+  FOUNDER_TERMS_UPDATED_AR,
   FOUNDER_TERMS_VERSION,
   boldSegments,
   founderTermsText,
 } from "./founderTerms.ts";
 import { CURRENT_TERMS_VERSION } from "../legal/termsVersion.ts";
+import { decideTopupTerms, OWNER_V10_TOPUP_DISCOUNT } from "../payments/annualTopupDiscount.ts";
 
 test("the terms cannot be published while an owner placeholder is left in them", () => {
   if (FOUNDER_TERMS_PUBLISHED) {
@@ -36,10 +39,40 @@ test("item ٧ is the owner's 19-Nov refund (draft clause 7): no AI feature AND n
   assert.doesNotMatch(founderTermsText(), /خدمات الباقة/, "the published wording the owner called an urgent fix is gone");
 });
 
-test("l12: ONE new version for the batch, later than l9's published 2026-11-21, shared with /terms", () => {
-  assert.equal(FOUNDER_TERMS_VERSION, "2026-11-22");
-  assert.ok(FOUNDER_TERMS_VERSION > "2026-11-21", "never backwards");
-  assert.equal(FOUNDER_TERMS_VERSION, CURRENT_TERMS_VERSION, "/terms gained clauses 14–15 in the same version");
+test("owner v10 (19 Dec 2026, A 4.7): the founder's terms have a new version of their own; /terms did not change, so no account is asked again", () => {
+  assert.equal(FOUNDER_TERMS_VERSION, "2026-12-19");
+  assert.equal(FOUNDER_TERMS_UPDATED_AR, "19 ديسمبر 2026");
+  assert.ok(FOUNDER_TERMS_VERSION > CURRENT_TERMS_VERSION, "never backwards; raising CURRENT_TERMS_VERSION would stop every signed-in account at the consent gate");
+});
+
+test("owner v10: the point-pack rule in the terms is the rule checkout charges by", () => {
+  const rule = FOUNDER_TERMS_ITEMS.find((i) => i.id === "discount")?.paragraphs?.[1] ?? "";
+  for (const s of ["خصم **10%** من سعرها قبل الضريبة **مع** نقاطها الإضافية", "خصم **15%** **دون** النقاط الإضافية", "إذا زادت قيمة النقاط الإضافية (النقطة = ريال) على قيمة خصم 15% طُبِّق الأول، وإلا طُبِّق خصم 15% وحده", "ولو وافق على نسخة سابقة", "ولا تنقص مما كان له شيئاً"]) {
+    assert.ok(rule.includes(s), s);
+  }
+  // the same words, worked out by the code: 500 SAR, 10 % for his yearly plan, 15 % = 75 SAR against the bonus
+  const annual = { planId: "lawyer-founder-2026", pct: OWNER_V10_TOPUP_DISCOUNT["lawyer-founder-2026"]["topup-500"] };
+  const at = (bonusPct: number) => {
+    const t = decideTopupTerms({ netHalalas: 50000, points: 500, bonusPct, founderHalalas: 7500, founderMode: "higher_only", annual });
+    return [t.annual?.discountHalalas ?? 0, t.founderHalalas, t.grant.bonus_points];
+  };
+  assert.deepEqual(at(40), [5000, 0, 200], "200 points are worth more than 75 SAR → 10 % with them");
+  assert.deepEqual(at(15), [0, 7500, 0], "75 points are not worth more → 15 % without them");
+  assert.deepEqual(at(0), [0, 7500, 0], "a pack without bonus points → 15 %");
+  // «لا تنقص»: never less than the version before gave (15 %, or the bonus alone when it was worth more)
+  for (let pct = 0; pct <= 100; pct++) {
+    const [tenPct, fifteenPct, bonus] = at(pct);
+    assert.ok(tenPct + fifteenPct + bonus * 100 >= Math.max(7500, Math.floor((500 * pct) / 100) * 100), String(pct));
+  }
+});
+
+test("an order keeps the version it was accepted under, and no code asks a member which one it was", () => {
+  const dir = new URL("../../", import.meta.url);
+  const readers = (readdirSync(dir, { recursive: true }) as string[])
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+    .filter((f) => /founder_terms_version/.test(readFileSync(new URL(f.replaceAll("\\", "/"), dir), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")))
+    .map((f) => f.replaceAll("\\", "/"));
+  assert.deepEqual(readers, ["lib/payments/founderConsent.ts"], "written once at checkout; a discount, a seat or a renewal never reads it");
 });
 
 test("l9 (register 29 / 32 / 55) + l12 (Q87 / ١٥٢): the lawyer's smallest top-up is 500 (50 opens the library only), a point is one riyal before VAT; the 15 % is on top-ups AND any plan, his renewal included, while the yearly subscription is active; the larger discount only, never with a top-up bonus", () => {
@@ -61,8 +94,9 @@ test("l9 (register 29 / 32 / 55) + l12 (Q87 / ١٥٢): the lawyer's smallest top
   assert.doesNotMatch(t, /شحنات النقاط وحدها|على الشحن وحده/, "the l8 «top-ups only» wording is gone");
   const rules = FOUNDER_TERMS_ITEMS.find((i) => i.title.startsWith("١٣."));
   assert.match(rules?.paragraphs?.[0] ?? "", /أعلى خصم واحد فقط/);
-  assert.match(rules?.paragraphs?.[0] ?? "", /ولا يجتمع خصم المؤسس على شحنة النقاط مع النقاط الإضافية/, "١٥٢: the higher of the two");
-  assert.match(discount!, /ولا يجتمع على الشحنة الواحدة مع النقاط الإضافية إن وُجدت/);
+  // owner v10 (19 Dec 2026) replaces ١٥٢'s «the higher of the two»: 10 % with the bonus points, or 15 % without them
+  assert.match(discount!, /خصم \*\*10%\*\* مع نقاطها الإضافية أو \*\*15%\*\* دونها/);
+  assert.doesNotMatch(t, /بل يُطبَّق الأعلى منهما|بل يُطبَّق الأعلى قيمةً منهما/);
   assert.match(FOUNDER_TERMS_ITEMS.find((i) => i.title.startsWith("٤."))?.paragraphs?.[0] ?? "", /يُعلن قبل نهاية السنة بـ60 يوماً/);
 });
 

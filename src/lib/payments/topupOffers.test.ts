@@ -65,7 +65,7 @@ test("no setting, a zero, or no answer yet: the base points and not one word abo
 test("the yearly subscriber's discount names the plan it belongs to", () => {
   assert.deepEqual(annualOfferLines("topup-100", OFFERS, "ar"), ["خصم ٥٪ لمشترك «الباقة الذكية» السنوية"]);
   assert.deepEqual(annualOfferLines("topup-250", OFFERS, "en"), ["15% off for yearly Smart AI Self-Service subscribers"]);
-  assert.deepEqual(annualOfferLines("topup-500", OFFERS, "ar"), [], "the owner named no percent for lawyers or firms");
+  assert.deepEqual(annualOfferLines("topup-500", OFFERS, "ar"), [], "no plan of this map gets a percent off it");
 });
 
 test("the server's answer is checked: anything malformed is no answer", () => {
@@ -111,7 +111,7 @@ test("the price cards, the top-up dialog and /checkout read the live answer, not
   assert.match(cards, /const topupOffers = useTopupOffers\(\);/);
   assert.match(cards, /offerBonusPill\(plan\.id, topupOffers, lang\)/);
   assert.match(cards, /offerPointsText\(plan\.id, topupOffers, lang\)/);
-  assert.match(cards, /annualOfferLines\(plan\.id, topupOffers, lang\)/);
+  assert.match(cards, /annualOfferLines\(plan\.id, topupOffers, lang, myTopups\)/);
   // «وأقل في الحزم الأكبر» is true only while a bonus runs
   assert.match(cards, /anyTopupBonus\(topupOffers\)/);
   const modal = read("../../components/payments/TopUpModalHost.tsx");
@@ -152,9 +152,9 @@ test("the receipt of a discounted pack: the listed price, the discount by name, 
   assert.ok(model.lines[0].discount.includes("37.50"), model.lines[0].discount);
 });
 
-test("the admin's field: the two packs of the smart plan, without dropping another plan's percents; the cancelled-table note is gone", () => {
+test("the admin's field edits every plan of the map (annualTopupAdmin.test.ts); the cancelled-table note is gone", () => {
   const card = read("../../app/dashboard/admin/settings/_components/PaymentRulesCard.tsx");
   assert.match(card, /ANNUAL_TOPUP_DISCOUNT_KEY/);
-  assert.match(card, /\{ \.\.\.annualStored, "ind-ai": packs \}/);
+  assert.match(card, /annualAdminMap\(annualStored, annualPct\)/);
   assert.doesNotMatch(card, /أُلغي جدول الشحن الحملي|حتى يعتمد المالك جدولاً بديلاً/);
 });

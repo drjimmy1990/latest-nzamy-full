@@ -29,7 +29,9 @@ import { signedInCta } from "@/lib/pricing/cardCta";
 import { readRequestCoupon, requestFiledAr } from "@/lib/payments/manualRequest";
 import { TOPUP_PACKS_ANCHOR } from "@/lib/payments/topUpLinks";
 import { useLaunchPrices } from "@/hooks/useLaunchPrices";
+import { useMyTopupOffers } from "@/hooks/useMyTopupOffers";
 import { useTopupOffers } from "@/hooks/useTopupOffers";
+import type { MyTopupOffers } from "@/lib/payments/myTopupOffers";
 import { annualOfferLines, anyTopupBonus, offerBonusPill, offerPointsText, type TopupOffers } from "@/lib/payments/topupOffers";
 import { topupPointsTextById } from "@/lib/pricing/priceBook";
 import { audienceTabsView, lawyersTabLinks, type LawyersTabLink } from "@/lib/pricing/audienceForUserType";
@@ -39,13 +41,15 @@ import { audienceTabsView, lawyersTabLinks, type LawyersTabLink } from "@/lib/pr
  * null until GET /api/v1/pricing/launch answers, so a server-rendered card
  * never carries one), whether the viewer is signed in (UX14), and the point
  * packs' live bonus and yearly-subscriber discount (owner v9, 16 Dec 2026 —
- * null until GET /api/v1/pricing/topup-offers answers: no bonus shown).
+ * null until GET /api/v1/pricing/topup-offers answers: no bonus shown), and
+ * the viewer's own discount on them (owner v10, useMyTopupOffers).
  */
-const CardContext = createContext<{ launch: LaunchPriceMap | null; signedIn: boolean; vatRegistered: boolean | null; topupOffers: TopupOffers | null }>({
+const CardContext = createContext<{ launch: LaunchPriceMap | null; signedIn: boolean; vatRegistered: boolean | null; topupOffers: TopupOffers | null; myTopups: MyTopupOffers | null | "loading" }>({
   launch: null,
   signedIn: false,
   vatRegistered: null,
   topupOffers: null,
+  myTopups: "loading",
 });
 
 interface PricingCardsProps {
@@ -110,7 +114,7 @@ function SpotlightCard({
   // A price-book card reads the book (src/lib/pricing/cardPrice.ts); other
   // cards keep their display strings. null = not sold in this cycle.
   const shown = cardPrice(plan, billing, isAr ? "ar" : "en");
-  const { launch, signedIn, vatRegistered, topupOffers } = useContext(CardContext);
+  const { launch, signedIn, vatRegistered, topupOffers, myTopups } = useContext(CardContext);
   // Owner ٣٠٣: while the SERVER says a launch price runs, the listed price is
   // struck through beside it (cardLaunch); otherwise the listed price alone.
   const launchView = cardLaunch(plan, billing, launch, isAr ? "ar" : "en");
@@ -134,7 +138,7 @@ function SpotlightCard({
   const lang = isAr ? "ar" : "en";
   const isTopup = plan.id.startsWith("topup-");
   const bonusLabel = isTopup ? offerBonusPill(plan.id, topupOffers, lang) : plan.bonusLabel;
-  const annualLines = isTopup ? annualOfferLines(plan.id, topupOffers, lang) : [];
+  const annualLines = isTopup ? annualOfferLines(plan.id, topupOffers, lang, myTopups) : [];
   // Owner ٤٢٠: a card shown before it is sold says «قريباً» where the badge,
   // the price and the button would be.
   const soonText = isAr ? "قريباً" : "Coming soon";
@@ -690,6 +694,7 @@ export function PricingCards({ planList, billing, isAr, audience, libraryMode, l
   const payments = usePaymentsStatus();
   const launch = useLaunchPrices();
   const topupOffers = useTopupOffers();
+  const myTopups = useMyTopupOffers();
   const vatRegistered = useVatRegistered();
   const router = useRouter();
   const [toast, setToast] = useState<{ ok: boolean; msg: string } | null>(null);
@@ -754,7 +759,7 @@ export function PricingCards({ planList, billing, isAr, audience, libraryMode, l
     !sessionLoading && saleGatewayPaused(payments) && shownPlans.some((p) => checkoutHref(p.id, billing, true, true) !== null);
 
   return (
-    <CardContext.Provider value={{ launch, signedIn: !sessionLoading && isLoggedIn, vatRegistered, topupOffers }}>
+    <CardContext.Provider value={{ launch, signedIn: !sessionLoading && isLoggedIn, vatRegistered, topupOffers, myTopups }}>
     <section className="pb-16 md:pb-24">
       <div className="mx-auto max-w-[1200px] px-4">
 
