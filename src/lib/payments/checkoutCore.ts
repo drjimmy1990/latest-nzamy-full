@@ -1121,7 +1121,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
 
   // 5s (release 30). the seats' positions, under the entity's lock — or the order is closed before any intent
   if (seatMeta) {
-    const refused = await reserveSeatPositions(admin, orderId);
+    const refused = await reserveSeatPositions(admin, orderId, seatMeta.rate === "firm_bundle" ? "firm_bundle" : "ladder");
     if (refused) {
       await admin.from("payment_orders").update({ status: "cancelled" }).eq("id", orderId).eq("status", "created");
       return fail(refused.status, refused.error);
