@@ -10,6 +10,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveItem, sellableItem } from "../../lib/payments/catalog.ts";
+import { parseCheckoutQuery } from "../../lib/payments/checkoutView.ts";
 
 function codeOnly(source: string): string {
   return source
@@ -36,6 +38,16 @@ test("/checkout is a server component, per request, not indexed", () => {
   assert.doesNotMatch(pageSource, /^["']use client["']/m);
   assert.match(page, /export const dynamic = "force-dynamic"/);
   assert.match(page, /robots: \{ index: false, follow: false \}/);
+});
+
+test("/checkout opens every item its link reader accepts: the extra library seats and the welcome month are not on general sale", () => {
+  for (const [id, billing] of [["library-seats", "yearly"], ["laws-offer", "once"], ["firm-basic", "yearly"]] as const) {
+    assert.deepEqual(parseCheckoutQuery(id, billing), { ok: true, itemId: id, billing });
+    assert.ok(resolveItem(id), id);
+  }
+  assert.equal(sellableItem("library-seats"), undefined);
+  assert.match(page, /const item = resolveItem\(parsed\.itemId\)!;/);
+  assert.doesNotMatch(page, /sellableItem/);
 });
 
 test("/checkout: a guest goes to /login?next=<this page>; the gateway and the audience are checked first", () => {

@@ -32,7 +32,7 @@ import {
 import { freeCodeNoteFromDecision, libraryTrialNoteFor, type FreeActivationNote } from "@/lib/payments/freeActivationNote";
 import { readWelcomeOfferFacts } from "@/lib/campaigns/campaignLadderServer";
 import { readConsultantStanding } from "@/lib/auth/consultantScopeServer";
-import { buyerAllowed, formatHalalas, quote, quoteLawsOffer, resolveItem, sellableItem, vatPercentFor } from "@/lib/payments/catalog";
+import { buyerAllowed, formatHalalas, quote, quoteLawsOffer, resolveItem, vatPercentFor } from "@/lib/payments/catalog";
 import { LAWS_OFFER_ITEM_ID, isPaidStage, type LawsOfferPaidStage } from "@/lib/campaigns/lawsOfferStage";
 import { LAWS_OFFER_FREE_NOW_AR, LAWS_OFFER_UNAVAILABLE_AR, lawsOfferGateForDisplay, lawsOfferGateRefusal } from "@/lib/campaigns/lawsOfferCheckout";
 import { readLawsOfferGate } from "@/lib/campaigns/lawsOfferServer";
@@ -167,9 +167,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   const parsed = parseCheckoutQuery(sp.item, sp.billing);
   if (!parsed.ok) return <Notice title={parsed.notForSale ? NOT_FOR_SALE_AR : UNKNOWN_ITEM_AR} />;
 
-  // parseCheckoutQuery accepted only an item on sale — or (l28 Track O) the paid welcome month, gated below
+  // parseCheckoutQuery accepted only an item on sale, the paid welcome month (gated below) or the extra library seats
   const isLawsOffer = parsed.itemId === LAWS_OFFER_ITEM_ID;
-  const item = (isLawsOffer ? resolveItem(parsed.itemId) : sellableItem(parsed.itemId))!;
+  const item = resolveItem(parsed.itemId)!;
   // l20 (LAWYER30 v3.4): `&coupon=` pre-fills the code box and applies it once
   // (the one-click link of the free month, libraryTrialCheckoutHref); kept
   // through the sign-in redirect. Only a well-formed code is read. v3 §8
