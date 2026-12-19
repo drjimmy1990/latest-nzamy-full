@@ -295,7 +295,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // release 29 E5 (owner v9, decision 5): lifting a permanent ban. The database
   // function writes the audit row itself (account_ban_lift, 20270117_50).
   { file: "account-bans/[id]/lift/route.ts", method: "POST", action: "users.delete", logs: 0 },
-  { file: "team-controls/route.ts", method: "POST", action: "staff.manage", logs: 1 },
+  // release 32: preparing an account, and the lift that follows «فك الإيقاف وتوثيق الجوال معًا»
+  { file: "team-controls/route.ts", method: "POST", action: "staff.manage", logs: 2 },
   { file: "teams/route.ts", method: "POST", action: "staff.manage", logs: 1 },
   { file: "subscriptions/route.ts", method: "POST", action: "subscriptions.write", logs: 1 },
   { file: "subscriptions/[id]/route.ts", method: "PATCH", action: "subscriptions.write", logs: 1 },

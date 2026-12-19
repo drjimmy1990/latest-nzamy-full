@@ -1,7 +1,18 @@
 import { applyLicenceBenefits, checkLicenceOverride } from "@/lib/admin/licenceOverrideServer";
 import { requireStaff } from "@/lib/access-control";
+import { readAccountBanWith } from "@/lib/accountDeletion/accountBanServer";
+import {
+  RESTORE_ACCESS_FAILED_AR,
+  RESTORE_BAN_UNKNOWN_AR,
+  finishRestoreWith,
+  restoreDoneAr,
+} from "@/lib/accountSuspension/restoreSuspended";
+import { sendSuspensionMail } from "@/lib/accountSuspension/suspensionMail";
 import { isUuid } from "@/lib/admin/viewAsCore";
+import { BANNED_NO_RESTORE_AR } from "@/lib/auth/accountBan";
 import { logAdminAction } from "@/lib/auth/adminAudit";
+import { suspensionLiftedEmailAr } from "@/lib/auth/suspensionTerms";
+import { revokeLibraryDevice } from "@/lib/library/deviceLimitServer";
 import { parseControl, readNewMember, members } from "@/lib/admin/teamControl";
 import { realEmailOrNull } from "@/lib/auth/noEmail";
 import { noStore } from "@/lib/auth/staffMfaRoute";
@@ -104,6 +115,13 @@ export async function POST(request: Request) {
     const refusal = await checkLicenceOverride(db, userId, parsed.payload.value ?? "");
     if (refusal) return noStore({ error: refusal.error }, refusal.status);
   }
+  const restore = parsed.payload.op === "restore_phone";
+  if (restore) {
+    // owner v10 (19 Dec 2026): a permanent ban is never opened from here; 20270121_41 refuses it too
+    const ban = await readAccountBanWith(db, userId);
+    if (ban === "banned") return noStore({ error: BANNED_NO_RESTORE_AR }, 409);
+    if (ban === "unknown") return noStore({ error: RESTORE_BAN_UNKNOWN_AR }, 503);
+  }
   const { data, error } = await db.rpc("team_control_change", {
     p_actor: gate.userId,
     p_user: body.id,
@@ -116,6 +134,36 @@ export async function POST(request: Request) {
   if (licence) {
     const message = await applyLicenceBenefits(db, gate.userId, userId);
     return noStore({ ok: true, message });
+  }
+  if (restore) {
+    // the SQL verified the mobile and cleared the sign-in ban; the rest of the suspension ends here
+    const nowIso = new Date().toISOString();
+    const restored = await finishRestoreWith(
+      db,
+      { userId, actorId: gate.userId, nowIso },
+      {
+        resetDevices: async () => (await revokeLibraryDevice(userId, {}, "admin_reset", gate.userId)).ok,
+        sendNotice: (extended) =>
+          sendSuspensionMail(db, {
+            userId,
+            mail: suspensionLiftedEmailAr({ automatic: false, extended }),
+            tag: "account_unsuspended",
+            idempotencyKey: `account-unsuspended-${userId}-${nowIso.slice(0, 16)}`,
+            withAppealLink: false,
+          }),
+      },
+    );
+    if (!restored.ok) console.error("[admin/team-controls] finishing the restore failed:", restored.error);
+    await logAdminAction({
+      actorId: gate.userId,
+      action: restored.ok ? "user_unsuspended" : "user_unsuspension_failed",
+      targetType: "profile",
+      targetId: userId,
+      after: restored.after,
+      metadata: { reason: parsed.reason, via: "team_restore_phone", not_done: restored.notDone },
+    });
+    if (!restored.ok) return noStore({ error: RESTORE_ACCESS_FAILED_AR }, 500);
+    return noStore({ ok: true, message: restoreDoneAr(restored.notDone) });
   }
   return noStore({ ok: true });
 }

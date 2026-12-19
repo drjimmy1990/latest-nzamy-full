@@ -71,6 +71,19 @@ export async function openAccountBanWith(admin: SupabaseClient, userId: string):
   return data !== null;
 }
 
+/**
+ * Release 32 (owner v10, 19 Dec 2026): the same question where «unknown» must stop the
+ * order — «فك الإيقاف وتوثيق الجوال معًا» never opens a permanently banned account, so
+ * a failed read is not «no ban». Before 20270117_50 there is no table and no ban.
+ */
+export async function readAccountBanWith(admin: SupabaseClient, userId: string): Promise<"banned" | "none" | "unknown"> {
+  const { data, error } = await admin.from("account_bans").select("id").eq("account_id", userId).is("lifted_at", null).maybeSingle();
+  if (!error) return data === null ? "none" : "banned";
+  if (isMissingAccountDeletionSchema(error.code)) return "none";
+  console.error("[accountBan] reading the open ban failed:", error.code, error.message);
+  return "unknown";
+}
+
 /** The list's cap; `total` says when there are more. */
 export const ACCOUNT_BANS_LIMIT = 200;
 
