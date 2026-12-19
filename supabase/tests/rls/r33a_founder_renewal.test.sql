@@ -1,0 +1,99 @@
+-- r33a_founder_renewal.test.sql — the assertions of r33a_founder_renewal.sh (20270122_10).
+-- Every check RAISES on failure.
+\set ON_ERROR_STOP 1
+
+create or replace function public.r33_is(p_label text, p_got text, p_want text) returns void language plpgsql as $$
+begin if p_got is distinct from p_want then raise exception '% FAIL: got %, expected %', p_label, p_got, p_want; end if; end $$;
+create or replace function public.r33_user(p_type text) returns uuid language plpgsql as $$
+declare v uuid := gen_random_uuid();
+begin
+  insert into auth.users (id) values (v);
+  insert into public.profiles (id, user_type, display_name) values (v, p_type, 'r33');
+  return v;
+end $$;
+-- a founder (given by the super admin) whose paid year ends in p_days days
+create or replace function public.r33_founder(p_type text, p_campaign text, p_days int) returns uuid language plpgsql as $$
+declare u uuid := public.r33_user(p_type); r jsonb; v_end timestamptz := now() + make_interval(days => p_days);
+begin
+  r := public.founder_manual_grant('00000000-0000-0000-0000-00000000f001', u, p_campaign, 'r33 test founder grant');
+  if r ->> 'state' <> 'granted' then raise exception 'setup: manual grant answered %', r; end if;
+  update public.founder_seats set ends_at = v_end where id = (r ->> 'seat_id')::uuid;
+  update public.subscriptions set current_period_start = v_end - interval '12 months', current_period_end = v_end
+   where id = (r ->> 'subscription_id')::uuid;
+  return u;
+end $$;
+create or replace function public.r33_day(p int) returns date language sql as $$ select (now() at time zone 'Asia/Riyadh')::date + p $$;
+create or replace function public.r33_renew(p_user uuid, p_amount int, p_ref text, p_date date, p_actor uuid default '00000000-0000-0000-0000-00000000f001') returns text language sql as $$
+  select public.founder_bank_renewal(p_actor, p_user, p_amount, p_ref, p_date, 'r33') ->> 'state' $$;
+
+-- the two plans the campaigns sell carry a yearly price (the chain may not have ind-ai)
+insert into public.subscription_plans (id, tier, audience, name_ar, name_en, price_monthly, price_yearly, sort_order, active, features, limits)
+values ('ind-ai', 'ai', 'individual', 'الباقة الذكية', 'Smart', 29, 365, 1, true, '[]', '{}')
+on conflict (id) do update set price_yearly = 365;
+update public.platform_settings set value = value || '{"capacity": 400}'::jsonb where key in ('founder_client_campaign', 'founder_business_campaign');
+
+do $$
+declare
+  u uuid := public.r33_founder('corporate', 'business-founder-2026', 20);
+  seat uuid; ends0 timestamptz; ends1 timestamptz; o uuid; n int; price int := 24988 * 115;
+begin
+  select id, ends_at into seat, ends0 from public.founder_seats where user_id = u and status = 'active';
+  -- R1 only the super admin
+  perform public.r33_is('R1 a non-staff actor', public.r33_renew(u, price, 'TR-0001', public.r33_day(0), u), 'not_authorized');
+  -- R2 not a founder
+  perform public.r33_is('R2 not a founder', public.r33_renew(public.r33_user('corporate'), price, 'TR-0002', public.r33_day(0)), 'not_founder');
+  -- R3 a date in the future
+  perform public.r33_is('R3 future date', public.r33_renew(u, price, 'TR-0003', public.r33_day(1)), 'future_date');
+  -- R4 below the plan's yearly price with VAT
+  perform public.r33_is('R4 below the price', public.r33_renew(u, price - 1, 'TR-0004', public.r33_day(0)), 'below_price');
+  -- R5 recorded: next year from the end, paid order, seat moved, audit row
+  perform public.r33_is('R5 recorded', public.r33_renew(u, price, ' tr-0005 ', public.r33_day(0)), 'recorded');
+  select ends_at into ends1 from public.founder_seats where id = seat;
+  perform public.r33_is('R5 seat end moved a year', (ends1 = ends0 + interval '12 months')::text, 'true');
+  select id into o from public.payment_orders where source = 'bank_transfer' and user_id = u;
+  perform public.r33_is('R5 order', (select status || ' ' || kind || ' ' || item_id || ' ' || total_halalas || ' ' || (net_halalas + vat_halalas) || ' ' || live || ' ' || (fulfilled_at is not null) || ' ' || (metadata ->> 'bank_reference') from public.payment_orders where id = o),
+    'paid plan biz-sm-pro ' || price || ' ' || price || ' true true TR-0005');
+  perform public.r33_is('R5 plan row', (select tier || ' ' || billing_cycle || ' ' || status || ' ' || (current_period_start = ends0) from public.subscriptions where metadata ->> 'order_id' = o::text), 'pro yearly active true');
+  perform public.r33_is('R5 audit', (select count(*)::text from public.admin_audit_events where action = 'founder_bank_renewal_recorded' and target_id = u::text), '1');
+  -- R6 the same call again changes nothing (reference normalised the same way)
+  perform public.r33_is('R6 repeat', public.r33_renew(u, price, 'TR-0005', public.r33_day(0)), 'already');
+  select count(*) into n from public.payment_orders where source = 'bank_transfer' and user_id = u;
+  perform public.r33_is('R6 one order', n::text, '1');
+  perform public.r33_is('R6 end unchanged', ((select ends_at from public.founder_seats where id = seat) = ends1)::text, 'true');
+  -- R7 a used reference with anything else is refused
+  perform public.r33_is('R7 used reference', public.r33_renew(u, price + 100, 'TR-0005', public.r33_day(0)), 'reference_used');
+  perform public.r33_is('R7 used by another founder', public.r33_renew(public.r33_founder('corporate', 'business-founder-2026', 10), price, 'TR-0005', public.r33_day(0)), 'reference_used');
+  -- R8 now the end is a year away: more than 60 days early
+  perform public.r33_is('R8 too early', public.r33_renew(u, price, 'TR-0008', public.r33_day(0)), 'too_early');
+  raise notice 'R1-R8 PASS: company founder renewal recorded once, refused otherwise';
+end $$;
+
+do $$
+declare u uuid; v uuid; w uuid;
+begin
+  -- R9 61 days before the end is too early, 60 is accepted (client founder: ind-ai 365)
+  u := public.r33_founder('individual', 'client-founder-2026', 61);
+  perform public.r33_is('R9 61 days early', public.r33_renew(u, 365 * 115, 'TR-0009', public.r33_day(0)), 'too_early');
+  v := public.r33_founder('individual', 'client-founder-2026', 60);
+  perform public.r33_is('R9 60 days early', public.r33_renew(v, 365 * 115, 'TR-0009B', public.r33_day(0)), 'recorded');
+  -- R10 inside the grace after the end: recorded, the year starts today
+  v := public.r33_founder('individual', 'client-founder-2026', -3);
+  perform public.r33_is('R10 in the grace', public.r33_renew(v, 365 * 115, 'TR-0010', public.r33_day(0)), 'recorded');
+  perform public.r33_is('R10 still active', (select status from public.founder_seats where user_id = v), 'active');
+  -- R11 past the grace: the status ended, nothing written
+  w := public.r33_founder('individual', 'client-founder-2026', -10);
+  perform public.r33_is('R11 past the grace', public.r33_renew(w, 365 * 115, 'TR-0011', public.r33_day(-9)), 'lapsed');
+  perform public.r33_is('R11 no order', (select count(*)::text from public.payment_orders where user_id = w and source = 'bank_transfer'), '0');
+  -- R12 a lawyer founder (the lawyer campaign) is not a client / company founder
+  perform public.r33_is('R12 lawyer', public.r33_renew(public.r33_user('lawyer'), 365 * 115, 'TR-0012', public.r33_day(0)), 'not_founder');
+  -- R13 a short reference
+  perform public.r33_is('R13 bad reference', public.r33_renew(u, 365 * 115, 'ab', public.r33_day(0)), 'invalid');
+  raise notice 'R9-R13 PASS: window, grace and inputs';
+end $$;
+
+-- R14 the anon / authenticated roles cannot call it
+do $$ begin
+  perform public.r33_is('R14 anon', has_function_privilege('anon', 'public.founder_bank_renewal(uuid, uuid, integer, text, date, text)', 'EXECUTE')::text, 'false');
+  perform public.r33_is('R14 authenticated', has_function_privilege('authenticated', 'public.founder_bank_renewal(uuid, uuid, integer, text, date, text)', 'EXECUTE')::text, 'false');
+  raise notice 'R14 PASS: service role only';
+end $$;
