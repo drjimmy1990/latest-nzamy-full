@@ -61,7 +61,8 @@ test("no discount of his own: a firm's member, a plain lawyer, an account withou
   assert.deepEqual(await mine({ type: "lawyer" }), {});
   assert.deepEqual(await mine({ type: "firm", sub: "lawyer-something" }), {});
   assert.deepEqual(await mine({ type: null, sub: "lawyer-pro" }), {});
-  for (const broken of ["profiles", "subscriptions", "library_access_grants", "founder_seats"]) assert.equal(await mine({ type: "lawyer", sub: "lawyer-pro", broken }), "failed", broken);
+  // «platform_settings»: the percents themselves (fix round, M3) — no percent of his own is shown on a guess
+  for (const broken of ["profiles", "subscriptions", "library_access_grants", "founder_seats", "platform_settings"]) assert.equal(await mine({ type: "lawyer", sub: "lawyer-pro", broken }), "failed", broken);
 });
 
 test("the line and the charge are one rule: every pack agrees with readTopupTerms", async () => {

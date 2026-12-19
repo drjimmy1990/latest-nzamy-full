@@ -6,7 +6,7 @@
  *
  *   platform_settings 'annual_topup_discount_pct' =
  *     {"<plan id>": {"<pack id>": whole percent off the price before VAT}}
- *   default (absent or malformed row, failed read):
+ *   default (absent or malformed row):
  *     {"ind-ai": {"topup-100": 5, "topup-250": 15}}
  *   the professionals' percents (OWNER_V10_TOPUP_DISCOUNT) are written by SQL
  *   20270121_20 and read from the setting only: no setting, no new discount.
@@ -23,8 +23,9 @@
  *     a trial or a shorter pass is not;
  *   - `lawyer-founder-2026`: his advocate-founder seat is the one the founder
  *     discount accepts (activeFounderSeat) and its paid year has not ended.
- * A read that fails answers "failed" — the caller refuses (503) rather than
- * charge a subscriber the full price (the founder discount's rule).
+ * A read that fails — of what he holds, or of the percents themselves (19 Dec
+ * 2026) — answers "failed": the caller refuses (503) rather than charge a
+ * subscriber the full price (the founder discount's rule). A screen shows no percent.
  *
  * One price discount per top-up, never two: the founder discount
  * (founderDiscount.ts) and this one are compared and the lower price wins; no
@@ -66,7 +67,7 @@ const LAWYER_FOUNDER_ID = "lawyer-founder-2026";
 /**
  * The owner's professional percents (v10, 19 Dec 2026), as SQL 20270121_20 adds
  * them to the setting (annualTopupDiscount.test.ts holds the two equal). Never
- * a fallback: while the setting is missing or unreadable nobody gets them.
+ * a fallback: while the setting is missing nobody gets them.
  */
 export const OWNER_V10_TOPUP_DISCOUNT: AnnualTopupDiscountMap = Object.freeze({
   "lawyer-pro": onProPacks(5),
@@ -118,15 +119,18 @@ export function annualTopupPct(map: AnnualTopupDiscountMap, planId: string, pack
   return packs && Object.hasOwn(packs, packId) ? packs[packId] : 0;
 }
 
-/** The stored map; a failed read is the owner's default. Never throws. */
-export async function readAnnualTopupDiscountMap(admin: SupabaseClient): Promise<AnnualTopupDiscountMap> {
+/** The stored map (the owner's default when the row is missing or malformed); "failed" when it cannot be read. Never throws. */
+export async function readAnnualTopupDiscountMap(admin: SupabaseClient): Promise<AnnualTopupDiscountMap | "failed"> {
   try {
     const { data, error } = await admin.from("platform_settings").select("value").eq("key", ANNUAL_TOPUP_DISCOUNT_KEY).maybeSingle();
-    if (error) console.error("[payments/annual-topup-discount] reading the percents failed:", error.code);
-    return parseAnnualTopupDiscount(error ? undefined : (data as { value?: unknown } | null)?.value);
+    if (error) {
+      console.error("[payments/annual-topup-discount] reading the percents failed:", error.code);
+      return "failed";
+    }
+    return parseAnnualTopupDiscount((data as { value?: unknown } | null)?.value);
   } catch (err) {
     console.error("[payments/annual-topup-discount] reading the percents threw:", err instanceof Error ? err.name : "error");
-    return DEFAULT_ANNUAL_TOPUP_DISCOUNT;
+    return "failed";
   }
 }
 
@@ -216,7 +220,7 @@ export function bestAnnual(map: AnnualTopupDiscountMap, held: readonly string[],
 
 /**
  * This buyer's discount on this pack at `now`: the largest among his yearly
- * holdings, null when he has none, "failed" when they cannot be read.
+ * holdings, null when he has none, "failed" when they or the percents cannot be read.
  */
 export async function readAnnualTopupDiscount(
   admin: SupabaseClient,
@@ -225,6 +229,7 @@ export async function readAnnualTopupDiscount(
   now: Date,
 ): Promise<{ planId: string; pct: number } | null | "failed"> {
   const map = await readAnnualTopupDiscountMap(admin);
+  if (map === "failed") return "failed";
   const held = await readYearlyHoldings(admin, userId, plansOnPack(map, packId), now);
   return held === "failed" ? "failed" : bestAnnual(map, held, packId);
 }

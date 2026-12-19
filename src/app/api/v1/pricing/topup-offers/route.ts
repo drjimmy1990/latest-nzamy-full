@@ -10,7 +10,7 @@ import type { TopupOffers } from "@/lib/payments/topupOffers";
  * Owner v9 (16 Dec 2026, decision 12): the cards, the wallet and the top-up
  * dialog say a pack's bonus and the yearly subscriber's discount from the live
  * admin settings, never from a constant. Only the two percent maps leave the
- * server. A failed read answers no bonus; checkout reads both settings again
+ * server. A failed read answers no bonus and no percent; checkout reads both settings again
  * and freezes what it finds in the order. `no-store`: the answer changes the
  * moment the admin saves, so no proxy or browser may keep it.
  */
@@ -21,7 +21,8 @@ export async function GET() {
   try {
     const db = await createServiceClient();
     const [bonus, annual] = await Promise.all([readTopupBonusMap(db), readAnnualTopupDiscountMap(db)]);
-    offers = { bonus, annual };
+    // the percents unreadable: the packs say no percent (checkout refuses the purchase rather than guess)
+    offers = { bonus, annual: annual === "failed" ? {} : annual };
   } catch {
     // nothing extra shown
   }

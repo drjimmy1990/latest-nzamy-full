@@ -78,6 +78,10 @@ test("the server's answer is checked: anything malformed is no answer", () => {
   assert.match(route, /export const dynamic = "force-dynamic";/);
   assert.match(route, /"Cache-Control": "private, no-store"/);
   assert.match(route, /readTopupBonusMap\(db\), readAnnualTopupDiscountMap\(db\)/);
+  // the percents unreadable: the bonus is still told, and no percent (fix round, M3)
+  assert.match(route, /annual: annual === "failed" \? \{\} : annual/);
+  assert.deepEqual(annualOfferLines("topup-250", { bonus: OFFERS.bonus, annual: {} }, "ar"), []);
+  assert.deepEqual(individualTopupButtons({ disabled: false, provider: "moyasar", loading: false }, true, { bonus: OFFERS.bonus, annual: {} }, true).map((b) => b.discountAr), [null, null]);
   assert.match(read("../../hooks/useTopupOffers.ts"), /useState<TopupOffers \| null>\(null\)/);
 });
 

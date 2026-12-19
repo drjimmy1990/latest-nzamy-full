@@ -158,8 +158,8 @@ test("who: an active, unexpired, YEARLY subscription of a plan the setting names
   const none = db("lawyer", { subs: "error" });
   assert.equal(await readAnnualTopupDiscount(none.client, USER, "topup-500", NOW), null);
   assert.ok(!none.log.some((q) => q.table === "subscriptions"));
-  // the setting unreadable → the owner's defaults (as the founder rate), never the full price to a subscriber
-  assert.deepEqual(await readAnnualTopupDiscount(db("individual", { subs: [YEARLY], settingsError: true }).client, USER, "topup-250", NOW), { planId: "ind-ai", pct: 15 });
+  // the percents unreadable → «failed» too (fix round, M3): the defaults know the smart plan only
+  assert.equal(await readAnnualTopupDiscount(db("individual", { subs: [YEARLY], settingsError: true }).client, USER, "topup-250", NOW), "failed");
 });
 
 // ── owner v10: the professional holders ─────────────────────────────────────
@@ -220,11 +220,12 @@ test("owner v10: who must NOT get it", async () => {
   assert.equal(await held({ subs: [YEARLY] }), null, "the individual's smart plan on a professional pack");
 });
 
-test("owner v10: before the new setting is stored, or while it cannot be read, nobody new gets a percent — and nothing breaks", async () => {
+test("owner v10: before the new setting is stored nobody new gets a percent — and nothing breaks; while it cannot be read, «failed»", async () => {
   const all = { subs: [sub("lawyer-bundle")], grants: [PASS], seats: [SEAT] };
   assert.equal(await held({ ...all, settings: {} }), null);
   assert.equal(await held({ ...all, settings: { [ANNUAL_TOPUP_DISCOUNT_KEY]: DEFAULT_ANNUAL_TOPUP_DISCOUNT } }), null);
-  assert.equal(await held({ ...all, settingsError: true }), null);
+  assert.equal(await held({ ...all, settings: { [ANNUAL_TOPUP_DISCOUNT_KEY]: "odd" } }), null, "a malformed row is the default, as before");
+  assert.equal(await held({ ...all, settingsError: true }), "failed");
   // a holding that cannot be read is «failed», never a guess; a table that is not there holds nothing
   assert.equal(await held({ subs: [sub("lawyer-pro")], grants: "XX000" }), "failed");
   assert.equal(await held({ subs: [sub("lawyer-pro")], seats: "XX000" }), "failed");
@@ -340,6 +341,22 @@ test("checkout: the subscription cannot be read → 503 before any order, never 
   assert.deepEqual(await buy(d, "topup-250", m), { status: 503, body: { error: ANNUAL_TOPUP_DISCOUNT_FAILED_AR } });
   assert.equal(orderOf(d.log), undefined);
   assert.deepEqual(m.intents, []);
+});
+
+test("checkout: the percents cannot be read → 503 before any order: a holder is never charged the full price on a guess", async () => {
+  for (const [who, opts, pack] of [["lawyer", { subs: [sub("lawyer-bundle")] }, "topup-10000"], ["lawyer", { seats: [SEAT] }, "topup-1000"], ["individual", { subs: [YEARLY] }, "topup-250"]] as const) {
+    for (const broken of ["answers an error", "throws"]) {
+      const d = db(who, { settings: LIVE, ...(opts as object) }, (q) => {
+        if (q.table !== "platform_settings" || settingKey(q) !== ANNUAL_TOPUP_DISCOUNT_KEY) return undefined;
+        if (broken === "throws") throw new Error("socket");
+        return { error: { code: "57014" } };
+      });
+      const m = moyasar();
+      assert.deepEqual(await buy(d, pack, m), { status: 503, body: { error: ANNUAL_TOPUP_DISCOUNT_FAILED_AR } }, `${pack} ${broken}`);
+      assert.equal(orderOf(d.log), undefined);
+      assert.deepEqual(m.intents, []);
+    }
+  }
 });
 
 test("checkout: no coupon on a top-up, subscriber or not — refused, nothing written", async () => {
