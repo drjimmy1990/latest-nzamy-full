@@ -341,7 +341,8 @@ async function grantPlan(
       now,
       billing: order.billing,
       tier,
-      activeRows: (activeRows as ActivePlanRow[] | null) ?? [],
+      // through unknown: the client's types cannot read a select chosen at run time
+      activeRows: (activeRows as unknown as ActivePlanRow[] | null) ?? [],
       ranks: deps.ranks,
       creditedIds: credited,
     });
