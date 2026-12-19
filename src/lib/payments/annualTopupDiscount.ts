@@ -1,22 +1,29 @@
 /**
  * annualTopupDiscount.ts — owner v9 (16 Dec 2026), decision 12 / OWN16-20
  * «النموذج المزدوج لشحن النقاط»: a yearly subscriber pays less for a point
- * pack AND keeps the pack's bonus points (topupBonus.ts).
+ * pack AND keeps the pack's bonus points (topupBonus.ts). Owner v10 (19 Dec
+ * 2026, R29 Q2 / Q3, R30 Q1) named the professionals' percents too.
  *
  *   platform_settings 'annual_topup_discount_pct' =
  *     {"<plan id>": {"<pack id>": whole percent off the price before VAT}}
  *   default (absent or malformed row, failed read):
  *     {"ind-ai": {"topup-100": 5, "topup-250": 15}}
+ *   the professionals' percents (OWNER_V10_TOPUP_DISCOUNT) are written by SQL
+ *   20270121_20 and read from the setting only: no setting, no new discount.
  *
- * The owner named percents for the individual's smart plan only. A lawyer's or
- * firm's yearly plan gets a line here the day he names them (the admin setting
- * already takes it); until then a plan not listed has no discount. {} switches
- * the discount off for everyone.
+ * A plan not listed has no discount. {} switches the discount off for everyone.
  *
- * Who: an account whose own `subscriptions` row is active, unexpired, paid
- * yearly (billing_cycle 'yearly') and of a plan the setting lists. An admin
- * gift (billing_cycle 'custom') is not a yearly subscription. A subscription
- * read that fails answers "failed" — the caller refuses (503) rather than
+ * Who (readYearlyHoldings): the account that HOLDS the yearly plan, read on
+ * the server — a firm's member buying on his own account gets none (the points
+ * are his, not the firm's; R30 Q1's default until the owner answers):
+ *   - a plan: his own `subscriptions` row is active, unexpired and paid yearly
+ *     (billing_cycle 'yearly'); an admin gift (billing_cycle 'custom') is not;
+ *   - `lib-annual`: his own running library_access_grants row of that plan
+ *     that was BOUGHT (source 'purchase'), not revoked; a named seat, a gift,
+ *     a trial or a shorter pass is not;
+ *   - `lawyer-founder-2026`: his advocate-founder seat is the one the founder
+ *     discount accepts (activeFounderSeat) and its paid year has not ended.
+ * A read that fails answers "failed" — the caller refuses (503) rather than
  * charge a subscriber the full price (the founder discount's rule).
  *
  * One price discount per top-up, never two: the founder discount
@@ -31,7 +38,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { bookEntry } from "../pricing/priceBook.ts";
-import { founderDiscountHalalas } from "./founderDiscount.ts";
+import { activeFounderSeat, founderDiscountHalalas, MISSING_CODES } from "./founderDiscount.ts";
 import {
   DEFAULT_FOUNDER_BONUS_MODE,
   founderVsBonus,
@@ -49,6 +56,24 @@ export type AnnualTopupDiscountMap = Readonly<Record<string, Readonly<Record<str
 /** The owner's percents (decision 12): the individual's yearly smart plan. */
 export const DEFAULT_ANNUAL_TOPUP_DISCOUNT: AnnualTopupDiscountMap = Object.freeze({
   "ind-ai": Object.freeze({ "topup-100": 5, "topup-250": 15 }),
+});
+const onProPacks = (pct: number) =>
+  Object.freeze({ "topup-500": pct, "topup-1000": pct, "topup-2500": pct, "topup-5000": pct, "topup-10000": pct });
+/** The yearly library pass and the advocate founder's membership: yearly holdings that are not a `subscriptions` row. */
+const YEARLY_LIBRARY_ID = "lib-annual";
+const LAWYER_FOUNDER_ID = "lawyer-founder-2026";
+/**
+ * The owner's professional percents (v10, 19 Dec 2026), as SQL 20270121_20 adds
+ * them to the setting (annualTopupDiscount.test.ts holds the two equal). Never
+ * a fallback: while the setting is missing or unreadable nobody gets them.
+ */
+export const OWNER_V10_TOPUP_DISCOUNT: AnnualTopupDiscountMap = Object.freeze({
+  "lawyer-pro": onProPacks(5),
+  "firm-basic": onProPacks(10),
+  "lawyer-bundle": onProPacks(15),
+  "firm-enterprise": onProPacks(15),
+  [YEARLY_LIBRARY_ID]: onProPacks(10),
+  [LAWYER_FOUNDER_ID]: onProPacks(10),
 });
 /** The highest percent an admin may set (a typing slip must not give the points away). */
 export const MAX_ANNUAL_TOPUP_DISCOUNT_PCT = 50;
@@ -69,7 +94,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 export function annualTopupDiscountIssue(value: unknown): string | null {
   if (!isPlainObject(value)) return `قيمة ${ANNUAL_TOPUP_DISCOUNT_KEY} يجب أن تكون كائناً من الشكل {"ind-ai": {"topup-250": نسبة مئوية}}`;
   for (const [planId, packs] of Object.entries(value)) {
-    if (bookEntry(planId)?.kind !== "plan") return `باقة غير معروفة في ${ANNUAL_TOPUP_DISCOUNT_KEY}: "${planId}"`;
+    if (bookEntry(planId)?.kind !== "plan" && planId !== YEARLY_LIBRARY_ID && planId !== LAWYER_FOUNDER_ID) return `باقة غير معروفة في ${ANNUAL_TOPUP_DISCOUNT_KEY}: "${planId}"`;
     if (!isPlainObject(packs)) return `قيمة "${planId}" في ${ANNUAL_TOPUP_DISCOUNT_KEY} يجب أن تكون كائناً من الشكل {"topup-250": نسبة مئوية}`;
     for (const [packId, pct] of Object.entries(packs)) {
       if (bookEntry(packId)?.kind !== "topup") return `حزمة شحن غير معروفة في ${ANNUAL_TOPUP_DISCOUNT_KEY}: "${packId}"`;
@@ -104,9 +129,93 @@ export async function readAnnualTopupDiscountMap(admin: SupabaseClient): Promise
   }
 }
 
+const runsAt = (end: unknown, now: Date): boolean => typeof end === "string" && Date.parse(end) > now.getTime();
+
+/** His own active yearly subscriptions among `ids`. */
+async function yearlyPlansHeld(admin: SupabaseClient, userId: string, ids: string[], now: Date): Promise<string[] | "failed"> {
+  if (ids.length === 0) return [];
+  const { data, error } = await admin
+    .from("subscriptions")
+    .select("plan_id, current_period_end")
+    .eq("user_id", userId)
+    .eq("status", "active")
+    .eq("billing_cycle", "yearly")
+    .in("plan_id", ids)
+    .limit(20);
+  if (error) {
+    console.error("[payments/annual-topup-discount] reading the subscription failed:", error.code);
+    return "failed";
+  }
+  return ((Array.isArray(data) ? data : []) as Array<{ plan_id?: unknown; current_period_end?: unknown }>).flatMap((row) => {
+    const end = row.current_period_end;
+    return typeof row.plan_id === "string" && (end === null || end === undefined || runsAt(end, now)) ? [row.plan_id] : [];
+  });
+}
+
+/** Does he hold a yearly library pass he bought, running now? */
+async function yearlyLibraryHeld(admin: SupabaseClient, userId: string, now: Date): Promise<string[] | "failed"> {
+  const { data, error } = await admin
+    .from("library_access_grants")
+    .select("starts_at, ends_at")
+    .eq("user_id", userId)
+    .eq("plan_ref", YEARLY_LIBRARY_ID)
+    .eq("source", "purchase")
+    .is("revoked_at", null)
+    .limit(20);
+  if (error) {
+    if (MISSING_CODES.includes(error.code ?? "")) return [];
+    console.error("[payments/annual-topup-discount] reading the library pass failed:", error.code);
+    return "failed";
+  }
+  const runs = ((Array.isArray(data) ? data : []) as Array<{ starts_at?: unknown; ends_at?: unknown }>).some(
+    (g) => typeof g.starts_at === "string" && Date.parse(g.starts_at) <= now.getTime() && runsAt(g.ends_at, now),
+  );
+  return runs ? [YEARLY_LIBRARY_ID] : [];
+}
+
+/** Is he an advocate founder inside his paid year? */
+async function lawyerFounderHeld(admin: SupabaseClient, userId: string, now: Date): Promise<string[] | "failed"> {
+  const seat = await activeFounderSeat(admin, userId, now);
+  if (seat === null) return "failed";
+  return seat && runsAt(seat.ends_at, now) ? [LAWYER_FOUNDER_ID] : [];
+}
+
+/** Which of the yearly holdings `ids` this account has running at `now`; "failed" when one of them cannot be read. Never throws. */
+export async function readYearlyHoldings(
+  admin: SupabaseClient,
+  userId: string,
+  ids: readonly string[],
+  now: Date,
+): Promise<string[] | "failed"> {
+  try {
+    const held = await Promise.all([
+      yearlyPlansHeld(admin, userId, ids.filter((id) => id !== YEARLY_LIBRARY_ID && id !== LAWYER_FOUNDER_ID), now),
+      ids.includes(YEARLY_LIBRARY_ID) ? yearlyLibraryHeld(admin, userId, now) : [],
+      ids.includes(LAWYER_FOUNDER_ID) ? lawyerFounderHeld(admin, userId, now) : [],
+    ]);
+    return held.some((h) => h === "failed") ? "failed" : held.flat();
+  } catch (err) {
+    console.error("[payments/annual-topup-discount] reading the yearly holdings threw:", err instanceof Error ? err.name : "error");
+    return "failed";
+  }
+}
+
+/** The plans of the map with a percent on this pack. */
+const plansOnPack = (map: AnnualTopupDiscountMap, packId: string): string[] => Object.keys(map).filter((id) => annualTopupPct(map, id, packId) > 0);
+
+/** The largest percent among what he holds — one discount, never a sum; null when none. */
+function bestAnnual(map: AnnualTopupDiscountMap, held: readonly string[], packId: string): { planId: string; pct: number } | null {
+  let best: { planId: string; pct: number } | null = null;
+  for (const planId of held) {
+    const pct = annualTopupPct(map, planId, packId);
+    if (pct > (best?.pct ?? 0)) best = { planId, pct };
+  }
+  return best;
+}
+
 /**
  * This buyer's discount on this pack at `now`: the largest among his yearly
- * plans, null when he has none, "failed" when his subscription cannot be read.
+ * holdings, null when he has none, "failed" when they cannot be read.
  */
 export async function readAnnualTopupDiscount(
   admin: SupabaseClient,
@@ -115,34 +224,8 @@ export async function readAnnualTopupDiscount(
   now: Date,
 ): Promise<{ planId: string; pct: number } | null | "failed"> {
   const map = await readAnnualTopupDiscountMap(admin);
-  const planIds = Object.keys(map).filter((id) => annualTopupPct(map, id, packId) > 0);
-  if (planIds.length === 0) return null;
-  try {
-    const { data, error } = await admin
-      .from("subscriptions")
-      .select("plan_id, current_period_end")
-      .eq("user_id", userId)
-      .eq("status", "active")
-      .eq("billing_cycle", "yearly")
-      .in("plan_id", planIds)
-      .limit(20);
-    if (error) {
-      console.error("[payments/annual-topup-discount] reading the subscription failed:", error.code);
-      return "failed";
-    }
-    let best: { planId: string; pct: number } | null = null;
-    for (const row of (Array.isArray(data) ? data : []) as Array<{ plan_id?: unknown; current_period_end?: unknown }>) {
-      const end = row.current_period_end;
-      const running = end === null || end === undefined || (typeof end === "string" && Date.parse(end) > now.getTime());
-      if (!running || typeof row.plan_id !== "string") continue;
-      const pct = annualTopupPct(map, row.plan_id, packId);
-      if (pct > (best?.pct ?? 0)) best = { planId: row.plan_id, pct };
-    }
-    return best;
-  } catch (err) {
-    console.error("[payments/annual-topup-discount] reading the subscription threw:", err instanceof Error ? err.name : "error");
-    return "failed";
-  }
+  const held = await readYearlyHoldings(admin, userId, plansOnPack(map, packId), now);
+  return held === "failed" ? "failed" : bestAnnual(map, held, packId);
 }
 
 /** What one top-up costs and grants for its buyer. */

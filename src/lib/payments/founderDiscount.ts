@@ -58,10 +58,10 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ItemKind } from "./catalog.ts";
-import { FOUNDER_PLAN_CAMPAIGN_IDS, founderPlanSeatRuns } from "../membership/founderCampaigns.ts";
+import { FOUNDER_PLAN_CAMPAIGN_IDS, founderPlanSeatRuns, type FounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 
 /** A table / column / function of a migration not applied yet (fulfillDecision.isMissingPaymentsObject, copied: this module is also imported by the browser, and fulfillDecision imports node:crypto). */
-const MISSING_CODES: readonly string[] = ["42P01", "42703", "42883", "PGRST202", "PGRST204", "PGRST205"];
+export const MISSING_CODES: readonly string[] = ["42P01", "42703", "42883", "PGRST202", "PGRST204", "PGRST205"];
 
 /** The default rate in basis points (decision 4: 15 %) — the setting's absent / malformed value. */
 export const FOUNDER_DISCOUNT_DEFAULT_BPS = 1500;
@@ -263,6 +263,16 @@ export async function founderDiscountWindow(admin: SupabaseClient): Promise<Foun
  * — the caller answers 503 rather than charge a founder the full price.
  */
 export async function isActiveFounder(admin: SupabaseClient, userId: string, now: Date = new Date()): Promise<boolean | null> {
+  const seat = await activeFounderSeat(admin, userId, now);
+  return seat && true;
+}
+
+/** The seat isActiveFounder answers about: false = not a founder at `now`, null = could not tell. */
+export async function activeFounderSeat(
+  admin: SupabaseClient,
+  userId: string,
+  now: Date,
+): Promise<{ activated_at?: string | null; ends_at?: string | null } | false | null> {
   try {
     const { data, error } = await admin
       .from("founder_seats")
@@ -281,7 +291,7 @@ export async function isActiveFounder(admin: SupabaseClient, userId: string, now
       : undefined;
     if (!seat) return false;
     const endsAt = founderDiscountEndsAt(seat, await founderDiscountWindow(admin));
-    return endsAt !== null && now.getTime() < endsAt.getTime();
+    return endsAt !== null && now.getTime() < endsAt.getTime() ? seat : false;
   } catch (err) {
     console.error("[payments/founder-discount] reading the founder seat threw:", err instanceof Error ? err.message : "unknown");
     return null;
@@ -294,6 +304,12 @@ export async function isActiveFounder(admin: SupabaseClient, userId: string, now
  * table is false, any other read error is null.
  */
 export async function isFounderPlanMember(admin: SupabaseClient, userId: string, now: Date = new Date()): Promise<boolean | null> {
+  const held = await founderPlanCampaignsHeld(admin, userId, now);
+  return held && held.length > 0;
+}
+
+/** The client / company campaigns whose status runs for `userId` at `now`; null = could not tell. */
+export async function founderPlanCampaignsHeld(admin: SupabaseClient, userId: string, now: Date): Promise<FounderPlanCampaignId[] | null> {
   try {
     const { data, error } = await admin
       .from("founder_seats")
@@ -303,11 +319,13 @@ export async function isFounderPlanMember(admin: SupabaseClient, userId: string,
       .eq("status", "active")
       .limit(5);
     if (error) {
-      if (MISSING_CODES.includes(error.code ?? "")) return false;
+      if (MISSING_CODES.includes(error.code ?? "")) return [];
       console.error("[payments/founder-discount] reading the founder plan seat failed:", error.code);
       return null;
     }
-    return (Array.isArray(data) ? data : []).some((seat) => founderPlanSeatRuns(seat, now));
+    return (Array.isArray(data) ? (data as Array<{ campaign_id: FounderPlanCampaignId }>) : [])
+      .filter((seat) => founderPlanSeatRuns(seat, now))
+      .map((seat) => seat.campaign_id);
   } catch (err) {
     console.error("[payments/founder-discount] reading the founder plan seat threw:", err instanceof Error ? err.message : "unknown");
     return null;
