@@ -25,7 +25,8 @@ import { extLibraryAccess } from "../../_extLibraryAccess";
  * Differences from /api/v1/ai/runs, all deliberate: token auth (_extAuth), the library gate
  * keyed by the token's user (_extLibraryAccess), an allowlist of tools (extRuns.ts), no files
  * and no case loader (v1), the idempotency key namespaced by token, and the contract's flat
- * snake_case replies. A repeat of the same key answers 200 with charged_points 0.
+ * snake_case replies. A repeat of the same key answers 200 with charged_points 0. An optional
+ * `expected_price` (what the quote said) refuses the run, uncharged, when its price is another one.
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
   try {
     const parsed = parseExtRunRequest(await request.json().catch(() => null), { needKey: true });
     if (!parsed.ok) return extError(parsed.status, parsed.code, parsed.error, rid);
-    const { tool, input, idempotencyKey, conversationId } = parsed.value;
+    const { tool, input, idempotencyKey, conversationId, expectedPrice } = parsed.value;
 
     const admin = await createServiceClient();
     const profile = await admin.from("profiles").select("user_type, display_name").eq("id", caller.userId).maybeSingle();
@@ -88,6 +89,9 @@ export async function POST(request: NextRequest) {
         input,
         idempotencyKey: namespacedKey(caller.tokenId, idempotencyKey),
         ...(conversationId ? { conversationId } : {}),
+        // The price the quote gave: another one now is refused, uncharged (409 price_changed).
+        // An admin is quoted 0 and never charged, so there is nothing to hold his run to.
+        ...(expectedPrice !== undefined && userType !== "admin" ? { expectedPrice } : {}),
       },
     );
     const out = toExtStartReply(reply, rid);

@@ -177,3 +177,12 @@ test("v2: excerpt read, dossier read and research write use their scopes; kill_s
   assert.match(c.tokenId, /^[0-9a-f]{16}$/);
   assert.ok(!c.tokenId.includes(STAFF_TOKEN));
 });
+
+test("a run that names another price than the server's is refused as price_changed; the quoted one starts", async () => {
+  const input = { phase: "issues" };
+  const q = await mk().quoteRun({ tool: "legal-drafter", input });
+  await assert.rejects(mk().startRun({ tool: "legal-drafter", input, idempotency_key: "key-price-0001", expected_price: q.price_points + 1 }),
+    (e: unknown) => e instanceof NezamyApiError && e.code === "price_changed" && e.status === 409);
+  const run = await mk().startRun({ tool: "legal-drafter", input, idempotency_key: "key-price-0002", expected_price: q.price_points });
+  assert.equal(run.status, "running");
+});

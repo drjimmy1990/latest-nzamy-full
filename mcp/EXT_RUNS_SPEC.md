@@ -24,7 +24,7 @@
   { "request_id": "req_…", "error": "رسالة عربية قصيرة للمحامي", "code": "insufficient_points", "retry_after_seconds": 12 }
   ```
   مسودة `extError` تعيد `{error:{code,message,request_id}}` وتستعمل `insufficient_scope` و`account_frozen`. **العميل لا يفهمهما**: يقرأ `error` كنص و`code` من القائمة التالية. صحّح المسودة (`error`=النص العربي، `code` من الجدول).
-- **أكواد `code` المعروفة للعميل [عقد]:** `unauthorized`(401) · `forbidden_scope`(403، لا `insufficient_scope`) · `token_expired` · `frozen_account`(403، لا `account_frozen`) · `rate_limited`(429) · `quota_exceeded` · `library_locked`(423) · `library_tier` · `insufficient_points`(402) · `tool_off` · `role_refused` · `consultant_blocked` · `kill_switch`(503) · `device_limit` · `staff_only` · `validation`(400/422) · `not_found`(404). أي كود آخر يُعامل بحسب حالة HTTP. نص `error` يجب أن يكون عربيًا (يُعرض للمحامي كما هو إن احتوى حروفًا عربية).
+- **أكواد `code` المعروفة للعميل [عقد]:** `unauthorized`(401) · `forbidden_scope`(403، لا `insufficient_scope`) · `token_expired` · `frozen_account`(403، لا `account_frozen`) · `rate_limited`(429) · `quota_exceeded` · `library_locked`(423) · `library_tier` · `insufficient_points`(402) · `tool_off` · `role_refused` · `consultant_blocked` · `kill_switch`(503) · `device_limit` · `staff_only` · `price_changed`(409) · `validation`(400/422) · `not_found`(404). أي كود آخر يُعامل بحسب حالة HTTP. نص `error` يجب أن يكون عربيًا (يُعرض للمحامي كما هو إن احتوى حروفًا عربية).
 - **لا أسرار في أي رد ولا في السجلات:** لا توكن، لا رابط n8n، لا `callback_url`، لا نص برومبت.
 
 ## ٣. `POST /ai/runs/quote` — عرض السعر (قراءة فقط)
@@ -42,6 +42,7 @@
 - `daily_remaining`: المتبقي اليوم لهذه الأداة، أو `null` بلا حد.
 - `note`: مثل «الصياغة بعد التحليل بلا رسوم إضافية» (حين `price_points = 0`).
 - الأسعار من المنصة فقط (الخادم لا يكتب أرقامًا). الحالية في `draftKinds.ts`: دعوى وردود 500، استئناف 800، نقض والتماس 1500 **[n8n]**؛ الصياغة بعد تحليل في المحادثة نفسها 0؛ `contract-drafter` 500 (مسودة المسار).
+- **السعر المعروض هو سعر التشغيل (٢٠٢٦-١٢-١٩):** العرض والتشغيل يقرآن السعر بالدالة نفسها (`readRunPrice` في `runCore.ts`) من إعدادات المشرف. مرّر `price_points` مع التشغيل في `expected_price`: إن تغيّر السعر بينهما رُدّ الطلب `409` + `price_changed` + `price_points` الجديد، بلا تشغيل ولا خصم.
 - لسعر `sayegh-v2`: يُحسب بحسب `input.kind` كما `legal-drafter`، ولا يزيد لكل مرحلة [افتراض؛ قرار المالك: السعر يُحجز مرة ويُرد كاملًا عند فشل أي مرحلة، حسب الخطة].
 - 4xx للمدخلات: `validation`. أداة غير مسموحة: `422 validation` أو `403 tool_off`.
 
@@ -51,7 +52,8 @@
 { "tool": "legal-drafter | contract-drafter | brief-check | sayegh-v2",
   "input": { "...": "..." },
   "idempotency_key": "8–128 حرفًا",
-  "conversation_id": "اختياري" }
+  "conversation_id": "اختياري",
+  "expected_price": "اختياري: السعر الذي وافق عليه المحامي" }
 ```
 **قائمة الأدوات المسموحة (allowlist):** معرّفات السجل الفعلية في `aiTools/tools.ts`. مسودتك فيها ثلاثة؛ أضف `sayegh-v2` فقط حين تُنشأ أداته (انظر ٦).
 

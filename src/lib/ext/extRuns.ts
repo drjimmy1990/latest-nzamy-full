@@ -27,6 +27,8 @@ export interface ExtRunRequest {
   input: Record<string, unknown>;
   idempotencyKey: string;
   conversationId?: string;
+  /** The price the caller was quoted (points): the run is refused, uncharged, at any other. */
+  expectedPrice?: number;
 }
 
 export interface ExtFailure {
@@ -50,6 +52,10 @@ export function parseExtRunRequest(body: unknown, opts: { needKey: boolean }): {
   if (opts.needKey && !(typeof key === "string" && KEY_CHARS.test(key))) return bad("مفتاح التكرار مطلوب (٨ إلى ١٠٠ حرف من الأحرف والأرقام و- و_)");
   const cid = body.conversation_id;
   if (cid !== undefined && cid !== null && typeof cid !== "string") return bad("معرّف المحادثة غير صالح");
+  const expected = body.expected_price;
+  if (expected !== undefined && expected !== null && !(Number.isSafeInteger(expected) && (expected as number) >= 0)) {
+    return bad("السعر المتوقع غير صالح");
+  }
   return {
     ok: true,
     value: {
@@ -57,6 +63,7 @@ export function parseExtRunRequest(body: unknown, opts: { needKey: boolean }): {
       input: body.input,
       idempotencyKey: typeof key === "string" ? key : "",
       ...(typeof cid === "string" && cid ? { conversationId: cid } : {}),
+      ...(typeof expected === "number" ? { expectedPrice: expected } : {}),
     },
   };
 }
@@ -89,7 +96,8 @@ const CODE_MAP: Record<string, string> = {
   files_required: "validation",
   turn_refused: "validation",
   conversation_full: "validation",
-  price_changed: "validation",
+  // With `price_points`, the price now, so the caller can show it and ask again (19 Dec 2026).
+  price_changed: "price_changed",
 };
 
 export const extErrorBody = (requestId: string, error: string, code: string, extra: Record<string, unknown> = {}) => ({
@@ -133,7 +141,8 @@ export function toExtStartReply(reply: { status: number; body: Record<string, un
   const rawCode = typeof b.code === "string" ? b.code : "";
   const status = reply.status >= 400 && reply.status < 600 ? reply.status : 502;
   const error = typeof b.error === "string" && b.error ? b.error : "تعذّر تنفيذ الطلب الآن — حاول بعد قليل";
-  return { status, body: extErrorBody(requestId, error, CODE_MAP[rawCode] ?? (status === 404 ? "not_found" : rawCode || "unavailable")) };
+  const extra = rawCode === "price_changed" && typeof b.price === "number" ? { price_points: b.price } : {};
+  return { status, body: extErrorBody(requestId, error, CODE_MAP[rawCode] ?? (status === 404 ? "not_found" : rawCode || "unavailable"), extra) };
 }
 
 const LEGAL_STATUS = new Set(["in_force", "amended", "repealed", "unknown"]);

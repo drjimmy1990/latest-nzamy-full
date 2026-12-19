@@ -451,6 +451,35 @@ export async function readPriceSetting(
   }
 }
 
+/**
+ * What a run of `spec` with this input costs now, in points: the registry's
+ * price over the admin's own settings. The one reading of it, for the run below
+ * and for a quote before it (ext/ai/runs/quote; owner package v10, 19 Dec 2026),
+ * so the two cannot differ. "error": an admin-set price could not be read.
+ *
+ * l12 (owner N6): the drafter's prices are the admin setting ai_draft_prices
+ * (the code defaults when it cannot be read — never 0); l21 T14: sayegh-v2 is
+ * priced by the same kinds and the same setting. l12 simpledraft: a tool's own
+ * priceSetting.
+ */
+export async function readRunPrice(
+  admin: SupabaseClient,
+  spec: AiToolSpec,
+  input: Record<string, unknown>,
+  ctx: { pages: number | null; turn: number; priorSectionEdits?: SectionEditCounts },
+): Promise<number | "error"> {
+  const draftPrices = spec.id === "legal-drafter" || spec.id === SAYEGH_V2_TOOL ? await readDraftPrices(admin) : undefined;
+  const settingPrice = spec.priceSetting ? await readPriceSetting(admin, spec.priceSetting) : undefined;
+  if (settingPrice === "error") return "error";
+  return spec.price(input, {
+    pages: ctx.pages,
+    turn: ctx.turn,
+    ...(ctx.priorSectionEdits ? { priorSectionEdits: ctx.priorSectionEdits } : {}),
+    ...(draftPrices ? { draftPrices } : {}),
+    ...(settingPrice !== undefined ? { settingPrice } : {}),
+  });
+}
+
 /** The membership credit kind the founder's library points are stored as (20261124_10). */
 const FOUNDER_LIBRARY_CREDIT_KIND = "library_question";
 
@@ -1206,20 +1235,8 @@ export async function startRunWith(
   // above from this user's own runs of this conversation (never the browser's).
   const sectionEdit = !!spec.sectionEdit && !!conversationId && checked.input.phase === spec.sectionEdit.phase;
   const priorSectionEdits: SectionEditCounts | undefined = sectionEdit ? countSectionEdits(prior) : undefined;
-  // l12 (owner N6): the drafter's prices are the admin setting ai_draft_prices
-  // (the code defaults when it cannot be read — never 0).
-  // l21 T14: sayegh-v2 is priced by the same kinds and the same admin setting.
-  const draftPrices = spec.id === "legal-drafter" || spec.id === SAYEGH_V2_TOOL ? await readDraftPrices(admin) : undefined;
-  // l12 simpledraft: an admin-set price is read here, before the charge.
-  const settingPrice = spec.priceSetting ? await readPriceSetting(admin, spec.priceSetting) : undefined;
-  if (settingPrice === "error") return { status: 503, body: { error: AI_COPY.unavailable, code: "unavailable" } };
-  const price = spec.price(checked.input, {
-    pages,
-    turn,
-    ...(priorSectionEdits ? { priorSectionEdits } : {}),
-    ...(draftPrices ? { draftPrices } : {}),
-    ...(settingPrice !== undefined ? { settingPrice } : {}),
-  });
+  const price = await readRunPrice(admin, spec, checked.input, { pages, turn, ...(priorSectionEdits ? { priorSectionEdits } : {}) });
+  if (price === "error") return { status: 503, body: { error: AI_COPY.unavailable, code: "unavailable" } };
   // The screen showed a price before the user confirmed: a different one now is
   // refused, uncharged, with the counts to show again.
   if (req.expectedPrice !== undefined && req.expectedPrice !== price) {
