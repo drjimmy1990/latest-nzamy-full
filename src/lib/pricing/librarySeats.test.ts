@@ -8,6 +8,8 @@ import assert from "node:assert/strict";
 
 import {
   FIRM_BUNDLE_IDS,
+  LIBRARY_SEAT_BUNDLE_FIRM_AR,
+  LIBRARY_SEAT_BUNDLE_FIRM_SAR,
   LIBRARY_SEAT_ITEM_ID,
   LIBRARY_SEAT_LADDER,
   LIBRARY_SEAT_ONLINE_MAX_POSITION,
@@ -52,7 +54,37 @@ test("buying 2 then 3 costs the same as buying 5 (graduated, never re-priced)", 
   assert.equal(total(0, 7) + total(7, 8), total(0, 15));
 });
 
-test("bundle seats count as positions: a 5-seat firm's first extra seat is position 2 = 4,990; a 15-seat firm's is position 3", () => {
+// Owner v10, 19 Dec 2026 (R30 Q13 / OWN18-02, prices row 3.1)
+test("a firm on a running bundle: every extra seat is 1,990, whatever its position or the count", () => {
+  assert.equal(LIBRARY_SEAT_BUNDLE_FIRM_SAR, 1990);
+  for (const [held, count] of [[1, 1], [2, 1], [1, 4], [5, 3], [0, 1], [1, 14]] as const) {
+    const q = librarySeatsQuote(held, count, "firm_bundle");
+    assert.ok(q.ok, `quote(${held}, ${count})`);
+    if (!q.ok) continue;
+    assert.equal(q.totalSar, 1990 * count);
+    assert.equal(q.firstPosition, held + 1);
+    assert.ok(q.lines.every((l) => l.sar === 1990));
+  }
+  // bought one by one or together: the same
+  const one = librarySeatsQuote(1, 1, "firm_bundle");
+  const two = librarySeatsQuote(1, 2, "firm_bundle");
+  assert.ok(one.ok && two.ok && two.totalSar === 2 * one.totalSar);
+  // the same refusals: a bad count, and 15 places at most online
+  assert.deepEqual(librarySeatsQuote(1, 0, "firm_bundle"), { ok: false, reason: "bad_count" });
+  assert.deepEqual(librarySeatsQuote(1, 15, "firm_bundle"), { ok: false, reason: "above_online_max" });
+  assert.match(LIBRARY_SEAT_BUNDLE_FIRM_AR, /١٬٩٩٠ ر\.س/);
+});
+
+test("row 3.2: without that answer the ladder stands — the rate is never assumed", () => {
+  for (const rate of [undefined, "ladder"] as const) {
+    const q = librarySeatsQuote(1, 2, rate);
+    assert.ok(q.ok && q.totalSar === 2 * 4990);
+  }
+  assert.equal(total(0, 5), 26950);
+  assert.equal(librarySeatPriceSar(2), 4990);
+});
+
+test("on the ladder the bundle's seats still count as positions: position 2 = 4,990, position 3 = 4,990", () => {
   const five = librarySeatsQuote(1, 1);
   assert.ok(five.ok);
   if (five.ok) {
@@ -148,16 +180,36 @@ test("firmBundleCards: what /pricing shows (track F) — names, prices per cycle
   assert.equal(five.officeUsers, FIRM_PLAN_SEATS["firm-basic"]);
   assert.equal(five.namedLibrarySeats, 1);
   assert.deepEqual(five.pricesSar, { quarterly: 3562, semiannual: 6707, yearly: 12495 });
-  assert.equal(five.seatsLineAr, "يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين");
+  // owner v10, 19 Dec 2026 (R30 Q12, row 5.14): his own sentence, word for word
+  assert.equal(five.seatsLineAr, "يشمل مقعد مكتبة واحداً باسم محامٍ محدد، لا المكتبة لكل المستخدمين");
   assert.equal(fifteen.officeUsers, FIRM_PLAN_SEATS["firm-enterprise"]);
   assert.equal(fifteen.namedLibrarySeats, 2);
   assert.deepEqual(fifteen.pricesSar, { quarterly: 6367, semiannual: 12062, yearly: 22865 });
-  assert.equal(fifteen.seatsLineAr, "يشمل مقعدَين للمكتبة بالاسم، لا المكتبة لكل المستخدمين");
+  assert.equal(fifteen.seatsLineAr, "يشمل مقعدَي مكتبة باسم محاميَين محددَين، لا المكتبة لكل المستخدمين");
   for (const c of cards) {
     assert.equal(c.vatAr, "قبل ضريبة القيمة المضافة");
-    assert.match(c.extraSeatAr, /٤٬٩٩٠/);
+    // owner v10, 19 Dec 2026: the buyer of this card is a firm on its bundle — 1,990, no ladder after it
+    assert.match(c.extraSeatAr, /١٬٩٩٠ ر\.س/);
+    assert.match(c.extraSeatAr, /قبل الضريبة/);
+    assert.doesNotMatch(c.extraSeatAr, /٤٬٩٩٠|٦٬٩٩٠|٣٬٩٩٠|يتدرّج/);
     assert.match(c.checkoutHref, /^\/checkout\?item=firm-bundle-(5|15)&billing=yearly$/);
   }
+});
+
+test("row 5.14: the seat sentence is one constant per bundle, and no other file writes it", async () => {
+  const m = await import("./librarySeats.ts");
+  const [five, fifteen] = firmBundleCards();
+  assert.equal(five.seatsLineAr, m.LIBRARY_SEAT_INCLUDED_AR[1]);
+  assert.equal(fifteen.seatsLineAr, m.LIBRARY_SEAT_INCLUDED_AR[2]);
+  // the rules keep saying who else may hold it (R30 Q8, Q12): the firm account, the legal department
+  assert.match(m.LIBRARY_SEAT_RULES_AR[1], /حساب المكتب نفسه مقعداً/);
+  assert.match(m.LIBRARY_SEAT_RULES_AR[1], /الإدارة القانونية/);
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const root = new URL("../../", import.meta.url);
+  const writers = (readdirSync(root, { recursive: true }) as string[])
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f))
+    .filter((f) => /لا المكتبة لكل المستخدمين/.test(readFileSync(new URL(f.replaceAll("\\", "/").replaceAll("[", "%5B").replaceAll("]", "%5D"), root), "utf8")));
+  assert.deepEqual(writers.map((f) => f.replaceAll("\\", "/")), ["lib/pricing/librarySeats.ts"]);
 });
 
 test("namedSeatsAr: the number of named seats in words", () => {

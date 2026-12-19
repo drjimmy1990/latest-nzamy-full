@@ -274,7 +274,11 @@ export function planPeriodEnd(start: Date, billing: string): Date | null {
  *     the remaining days carry over (monthly + monthly = old end + 1 month;
  *     yearly held + monthly bought = yearly end + 1 month). An open-ended
  *     same-rank row cannot be stacked onto — the new window starts now and
- *     planGrantDecision keeps that row.
+ *     planGrantDecision keeps that row. A row in `creditedIds` is not stacked
+ *     onto (owner v10, 19 Dec 2026 — R30 Q10): the order is the bundle of that
+ *     same plain plan, its checkout took the row's unused days off the price
+ *     (samePlanCreditedIds), so the bundle starts now. It stays in `running`:
+ *     the database still checks it against what the user holds.
  *   - a lower rank → higher rank upgrade starts now (pro-rata is B2); a higher
  *     running rank is left to planGrantDecision, which keeps it.
  * null for a billing a plan does not have.
@@ -285,6 +289,7 @@ export function planWindow<T extends ActivePlanRow>(input: {
   tier: string;
   activeRows: readonly T[] | null | undefined;
   ranks: TierRankTable;
+  creditedIds?: ReadonlySet<string>;
 }): { start: Date; end: Date; running: T[] } | null {
   const nowMs = input.now.getTime();
   const running = (input.activeRows ?? []).filter((row) => planEndsAtMs(row) > nowMs);
@@ -292,6 +297,7 @@ export function planWindow<T extends ActivePlanRow>(input: {
   let baseMs = nowMs;
   for (const row of running) {
     if (tierRank(row.tier, input.ranks) !== rank) continue;
+    if (row.id && input.creditedIds?.has(row.id)) continue;
     const endMs = planEndsAtMs(row);
     if (Number.isFinite(endMs) && endMs > baseMs) baseMs = endMs;
   }
@@ -380,6 +386,8 @@ export function fulfilmentNoticeAr(input: {
   licenceRejected?: boolean;
   /** Release 30, track A (review L3): the founder year's end as granted; absent → its length only. */
   planEndsAt?: string | null;
+  /** Owner v10 (19 Dec 2026): a firm bundle left for a refund review — the running plan has no library seat, so it does not cover what was bought. */
+  firmBundle?: boolean;
 }): FulfilmentNotice {
   const label = `«${input.labelAr}»`;
   const receipt = input.receiptNumber ? ` رقم الإيصال: ${input.receiptNumber}.` : "";
@@ -445,7 +453,7 @@ export function fulfilmentNoticeAr(input: {
   if (input.alreadyEntitled) {
     return {
       title: "دفعتك قيد المراجعة",
-      body: `استلمنا دفعتك مقابل ${label}، ولم نغيّر اشتراكك الحالي لأنه يشمل ما اشتريته.${receipt} ستراجع الإدارة الدفعة لاسترداد المبلغ.`,
+      body: `استلمنا دفعتك مقابل ${label}، ولم نغيّر اشتراكك الحالي${input.firmBundle ? "" : " لأنه يشمل ما اشتريته"}.${receipt} ستراجع الإدارة الدفعة لاسترداد المبلغ.`,
       href,
     };
   }

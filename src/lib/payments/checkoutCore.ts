@@ -61,8 +61,9 @@
  *   3a. A PLAN (deps.ranks given — the route passes TIER_RANK): the buyer's
  *       active plans (upgradeProration.readUpgrade). A running higher tier,
  *       or an open-ended row of the same tier → 409 before any order (it
- *       would be paid and grant nothing). An upgrade from a lower PAID plan →
- *       the pro-rata credit; a coupon with it → 400 UPGRADE_NO_COUPON_AR. A
+ *       would be paid and grant nothing). An upgrade from a lower PAID plan —
+ *       and, owner v10 (19 Dec 2026), from a firm's plain plan to the bundle
+ *       of that same plan — → the pro-rata credit; a coupon with it → 400 UPGRADE_NO_COUPON_AR. A
  *       failed read → 503.
  *   3c. A TOP-UP of a founder member (F12, founderDiscount.ts; the rate is
  *       founder_topup_discount_bps, and since l8 the discount runs only for
@@ -195,6 +196,7 @@ import {
   type LibraryTrialActivation,
 } from "../library/libraryTrialCore.ts";
 import {
+  earlierCreditedIds,
   isProrationOrderConflict,
   netAfterCredit,
   prorationMetadata,
@@ -229,14 +231,16 @@ import {
   LIBRARY_SEATS_FREE_REFUSED_AR,
   LIBRARY_SEATS_NO_COUPON_AR,
   LIBRARY_SEATS_NO_ENTITY_AR,
+  LIBRARY_SEATS_READ_FAILED_AR,
   LIBRARY_SEATS_UNAVAILABLE_AR,
   quoteLibrarySeatsOrder,
+  readFirmOnRunningBundle,
   readSeatEntity,
   readSeatsHeld,
   reserveSeatPositions,
   seatOrderLabelAr,
 } from "./librarySeatCheckout.ts";
-import { LIBRARY_SEAT_ABOVE_MAX_AR } from "../pricing/librarySeats.ts";
+import { librarySeatAboveMaxAr } from "../pricing/librarySeats.ts";
 import { CHECKOUT_CAPTCHA_CODE, CHECKOUT_CAPTCHA_REFUSED_AR } from "./checkoutCaptcha.ts";
 import type { Attribution } from "../attribution/utmAttribution.ts";
 import type { OrderAnalytics } from "../analytics/analytics.ts";
@@ -471,13 +475,14 @@ async function releaseSeat(deps: CheckoutDeps, orderId: string): Promise<void> {
  * or a payment reached it within the sweep's lookback), "cleared" once every
  * stale one is closed (couponServer.staleOrderClosable: Moyasar lists nothing
  * for it but failed payments), "unknown" on a failed read / listing / close.
- * No open order (the conflict is a PAID one) → "pending".
+ * No open order (the conflict is a PAID one) → `whenNone`, "pending" by default.
  */
 async function closeStaleProrationOrders(
   deps: CheckoutDeps,
   userId: string,
   key: string,
   now: Date,
+  whenNone: "pending" | "cleared" = "pending",
 ): Promise<"cleared" | "pending" | "unknown"> {
   const { admin, client } = deps;
   const { data, error } = await admin
@@ -492,7 +497,7 @@ async function closeStaleProrationOrders(
     return "unknown";
   }
   const rows = (data as OpenCouponOrderRow[] | null) ?? [];
-  if (rows.length === 0) return "pending";
+  if (rows.length === 0) return whenNone;
   // no item matches: every fresh open order blocks
   const { blocking, stale } = sortOpenCouponOrders(rows, "(no item)", now.getTime());
   if (blocking.length > 0 || stale.length === 0) return "pending";
@@ -785,7 +790,9 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // 2s (release 30, track B — librarySeatCheckout.ts). Named library seats are
   // the entity's: its profile must exist, and the extra seats are priced from
   // the positions it holds now (the browser sends only the count). The SQL not
-  // run yet → «not available yet», nothing written.
+  // run yet → «not available yet», nothing written. Owner v10 (19 Dec 2026): a
+  // firm on a running bundle pays 1,990 a seat; when that cannot be read there
+  // is no price at all — the ladder is never charged on a guess.
   let seatMeta: Record<string, unknown> | null = null;
   let seatQuote: Extract<ReturnType<typeof quoteLibrarySeatsOrder>, { ok: true }> | null = null;
   if (itemMakesSeats(known)) {
@@ -796,15 +803,19 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     if (known.kind === "seats") {
       const held = await readSeatsHeld(admin, entity);
       if (held === null) return fail(503, CHECKOUT_FAILED_AR);
-      const sq = quoteLibrarySeatsOrder(held, input.seatCount, catalog, input.vatPercent);
+      const onBundle = await readFirmOnRunningBundle(admin, entity, { testMode: input.gatewayMode === "test", now: deps.now?.() });
+      if (onBundle === null) return fail(503, LIBRARY_SEATS_READ_FAILED_AR);
+      const rate = onBundle ? "firm_bundle" : "ladder";
+      const sq = quoteLibrarySeatsOrder(held, input.seatCount, catalog, input.vatPercent, rate);
       if (!sq.ok) {
-        if (sq.reason === "above_online_max") return fail(409, LIBRARY_SEAT_ABOVE_MAX_AR);
+        if (sq.reason === "above_online_max") return fail(409, librarySeatAboveMaxAr(rate));
         return fail(400, sq.reason === "bad_count" ? LIBRARY_SEATS_BAD_COUNT_AR : UNKNOWN_ITEM_AR);
       }
       seatQuote = sq;
       seatMeta = {
         entity_kind: entity.kind, entity_id: entity.id, count: sq.count,
         first_position: sq.firstPosition, last_position: sq.lastPosition, lines: sq.lines,
+        ...(onBundle ? { rate } : {}),
       };
     } else {
       seatMeta = { entity_kind: entity.kind, entity_id: entity.id, count: known.namedLibrarySeats };
@@ -838,10 +849,11 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // 3a (l6-pay, Q511). a plan: what the buyer already holds — a downgrade is
   // refused before any order (it would be paid and grant nothing); an upgrade
   // from a lower PAID plan carries the pro-rata credit (upgradeProration.ts),
-  // which is never combined with a coupon
+  // which is never combined with a coupon. Owner v10 (19 Dec 2026, R30 Q10): a
+  // firm's bundle bought on its own plain plan is such an upgrade too
   let upgrade: Extract<UpgradeDecision, { kind: "credit" }> | null = null;
   if (q.item.kind === "plan" && q.item.tier && deps.ranks) {
-    const heldPlans = await readHeldPlans(admin, { userId: user.id, tier: q.item.tier, now, ranks: deps.ranks });
+    const heldPlans = await readHeldPlans(admin, { userId: user.id, tier: q.item.tier, itemId: q.item.id, now, ranks: deps.ranks });
     if (!heldPlans) return fail(503, UPGRADE_FAILED_AR);
     const held = heldPlans.decision;
     if (held.kind === "refused") return fail(409, held.error);
@@ -1054,6 +1066,13 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
         : {}),
     },
   };
+  // owner v10: a plain plan renewed early — an upgrade opened BEFORE the renewal
+  // may still carry the credit of its first period under that period's own key
+  for (const id of upgrade ? earlierCreditedIds(upgrade) : []) {
+    const cleared = await closeStaleProrationOrders(deps, user.id, id, now, "cleared");
+    if (cleared === "unknown") return fail(503, CHECKOUT_FAILED_AR);
+    if (cleared === "pending") return fail(409, UPGRADE_PENDING_AR);
+  }
   const insertOrder = () => admin.from("payment_orders").insert(orderRow).select("id").single();
   let { data: inserted, error: insertErr } = await insertOrder();
   // l6-pay: an ABANDONED earlier upgrade attempt (its intent expired, no

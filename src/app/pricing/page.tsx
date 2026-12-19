@@ -35,7 +35,7 @@ import { consultantLibraryView } from "@/lib/pricing/consultantLibraryCard";
 import { LawyerSectionTabs } from "@/components/pricing/LawyerSectionTabs";
 import { useMemberPlan } from "@/components/pricing/useMemberPlan";
 import { memberCardMark, sectionCoveredLineAr, splitMemberPlans } from "@/components/pricing/memberPlans";
-import { useLibrarySeatSale } from "@/components/pricing/useLibrarySeatSale";
+import { useLibrarySeats } from "@/components/pricing/useLibrarySeatSale";
 import { useDeadlineClock } from "@/components/pricing/useDeadlineClock";
 import { FOUNDER_PLAN_CAMPAIGN_IDS } from "@/lib/membership/founderCampaigns";
 import { PRICING_PLANS_ATTR, PRICING_SESSION_ATTR, PRICING_SESSION_PENDING_ATTR } from "./_firstPaint/pricingFirstPaint";
@@ -124,7 +124,7 @@ export default function PricingPage() {
   // OWN16-12: what the server records for this member now («باقتك الحالية»: plan, library, held plans).
   const memberView     = useMemberPlan();
   // Review L3: whether named seats can be bought now (the seats API: its 503 is checkout's «غير متاح بعد»).
-  const seatSale       = useLibrarySeatSale(isLoggedIn && !userLoading && librarySeatCardShown(audience));
+  const { sale: seatSale, bundleFirm } = useLibrarySeats(isLoggedIn && !userLoading && librarySeatCardShown(audience));
 
   // Review M3: the session is known — drop the first-paint mark (./_firstPaint), before paint.
   useLayoutEffect(() => {
@@ -310,7 +310,7 @@ export default function PricingPage() {
         {/* OWN16-15 / OWN16-08 / OWN16-28: the named library seats — companies,
             government bodies, associations (with the legal-department notice)
             and law firms. */}
-        {librarySeatCardShown(audience) && <LibrarySeatsCard audience={audience} isAr={isAr} sale={seatSale} />}
+        {librarySeatCardShown(audience) && <LibrarySeatsCard audience={audience} isAr={isAr} sale={seatSale} bundleFirm={bundleFirm} />}
 
         {/* Explain Sub-Roles for B2G License */}
         {audience === "government" && (

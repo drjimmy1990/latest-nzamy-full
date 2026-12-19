@@ -8,6 +8,7 @@
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/components/pricing/memberPlans.test.ts
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   MEMBER_PLAN_READ_FAILED_AR,
@@ -21,6 +22,7 @@ import {
   sectionCoveredLineAr,
   splitMemberPlans,
   withBundleOrder,
+  withPaidPlanOrder,
   type MemberPlanRead,
   type MemberView,
 } from "./memberPlans.ts";
@@ -173,6 +175,31 @@ test("review M2: a same-level firm bundle says when its period and named seat st
   const own = memberCardMark("firm-bundle-5", view(plan("firm-bundle-5", "corp", ends)), "open");
   assert.match(own.memberNote ?? "", /^باقتك الحالية/);
   assert.match(own.memberNote ?? "", /سارية حتى .*٢٠٢٧\. إن جدّدتها الآن تبدأ المدة الجديدة بعد انتهائها، ومعها مقعد المكتبة بالاسم\.$/);
+});
+
+test("owner v10 (R30 Q10): a paid plain plan — its bundle's card says it starts the day it is paid, with the rest of the plan off the price", () => {
+  const end = NOW + 90 * DAY;
+  const of = (r: Record<string, unknown>, order: unknown) => withPaidPlanOrder(memberPlanFromRows({ data: [r], error: null }, NOW), order);
+  const basic = { ...row("firm-basic", "corp", end, "yearly", { order_id: "o-1" }), current_period_start: new Date(NOW - DAY).toISOString() };
+  const paid = { item_id: "firm-basic", status: "paid", live: true };
+  const note = (read: MemberPlanRead, card = "firm-bundle-5") => memberCardMark(card, view(read), "open").memberNote;
+  assert.equal(note(of(basic, paid)), "إن اشتريتها الآن تبدأ مدتها ومقعد المكتبة بالاسم من يوم الدفع، ويُخصم المتبقي من باقتك الحالية من السعر.");
+  const big = { ...basic, plan_id: "firm-enterprise", tier: "enterprise" };
+  assert.match(note(of(big, { ...paid, item_id: "firm-enterprise" }), "firm-bundle-15") ?? "", /من يوم الدفع، ويُخصم المتبقي/);
+  assert.equal(note(of(basic, paid), "firm-bundle-15"), undefined, "a higher level: unchanged, no line");
+  // not paid for this very plan, or not for real money: the server credits nothing, so the card keeps the waiting line
+  for (const o of [null, { ...paid, live: false }, { ...paid, live: null }, { ...paid, status: "refunded" }, { ...paid, item_id: "firm-enterprise" }])
+    assert.match(note(of(basic, o)) ?? "", /بعد انتهاء باقتك الحالية في/, JSON.stringify(o));
+  // renewed early: the running period may be one the server cannot credit, so the card promises neither
+  const next = { ...basic, current_period_start: new Date(NOW + 30 * DAY).toISOString() };
+  assert.match(note(of(next, paid)) ?? "", /^إن اشتريتها الآن يظهر في صفحة الدفع ما يُخصم من باقتك الحالية\. إن وُجد الخصم بدأت الباقة ومقعد المكتبة بالاسم من يوم الدفع، وإلا بدآ بعد انتهاء باقتك الحالية في .+\.$/);
+  // the bundle itself is a renewal, as before
+  const own = withPaidPlanOrder(withBundleOrder(memberPlanFromRows({ data: [basic], error: null }, NOW), "firm-bundle-5"), { ...paid, item_id: "firm-bundle-5" });
+  assert.match(note(own) ?? "", /إن جدّدتها الآن تبدأ المدة الجديدة بعد انتهائها/);
+  const hook = readFileSync(new URL("./useMemberPlan.ts", import.meta.url), "utf8");
+  assert.match(hook, /\.select\("plan_id, tier, status, current_period_start, current_period_end, billing_cycle, metadata"\)/);
+  assert.match(hook, /\.select\("item_id, status, live"\)/);
+  assert.match(hook, /withPaidPlanOrder\(withBundleOrder\(plan, [^\n]+\), order\.data\)/);
 });
 
 test("review M1: the member's own card says it is his plan and that a renewal starts after it ends", () => {

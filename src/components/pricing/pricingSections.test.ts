@@ -35,10 +35,12 @@ import {
   libraryPassForCycle,
   librarySeatCardShown,
   librarySeatNoticeShown,
+  librarySeatPriceBlock,
   librarySeatsPageForAudience,
   plansHiddenByCycle,
   founderSaleEndMs,
   pausedRequestKind,
+  bundleFirmFromReply,
   seatSaleFromReply,
 } from "./pricingSections.ts";
 
@@ -236,6 +238,37 @@ test("review L2: while online payment is paused a library pass files a LIBRARY r
     assert.equal(pausedRequestKind(id, true), "none", id);
   }
   assert.equal(pausedRequestKind("biz-sm-pro", false), "plan", "a card outside the book: as before");
+});
+
+// Owner v10, 19 Dec 2026 (prices rows 3.1 and 3.2)
+test("the seat card's prices: a bundle firm reads 1,990 only; other firms and guests read both; companies read the ladder only", () => {
+  const firm = librarySeatPriceBlock("firms", true, true);
+  assert.match(firm.bundleLine ?? "", /١٬٩٩٠ ر\.س/);
+  assert.deepEqual(firm.ladder, [], "never the company ladder to a firm on its bundle");
+  assert.equal(firm.ladderTitle, null);
+  const guest = librarySeatPriceBlock("firms", false, true);
+  assert.equal(guest.bundleLine, firm.bundleLine);
+  assert.match(guest.ladderTitle ?? "", /غير المشترك/);
+  assert.equal(guest.ladder.length, 4);
+  assert.match(guest.ladder.join(" "), /٦٬٩٩٠.*٤٬٩٩٠.*٣٬٩٩٠/);
+  for (const audience of ["companies", "government", "ngo"] as const) {
+    for (const flag of [true, false]) {
+      const b = librarySeatPriceBlock(audience, flag, true);
+      assert.deepEqual([b.bundleLine, b.ladderTitle, b.ladder.length], [null, null, 4], audience);
+    }
+  }
+  const en = librarySeatPriceBlock("firms", false, false);
+  assert.match(en.bundleLine ?? "", /SAR 1,990/);
+  assert.match(en.ladder.join(" "), /SAR 6,990.*SAR 4,990.*SAR 3,990/);
+  // nothing is promised of the time after the bundle (an open question with the owner)
+  for (const b of [firm, guest]) assert.doesNotMatch(`${b.bundleLine} ${b.ladderTitle}`, /بعد انتهاء|دائم|مدى الحياة|عند التجديد/);
+});
+
+test("the seats API's answer → the 1,990 price only on the server's word; anything else shows both prices", () => {
+  assert.equal(bundleFirmFromReply(200, { overview: {}, canBuy: true, seatRate: "firm_bundle" }), true);
+  for (const [status, body] of [[200, { seatRate: "ladder" }], [200, { seatRate: null }], [200, {}], [503, { seatRate: "firm_bundle" }], [401, null], [null, null]] as const) {
+    assert.equal(bundleFirmFromReply(status, body), false, JSON.stringify([status, body]));
+  }
 });
 
 test("review L3: the seats API's answer → whether the seat cards may offer a purchase", () => {

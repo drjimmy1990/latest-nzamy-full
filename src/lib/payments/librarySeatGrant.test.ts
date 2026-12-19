@@ -153,7 +153,7 @@ test("retry: a seat step that failed after the plan was granted makes the seats 
   assert.deepEqual(calls[1].payload, calls[0].payload, "the same seats for the same period");
 });
 
-test("a firm already on firm-basic: the bundle follows its plan (stacked after it) and the seat takes the bundle's own period", async () => {
+test("a firm already on firm-basic that its checkout credited nothing for (credited: firmBundleUpgrade.test.ts): the bundle follows its plan (stacked after it) and the seat takes the bundle's own period", async () => {
   const runningEnd = "2027-03-05T08:00:00.000Z";
   const { client, log } = statefulDb([{ id: "old", tier: "corp", current_period_end: runningEnd }], ["created"]);
   const r = await grantPurchase({ admin: client, grantLibrary: noLibrary, ranks: RANKS }, bundleOrder("firm-bundle-5", "quarterly"), { now: NOW });

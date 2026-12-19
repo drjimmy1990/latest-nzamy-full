@@ -10,6 +10,9 @@
  *     per period, who may hold one) is decided by the database functions of 20270119_60 under
  *     the entity's lock, with the session user as the actor — never by the
  *     browser;
+ *   - reads beside them which price more seats take (owner v10, 19 Dec 2026):
+ *     `seatRate` "firm_bundle" | "ladder", the checkout's own answer, or null
+ *     when it could not be read — the screen then shows no price;
  *   - staff read any entity owner's seats (payments.read).
  *
  * Before 20270119_60 runs every answer is «not available yet» (503); any other
@@ -17,6 +20,7 @@
  * Relative imports only: `node --test` loads it.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readFirmOnRunningBundle } from "./librarySeatCheckout.ts";
 
 export const SEATS_UNAVAILABLE_AR = "صفحة مقاعد المكتبة غير متاحة الآن، حاول مرة أخرى بعد قليل";
 export const SEATS_NOT_MANAGER_AR = "إدارة مقاعد المكتبة لمدير الجهة وحده";
@@ -65,8 +69,11 @@ async function managedEntity(admin: SupabaseClient, actorId: string): Promise<{ 
 
 const isReply = (v: unknown): v is SeatReply => typeof v === "object" && v !== null && "status" in v && "body" in v;
 
+/** `testMode`: the gateway is in test mode, where a test-mode bundle counts (readFirmOnRunningBundle). */
+export type SeatPriceCtx = { testMode: boolean };
+
 /** GET: the manager's seats, holders and eligible members. */
-export async function readManagedSeats(admin: SupabaseClient, actorId: string): Promise<SeatReply> {
+export async function readManagedSeats(admin: SupabaseClient, actorId: string, ctx: SeatPriceCtx = { testMode: false }): Promise<SeatReply> {
   try {
     const entity = await managedEntity(admin, actorId);
     if (isReply(entity)) return entity;
@@ -74,7 +81,10 @@ export async function readManagedSeats(admin: SupabaseClient, actorId: string): 
     const reply = await overviewOf(admin, entity.kind, entity.id);
     // review (release 30): checkout sells seats to the entity's own account only, so a
     // firm's managing partner manages the seats and is told who buys more
-    return reply.status === 200 ? { status: 200, body: { ...reply.body, canBuy: entity.ownerId === actorId } } : reply;
+    if (reply.status !== 200) return reply;
+    const onBundle = await readFirmOnRunningBundle(admin, entity, ctx);
+    const seatRate = onBundle === null ? null : onBundle ? "firm_bundle" : "ladder";
+    return { status: 200, body: { ...reply.body, canBuy: entity.ownerId === actorId, seatRate } };
   } catch (err) {
     console.error("[library-seats] read threw:", err instanceof Error ? err.name : "unknown");
     return unavailable();
@@ -82,7 +92,7 @@ export async function readManagedSeats(admin: SupabaseClient, actorId: string): 
 }
 
 /** POST {action: "assign", seatId, holderUserId} | {action: "withdraw", seatId}: then the fresh overview. */
-export async function changeSeat(admin: SupabaseClient, actorId: string, raw: unknown): Promise<SeatReply> {
+export async function changeSeat(admin: SupabaseClient, actorId: string, raw: unknown, ctx: SeatPriceCtx = { testMode: false }): Promise<SeatReply> {
   const body = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const { action, seatId, holderUserId } = body;
   if (typeof seatId !== "string" || !UUID.test(seatId)) return { status: 400, body: { error: SEATS_BAD_REQUEST_AR } };
@@ -101,7 +111,7 @@ export async function changeSeat(admin: SupabaseClient, actorId: string, raw: un
       if (!known) return logFailure(`library_seat_${action} answer`, null);
       return { status: known.status, body: { error: known.error } };
     }
-    const fresh = await readManagedSeats(admin, actorId);
+    const fresh = await readManagedSeats(admin, actorId, ctx);
     return fresh.status === 200 ? { status: 200, body: { ...fresh.body, done: action } } : { status: 200, body: { done: action } };
   } catch (err) {
     console.error("[library-seats] change threw:", err instanceof Error ? err.name : "unknown");

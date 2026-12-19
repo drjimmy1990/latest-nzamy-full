@@ -5,23 +5,17 @@ import { BookOpen, CheckCircle, Info } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
 import type { AudienceTab } from "@/constants/pricing/pricing.types";
 import { signInHrefForNext } from "@/lib/auth/signupNext";
-import { formatSarAmount } from "@/lib/pricing/priceBook";
 import { LIBRARY_SEATS_ANCHOR } from "@/lib/pricing/plansStep";
-import {
-  LIBRARY_SEAT_ENTITY_NOTICE_AR,
-  LIBRARY_SEAT_LADDER,
-  LIBRARY_SEAT_LADDER_AR,
-  LIBRARY_SEAT_ONLINE_MAX_POSITION,
-  LIBRARY_SEAT_RULES_AR,
-} from "@/lib/pricing/librarySeats";
-import { librarySeatNoticeShown, librarySeatsPageForAudience } from "./pricingSections";
+import { LIBRARY_SEAT_ENTITY_NOTICE_AR, LIBRARY_SEAT_RULES_AR } from "@/lib/pricing/librarySeats";
+import { librarySeatNoticeShown, librarySeatPriceBlock, librarySeatsPageForAudience } from "./pricingSections";
 import { NOT_YET_AVAILABLE_AR, type SeatSaleState } from "./memberPlans";
 import { VatNoticeText } from "./VatNoticeText";
 
 /**
  * The named library-seat card of /pricing (release 30, track F; owner v9,
- * 16 Dec 2026 — OWN16-28, OWN16-15, OWN16-08): the yearly ladder per seat,
- * the published rules, the page's VAT sentence (VatNoticeText: the server's
+ * 16 Dec 2026 — OWN16-28, OWN16-15, OWN16-08): the yearly ladder per seat
+ * (owner v10, 19 Dec 2026: on the firms tab also, or only, the 1,990 of a
+ * firm on a running bundle — librarySeatPriceBlock), the published rules, the page's VAT sentence (VatNoticeText: the server's
  * VAT answer) and, for a company, a government body or an
  * association, the notice that the library is for a lawyer or a legal
  * department. Every word and number is librarySeats.ts's (track B); no total
@@ -32,19 +26,12 @@ import { VatNoticeText } from "./VatNoticeText";
  * runs) the card says «غير متاح بعد» and has no button; when this manager's
  * account is not the one that buys (B's canBuy) it says who buys.
  */
-export function LibrarySeatsCard({ audience, isAr, sale = "unknown" }: { audience: AudienceTab; isAr: boolean; sale?: SeatSaleState }) {
+export function LibrarySeatsCard({ audience, isAr, sale = "unknown", bundleFirm = false }: { audience: AudienceTab; isAr: boolean; sale?: SeatSaleState; bundleFirm?: boolean }) {
   const { isLoggedIn, loading } = useUser();
   const page = librarySeatsPageForAudience(audience);
   if (!page) return null;
   const href = !loading && isLoggedIn ? page : signInHrefForNext(page);
-  const ladder = isAr
-    ? LIBRARY_SEAT_LADDER_AR
-    : [
-        ...LIBRARY_SEAT_LADDER.map((s) =>
-          `${s.from === s.to ? `Seat ${s.from}` : `Seats ${s.from}–${s.to}`}: SAR ${formatSarAmount(s.sar, "en")} per seat a year`,
-        ),
-        `More than ${LIBRARY_SEAT_ONLINE_MAX_POSITION} seats: a quote from sales`,
-      ];
+  const prices = librarySeatPriceBlock(audience, bundleFirm, isAr);
 
   return (
     <section id={LIBRARY_SEATS_ANCHOR} dir={isAr ? "rtl" : "ltr"} className="mx-auto max-w-3xl scroll-mt-24 px-4 pt-10">
@@ -60,7 +47,11 @@ export function LibrarySeatsCard({ audience, isAr, sale = "unknown" }: { audienc
         </p>
 
         <ul className="my-5 space-y-2 border-y border-zinc-200 py-4 dark:border-zinc-700">
-          {ladder.map((line) => (
+          {prices.bundleLine && (
+            <li className="text-sm font-bold tabular-nums leading-relaxed text-[#0B3D2E] dark:text-[#C8A762]">{prices.bundleLine}</li>
+          )}
+          {prices.ladderTitle && <li className="pt-1 text-sm font-semibold text-zinc-700 dark:text-zinc-300">{prices.ladderTitle}</li>}
+          {prices.ladder.map((line) => (
             <li key={line} className="text-sm font-bold tabular-nums text-[#0B3D2E] dark:text-[#C8A762]">{line}</li>
           ))}
           <li><VatNoticeText lang={isAr ? "ar" : "en"} className="text-xs text-zinc-600 dark:text-zinc-300" /></li>

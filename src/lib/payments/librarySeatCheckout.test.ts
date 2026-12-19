@@ -9,7 +9,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { fakeDb, RANKS, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
+import { fakeDb, has, RANKS, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
 import { startCheckoutWith, type CheckoutDeps, type CheckoutInput } from "./checkoutCore.ts";
 import { parseCheckoutBody } from "./checkoutRules.ts";
 import {
@@ -18,11 +18,13 @@ import {
   LIBRARY_SEATS_NO_COUPON_AR,
   LIBRARY_SEATS_NO_ENTITY_AR,
   LIBRARY_SEATS_PENDING_AR,
+  LIBRARY_SEATS_READ_FAILED_AR,
   LIBRARY_SEATS_UNAVAILABLE_AR,
   quoteLibrarySeatsOrder,
+  readFirmOnRunningBundle,
   seatReserveRefusal,
 } from "./librarySeatCheckout.ts";
-import { LIBRARY_SEAT_ABOVE_MAX_AR } from "../pricing/librarySeats.ts";
+import { LIBRARY_SEAT_ABOVE_MAX_AR, LIBRARY_SEAT_BUNDLE_FIRM_ABOVE_MAX_AR } from "../pricing/librarySeats.ts";
 
 const NOW = new Date("2027-01-05T08:00:00.000Z");
 const USER = "00000000-0000-0000-0000-00000000b0b1";
@@ -49,6 +51,26 @@ interface Opts {
   heldErr?: string;
   reserve?: string;
   reserveErr?: string;
+  /** The entity's library_seats rows as the table holds them; filtered below as PostgREST would. */
+  seats?: SeatRow[];
+  seatsErr?: string;
+  /** The orders behind those rows. */
+  seatOrders?: Array<{ id: string; status: string; live: boolean | null; metadata?: Record<string, unknown> }>;
+  seatOrdersErr?: string;
+}
+
+type SeatRow = { entity_kind: string; entity_id: string; source: string; order_id: string; starts_at: string; ends_at: string; closed_at: string | null };
+
+/** What the filters of a library_seats read leave of `rows` (eq / is null / lt / gt). */
+function filtered(rows: SeatRow[], q: FakeQuery): SeatRow[] {
+  return rows.filter((r) => q.filters.every(([op, c, v]) => {
+    const cell = (r as Record<string, unknown>)[c];
+    if (op === "eq") return cell === v;
+    if (op === "is") return cell === v;
+    if (op === "gt") return String(cell) > String(v);
+    if (op === "lt") return String(cell) < String(v);
+    throw new Error(`filter ${op} not modelled`);
+  }));
 }
 
 function db(userType: string, opts: Opts = {}, over?: FakeHandler) {
@@ -61,6 +83,12 @@ function db(userType: string, opts: Opts = {}, over?: FakeHandler) {
       return { data: opts.entity === undefined ? [{ entity_kind: "business", entity_id: ENTITY }] : opts.entity ? [opts.entity] : [] };
     }
     if (q.table === "library_seats_held") return opts.heldErr ? { error: { code: opts.heldErr } } : { data: opts.held ?? 0 };
+    if (q.table === "library_seats") return opts.seatsErr ? { error: { code: opts.seatsErr } } : { data: filtered(opts.seats ?? [], q) };
+    if (q.table === "payment_orders" && q.op === "select" && has(q, "in", "id")) {
+      if (opts.seatOrdersErr) return { error: { code: opts.seatOrdersErr } };
+      const ids = q.filters.find(([op, c]) => op === "in" && c === "id")?.[2] as string[];
+      return { data: (opts.seatOrders ?? []).filter((o) => ids.includes(o.id)) };
+    }
     if (q.table === "library_seat_reserve") return opts.reserveErr ? { error: { code: opts.reserveErr } } : { data: opts.reserve ?? "reserved" };
     if (q.table === "platform_settings") return { data: null };
     if (q.table === "subscriptions") return { data: [] };
@@ -139,6 +167,90 @@ test("checkout: the server prices from the positions held; the order freezes the
   assert.deepEqual(rpc?.payload, { p_order: NEW_ORDER });
   assert.equal(m.intents[0].amountHalalas, order.total_halalas);
   assert.match(m.intents[0].description, /٥ مقاعد للمكتبة بالاسم/);
+});
+
+// ── owner v10, 19 Dec 2026 (R30 Q13 / OWN18-02, prices rows 3.1 and 3.2) ──────
+const FIRM = { entity_kind: "firm", entity_id: ENTITY };
+const BUNDLE_ORDER = "00000000-0000-0000-0000-00000000b5b5";
+const bundleSeat = (over: Partial<SeatRow> = {}): SeatRow => ({
+  entity_kind: "firm", entity_id: ENTITY, source: "bundle", order_id: BUNDLE_ORDER,
+  starts_at: "2026-12-01T00:00:00.000Z", ends_at: "2027-12-01T00:00:00.000Z", closed_at: null, ...over,
+});
+const paidOrder = { id: BUNDLE_ORDER, status: "paid", live: true, metadata: { gateway_mode: "live" } };
+const onBundle: Opts = { entity: FIRM, held: 1, seats: [bundleSeat()], seatOrders: [paidOrder] };
+
+test("row 3.1: a firm on a running bundle pays 1,990 a seat plus VAT; the rate is frozen on the order", async () => {
+  const { fake, m, reply } = run("firm", onBundle, { seatCount: 3 });
+  const r = await reply;
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const order = inserted(fake.log);
+  assert.ok(order);
+  assert.deepEqual([order.net_halalas, order.vat_halalas, order.total_halalas], [597_000, 89_550, 686_550]);
+  assert.deepEqual(order.metadata.library_seats, {
+    entity_kind: "firm", entity_id: ENTITY, count: 3, first_position: 2, last_position: 4,
+    lines: [{ position: 2, sar: 1990 }, { position: 3, sar: 1990 }, { position: 4, sar: 1990 }],
+    rate: "firm_bundle",
+  });
+  assert.equal(m.intents[0].amountHalalas, 686_550);
+  // whatever the number: the sixth place is 1,990 as well
+  const more = run("firm", { ...onBundle, held: 5 }, { seatCount: 6 });
+  assert.equal((await more.reply).status, 200);
+  assert.equal(inserted(more.fake.log)?.net_halalas, 6 * 1990 * 100);
+});
+
+test("row 3.2: a company, a government body and an association pay the ladder, and no bundle is looked for", async () => {
+  for (const [type, kind] of [["corporate", "business"], ["government", "government"], ["ngo", "ngo"]] as const) {
+    // even with a «bundle» row under the same id, and even when that read would fail
+    for (const seats of [{ seats: [bundleSeat({ entity_kind: kind })], seatOrders: [paidOrder] }, { seatsErr: "57014" }]) {
+      const r = run(type, { entity: { entity_kind: kind, entity_id: ENTITY }, held: 1, ...seats }, { seatCount: 1 });
+      assert.equal((await r.reply).status, 200, type);
+      assert.equal(inserted(r.fake.log)?.net_halalas, 499_000, type);
+      assert.equal((inserted(r.fake.log)?.metadata.library_seats as { rate?: string }).rate, undefined, type);
+      assert.equal(r.fake.log.some((q) => q.table === "library_seats"), false, type);
+    }
+  }
+});
+
+test("row 3.1's price is refused to every firm not on a running paid bundle: the ladder stands", async () => {
+  const cases: Array<[string, Opts]> = [
+    ["no seats at all (a plain plan or none)", { entity: FIRM, held: 0, seats: [] }],
+    ["extra seats only", { entity: FIRM, held: 0, seats: [bundleSeat({ source: "extra" })], seatOrders: [paidOrder] }],
+    ["the bundle ended", { entity: FIRM, held: 0, seats: [bundleSeat({ ends_at: "2027-01-05T07:59:59.000Z" })], seatOrders: [paidOrder] }],
+    ["the bundle has not started", { entity: FIRM, held: 0, seats: [bundleSeat({ starts_at: "2027-02-01T00:00:00.000Z" })], seatOrders: [paidOrder] }],
+    ["closed by a refund", { entity: FIRM, held: 0, seats: [bundleSeat({ closed_at: "2027-01-01T00:00:00.000Z" })], seatOrders: [paidOrder] }],
+    ["its order was refunded", { entity: FIRM, held: 0, seats: [bundleSeat()], seatOrders: [{ ...paidOrder, status: "refunded" }] }],
+    ["another firm's bundle", { entity: FIRM, held: 0, seats: [bundleSeat({ entity_id: "00000000-0000-0000-0000-00000000e002" })], seatOrders: [paidOrder] }],
+    ["a test-mode bundle on a live checkout", { entity: FIRM, held: 0, seats: [bundleSeat()], seatOrders: [{ ...paidOrder, live: false }] }],
+    ["a test-mode bundle on a live checkout (gateway_mode)", { entity: FIRM, held: 0, seats: [bundleSeat()], seatOrders: [{ ...paidOrder, live: null, metadata: { gateway_mode: "test" } }] }],
+  ];
+  for (const [name, opts] of cases) {
+    const r = run("firm", opts, { seatCount: 1, gatewayMode: "live" });
+    assert.equal((await r.reply).status, 200, name);
+    assert.equal(inserted(r.fake.log)?.net_halalas, 699_000, name);
+  }
+  // in gateway TEST mode (staff and test accounts only) a test-mode bundle counts
+  const test = run("firm", { entity: FIRM, held: 0, seats: [bundleSeat()], seatOrders: [{ ...paidOrder, live: false }] }, { seatCount: 1, gatewayMode: "test" });
+  assert.equal((await test.reply).status, 200);
+  assert.equal(inserted(test.fake.log)?.net_halalas, 199_000);
+});
+
+test("a failed bundle read never charges the ladder: «try again», nothing written, no intent", async () => {
+  for (const opts of [{ ...onBundle, seatsErr: "57014" }, { ...onBundle, seatOrdersErr: "57014" }]) {
+    const r = run("firm", opts, { seatCount: 1 });
+    assert.deepEqual(await r.reply, { status: 503, body: { error: LIBRARY_SEATS_READ_FAILED_AR } });
+    assert.equal(inserted(r.fake.log), undefined);
+    assert.equal(r.m.intents.length, 0);
+  }
+  const odd = fakeDb((q) => (q.table === "library_seats" ? { data: "odd" } : undefined));
+  assert.equal(await readFirmOnRunningBundle(odd.client, { kind: "firm", id: ENTITY }, { testMode: false, now: NOW }), null);
+});
+
+test("a bundle firm above 15 places: no figure, and the sentence keeps its price, not «a quote»", async () => {
+  const r = run("firm", { ...onBundle, held: 14 }, { seatCount: 2 });
+  assert.deepEqual(await r.reply, { status: 409, body: { error: LIBRARY_SEAT_BUNDLE_FIRM_ABOVE_MAX_AR } });
+  assert.match(LIBRARY_SEAT_BUNDLE_FIRM_ABOVE_MAX_AR, /١٬٩٩٠/);
+  assert.doesNotMatch(LIBRARY_SEAT_BUNDLE_FIRM_ABOVE_MAX_AR, /عرض سعر/);
+  assert.equal(inserted(r.fake.log), undefined);
 });
 
 test("checkout: no coupon, no other billing, no count, above 15 — refused before any write", async () => {
@@ -291,9 +403,10 @@ test("checkout page: the seat count from the link, the query, the request body, 
   // bundles: the office plan, the number of named seats (not the library for everyone), the seat's period
   const b5 = librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-bundle-5"], { billing: "quarterly" });
   assert.ok(b5.some((l) => /إدارة المكتب لمدة ٣ أشهر/.test(l)), b5.join(" | "));
-  assert.ok(b5.includes("يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين"));
+  // owner v10, 19 Dec 2026 (row 5.14): the same sentence as the card
+  assert.ok(b5.includes("يشمل مقعد مكتبة واحداً باسم محامٍ محدد، لا المكتبة لكل المستخدمين"));
   const b15 = librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-bundle-15"], { billing: "yearly" });
-  assert.ok(b15.includes("يشمل مقعدَين للمكتبة بالاسم، لا المكتبة لكل المستخدمين"));
+  assert.ok(b15.includes("يشمل مقعدَي مكتبة باسم محاميَين محددَين، لا المكتبة لكل المستخدمين"));
   assert.deepEqual(librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-basic"], { billing: "yearly" }), []);
 });
 
@@ -302,7 +415,10 @@ test("wiring: the checkout page prices seats on the server, keeps the count thro
   const page = readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8");
   assert.match(page, /parseSeatCountQuery\(sp\.seats\)/);
   assert.match(page, /\$\{seatCount \? `&seats=\$\{seatCount\}` : ""\}/);
-  assert.match(page, /quoteLibrarySeatsOrder\(held, seatCount, undefined, vatPercentFor\(vatNow === true\)\)/);
+  // owner v10, 19 Dec 2026: the same one answer as the POST; a failed read shows «try again», never a figure
+  assert.match(page, /const onBundle = await readFirmOnRunningBundle\(seatSvc, entity\.entity, \{ testMode: gatewayTest \}\);/);
+  assert.match(page, /if \(held === null \|\| onBundle === null\) return <Notice title=\{LIBRARY_SEATS_READ_FAILED_AR\} \/>;/);
+  assert.match(page, /quoteLibrarySeatsOrder\(held, seatCount, undefined, vatPercentFor\(vatNow === true\), onBundle \? "firm_bundle" : "ladder"\)/);
   assert.match(page, /seatPriced\s*\?\s*seatPriced\.quote/);
   assert.match(page, /seatCount=\{seatCount\}/);
   const form = readFileSync(new URL("../../components/payments/MoyasarCheckout.tsx", import.meta.url), "utf8");

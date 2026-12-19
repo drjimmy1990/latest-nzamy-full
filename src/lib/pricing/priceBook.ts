@@ -476,7 +476,8 @@ const LIBRARY_SEATS_ID = "library-seats";
  * file 08): the FIRM bundles «إدارة المكتب + المكتبة القانونية» (firm-bundle-5:
  * 3,562 / 6,707 / 12,495; firm-bundle-15: 6,367 / 12,062 / 22,865) activate
  * firm-basic / firm-enterprise and bring one / two NAMED library seats; the
- * extra named seat `library-seats` is priced by its position (librarySeats.ts).
+ * extra named seat `library-seats` is priced by its position, or 1,990 each
+ * for a firm on a running bundle (owner v10, 19 Dec 2026; librarySeats.ts).
  * Still waiting: consultant-independent (the consultant row of l14). The
  * 496-seat founder offer it once waited for is the client founder plan above
  * (owner v9, 16 Dec 2026), on the smart plan and not on a separate one.
@@ -595,7 +596,8 @@ export const PRICE_BOOK: Readonly<Record<string, BookEntry>> = Object.freeze({
   ),
   // Owner v9 (OWN16-15 / file 08 «مقاعد المكتبة للشركات»): extra named seats,
   // yearly, priced by each seat's position in the entity (librarySeats.ts
-  // ladder: 6,990 / 4,990 / 3,990, above 15 by quote). No listed billing:
+  // ladder: 6,990 / 4,990 / 3,990, above 15 by quote; 1,990 each for a firm
+  // on a running bundle — owner v10, 19 Dec 2026). No listed billing:
   // never on sale generically; checkout prices it from the seats the entity
   // already holds (quoteLibrarySeats), never from the browser.
   [LIBRARY_SEATS_ID]: freezeEntry({
