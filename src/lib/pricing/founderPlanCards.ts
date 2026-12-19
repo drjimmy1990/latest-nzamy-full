@@ -15,8 +15,11 @@
  * plan on the left (file 10 §0).
  *
  * The copy says only what is sold today: the simplified contract drafter is
- * «قيد التفعيل» as on /pricing, the company plan's coming features are named as
- * coming, and nothing is promised of «ربعي».
+ * «قيد التفعيل» as on /pricing, and nothing is promised of «ربعي». The company
+ * plan says apart what works today, what the workshop delivers and what is
+ * coming (scopeAr; owner v10, 19 Dec 2026, A 2.4): a «works today» line is a
+ * section of the company dashboard that is open now — move a line there only
+ * when its section opens (founderPlanCards.test.ts checks the sidebar).
  *
  * Pure: relative imports only, so `node --test` loads it.
  */
@@ -25,7 +28,7 @@ import { amountAr } from "../founder/landingCopy.ts";
 import { FOUNDER_PLAN_CAMPAIGNS, FOUNDER_PLAN_CAMPAIGN_IDS, FOUNDER_PLAN_GRACE_DAYS, isFounderPlanCampaignId, type FounderPlanCampaignId, type FounderPlanSeats, type FounderPlanState } from "../membership/founderCampaigns.ts";
 import { annualTopupPct } from "../payments/annualTopupDiscount.ts";
 import { quote } from "../payments/catalog.ts";
-import { checkoutHref, FOUNDER_PLAN_DISCOUNT_LINE_AR, FOUNDER_PLAN_FIRST_YEAR_LINE_AR, gatewayAllowsCheckout, SALE_PAUSED_LINE_AR, saleGatewayPaused } from "../payments/checkoutView.ts";
+import { checkoutHref, FOUNDER_BUSINESS_DISCOUNT_LINE_AR, FOUNDER_PLAN_DISCOUNT_LINE_AR, FOUNDER_PLAN_FIRST_YEAR_LINE_AR, gatewayAllowsCheckout, SALE_PAUSED_LINE_AR, saleGatewayPaused } from "../payments/checkoutView.ts";
 import { offerLabelAr, type TopupOffers } from "../payments/topupOffers.ts";
 import { toArabicDigits } from "../services/arabicCount.ts";
 import { isCalendarDay } from "./campaigns.ts";
@@ -33,6 +36,12 @@ import { founderEndsLine, founderSeatsLine } from "./founderCard.ts";
 
 // ── the card ────────────────────────────────────────────────────────────────
 
+/** One part of what the plan's year holds: a line on the price card, the details on the landing page. */
+export interface FounderPlanScope {
+  readonly titleAr: string;
+  readonly shortAr: string;
+  readonly linesAr: readonly string[];
+}
 export interface FounderPlanCard {
   /** The price-book item, and the campaign. */
   readonly id: FounderPlanCampaignId;
@@ -52,6 +61,8 @@ export interface FounderPlanCard {
   readonly referenceNameAr: string;
   readonly termAr: string;
   readonly benefitsAr: readonly string[];
+  /** What works today, what the workshop delivers, what is coming; empty for a plan without them. */
+  readonly scopeAr: readonly FounderPlanScope[];
   readonly continuityAr: string;
   /** Who it is sold to, and what another account reads instead of a button. */
   readonly buyerAr: string;
@@ -72,10 +83,10 @@ const continuity = (id: FounderPlanCampaignId, files: string) =>
 
 function card(
   id: FounderPlanCampaignId,
-  c: Pick<FounderPlanCard, "audience" | "titleAr" | "leadAr" | "referenceAr" | "referenceTotalAr" | "referenceNameAr" | "buyerAr"> & { benefitsAr: readonly string[]; files: string },
+  c: Pick<FounderPlanCard, "audience" | "titleAr" | "leadAr" | "referenceAr" | "referenceTotalAr" | "referenceNameAr" | "buyerAr"> & { benefitsAr: readonly string[]; scopeAr?: readonly FounderPlanScope[]; discountAr: string; files: string },
 ): FounderPlanCard {
   const p = net(id);
-  const { files, benefitsAr, ...rest } = c;
+  const { files, benefitsAr, scopeAr = [], discountAr, ...rest } = c;
   return Object.freeze({
     ...rest,
     id,
@@ -84,7 +95,8 @@ function card(
     vatAr: p.vat,
     totalAr: p.total,
     termAr: FOUNDER_PLAN_FIRST_YEAR_LINE_AR,
-    benefitsAr: Object.freeze([...benefitsAr, FOUNDER_PLAN_DISCOUNT_LINE_AR]),
+    benefitsAr: Object.freeze([...benefitsAr, discountAr]),
+    scopeAr: Object.freeze([...scopeAr]),
     continuityAr: continuity(id, files),
     href: FOUNDER_PLAN_CAMPAIGNS[id].path,
   });
@@ -102,6 +114,7 @@ export const FOUNDER_PLAN_CARDS: Readonly<Record<FounderPlanCampaignId, FounderP
     referenceNameAr: "الباقة الذكية السنوية",
     buyerAr: "هذه الباقة لحسابات الأفراد",
     files: "ملفاتك وسجلك",
+    discountAr: FOUNDER_PLAN_DISCOUNT_LINE_AR,
     benefitsAr: [
       "٦٠ سؤالاً قانونياً للمساعد الذكي في سنة الاشتراك",
       "٥ عقود مبسّطة في سنة الاشتراك بصائغ العقود المبسّط (قيد التفعيل)",
@@ -119,12 +132,49 @@ export const FOUNDER_PLAN_CARDS: Readonly<Record<FounderPlanCampaignId, FounderP
     referenceNameAr: "الباقة الاحترافية السنوية للشركات",
     buyerAr: "هذه الباقة لحسابات الشركات",
     files: "ملفات الشركة وسجلها",
+    discountAr: FOUNDER_BUSINESS_DISCOUNT_LINE_AR,
+    scopeAr: [
+      {
+        titleAr: "يعمل اليوم",
+        shortAr: "وثائق الشركة، والقضايا والطلبات، والمواعيد، والعقود المرتبطة بحسابك، وإدارة الفريق، والتفويض",
+        linesAr: [
+          "خزنة وثائق الشركة: ارفع وثائق شركتك مرة واحدة وأرفقها بطلباتك",
+          "القضايا والطلبات: قدّم طلب خدمة قانونية وتابع حالته، ويرى أعضاء فريقك طلبات الشركة",
+          "المواعيد: جلسات قضايا شركتك التي سجّلها المحامي، واستشاراتك المحجوزة",
+          "العقود: العقود التي ربطها محاميك بحسابك",
+          "إدارة الفريق: ادعُ من لديه حساب في نظامي وحدّد دوره في الشركة",
+          "التفويض: سجل بمن يحق له تعديل بيانات الشركة",
+          "مقاعد المكتبة القانونية بالاسم لفريقك، بسعر مستقل عن الباقة",
+        ],
+      },
+      {
+        titleAr: "في ورشة التهيئة",
+        shortAr: "نُعدّ حساب شركتك مع فريقك على الأقسام العاملة اليوم، في موعد يحدده فريق نظامي معك بعد التفعيل",
+        linesAr: [
+          "إدخال بيانات الشركة ورفع أول وثائقها",
+          "إضافة أعضاء الفريق وأدوارهم وتسجيل المفوّضين",
+          "تدريب الفريق على تقديم الطلبات ومتابعة القضايا والمواعيد",
+          "تسجيل ملاحظات الفريق واحتياج الشركة",
+          "يحدد فريق نظامي موعد الورشة معك بعد التفعيل",
+        ],
+      },
+      {
+        titleAr: "قريباً",
+        shortAr: "مزايا الباقة التي تحمل علامة «قريباً» في صفحة الأسعار، تُفتح لشركتك عند إطلاقها ما دام اشتراكها سارياً",
+        linesAr: [
+          "أدوات الذكاء الاصطناعي",
+          "استشارات محامٍ متخصص ومراجعة محامٍ للعقود",
+          "ترافع ضمن الباقة وخصم على الترافع الإضافي",
+          "لوحة المهام (Kanban) وسوق المهنيين وعقود الموظفين",
+          "تُفتح لشركتك عند إطلاقها ما دام اشتراكها سارياً، دون موعد محدد",
+        ],
+      },
+    ],
     benefitsAr: [
-      "الباقة الاحترافية السنوية للشركات لخمسة مستخدمين؛ وما تعرضه صفحة الأسعار من مزاياها بعلامة «قريباً» يُفتح لشركتك عند إطلاقه ما دام اشتراكها سارياً",
-      "ورشة تهيئة عملية لفريقك، يحدد فريق نظامي موعدها معك بعد التفعيل",
-      "شارة «شركة مؤسسة»، وقناة لملاحظاتك، وأولوية تجربة المزايا الجديدة",
+      "الباقة الاحترافية السنوية للشركات لخمسة مستخدمين",
+      "شارة «شركة مؤسسة» في حسابك، وأولوية تجربة المزايا الجديدة عند إطلاقها",
       "شركة بلا إدارة قانونية: مخرجات الأدوات توجيهية وتنظيمية عامة، مع الوصول إلى محامين مرخّصين عبر نظامي",
-      "شركة ثبتت لديها إدارة قانونية داخلية أو مستشار مرخّص: المستوى الاحترافي للأدوات بعد التحقق",
+      "شركة تحقّق فريق نظامي من إدارتها القانونية أو مستشارها المرخّص: إجابات الأدوات المتاحة لحسابها كاملة بنصوصها ومراجعها",
     ],
   }),
 });
@@ -193,9 +243,9 @@ export function founderPlanOffersFromApi(body: unknown): FounderPlanOffers {
 export function founderPlanSeatsLine(offer: FounderPlanOffer | null): string | null {
   return offer?.state === "open" ? founderSeatsLine(offer.seatsLeft, offer.capacity) : null;
 }
-/** «آخر يوم في الحملة: …» — only while the sale is open. */
+/** «آخر يوم في الحملة: …» — while the sale is open, and while it is paused (owner v10, 19 Dec 2026, A 6.4); nothing when no day is set. */
 export function founderPlanEndsLine(offer: FounderPlanOffer | null): string | null {
-  return offer?.state === "open" ? founderEndsLine(offer.endsOn) : null;
+  return offer?.state === "open" || offer?.state === "paused" ? founderEndsLine(offer.endsOn) : null;
 }
 
 // ── the button ──────────────────────────────────────────────────────────────

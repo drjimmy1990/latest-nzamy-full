@@ -9,12 +9,15 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 import { nextFromSearch, signupFormForNext, signupHrefForNext } from "../auth/signupNext.ts";
+import { CORPORATE_SIDEBAR, isVisibleBusinessRoute } from "../../constants/navigation.sidebars.business.ts";
+import { PAYABLE_ITEMS } from "../payments/catalog.ts";
 import { checkoutCarry } from "../payments/checkoutCarry.ts";
-import { parseCheckoutQuery } from "../payments/checkoutView.ts";
+import { checkoutItemNotes, parseCheckoutQuery } from "../payments/checkoutView.ts";
 import {
   FOUNDER_PLAN_CARDS,
   founderPlanCheckoutPath,
   founderPlanCta,
+  founderPlanEndsLine,
   founderPlanFromNext,
   founderPlanOffersFromApi,
   founderPlanOffersToApi,
@@ -56,12 +59,74 @@ test("the copy: what the year gives, the 15 %, the continuity; nothing that is n
   assert.match(c, /محامٍ مرخّص/);
   const b = FOUNDER_PLAN_CARDS[COMPANY].benefitsAr.join("\n");
   assert.match(b, /إدارة قانونية/);
-  assert.match(b, /ورشة تهيئة/);
+  assert.match(JSON.stringify(FOUNDER_PLAN_CARDS[COMPANY].scopeAr), /ورشة التهيئة/, "owner v10: in its own part of the card (scopeAr)");
   for (const id of FOUNDER_PLAN_CAMPAIGN_IDS) {
     assert.match(FOUNDER_PLAN_CARDS[id].benefitsAr.join("\n"), /خصم ١٥٪ قبل الضريبة/);
     assert.match(FOUNDER_PLAN_CARDS[id].continuityAr, /٧ أيام/);
     assert.match(FOUNDER_PLAN_CARDS[id].continuityAr, /لا تعود/);
   }
+});
+
+test("owner v10 (A 2.4): the company card says what works today, what the workshop delivers and what is coming; nothing unbuilt is sold as working", () => {
+  const c = FOUNDER_PLAN_CARDS[COMPANY];
+  assert.deepEqual(c.scopeAr.map((g) => g.titleAr), ["يعمل اليوم", "في ورشة التهيئة", "قريباً"]);
+  const [today, workshop, soon] = c.scopeAr;
+  // each «works today» line is a section of the company dashboard that is open now, never one marked «قيد التفعيل»
+  const open = new Map(CORPORATE_SIDEBAR.flatMap((g) => g.items).filter((i) => !i.liveToolId).map((i) => [i.href, i.label]));
+  const SECTIONS: Array<[RegExp, string]> = [
+    [/^خزنة وثائق الشركة/, "/dashboard/business/documents"],
+    [/^القضايا والطلبات/, "/dashboard/business/cases"],
+    [/^المواعيد/, "/dashboard/business/hearings"],
+    [/^العقود/, "/dashboard/business/contracts"],
+    [/^إدارة الفريق/, "/dashboard/business/team"],
+    [/^التفويض/, "/dashboard/business/delegations"],
+    [/^مقاعد المكتبة القانونية/, "/dashboard/business/library-seats"],
+  ];
+  assert.equal(today.linesAr.length, SECTIONS.length);
+  SECTIONS.forEach(([words, href], i) => {
+    assert.match(today.linesAr[i], words);
+    assert.ok(open.has(href), href);
+    assert.ok(isVisibleBusinessRoute(href), href);
+  });
+  assert.match(today.linesAr.join("\n"), /العقود التي ربطها محاميك بحسابك/, "not a company-wide contract manager");
+  assert.match(today.linesAr.join("\n"), /مقاعد المكتبة القانونية[^\n]*بسعر مستقل عن الباقة/);
+  // «قريباً» = what /pricing marks «قريباً» on the same plan; none of it among what works or what the workshop hands over
+  const pricing = src("constants/pricing/pricing.companies.ts");
+  const plan = pricing.slice(pricing.indexOf('id: "biz-sm-pro"'), pricing.indexOf('id: "biz-sm-full"'));
+  const unbuilt = ["أدوات الذكاء الاصطناعي", "مراجعة", "استشارات محامٍ متخصص", "Kanban", "سوق المهنيين", "عقود الموظفين", "ترافع"];
+  for (const word of unbuilt) {
+    assert.ok(plan.split("\n").some((l) => l.includes(word) && l.includes("قريباً")), `${word}: still «قريباً» on /pricing`);
+    assert.ok(`${soon.shortAr}\n${soon.linesAr.join("\n")}`.includes(word), word);
+    for (const g of [today, workshop]) assert.ok(!`${g.shortAr}\n${g.linesAr.join("\n")}`.includes(word), `${g.titleAr}: ${word}`);
+  }
+  assert.match(soon.linesAr.join("\n"), /دون موعد محدد/);
+  // the owner's brochure: numbers and features that do not exist are said nowhere
+  const page = src("app/founder/business/page.tsx");
+  for (const word of ["جيجا", "GB", "١٥ مهمة", "رادار", "الامتثال", "الالتزامات", "تنبيهات", "وقناة لملاحظاتك"]) assert.ok(!`${JSON.stringify(c)}${page}`.includes(word), word);
+  assert.deepEqual(FOUNDER_PLAN_CARDS[CLIENT].scopeAr, [], "the client plan has no workshop");
+  // both screens draw the groups
+  assert.match(src("app/founder/_components/FounderPlanLanding.tsx"), /card\.scopeAr\.map\(/);
+  assert.match(src("components/pricing/FounderPlanOfferRow.tsx"), /card\.scopeAr\.map\(/);
+});
+
+test("owner v10 (R30 Q6): the company reads 15 % AND the bonus points — card, questions, checkout; the client founder's words are unchanged", () => {
+  const business = FOUNDER_PLAN_CARDS[COMPANY].benefitsAr.join("\n");
+  assert.match(business, /خصم ١٥٪ قبل الضريبة على شحن النقاط مع نقاط المكافأة معاً/);
+  assert.doesNotMatch(FOUNDER_PLAN_CARDS[CLIENT].benefitsAr.join("\n"), /نقاط المكافأة/);
+  assert.match(src("app/founder/business/page.tsx"), /خصم ١٥٪ ونقاط المكافأة معاً/);
+  assert.doesNotMatch(src("app/founder/client/page.tsx"), /نقاط المكافأة معاً/);
+  const notes = (id: string) => checkoutItemNotes(PAYABLE_ITEMS[id], { billing: "yearly" }).join("\n");
+  assert.match(notes(COMPANY), /على شحن النقاط مع نقاط المكافأة معاً/);
+  assert.match(notes(CLIENT), /خصم ١٥٪ قبل الضريبة على شحن النقاط والخدمات الإضافية/);
+});
+
+test("owner v10 (A 6.4): while the sale is paused the last day still shows when one is set; the seats do not", () => {
+  const paused = founderPlanOffersFromApi({ plans: { [COMPANY]: { state: "paused", seatsLeft: 9, capacity: 9, endsOn: "2027-01-31" } } })[COMPANY];
+  assert.equal(founderPlanEndsLine(paused), "آخر يوم في الحملة: ٣١ يناير ٢٠٢٧");
+  assert.equal(founderPlanSeatsLine(paused), null);
+  assert.equal(founderPlanCta(COMPANY, { ...base, userType: "corporate", offer: paused }).labelAr, "البيع غير مفتوح حالياً");
+  assert.equal(founderPlanEndsLine({ ...paused, endsOn: null }), null);
+  for (const state of ["closed", "pre", "full", "ended", "unavailable"] as const) assert.equal(founderPlanEndsLine({ ...paused, state }), null, state);
 });
 
 test("the cancelled September offer is said nowhere on the site (file 10 §1)", () => {
