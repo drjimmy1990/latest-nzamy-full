@@ -12,7 +12,6 @@ import { FOUNDER_PLAN_CAMPAIGNS, FOUNDER_PLAN_CAMPAIGN_IDS, FOUNDER_PLAN_GRACE_D
 
 const read = (p: string) => readFileSync(new URL(`../../../supabase/migrations/${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const SQL = read("20270119_10_client_business_founder_plans.sql");
-const END_SQL = read("20270119_11_lawyer_founder_ends_25_jan.sql");
 const setting = (key: string) => {
   const m = SQL.match(new RegExp(`\\('${key}',\\s*'(\\{[^']*\\})'::jsonb`));
   assert.ok(m, `${key} is seeded`);
@@ -50,8 +49,6 @@ test("the plan row a company order needs is the professional company card of /pr
   assert.match(cards, /id: "biz-sm-pro", name: "Professional"[^}]*priceYearly: "24,988"/);
 });
 
-test("the lawyer's end date moves in its own optional file, and nothing else needs it", () => {
-  assert.match(END_SQL, /value ->> 'ends_on' = '2027-01-31'/, "only the date it replaces");
-  assert.doesNotMatch(SQL, /update public\.platform_settings/, "20270119_10 touches no existing setting");
-  assert.ok(!SQL.includes("20270119_11"));
+test("20270119_10 touches no existing setting (owner v10: the lawyer's sale keeps its own end date)", () => {
+  assert.doesNotMatch(SQL, /update public\.platform_settings/);
 });
