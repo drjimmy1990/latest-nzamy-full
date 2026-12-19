@@ -1,5 +1,6 @@
 "use client";
 
+import AiPointsBar from "@/components/ai/AiPointsBar";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -312,6 +313,10 @@ function AIContractsPageInner() {
             : "صف فكرة عقدك وبنوده — يكتبه الذكاء الاصطناعي آلياً بنداً بنداً، وتتحقق المنصة من مواده في المكتبة"}
         </p>
       </div>
+
+      {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this draft's cost, read again when a run starts or ends.
+          The review's price is not shown before it is live (q296): there, the points only. */}
+      <AiPointsBar tool="contracts-pro" showCost={s.contractMode !== "review"} paidByCredit={useCredit} recheck={`${run.phase}|${reviewRun.phase}`} />
 
       {/* Linked-contract banner — item 115: opened from an existing contract's
           «افحص العقد بالذكاء الاصطناعي» link. Stays visible across every step

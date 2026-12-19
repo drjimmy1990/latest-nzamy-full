@@ -57,6 +57,7 @@ import { ResearchTour } from "../research/_components/ResearchTour";
 import { ResearchSelectionBar } from "../research/_components/ResearchSelectionBar";
 import LibraryPointsLowNotice from "@/components/library/LibraryPointsLowNotice";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 
 // ─── Brand tokens ─────────────────────────────────────────────────────────────
 const ROYAL = "#0B3D2E";
@@ -253,6 +254,13 @@ function Shell({
           </Link>
         </div>
       </div>
+
+      {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points, this question's cost; asked again after every answer or refusal. */}
+      {access === "open" && (
+        <div className="px-4 pt-3 sm:px-5">
+          <AiPointsBar tool={TOOL} free={free} recheck={turns.length * 2 + (running ? 1 : 0)} />
+        </div>
+      )}
 
       {/* Thread. Owner v9 (16 Dec 2026, OWN15-03 ب): a scrolling window of its own from lg up only;
           on a phone or a tablet it cut the open «خطوات البحث والتأصيل», so there it flows with the page. */}

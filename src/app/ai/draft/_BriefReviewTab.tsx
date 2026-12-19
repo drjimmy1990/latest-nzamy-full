@@ -80,6 +80,7 @@ import {
   type BriefClientRoleId,
 } from "@/lib/services/briefReviewOrder";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 
 // ─── Tab ──────────────────────────────────────────────────────────────────────
 
@@ -237,6 +238,9 @@ function AIBriefCheckPage() {
           وتتحقق المنصة من كل مادة تستشهد بها في مكتبة الأنظمة. تُحفظ كل مراجعة في سجلّك أسفل الصفحة.
         </p>
       </div>
+
+      {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this review's cost, read again when a run starts or ends. */}
+      {!user.loading && user.isLoggedIn && <AiPointsBar tool="brief-check" recheck={ai.phase} />}
 
       {/* Guests: the page stays readable, the form needs a session. */}
       {user.loading && (
@@ -401,7 +405,7 @@ function AIBriefCheckPage() {
 
           <div className={`rounded-2xl border p-4 space-y-2 ${isDark ? "border-[#C8A762]/20 bg-[#C8A762]/[0.04]" : "border-[#0B3D2E]/15 bg-[#0B3D2E]/[0.03]"}`}>
             <p className={hint}>
-              يقرأ المذكرة الآن ويعرض ثغراتها هنا، وتتحقق المنصة من كل مادة تستشهد بها في مكتبة الأنظمة · {BRIEF_CHECK_PRICE.toLocaleString("ar-SA")} نقطة<ToolPointsAvailable tool="brief-check" price={BRIEF_CHECK_PRICE} leading=" · " /> · {AI_TEXT_FILES_ON ? "PDF أو Word (.docx) أو نص ملصق" : "PDF فقط"} ·
+              يقرأ المذكرة الآن ويعرض ثغراتها هنا، وتتحقق المنصة من كل مادة تستشهد بها في مكتبة الأنظمة · {BRIEF_CHECK_PRICE.toLocaleString("ar-SA")} نقطة<ToolPointsAvailable tool="brief-check" price={BRIEF_CHECK_PRICE} leading=" · " recheck={ai.phase} /> · {AI_TEXT_FILES_ON ? "PDF أو Word (.docx) أو نص ملصق" : "PDF فقط"} ·
               تُرسل نسخة من المذكرة إلى مزوّد ذكاء اصطناعي خارج المملكة لقراءتها.
             </p>
             <button

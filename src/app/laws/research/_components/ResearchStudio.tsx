@@ -51,6 +51,7 @@ import { conversationLabelAr } from "./researchHistory";
 import { ResearchSelectionBar } from "./ResearchSelectionBar";
 import { arabicDigits } from "./researchStages";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 
 const ROYAL = "#0B3D2E";
 const GOLD = "#C8A762";
@@ -305,6 +306,8 @@ function Studio({ access, refusal = null, onRetry }: { access: Access; refusal?:
         <main className="flex min-w-0 flex-1 flex-col">
           <div ref={threadRef} className="flex-1 px-4 py-6 sm:px-6 xl:px-10">
             <div className={`${READING_COLUMN} ${ANSWER_MEASURE} space-y-6`}>
+              {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points, this question's cost; asked again after every answer or refusal. */}
+              {access === "open" && <AiPointsBar tool={TOOL} free={free} recheck={turns.length * 2 + (running ? 1 : 0)} />}
               {turns.length === 0 && (
                 <div className="space-y-5">
                   <p className={`text-[13.5px] leading-relaxed ${muted}`}>
@@ -400,7 +403,7 @@ function Studio({ access, refusal = null, onRetry }: { access: Access; refusal?:
                   <div className={`flex flex-wrap items-center justify-between gap-2 text-[11.5px] ${muted}`}>
                     <span>
                       {aiToolPriceText(TOOL, "ar")} للسؤال
-                      <ToolPointsAvailable tool={TOOL} price={aiToolPointRange(TOOL)[0]} leading=" · " />
+                      <ToolPointsAvailable tool={TOOL} price={aiToolPointRange(TOOL)[0]} leading=" · " recheck={turns.length * 2 + (running ? 1 : 0)} />
                       {free && <> · <span className={`font-bold ${isDark ? "text-emerald-400" : "text-emerald-700"}`}>{FREE_QUESTION_COPY.left(free.left, free.total)}</span></>}
                     </span>
                     <span className="inline-flex items-center gap-1">
