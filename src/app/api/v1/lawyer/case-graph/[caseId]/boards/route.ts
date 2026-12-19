@@ -4,6 +4,7 @@ import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { BOARD_SELECT, boardWriteError, checkBoardName, toBoardDto, type BoardRow } from "./_boards";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/case-graph/[caseId]/boards — P1-32 named boards of a case map
@@ -59,6 +60,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
     const { caseId } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
+    if (readOnly) return readOnly;
     if (!caseId) return NextResponse.json({ error: "caseId required" }, { status: 400 });
 
     const body = (await request.json().catch(() => null)) as { name?: unknown } | null;

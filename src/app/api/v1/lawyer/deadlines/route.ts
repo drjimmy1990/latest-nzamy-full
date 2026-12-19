@@ -14,6 +14,7 @@ import {
 } from "@/lib/services/deadlineEngine";
 import { enqueueDeadlineReminders } from "@/lib/deadlineReminders";
 import { DEADLINE_INPUTS_UNAVAILABLE_AR, ruleDeadlineInputs } from "@/lib/services/deadlineRuleRead";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/deadlines — Phase 5 (رادار المهل).
@@ -312,6 +313,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "القضية غير موجودة أو لا يمكن الوصول إليها." }, { status: 400 });
       }
       caseFirmId = (caseRow as { firm_id: string | null }).firm_id;
+      const readOnly = await refuseConsultationWrite(supabase, user.id, caseRequestId);
+      if (readOnly) return readOnly;
     }
 
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» adds none of these rows

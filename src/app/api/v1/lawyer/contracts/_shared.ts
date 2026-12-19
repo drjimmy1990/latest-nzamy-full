@@ -17,6 +17,7 @@ import type {
 import { caseRelationshipFilter, caseLinkIssue } from "@/lib/services/contractCaseLink";
 import { readCounterparty } from "@/lib/services/contractCounterparty";
 import { contractFeesAllowed } from "@/lib/contracts/contractFeeAccess";
+import { consultationRequestRefusal } from "@/lib/firm/consultationPrivacy";
 
 // ─── selects (column lists the tables actually have — 20260905_phase3) ───────
 
@@ -250,8 +251,11 @@ export async function resolveCaseLink(
     caseRow ? { lawyer_client_id: (caseRow as { lawyer_client_id: string | null }).lawyer_client_id ?? null } : null,
     contractLawyerClientId,
   );
-  return issue
-    ? { ok: false, status: 400, error: issue }
+  if (issue) return { ok: false, status: 400, error: issue };
+  // A consultation he only supervises takes no contract from him (R30 Q14).
+  const readOnly = await consultationRequestRefusal(supabase, userId, requestId);
+  return readOnly
+    ? { ok: false, ...readOnly }
     : { ok: true, firmId: (caseRow as { firm_id?: string | null } | null)?.firm_id ?? null };
 }
 

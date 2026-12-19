@@ -13,6 +13,7 @@ import {
   type TrustRow,
 } from "@/lib/financeLedger/financeLedgerRules";
 import { errorResponse, labelRows } from "../_financeLedger/server";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/trust — «أمانات العميل» (owner TODO F3/F4;
@@ -91,6 +92,8 @@ export async function POST(request: NextRequest) {
     const parsed = parseTrustCreate(await request.json().catch(() => null), riyadhDay(Date.now()));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const input = parsed.value;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, input.caseRequestId);
+    if (readOnly) return readOnly;
 
     // The account follows the client card: its firm, read through RLS.
     const { data: card, error: cardError } = await supabase

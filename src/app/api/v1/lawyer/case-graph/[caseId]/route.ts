@@ -4,6 +4,7 @@ import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { CASE_MAP_STORES, caseMapSideFor } from "@/lib/services/caseMapSide";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/case-graph/[caseId] — Phase 1, step 4 (خطة_البناء_الكاملة §5).
@@ -137,6 +138,8 @@ export async function PUT(
     const side = caseMapSideFor(auth.userType);
     const store = CASE_MAP_STORES[side];
     const { caseId } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
+    if (readOnly) return readOnly;
 
     if (!caseId) {
       return NextResponse.json({ error: "caseId required" }, { status: 400 });

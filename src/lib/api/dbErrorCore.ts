@@ -24,6 +24,11 @@ import {
 
 export const DB_ERROR_AR = "تعذّر إتمام العملية، حاول مرة أخرى";
 
+/** A write the database refused to this caller (SQLSTATE 42501): the route says so instead of «try again». */
+export const WRITE_REFUSED_AR = "لا تملك صلاحية هذا الإجراء، ولم يُحفظ شيء.";
+
+export const isRefusedWrite = (err: unknown): boolean => describeDbError(err).code === "42501";
+
 export type DbErrorFields = {
   message?: string;
   code?: string;

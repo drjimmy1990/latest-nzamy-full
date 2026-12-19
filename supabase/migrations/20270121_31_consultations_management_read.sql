@@ -21,8 +21,16 @@
 --   3. Every write a reader of the request was let through to now asks (2):
 --      consultations UPDATE, the notes (through their two scope rules), tasks,
 --      hearings, deadlines, case_stages, case_graphs, tracking links, contracts
---      and the two board tables. The money tables keep the firm's finance
---      rule; rows are deleted by their own writer only, as before.
+--      and the two board tables. Rows of these are deleted by their own writer
+--      only, as before.
+--      What hangs on it through another row asks (2) of the consultation
+--      behind that row: a contract's parties, obligations, payments and
+--      versions (through can_manage_contract: insert, update and delete, and
+--      only by somebody who reads the contract), a contract's date on the
+--      radar, and the reminders of a deadline.
+--      So do its money and its correspondence: time, expenses, trust money and
+--      ledger entries, and an activity line. On a case the firm's finance
+--      roles keep every rule they had.
 --   4. public.can_restrict_case() and public.can_supervise_case_records(): the
 --      firm account (and, for the first, the managing partner) keep them on a
 --      case and do not have them on a consultation.
@@ -31,19 +39,27 @@
 -- lawyer) and a consultation without a firm: a member's personal consultation
 -- is read by its client and its lawyer only.
 --
--- RUN ORDER: after 20270119_20. Before or after the deploy: without this file
--- the app shows the managers what it showed before. Idempotent.
--- A later re-run of 20270119_20 puts its case_visible() and its consultations
--- policy back; 20261125_40, 20261025_51 and 20261017_41 theirs:
--- run this file again after any of them.
+-- RUN ORDER: THE CODE FIRST, then 20270121_30, then this file. The code that
+-- was live before release 32 checks an assignment by whether the row can be
+-- read, and this file makes the managers read: it must not run under that code.
+-- Until this file runs, the new code shows the managers what they saw before.
+-- Idempotent.
+-- A later re-run of an older file puts its own body back: 20260905 phase 3,
+-- 20261017_41, 20261025_30, _31, _32 and _51, 20261125_40, 20261126_40,
+-- 20261206_13, 20270119_20 and 20270119_23. Run this file again after any.
 --
 -- ROLLBACK: re-run 20270119_20 FIRST (case_visible and the consultations
 --   policy; from then on the managers no longer read). Then, if wanted:
 --   can_restrict_case() from 20261125_40, can_supervise_case_records() from
 --   20261025_51, the two note scope rules from 20261017_41 and the four board
 --   policies from 20261126_70 and 20261203_60; drop the policies named "firm
---   consultation: its people write (insert)" / "(update)"; last, drop function
---   public.consultation_write_ok(text).
+--   consultation: its people write (insert)" / "(update)"; from section 5, put
+--   back can_manage_contract() (20260905 phase 3), case_row_scope_ok()
+--   (20261025_31), trust_target_ok() and the three money UPDATE policies
+--   (20261126_40), can_issue_tracking_link() (20261025_32), the two outbox
+--   policies (20260904 phase 5, 20261025_30), "activity insertable by actor"
+--   (20261206_13) and "firm deadline: no-case rows" (20270119_23); last, drop
+--   functions public.contract_write_ok(text), public.consultation_write_ok(text).
 -- =============================================================================
 
 set lock_timeout = '5s';
@@ -210,7 +226,7 @@ declare
 begin
   for t in
     select * from (values
-      ('tasks', 'case_request_id'), ('hearings', 'case_request_id'), ('deadlines', 'case_request_id'),
+      ('tasks', 'case_request_id'), ('hearings', 'case_request_id'),
       ('case_stages', 'case_request_id'), ('case_graphs', 'case_request_id'),
       ('case_tracking_links', 'case_request_id'), ('contracts', 'request_id')
     ) as x(tbl, col)
@@ -297,5 +313,166 @@ as $$
            end
   );
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 5. What hangs on it through another row
+-- ---------------------------------------------------------------------------
+-- A contract with no request, or on a case, is nothing to protect here.
+create or replace function public.contract_write_ok(p_contract text)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select coalesce((select c.request_id is null or public.consultation_write_ok(c.request_id)
+                     from public.contracts c where c.id = p_contract), true);
+$$;
+revoke all on function public.contract_write_ok(text) from public, anon;
+grant execute on function public.contract_write_ok(text) to authenticated, service_role;
+
+-- Every write policy of contract_parties, contract_obligations,
+-- contract_payments and contract_versions asks this one. Its first rule is
+-- 20260905's; the second keeps a member from writing into a contract he does
+-- not read, the third is the consultation's.
+create or replace function public.can_manage_contract(p_contract text)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select exists (
+    select 1 from public.contracts c
+     where c.id = p_contract
+       and public.can_access_case_row(c.owner_user_id, c.firm_id))
+     and public.contract_scope_visible(p_contract)
+     and public.contract_write_ok(p_contract);
+$$;
+
+-- legal_ledger_entries, time_entries, lawyer_expenses (through
+-- finance_target_ok) and the tracking links ask this one on insert, and on an
+-- edit by the row's writer.
+create or replace function public.case_row_scope_ok(p_request text, p_firm uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select public.case_worker_ok(p_request, auth.uid())
+     and public.consultation_write_ok(p_request)
+     and exists (select 1 from public.service_requests sr
+                  where sr.id = p_request
+                    and sr.firm_id is not distinct from p_firm);
+$$;
+
+create or replace function public.trust_target_ok(p_client uuid, p_case text, p_firm uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select auth.uid() is not null and p_client is not null
+     and (p_case is null or public.consultation_write_ok(p_case))
+     and exists (
+       select 1 from public.lawyer_clients c
+        where c.id = p_client
+          and c.firm_id is not distinct from p_firm
+          and (c.owner_user_id = auth.uid() or public.can_read_firm_finance(c.firm_id)))
+     and (p_case is null or exists (
+       select 1 from public.service_requests sr
+        where sr.id = p_case
+          and sr.firm_id is not distinct from p_firm
+          and (public.case_worker_ok(p_case, auth.uid()) or public.can_read_firm_finance(p_firm))));
+$$;
+
+-- tracking_link_pause() and tracking_link_resume() run past the table's
+-- policies and ask only this.
+create or replace function public.can_issue_tracking_link(p_request text)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select public.tracking_link_maker_ok(p_request, auth.uid())
+     and public.consultation_write_ok(p_request);
+$$;
+
+-- The firm's finance roles cancel an entry of a case; on a consultation its
+-- own people do. Each policy is 20261126_40's with the last line added.
+alter policy "time entries updatable by writer or firm finance" on public.time_entries
+  using ((created_by = auth.uid() or public.can_read_firm_finance(firm_id))
+         and (case_request_id is null or public.consultation_write_ok(case_request_id)))
+  with check (((created_by = auth.uid() and public.finance_target_ok(case_request_id, lawyer_client_id, firm_id))
+               or public.can_read_firm_finance(firm_id))
+              and (case_request_id is null or public.consultation_write_ok(case_request_id)));
+alter policy "expenses updatable by writer or firm finance" on public.lawyer_expenses
+  using ((created_by = auth.uid() or public.can_read_firm_finance(firm_id))
+         and (case_request_id is null or public.consultation_write_ok(case_request_id)))
+  with check (((created_by = auth.uid() and public.finance_target_ok(case_request_id, lawyer_client_id, firm_id))
+               or public.can_read_firm_finance(firm_id))
+              and (case_request_id is null or public.consultation_write_ok(case_request_id)));
+alter policy "trust rows voidable by writer, card owner or firm finance" on public.client_trust_ledger
+  using ((created_by = auth.uid() or public.trust_reader_ok(lawyer_client_id, firm_id))
+         and (case_request_id is null or public.consultation_write_ok(case_request_id)))
+  with check ((created_by = auth.uid() or public.trust_reader_ok(lawyer_client_id, firm_id))
+              and (case_request_id is null or public.consultation_write_ok(case_request_id)));
+
+-- 20261206_13's, with the last line added.
+alter policy "activity insertable by actor" on public.activity_events
+  with check ((actor_user_id = auth.uid() or owner_user_id = auth.uid())
+              and (firm_id is null
+                   or public.can_access_case_row(null::uuid, firm_id)
+                   or exists (select 1 from public.firm_profiles fp
+                               where fp.id = activity_events.firm_id and fp.owner_user_id = auth.uid()))
+              and (case_request_id is null or public.consultation_write_ok(case_request_id)));
+
+-- A deadline names its case, or the contract whose date it is, and no case.
+drop policy if exists "firm consultation: its people write (insert)" on public.deadlines;
+create policy "firm consultation: its people write (insert)" on public.deadlines
+  as restrictive for insert to authenticated
+  with check ((case_request_id is null or public.consultation_write_ok(case_request_id))
+              and (contract_id is null or public.contract_write_ok(contract_id)));
+drop policy if exists "firm consultation: its people write (update)" on public.deadlines;
+create policy "firm consultation: its people write (update)" on public.deadlines
+  as restrictive for update to authenticated
+  using ((case_request_id is null or public.consultation_write_ok(case_request_id))
+         and (contract_id is null or public.contract_write_ok(contract_id)))
+  with check ((case_request_id is null or public.consultation_write_ok(case_request_id))
+              and (contract_id is null or public.contract_write_ok(contract_id)));
+-- 20270119_23's, and the partner or senior lawyer who follows the firm's
+-- no-case dates reads a contract's date only when he reads the contract.
+alter policy "firm deadline: no-case rows" on public.deadlines
+  using (firm_id is null or case_request_id is not null or owner_user_id = auth.uid()
+         or (public.firm_deadline_manager(firm_id) and (contract_id is null or public.contract_scope_visible(contract_id)))
+         or (contract_id is not null and exists (select 1 from public.contracts c where c.id = deadlines.contract_id))
+         or public.is_admin());
+
+alter policy "outbox insertable for an accessible deadline" on public.notification_outbox
+  with check (exists (
+    select 1 from public.deadlines d
+     where d.id = notification_outbox.deadline_id
+       and public.can_access_case_row(d.owner_user_id, d.firm_id)
+       and (d.case_request_id is null or public.consultation_write_ok(d.case_request_id))
+       and (d.contract_id is null or public.contract_write_ok(d.contract_id))));
+alter policy "outbox cancellable by deadline owner" on public.notification_outbox
+  using (exists (
+    select 1 from public.deadlines d
+     where d.id = notification_outbox.deadline_id
+       and public.can_access_case_row(d.owner_user_id, d.firm_id)
+       and (d.case_request_id is null or public.consultation_write_ok(d.case_request_id))
+       and (d.contract_id is null or public.contract_write_ok(d.contract_id))))
+  with check (
+    status in ('pending', 'cancelled')
+    and hearing_id is null
+    and exists (
+      select 1 from public.deadlines d
+       where d.id = notification_outbox.deadline_id
+         and public.can_access_case_row(d.owner_user_id, d.firm_id)
+         and (d.case_request_id is null or public.consultation_write_ok(d.case_request_id))
+         and (d.contract_id is null or public.contract_write_ok(d.contract_id))));
 
 commit;

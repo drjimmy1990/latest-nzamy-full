@@ -10,7 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CONSULTATION_READ_ONLY_AR, consultationAccess, consultationOpenTo, consultationsOrFilter,
+  CONSULTATION_READ_ONLY_AR, consultationAccess, consultationOpenTo, consultationRequestRefusal, consultationsOrFilter,
   consultationWriteRefusal, managedConsultationFirmIds, sharedConsultationRequestIds,
 } from "./consultationPrivacy.ts";
 
@@ -55,6 +55,7 @@ function db(answers: Record<string, Answer>) {
         select() { return q; },
         eq(col: string, value: string) { calls.push(`${table}.${col}=${value}`); return q; },
         not() { return q; },
+        maybeSingle() { const a = answers[table]; return Promise.resolve({ data: a.data?.[0] ?? null, error: a.error }); },
         limit() { return Promise.resolve(answers[table]); },
       };
       return q;
@@ -126,6 +127,74 @@ test("consultationWriteRefusal: reading is not changing", () => {
   assert.equal(consultationWriteRefusal("edit"), null);
   assert.deepEqual(consultationWriteRefusal("read"), { status: 403, error: CONSULTATION_READ_ONLY_AR });
   assert.equal(consultationWriteRefusal("none")?.status, 404, "he is not told that it exists");
+});
+
+test("consultationRequestRefusal: what hangs on a consultation is refused to whoever only reads it", async () => {
+  const request = { id: "req-1", firm_id: F, assigned_to: L, requester_user_id: C };
+  const owner = { firm_profiles: { data: [{ id: F }], error: null } };
+  const asked = people({ service_requests: { data: [request], error: null }, ...owner });
+  assert.deepEqual(await consultationRequestRefusal(asked as never, M, "req-1"), { status: 403, error: CONSULTATION_READ_ONLY_AR });
+  assert.ok(asked.calls.includes("service_requests.id=req-1") && asked.calls.includes("service_requests.type=consultation"), "only a consultation is asked about");
+  assert.equal(await consultationRequestRefusal(asked as never, L, "req-1"), null, "its lawyer");
+  const shared = people({ service_requests: { data: [request], error: null }, ...owner, case_team_members: { data: [{ request_id: "req-1" }], error: null } });
+  assert.equal(await consultationRequestRefusal(shared as never, M, "req-1"), null, "the manager it was shared with");
+  // a case, or a request he does not read: the route's own rules decide
+  assert.equal(await consultationRequestRefusal(people({ service_requests: none, ...owner }) as never, M, "case-1"), null);
+  const unread = people({ service_requests: none });
+  assert.equal(await consultationRequestRefusal(unread as never, M, null), null, "no request at all");
+  assert.deepEqual(unread.calls, [], "… asks nothing");
+  const err = console.error;
+  console.error = () => {};
+  try {
+    const failed = await consultationRequestRefusal(people({ service_requests: { data: null, error: { message: "boom" } } }) as never, M, "req-1");
+    assert.equal(failed?.status, 503, "an unread request is never an open one");
+  } finally { console.error = err; }
+});
+
+/** [route, handler, the call that must stand before its first write or service-client use] */
+const CHILD_WRITES: ReadonlyArray<readonly [string, string, RegExp]> = [
+  ...(["parties/route.ts POST", "parties/[pid]/route.ts PATCH", "parties/[pid]/route.ts DELETE", "obligations/route.ts POST", "obligations/[oid]/route.ts PATCH",
+    "obligations/[oid]/route.ts DELETE", "payments/route.ts POST", "payments/[pid]/route.ts PATCH", "payments/[pid]/route.ts DELETE", "versions/route.ts POST",
+    "versions/[vid]/route.ts DELETE"].map((r) => [`lawyer/contracts/[id]/${r.split(" ")[0]}`, r.split(" ")[1], /await refuseContractWrite\(supabase, user\.id, id\)/] as const)),
+  ["lawyer/contracts/[id]/party-id/route.ts", "PUT", /await refuseContractWrite\(gate\.supabase, gate\.uid, id\)/],
+  ["lawyer/contracts/[id]/party-id/route.ts", "DELETE", /await refuseContractWrite\(gate\.supabase, gate\.uid, id\)/],
+  ["lawyer/contracts/[id]/route.ts", "PATCH", /await refuseConsultationWrite\(supabase, user\.id, current\.request_id\)/],
+  ["lawyer/time-entries/[id]/route.ts", "PATCH", /await refuseEntryWrite\(supabase, user\.id, "time_entries", id\)/],
+  ["lawyer/expenses/[id]/route.ts", "PATCH", /await refuseEntryWrite\(supabase, user\.id, "lawyer_expenses", id\)/],
+  ["lawyer/trust/[id]/route.ts", "PATCH", /await refuseEntryWrite\(supabase, user\.id, "client_trust_ledger", id\)/],
+  ["lawyer/trust/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, input\.caseRequestId\)/],
+  ["lawyer/ledger/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, input\.caseRequestId\)/],
+  ["lawyer/time-entries/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, input\.caseRequestId\)/],
+  ["lawyer/expenses/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, input\.caseRequestId\)/],
+  ["lawyer/tasks/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, caseId\)/],
+  ["lawyer/hearings/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, linkedCaseId\)/],
+  ["lawyer/hearings/[id]/route.ts", "PATCH", /await refuseConsultationWrite\(supabase, user\.id, /],
+  ["lawyer/deadlines/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, /],
+  ["lawyer/deadlines/[id]/route.ts", "PATCH", /await refuseConsultationWrite\(supabase, user\.id, existing\.case_request_id\)/],
+  ["lawyer/case-stages/[caseId]/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, caseId\)/],
+  ["lawyer/case-stages/[caseId]/route.ts", "PATCH", /await refuseConsultationWrite\(supabase, user\.id, caseId\)/],
+  ["lawyer/case-graph/[caseId]/route.ts", "PUT", /await refuseConsultationWrite\(supabase, user\.id, caseId\)/],
+  ["lawyer/case-graph/[caseId]/boards/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, caseId\)/],
+  ["lawyer/case-board/[caseId]/route.ts", "PUT", /await refuseConsultationWrite\(supabase, user\.id, caseId\)/],
+  ["cases/[id]/notes/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, id\)/],
+  ["cases/[id]/team/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, id\)/],
+  ["cases/[id]/tracking-links/route.ts", "POST", /await refuseConsultationWrite\(supabase, user\.id, id\)/],
+  ["cases/[id]/tracking-links/[linkId]/route.ts", "PATCH", /await refuseConsultationWrite\(supabase, user\.id, id\)/],
+];
+
+test("every route that writes on what hangs on a consultation answers 403 before it writes or reaches storage", () => {
+  for (const [route, handler, asks] of CHILD_WRITES) {
+    const src = read(`app/api/v1/${route}`);
+    const body = src.split(/export async function /).find((h) => h.startsWith(`${handler}(`)) ?? "";
+    const at = body.search(asks);
+    assert.ok(at > 0, `${route} ${handler} asks`);
+    const first = body.search(/\.(update|insert|upsert|delete|remove)\(|createServiceClient\(\)|\.storage\b|rpc\("tracking_link_/);
+    assert.ok(first === -1 || at < first, `${route} ${handler} asks before it writes`);
+    assert.match(body.slice(at), /^[^\n]*\n\s*if \(\w+\) return \w+;/, `${route} ${handler} returns the answer`);
+  }
+  // linking a contract to a consultation goes through one place
+  const link = read("app/api/v1/lawyer/contracts/_shared.ts");
+  assert.ok(link.indexOf("await consultationRequestRefusal(supabase, userId, requestId)") > link.indexOf("export async function resolveCaseLink"));
 });
 
 test("every consultation route asks before it answers or writes", () => {

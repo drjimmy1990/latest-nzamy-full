@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
-import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
+import { dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
@@ -18,6 +18,7 @@ import {
 import { validateHearingDuration } from "@/lib/services/item59Labels";
 import { DEADLINE_HEARING_KIND, hearingDurationMinutes, hearingStartMs } from "@/lib/services/scheduleClash";
 import { hearingOverlapRefusal } from "@/app/api/v1/lawyer/consultations/_scheduleGuard";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/hearings — Phase 1 (خطة_البناء_الكاملة §5).
@@ -219,6 +220,8 @@ export async function POST(request: NextRequest) {
       const linked = await resolveOwnCase(supabase, user.id, caseRequestId.trim());
       if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
       linkedCaseId = linked.id;
+      const readOnly = await refuseConsultationWrite(supabase, user.id, linkedCaseId);
+      if (readOnly) return readOnly;
       workFirmId = linked.firmId;
       metadata.caseName = linked.title;
       const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
@@ -262,7 +265,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error || !data) {
-      return dbErrorJson("lawyer/hearings POST", error);
+      return dbWriteErrorJson("lawyer/hearings POST", error);
     }
 
     // Never blocks the response and never fails the create — see recordActivity's own contract.

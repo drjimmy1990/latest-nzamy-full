@@ -6,6 +6,7 @@ import { readStoredObjectHead } from "@/lib/storedObjectHead";
 import { validateContractVersionFile } from "@/lib/services/contractVersionFile";
 import { isVersionLabel } from "@/lib/services/contractVocabulary";
 import { VERSION_SELECT, dbErrorResponse, toVersionDto, profileNames, type VersionRow } from "../../_shared";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/contracts/[id]/versions — Phase 3 (مدير العقود). File
@@ -70,6 +71,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
     const { id } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const body = (await request.json()) as VersionBody;
 

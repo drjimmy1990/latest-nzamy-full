@@ -4,6 +4,7 @@ import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
 import { DEADLINE_CHANGE_REFUSED_AR, mayChangeDeadline } from "@/lib/firm/deadlineScope";
+import { refuseConsultationWrite, refuseContractWrite } from "@/lib/firm/consultationGuard";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { hijriLabelAr } from "@/lib/services/hijri";
 import { parseIsoDate, daysUntil } from "@/lib/services/deadlineEngine";
@@ -123,7 +124,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     const { data: existing, error: fetchError } = await supabase
       .from("deadlines")
-      .select("id, trigger_date, due_date, computed_by_rule, status, owner_user_id, firm_id, kind, case_request_id, metadata")
+      .select("id, trigger_date, due_date, computed_by_rule, status, owner_user_id, firm_id, kind, contract_id, case_request_id, metadata")
       .eq("id", id)
       .maybeSingle();
     if (fetchError) {
@@ -134,6 +135,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (!existing) {
       return NextResponse.json({ error: "المهلة غير موجودة" }, { status: 404 });
     }
+    // A contract's date names its contract and no case.
+    const readOnly = existing.case_request_id === null && existing.contract_id
+      ? await refuseContractWrite(supabase, user.id, existing.contract_id)
+      : await refuseConsultationWrite(supabase, user.id, existing.case_request_id);
+    if (readOnly) return readOnly;
     const body = ((await request.json().catch(() => null)) ?? {}) as {
       status?: string; priority?: string; notes?: string;
       reminderOffsetsDays?: number[]; dueDate?: string; title?: string;

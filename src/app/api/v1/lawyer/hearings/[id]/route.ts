@@ -1,6 +1,7 @@
 import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { dbWriteErrorJson } from "@/lib/api/dbError";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
 import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
@@ -18,6 +19,7 @@ import { HEARINGS_SELECT, hearingNamesFor, parseHearingAssignee, readCallerHeari
 const ASSIGNEE_ACTIONS: ReadonlySet<string> = new Set(["complete", "postpone", "reopen"]);
 import { DEADLINE_HEARING_KIND, hearingDurationMinutes, hearingStartMs } from "@/lib/services/scheduleClash";
 import { hearingOverlapRefusal } from "@/app/api/v1/lawyer/consultations/_scheduleGuard";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH /api/v1/lawyer/hearings/[id] — CODE-F18.
@@ -78,6 +80,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!currentRow) return NextResponse.json({ error: "الموعد غير موجود." }, { status: 404 });
     const current = currentRow as HearingRow;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, current.case_request_id);
+    if (readOnly) return readOnly;
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» changes none of his firm's rows.
     const currentFirmId = current.firm_id ?? null;
     const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, currentFirmId);
@@ -119,6 +123,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       if (change.caseRequestId !== null) {
         const linked = await resolveOwnCase(supabase, user.id, change.caseRequestId);
         if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
+        const linkedReadOnly = await refuseConsultationWrite(supabase, user.id, linked.id);
+        if (linkedReadOnly) return linkedReadOnly;
         linkedCaseTitle = linked.title;
         const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
         if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
@@ -207,8 +213,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       .select(HEARINGS_SELECT)
       .maybeSingle();
     if (updateError) {
-      console.error("[lawyer/hearings PATCH] update failed:", updateError.message, updateError.code);
-      return NextResponse.json({ error: "تعذّر حفظ التغيير." }, { status: 500 });
+      return dbWriteErrorJson("lawyer/hearings PATCH", updateError);
     }
     if (!updated) {
       return NextResponse.json({ error: "تغيّر هذا الموعد من مكان آخر — أعد تحميل الصفحة ثم حاول مرة أخرى." }, { status: 409 });

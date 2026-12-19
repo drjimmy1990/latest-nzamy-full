@@ -5,6 +5,7 @@ import { parseIsoDate } from "@/lib/services/deadlineEngine";
 import { isPaymentStage, isPaymentStatus } from "@/lib/services/contractVocabulary";
 import { PAYMENT_SELECT, ISO_DATE_RE, toPaymentDto, dbErrorResponse, type PaymentRow } from "../../_shared";
 import { CONTRACT_FEES_FIRM_ONLY_AR, contractFeesAllowed } from "@/lib/contracts/contractFeeAccess";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * POST /api/v1/lawyer/contracts/[id]/payments — Phase 3 (مدير العقود).
@@ -33,6 +34,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
     const { id } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { data: contract, error: contractError } = await supabase
       .from("contracts")

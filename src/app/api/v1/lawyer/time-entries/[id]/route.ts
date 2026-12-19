@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { TIME_SELECT, parseTimePatch, riyadhDay, toTimeDto, type TimeRow } from "@/lib/financeLedger/financeLedgerRules";
 import { UUID_RE, errorResponse, labelRows } from "../../_financeLedger/server";
+import { refuseEntryWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH /api/v1/lawyer/time-entries/[id]
@@ -24,6 +25,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const { user, supabase } = auth;
     const { id } = await context.params;
     if (!UUID_RE.test(id)) return NextResponse.json({ error: "القيد غير موجود." }, { status: 404 });
+    const readOnly = await refuseEntryWrite(supabase, user.id, "time_entries", id);
+    if (readOnly) return readOnly;
 
     const parsed = parseTimePatch(await request.json().catch(() => null), riyadhDay(Date.now()));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });

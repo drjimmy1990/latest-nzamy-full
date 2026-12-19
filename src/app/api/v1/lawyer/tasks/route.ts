@@ -1,7 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { taskNeedsOfficePlan } from "@/lib/auth/officePages";
-import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
+import { dbErrorJson, dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import {
@@ -21,6 +21,7 @@ import {
 } from "./_assignees";
 import { TASK_CHANGED_AR, taskEditDecision } from "./_editRights";
 import { closedCaseIdsOf } from "./_closedCases";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/tasks — Phase 1, step 2 (خطة_البناء_الكاملة §5).
@@ -299,6 +300,8 @@ export async function POST(request: NextRequest) {
     const callerFirmId = await readCallerFirmId(supabase, user.id);
     const taskCase = caseId ? await readTaskCase(supabase, user.id, caseId) : null;
     if (taskCase && "error" in taskCase) return NextResponse.json({ error: taskCase.error }, { status: taskCase.status });
+    const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
+    if (readOnly) return readOnly;
     const firmId = taskCase ? taskCase.firmId : callerFirmId;
 
     // The roster is read only when the body names someone other than the
@@ -335,7 +338,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error || !data) {
-      return dbErrorJson("lawyer/tasks POST", error);
+      return dbWriteErrorJson("lawyer/tasks POST", error);
     }
 
     let steps: TaskSubtask[] = [];
@@ -531,7 +534,7 @@ export async function PATCH(request: NextRequest) {
         .maybeSingle();
 
       if (error) {
-        return dbErrorJson("lawyer/tasks PATCH", error);
+        return dbWriteErrorJson("lawyer/tasks PATCH", error);
       }
       // 0 rows: the task was reassigned or deleted between the read and the
       // write. Say so — the old route answered success here (A-01).

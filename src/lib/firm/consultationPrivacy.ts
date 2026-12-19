@@ -130,3 +130,32 @@ export function consultationWriteRefusal(access: ConsultationAccess): { status: 
     ? { status: 403, error: CONSULTATION_READ_ONLY_AR }
     : { status: 404, error: CONSULTATION_NOT_FOUND_AR };
 }
+
+/**
+ * The same refusal for a row that hangs on a request (a task, a contract, a
+ * time entry …): null when the request is no firm consultation, or one this
+ * caller does not read — the route's own rules decide then. A request that
+ * cannot be read now is refused.
+ */
+export async function consultationRequestRefusal(
+  supabase: SupabaseClient,
+  uid: string,
+  requestId: string | null | undefined,
+): Promise<{ status: 403 | 404 | 503; error: string } | null> {
+  if (!requestId) return null;
+  const { data, error } = await supabase
+    .from("service_requests")
+    .select("id, firm_id, assigned_to, requester_user_id")
+    .eq("id", requestId)
+    .eq("type", "consultation")
+    .maybeSingle();
+  if (error) {
+    console.error("[consultation privacy] request read failed, the write is refused:", error.message, error.code);
+    return { status: 503, error: "تعذّر التحقق من صلاحيتك الآن، ولم يُحفظ شيء. أعد المحاولة." };
+  }
+  const row = data as { id: string; firm_id: string | null; assigned_to: string | null; requester_user_id: string | null } | null;
+  if (!row || row.firm_id === null) return null;
+  return consultationWriteRefusal(await consultationAccess(supabase, uid, {
+    request_id: row.id, firm_id: row.firm_id, lawyer_user_id: row.assigned_to, requester_user_id: row.requester_user_id,
+  }));
+}

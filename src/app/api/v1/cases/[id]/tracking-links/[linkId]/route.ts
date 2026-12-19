@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { isMissingRpcError, isTrackingLifetime } from "@/lib/tracking/trackingLinkState";
 import { NO_STAGE_AR, NO_STORE, TRACKING_LINK_SELECT, readTrackingLinks, toTrackingLinkDto, type TrackingLinkRow } from "../_shared";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH /api/v1/cases/[id]/tracking-links/[linkId]
@@ -33,6 +34,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
     const { id, linkId } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
     if (!UUID_RE.test(linkId)) return NextResponse.json({ error: "الرابط غير موجود." }, { status: 404, headers: NO_STORE });
 
     const body = (await request.json().catch(() => null)) as { revoke?: unknown; action?: unknown; lifetime?: unknown } | null;

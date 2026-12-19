@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { TRUST_SELECT, parseVoidReason, toTrustDto, type TrustRow } from "@/lib/financeLedger/financeLedgerRules";
 import { UUID_RE, errorResponse, labelRows } from "../../_financeLedger/server";
+import { refuseEntryWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH /api/v1/lawyer/trust/[id]  { void: true, reason }
@@ -22,6 +23,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const { user, supabase } = auth;
     const { id } = await context.params;
     if (!UUID_RE.test(id)) return NextResponse.json({ error: "الحركة غير موجودة." }, { status: 404 });
+    const readOnly = await refuseEntryWrite(supabase, user.id, "client_trust_ledger", id);
+    if (readOnly) return readOnly;
 
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || body.void !== true) {

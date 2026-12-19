@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { parseExpensePatch, riyadhDay, toExpenseDto, type ExpenseRow } from "@/lib/financeLedger/financeLedgerRules";
 import { UUID_RE, errorResponse, labelRows, withExpenseKind } from "../../_financeLedger/server";
+import { refuseEntryWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH /api/v1/lawyer/expenses/[id]
@@ -25,6 +26,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const { user, supabase } = auth;
     const { id } = await context.params;
     if (!UUID_RE.test(id)) return NextResponse.json({ error: "المصروف غير موجود." }, { status: 404 });
+    const readOnly = await refuseEntryWrite(supabase, user.id, "lawyer_expenses", id);
+    if (readOnly) return readOnly;
 
     const parsed = parseExpensePatch(await request.json().catch(() => null), riyadhDay(Date.now()));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });

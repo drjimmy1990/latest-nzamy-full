@@ -1,6 +1,6 @@
 import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
-import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
+import { dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
@@ -22,6 +22,7 @@ import {
   readStageTrigger, effectiveTriggerDate, inferLegacyTrigger, resolveStagePatch,
   planStageDeadlineSync, recomputedMetadata, syncCancelledMetadata,
 } from "@/lib/services/stageDeadlineSync";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/case-stages/[caseId] — Phase 1 (خطة_البناء_الكاملة §5), the
@@ -216,6 +217,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
     const { caseId } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
+    if (readOnly) return readOnly;
 
     const body = await request.json();
     const {
@@ -284,7 +287,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
       .single();
 
     if (error || !data) {
-      return dbErrorJson("lawyer/case-stages/[caseId] POST", error);
+      return dbWriteErrorJson("lawyer/case-stages/[caseId] POST", error);
     }
 
     await recordActivity({
@@ -650,6 +653,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     const refused = await assertCourtPractice(supabase, user.id);
     if (refused) return refused;
     const { caseId } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
+    if (readOnly) return readOnly;
 
     const body = await request.json();
     const { id, outcome, closedOn, notes, triggerEvent, triggerDate, urgent } = body as {
@@ -736,7 +741,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
         .select(STAGE_SELECT)
         .single();
       if (error || !data) {
-        return dbErrorJson("lawyer/case-stages/[caseId] PATCH", error);
+        return dbWriteErrorJson("lawyer/case-stages/[caseId] PATCH", error);
       }
       row = data as StageRow;
     }

@@ -6,6 +6,7 @@ import { isPartyRole, isPartyKind, isEntityType } from "@/lib/services/contractV
 import { normalizeCommercialRegister, isValidCommercialRegister } from "@/lib/services/clientIdentityRules";
 import { checkSaudiPhone, checkOptionalEmail, phoneAllowsUnified } from "@/lib/services/contactFieldRules";
 import { PARTY_SELECT, toPartyDto, dbErrorResponse, type PartyRow } from "../../../_shared";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH/DELETE /api/v1/lawyer/contracts/[id]/parties/[pid] — Phase 3.
@@ -41,8 +42,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // Owner ق٢٦-٤ / ق٢٦-٥: «contracts» is «إدارة المكتب» — refused on the free side.
     const officeLocked = await officePlanRefusal(auth.supabase, "contracts", auth.userType);
     if (officeLocked) return officeLocked;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
     const { id, pid } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { contract, error: contractError } = await resolveContract(supabase, id);
     if (contractError) {
@@ -167,8 +170,10 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
     const { id, pid } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { contract, error: contractError } = await resolveContract(supabase, id);
     if (contractError) {

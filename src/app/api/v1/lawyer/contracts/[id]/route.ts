@@ -11,6 +11,7 @@ import {
 import { parseRequestIdInput } from "@/lib/services/contractCaseLink";
 import { assertLinkableAccount } from "../../clients/_link";
 import { parseCounterpartyContact, mergeCounterpartyMetadata } from "@/lib/services/contractCounterparty";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/contracts/[id] — Phase 3 (مدير العقود). See ../route.ts.
@@ -86,6 +87,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!currentData) return NextResponse.json({ error: "العقد غير موجود" }, { status: 404 });
     const current = currentData as unknown as ContractRow;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, current.request_id);
+    if (readOnly) return readOnly;
 
     const body = (await request.json()) as UpdateBody;
 
