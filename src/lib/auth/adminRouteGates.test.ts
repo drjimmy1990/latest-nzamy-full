@@ -401,6 +401,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // settings.write AND role super_admin (founderPlansAdmin.test.ts); the database functions write the audit row themselves (20270119_10)
   { file: "founder/plans/manual/route.ts", method: "POST", action: "settings.write", logs: 0 },
   { file: "founder/plans/manual/route.ts", method: "DELETE", action: "settings.write", logs: 0 },
+  // r33 (owner v10 R30 Q2): subscriptions.write AND role super_admin; founder_bank_renewal writes the audit row itself
+  { file: "founder/plans/renewal/route.ts", method: "POST", action: "subscriptions.write", logs: 0 },
   // S6-T7 (R18): an admin edits one client-catalogue price row (one audited update)
   { file: "pricing-catalog/[serviceId]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   // Legal GraphRAG admin controls: switch_model, trigger_sync, set_feqh_vectors (3 audited arms)

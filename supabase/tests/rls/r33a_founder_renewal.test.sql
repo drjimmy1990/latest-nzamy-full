@@ -53,6 +53,7 @@ begin
   select id into o from public.payment_orders where source = 'bank_transfer' and user_id = u;
   perform public.r33_is('R5 order', (select status || ' ' || kind || ' ' || item_id || ' ' || total_halalas || ' ' || (net_halalas + vat_halalas) || ' ' || live || ' ' || (fulfilled_at is not null) || ' ' || (metadata ->> 'bank_reference') from public.payment_orders where id = o),
     'paid plan biz-sm-pro ' || price || ' ' || price || ' true true TR-0005');
+  perform public.r33_is('R5 receipt number', (select (receipt_number ~ '^NZ-[0-9]{4}-[0-9]{6,}$')::text from public.payment_orders where id = o), 'true');
   perform public.r33_is('R5 plan row', (select tier || ' ' || billing_cycle || ' ' || status || ' ' || (current_period_start = ends0) from public.subscriptions where metadata ->> 'order_id' = o::text), 'pro yearly active true');
   perform public.r33_is('R5 audit', (select count(*)::text from public.admin_audit_events where action = 'founder_bank_renewal_recorded' and target_id = u::text), '1');
   -- R6 the same call again changes nothing (reference normalised the same way)

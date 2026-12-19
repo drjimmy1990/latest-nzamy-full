@@ -23,7 +23,8 @@
 --          campaign sells (subscription_plans.price_yearly, before VAT, + 15 %);
 --        * no other plan runs past the paid year; not a test account; not frozen.
 --      It writes a PAID payment order (kind 'plan', the campaign's plan, source
---      'bank_transfer', live, fulfilled at once, paid on the transfer day) and the
+--      'bank_transfer', live, fulfilled at once, paid on the transfer day, with its
+--      receipt number: the customer's tax invoice, as for any paid order) and the
 --      next yearly plan row from the end of the paid year, exactly as a paid
 --      renewal does (grant_plan_subscription: the running rows are cancelled and
 --      listed in replaced_ids), then calls founder_sync_continuity, checks that
@@ -63,6 +64,9 @@ begin
      or to_regprocedure('public.founder_plan_config(text)') is null
      or to_regprocedure('public.founder_grace_days()') is null then
     raise exception '20270122_10: run 20270119_10_client_business_founder_plans.sql first';
+  end if;
+  if to_regprocedure('public.next_receipt_number()') is null then
+    raise exception '20270122_10: next_receipt_number is missing — run 20261022_10 first';
   end if;
   if to_regprocedure('public.is_test_account(uuid)') is null then
     raise exception '20270122_10: is_test_account is missing — run 20261127_80 first';
@@ -227,9 +231,9 @@ begin
 
   v_net := pg_catalog.round(p_amount_halalas * 100.0 / 115)::int;
   insert into public.payment_orders (user_id, merchant, kind, item_id, billing, net_halalas, vat_halalas, total_halalas,
-                                     vat_mode, status, live, source, paid_at, fulfilled_at, metadata)
+                                     vat_mode, status, live, source, receipt_number, paid_at, fulfilled_at, metadata)
   values (p_user, 'platform', 'plan', v_cfg.plan_id, 'yearly', v_net, p_amount_halalas - v_net, p_amount_halalas,
-          'inclusive', 'paid', true, 'bank_transfer',
+          'inclusive', 'paid', true, 'bank_transfer', public.next_receipt_number(),
           (p_transfer_date::timestamp + time '12:00') at time zone 'Asia/Riyadh', pg_catalog.now(),
           pg_catalog.jsonb_build_object('bank_reference', v_ref, 'transfer_date', p_transfer_date::text,
                                         'recorded_by', p_actor::text, 'founder_renewal', v_seat.campaign_id,
@@ -259,7 +263,7 @@ begin
           pg_catalog.jsonb_build_object('campaign_id', v_seat.campaign_id, 'amount_halalas', p_amount_halalas,
                                         'bank_reference', v_ref, 'transfer_date', p_transfer_date::text, 'note', v_note));
   return pg_catalog.jsonb_build_object('state', 'recorded', 'order_id', v_order, 'subscription_id', v_sub,
-                                       'starts_at', v_start, 'ends_at', v_end);
+                                       'starts_at', v_start, 'ends_at', v_end, 'tier', v_cfg.tier);
 end $$;
 comment on function public.founder_bank_renewal(uuid, uuid, integer, text, date, text) is
   'Owner v10 R30 Q2 (20270122_10): the super admin records a client / company founder''s yearly renewal paid by bank transfer — a paid order (source bank_transfer, one per reference) and the next yearly plan row from the end of the paid year, so founder_sync_continuity keeps the status; audited. Refuses: not a founder, a lapsed status, a transfer more than 60 days before the end or after the grace, an amount below the plan''s yearly price with VAT, a used reference. The same call again answers already. Service role only.';
