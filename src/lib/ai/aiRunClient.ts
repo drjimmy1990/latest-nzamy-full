@@ -20,8 +20,17 @@
  * «أُعيد رصيد باقة المؤسس», never «أُعيدت نقاطك» (R20); a page passes useCredit only
  * when the run qualifies (founderCreditChoiceView), so the two agree.
  *
+ * Owner CHAT-13 (v10, 19 Dec 2026), a lost connection never charges twice: when
+ * the minute after a lost POST also ends with nothing known, or this page stops
+ * watching a run before its end, the request's key is remembered (lostKeys). The very same request sent again takes that key, so the
+ * server answers with the run it already has (409 duplicate), which is followed
+ * like any other; a request that never arrived simply runs. The key is forgotten
+ * as soon as it is used, so a run that had failed is told once and the next press
+ * is a new run.
+ *
  * A conversation tool answers with its `conversationId`; it is kept so the page
- * can send the next turn into the same conversation.
+ * can send the next turn into the same conversation. When the reply was lost it is
+ * read off the run itself.
  *
  * l28 Track H: `open(runId, tool)` draws a stored run again from one GET (no
  * charge, no poll) — what a tool page opened from «سجل أعمالك السابقة في هذه
@@ -108,6 +117,9 @@ export const RUN_REOPEN_UNAVAILABLE_AR = "تعذّر فتح هذه النتيج�
 /** The code of that line. */
 export const RUN_REOPEN_UNAVAILABLE_CODE = "reopen_unavailable";
 
+/** The code of a start refused because no one is signed in (a 401 that names no code of its own). */
+export const SIGNED_OUT_CODE = "signed_out";
+
 /** What open() did: drew the run, said it has no result yet, or left the screen alone. */
 export type AiRunOpenResult = "opened" | "not_ready" | "ignored";
 
@@ -120,6 +132,22 @@ export const POLL_LIMIT_MS = 20 * 60 * 1000;
 export const LOST_POST_WATCH_MS = 60_000;
 const RETRY_AFTER_MAX_MS = 30_000;
 const FALLBACK_ERROR = "تعذّر الاتصال بالخادم — حاول مرة أخرى";
+
+/** Requests whose fate stayed unknown → their idempotency keys; the tab's memory only. */
+const lostKeys = new Map<string, string>();
+const LOST_KEYS_MAX = 20;
+
+/** The key this same request was sent with when its reply was lost, once; null otherwise. */
+export function takeLostKey(request: string): string | null {
+  const key = lostKeys.get(request) ?? null;
+  lostKeys.delete(request);
+  return key;
+}
+
+export function keepLostKey(request: string, key: string): void {
+  if (lostKeys.size >= LOST_KEYS_MAX) lostKeys.delete(lostKeys.keys().next().value as string);
+  lostKeys.set(request, key);
+}
 
 export interface AiRunStartOptions {
   variant?: string;
@@ -173,6 +201,7 @@ export function createAiRunClient(deps: AiRunClientDeps) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let cursor = 0;
   let seenRunId: string | null = null;
+  let asked: { request: string; key: string } | null = null; // what start() sent last
 
   const put = (patch: Partial<AiRunState>) => {
     state = { ...state, ...patch };
@@ -222,7 +251,10 @@ export function createAiRunClient(deps: AiRunClientDeps) {
     put({ stale: false, ...patch });
   };
 
-  const stillRunning = (error: string) => end({ phase: "error", code: RUN_STILL_RUNNING_CODE, error });
+  const stillRunning = (error: string) => {
+    if (asked) keepLostKey(asked.request, asked.key);
+    end({ phase: "error", code: RUN_STILL_RUNNING_CODE, error });
+  };
 
   // ── After a 202 ────────────────────────────────────────────────────────────
 
@@ -263,6 +295,7 @@ export function createAiRunClient(deps: AiRunClientDeps) {
           phase: "done",
           output: (run.output as Record<string, unknown>) ?? null,
           citations: Array.isArray(run.citations) ? run.citations : [],
+          conversationId: typeof run.conversation_id === "string" ? run.conversation_id : state.conversationId,
           chargedPoints: typeof run.charged_points === "number" ? run.charged_points : state.chargedPoints,
         });
       }
@@ -305,7 +338,9 @@ export function createAiRunClient(deps: AiRunClientDeps) {
     cursor = 0;
     seenRunId = null;
     put({ ...IDLE_RUN, phase: "starting", startedAt: now() });
-    const key = newKey();
+    const request = JSON.stringify({ tool, input, ...opts });
+    const key = takeLostKey(request) ?? newKey();
+    asked = { request, key };
     watchKey(key);
 
     const followSeen = (runId: string) => {
@@ -324,6 +359,7 @@ export function createAiRunClient(deps: AiRunClientDeps) {
       if (seenRunId) return followSeen(seenRunId);
       const giveUp = () => {
         stopPolling();
+        keepLostKey(request, key);
         put({ phase: "error", error: FALLBACK_ERROR });
       };
       const watch = ++pollGen;
@@ -375,7 +411,8 @@ export function createAiRunClient(deps: AiRunClientDeps) {
       put({ phase: "review", runId, chargedPoints, creditUsed, conversationId });
       return;
     }
-    if (res.ok) {
+    // A 200 cut half-way carries no output: the answer is on the run, not lost.
+    if (res.ok && "output" in json) {
       put({
         phase: "done",
         runId,
@@ -388,11 +425,13 @@ export function createAiRunClient(deps: AiRunClientDeps) {
       return;
     }
     if (typeof json.error !== "string") return lost();
+    // The server already has this request (a remembered key): its run, not a refusal.
+    if (res.status === 409 && json.code === "duplicate" && runId) return followSeen(runId);
     put({
       phase: "error",
       runId,
       conversationId,
-      code: typeof json.code === "string" ? json.code : null,
+      code: typeof json.code === "string" ? json.code : res.status === 401 ? SIGNED_OUT_CODE : null,
       details: json.details !== null && typeof json.details === "object" && !Array.isArray(json.details) ? (json.details as Record<string, unknown>) : null,
       // A credit run that failed after it started got its credit back,
       // though the server's message says «وأُعيدت نقاطك» (R20).
@@ -462,3 +501,40 @@ export function createAiRunClient(deps: AiRunClientDeps) {
 }
 
 export type AiRunClient = ReturnType<typeof createAiRunClient>;
+
+/**
+ * The same client for a screen that asks one question at a time and awaits its
+ * answer (the advisor's chat, the case board's law card): ask() resolves with
+ * the run's final state, or null when the page left or asked again first.
+ * onChange still sees every step, for <AiThinkingStage/>.
+ */
+export function createRunAsker(deps: Partial<AiRunClientDeps> = {}) {
+  let waiting: ((state: AiRunState | null) => void) | null = null;
+  const finish = (state: AiRunState | null) => {
+    const resolve = waiting;
+    waiting = null;
+    resolve?.(state);
+  };
+  const client = createAiRunClient({
+    ...deps,
+    onChange: (state) => {
+      deps.onChange?.(state);
+      if (state.phase === "done" || state.phase === "review" || state.phase === "error") finish(state);
+    },
+  });
+  return {
+    ask: (tool: string, input: Record<string, unknown>, opts?: AiRunStartOptions): Promise<AiRunState | null> => {
+      finish(null);
+      return new Promise((resolve) => {
+        waiting = resolve;
+        void client.start(tool, input, opts);
+      });
+    },
+    stop: () => {
+      client.stop();
+      finish(null);
+    },
+  };
+}
+
+export type RunAsker = ReturnType<typeof createRunAsker>;

@@ -1453,13 +1453,15 @@ test("E4: a fast tool that throws is refunded in the request too, not left to th
 });
 
 test("E4 (must prove): the callers that read an answer in the reply call only fast tools", () => {
-  for (const [segs, tool] of [
-    [["app", "ai", "assistant", "_assistant-client.ts"], "assistant"],
-    [["app", "laws", "[slug]", "_library-assistant.ts"], "library-assistant"],
-    [["app", "dashboard", "business", "kanban", "_graph-ai-card.ts"], "canvas-card"],
-  ] as Array<[string[], string]>) {
-    const src = readFileSync(join(process.cwd(), "src", ...segs), "utf8");
-    assert.ok(src.includes(`tool: "${tool}"`), `${segs.join("/")} still calls ${tool}`);
+  // Owner CHAT-13 (19 Dec 2026), changed on purpose: the advisor and the law card ask over the
+  // shared run client (it follows a job too); their tools stay fast, so the answer is in the reply.
+  for (const [segs, tool, call] of [
+    [["app", "ai", "assistant", "_assistant-client.ts"], "assistant", 'runs.ask(\n    "assistant",'],
+    [["app", "laws", "[slug]", "_library-assistant.ts"], "library-assistant", 'tool: "library-assistant"'],
+    [["app", "dashboard", "business", "kanban", "_graph-ai-card.ts"], "canvas-card", 'runs.ask("canvas-card",'],
+  ] as Array<[string[], string, string]>) {
+    const src = readFileSync(join(process.cwd(), "src", ...segs), "utf8").replace(/\r\n/g, "\n");
+    assert.ok(src.includes(call), `${segs.join("/")} still calls ${tool}`);
     assert.equal(AI_TOOLS[tool].class, "fast", `${tool} stays in the request`);
   }
 });

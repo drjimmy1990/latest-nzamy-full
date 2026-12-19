@@ -9,7 +9,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createAiRunClient, IDLE_RUN, LOST_POST_WATCH_MS, type AiRunState } from "./aiRunClient.ts";
+import { createAiRunClient, createRunAsker, IDLE_RUN, LOST_POST_WATCH_MS, SIGNED_OUT_CODE, type AiRunState } from "./aiRunClient.ts";
+import { fakeClock, runServer } from "./lostReply.test-helper.ts";
 import { RUN_ERROR_AR, RUN_STILL_RUNNING_AR, RUN_SESSION_LOST_AR } from "./runErrors.ts";
 import { FOUNDER_CREDIT_REFUNDED_FAILURE } from "../membership/founderPlan.ts";
 
@@ -712,4 +713,164 @@ test("the hook is a thin wrapper: unmount stops the client, and no interval runs
   assert.doesNotMatch(hook, /setTimeout|setInterval/);
   const machine = readFileSync(join(process.cwd(), "src", "lib", "ai", "aiRunClient.ts"), "utf8");
   assert.doesNotMatch(machine, /setInterval/);
+});
+
+// ── CHAT-13 (owner v10, 19 Dec 2026): a lost connection never charges twice ──
+
+function lostHarness(over: Partial<Parameters<typeof runServer>[0]> = {}) {
+  const clock = fakeClock();
+  const server = runServer({ output: () => ({ answer: "ج" }), price: () => 5, ...over });
+  const states: AiRunState[] = [];
+  const deps = { fetch: server.fetchImpl, now: clock.now, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
+  const client = createAiRunClient({ ...deps, onChange: (s) => states.push(s) });
+  return { clock, server, client, deps, last: () => states[states.length - 1] ?? IDLE_RUN };
+}
+
+test("CHAT-13: the reply was lost and the minute too — the same request again is the same run, paid once", async () => {
+  const h = lostHarness();
+  h.server.lose("reply");
+  void h.client.start("quick-answer", { q: "سؤال ١" });
+  await h.clock.settle();
+  h.server.goOffline(true);
+  await h.clock.advance(LOST_POST_WATCH_MS + 5000);
+  assert.equal(h.last().phase, "error");
+  assert.match(h.last().error!, /تعذّر الاتصال بالخادم/);
+  h.server.goOffline(false);
+
+  void h.client.start("quick-answer", { q: "سؤال ١" });
+  await h.clock.advance(10_000);
+  assert.equal(h.last().phase, "done");
+  assert.deepEqual(h.last().output, { answer: "ج" });
+  assert.equal(h.server.posts.length, 2);
+  assert.equal(h.server.posts[0].idempotencyKey, h.server.posts[1].idempotencyKey);
+  assert.equal(h.server.runs.length, 1);
+  assert.equal(h.server.paid(), 5);
+
+  // Answered: asking the same question later is a new question.
+  void h.client.start("quick-answer", { q: "سؤال ١" });
+  await h.clock.advance(5000);
+  assert.equal(h.server.runs.length, 2);
+  assert.equal(h.clock.pending(), 0);
+});
+
+test("CHAT-13: only the very same request keeps the key — another question, conversation or way of paying is its own run", async () => {
+  for (const [input, opts] of [
+    [{ q: "سؤال آخر" }, {}],
+    [{ q: "سؤال ٢" }, { useCredit: true }],
+    [{ q: "سؤال ٢" }, { conversationId: "22222222-3333-4444-8555-666666666666" }],
+  ] as const) {
+    const h = lostHarness();
+    h.server.lose("reply");
+    void h.client.start("quick-answer", { q: "سؤال ٢" });
+    await h.clock.settle();
+    h.server.goOffline(true);
+    await h.clock.advance(LOST_POST_WATCH_MS + 5000);
+    h.server.goOffline(false);
+    void h.client.start("quick-answer", input, opts);
+    await h.clock.advance(5000);
+    assert.notEqual(h.server.posts[0].idempotencyKey, h.server.posts[1].idempotencyKey, JSON.stringify([input, opts]));
+    assert.equal(h.last().phase, "done");
+  }
+});
+
+test("CHAT-13: the remembered run had failed — its refund is told, and the next press is a new run, not a dead end", async () => {
+  const h = lostHarness();
+  h.server.failNext();
+  h.server.lose("reply");
+  void h.client.start("quick-answer", { q: "سؤال ٣" });
+  await h.clock.settle();
+  h.server.goOffline(true);
+  await h.clock.advance(LOST_POST_WATCH_MS + 5000);
+  h.server.goOffline(false);
+  void h.client.start("quick-answer", { q: "سؤال ٣" });
+  await h.clock.advance(10_000);
+  assert.equal(h.last().phase, "error");
+  assert.match(h.last().error!, /أُعيدت نقاطك/);
+  assert.equal(h.server.paid(), 0);
+  void h.client.start("quick-answer", { q: "سؤال ٣" });
+  await h.clock.advance(5000);
+  assert.equal(h.last().phase, "done");
+  assert.equal(h.server.paid(), 5);
+});
+
+test("CHAT-13: a request that never reached the server is simply sent again", async () => {
+  const h = lostHarness();
+  h.server.lose("request");
+  void h.client.start("quick-answer", { q: "سؤال ٤" });
+  await h.clock.advance(LOST_POST_WATCH_MS + 5000);
+  assert.equal(h.last().phase, "error");
+  void h.client.start("quick-answer", { q: "سؤال ٤" });
+  await h.clock.advance(5000);
+  assert.equal(h.last().phase, "done");
+  assert.equal(h.server.paid(), 5);
+});
+
+test("CHAT-13: a 200 cut half-way is a lost reply, not an empty answer: the run is found and read", async () => {
+  const h = lostHarness();
+  h.server.lose("half");
+  void h.client.start("quick-answer", { q: "سؤال ٥" });
+  await h.clock.advance(10_000);
+  assert.equal(h.last().phase, "done");
+  assert.deepEqual(h.last().output, { answer: "ج" });
+  assert.equal(h.server.posts.length, 1);
+});
+
+test("CHAT-13: a first message whose reply was lost keeps its conversation, read off the run", async () => {
+  const h = lostHarness();
+  h.server.lose("reply");
+  void h.client.start("assistant", { message: "س" });
+  await h.clock.advance(10_000);
+  assert.equal(h.last().phase, "done");
+  assert.equal(h.last().conversationId, h.server.runs[0].conversationId);
+  const route = readFileSync(join(process.cwd(), "src", "app", "api", "v1", "ai", "runs", "[id]", "route.ts"), "utf8");
+  assert.match(route, /"id, tool, conversation_id,/, "the route the client reads returns it, to the run's own user");
+});
+
+test("a signed-out start has its own code, so a screen can say what to do", async () => {
+  const h = harness(() => json({ error: "Unauthorized" }, 401));
+  await h.client.start("quick-answer", {});
+  assert.equal(h.last().code, SIGNED_OUT_CODE);
+  assertOver(h);
+});
+
+test("the asker: one promise a question — the answer, the failure, or null when the page left", async () => {
+  const h = lostHarness();
+  const seen: string[] = [];
+  const asker = createRunAsker({ ...h.deps, onChange: (s) => seen.push(s.phase) });
+  const done = asker.ask("quick-answer", { q: "أ" });
+  await h.clock.advance(5000);
+  assert.equal((await done)?.phase, "done");
+  assert.deepEqual(seen, ["starting", "done"], "the screen follows the same run");
+
+  h.server.failNext();
+  const failed = asker.ask("quick-answer", { q: "ب" });
+  await h.clock.advance(5000);
+  assert.equal((await failed)?.phase, "error");
+
+  h.server.lose("reply");
+  const left = asker.ask("quick-answer", { q: "ج" });
+  await h.clock.settle();
+  asker.stop();
+  assert.equal(await left, null);
+  assert.equal(h.clock.pending(), 0);
+});
+
+test("CHAT-13: the page stopped watching a run (signed out meanwhile) — the same request again is that run, not a second one", async () => {
+  const h = lostHarness();
+  let signedOut = false;
+  const http = (async (url: string, init?: RequestInit) =>
+    signedOut && !init?.method ? json({ error: "Unauthorized" }, 401) : h.server.fetchImpl(url, init)) as unknown as typeof fetch;
+  const states: AiRunState[] = [];
+  const client = createAiRunClient({ ...h.deps, fetch: http, onChange: (s) => states.push(s) });
+  h.server.lose("reply");
+  void client.start("quick-answer", { q: "سؤال ٦" });
+  await h.clock.advance(2000); // the run was seen by its key
+  signedOut = true;
+  await h.clock.advance(10_000);
+  assert.equal(states.at(-1)!.code, "still_running");
+  signedOut = false;
+  void client.start("quick-answer", { q: "سؤال ٦" });
+  await h.clock.advance(10_000);
+  assert.equal(states.at(-1)!.phase, "done");
+  assert.equal(h.server.paid(), 5);
 });

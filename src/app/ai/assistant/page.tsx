@@ -15,6 +15,7 @@ import { asCitations, CitedText, SourceList, stripCitationMarkers, type Citation
 import { ASSISTANT_CONVERSATION_PRICE, ASSISTANT_MESSAGES_PER_CONVERSATION, type AssistantContext } from "@/lib/ai/tools";
 import { messagesNounAr } from "@/lib/ai/toolPointsDisplay";
 import { askAssistant, listAssistantCases, type AssistantCaseOption } from "./_assistant-client";
+import { createRunAsker, IDLE_RUN, type AiRunState } from "@/lib/ai/aiRunClient";
 import { assistantPrefill, consumeAssistantHandoff } from "@/lib/ai/assistantHandoff";
 import { sessionStorageOrNull } from "@/lib/ai/transcriptHandoff";
 import { AiThinkingStage } from "@/components/ai/AiThinkingStage";
@@ -365,8 +366,10 @@ function AdvisorChat() {
   const [context,     setContext]     = useState<Context>("general");
   // Q481 / P1-26: «مباشر» answers at once; «استجوبني» asks clarifying questions first.
   const [mode,        setMode]        = useState<"direct" | "grill">("direct");
-  // P1-27: the real time since the press, for «يفكّر…» (no invented steps).
-  const [startedAt,   setStartedAt]   = useState<number | null>(null);
+  // P1-27: what the run reports while it works, for «يفكّر…» (no invented steps).
+  const [run,         setRun]         = useState<AiRunState>(IDLE_RUN);
+  const [runs] = useState(() => createRunAsker({ onChange: setRun }));
+  useEffect(() => () => runs.stop(), [runs]);
   const [showCtxMenu, setShowCtxMenu] = useState(false);
   // D3: the server keeps the conversation; the page only carries its id and
   // counts the answered messages to show where the five end.
@@ -440,11 +443,11 @@ function AdvisorChat() {
     setInput("");
     if (inputRef.current) inputRef.current.style.height = "auto";
     setLoading(true);
-    setStartedAt(Date.now());
 
     // The real assistant (plan §5 L4): the server searches the library for this
     // message, answers from what it found, and keeps the conversation.
-    const answer = await askAssistant({ message: content, context, conversationId, userType, mode, caseId: context === "case" ? caseId || null : null });
+    const answer = await askAssistant({ message: content, context, conversationId, userType, mode, caseId: context === "case" ? caseId || null : null }, runs);
+    if (!answer) return; // the page was left
     if (answer.conversationId) setConversationId(answer.conversationId);
     if (answer.ok) {
       clearToolDraft(sessionStorageOrNull(), "assistant");
@@ -473,7 +476,6 @@ function AdvisorChat() {
     };
     setMessages(prev => prev.filter(m => m.id !== "thinking").concat(aiMsg));
     setLoading(false);
-    setStartedAt(null);
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -489,6 +491,7 @@ function AdvisorChat() {
     setConversationId(null);
     setAnswered(0);
     setCharged(0);
+    setRun(IDLE_RUN);
   }
 
   function downloadChat() {
@@ -585,8 +588,8 @@ function AdvisorChat() {
                 className={`w-8 h-8 rounded-xl flex items-center justify-center transition ${isDark ? "text-zinc-600 hover:text-zinc-300 hover:bg-white/[0.05]" : "text-slate-400 hover:text-slate-700 hover:bg-slate-50"}`}>
                 <DownloadSimple size={15} />
               </button>
-              <button onClick={clearChat} title="مسح المحادثة"
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition ${isDark ? "text-zinc-600 hover:text-red-400 hover:bg-red-900/20" : "text-slate-400 hover:text-red-500 hover:bg-red-50"}`}>
+              <button onClick={clearChat} disabled={loading} title="مسح المحادثة"
+                className={`w-8 h-8 rounded-xl flex items-center justify-center transition disabled:opacity-40 ${isDark ? "text-zinc-600 hover:text-red-400 hover:bg-red-900/20" : "text-slate-400 hover:text-red-500 hover:bg-red-50"}`}>
                 <Trash size={15} />
               </button>
             </>
@@ -642,15 +645,9 @@ function AdvisorChat() {
               />
             ))
         }
-        {/* P1-27 «يفكّر…»: this call reports no steps, so the stage shows the honest
-            "nothing reported yet" line and the real elapsed time. */}
-        {loading && (
-          <AiThinkingStage
-            run={{ phase: "running", step: null, events: [], startedAt, runId: null, code: null, stale: false }}
-            isDark={isDark}
-            toolLabel={aiToolLabelAr("assistant")}
-          />
-        )}
+        {/* P1-27 «يفكّر…», and CHAT-13 (owner v10, 19 Dec 2026): the run's own steps as it
+            reports them; after the page stops watching a run, the links to follow it. */}
+        <AiThinkingStage run={run} isDark={isDark} toolLabel={aiToolLabelAr("assistant")} />
         <div ref={bottomRef} />
       </div>
 
@@ -720,7 +717,7 @@ function AdvisorChat() {
           {answered >= ASSISTANT_MESSAGES_PER_CONVERSATION && (
             <>
               {" · "}
-              <button onClick={clearChat} className="font-bold underline">ابدأ محادثة جديدة</button>
+              <button onClick={clearChat} disabled={loading} className="font-bold underline disabled:opacity-40">ابدأ محادثة جديدة</button>
             </>
           )}
         </p>
