@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FIRM_CHECK_FAILED_AR, resolveCaseRowFirmId, resolveCaseTeamFirmId, resolveFirmVisibilityFirmId } from "./_resolveFirmVisibility.ts";
+import { FIRM_CHECK_FAILED_AR, PRIVATE_CASE_NOTE_AR, resolveCaseRowFirmId, resolveCaseTeamFirmId, resolveFirmVisibilityFirmId } from "./_resolveFirmVisibility.ts";
 
 /**
  * Stubs the two-query shape `resolveFirmVisibilityFirmId` issues:
@@ -24,6 +24,8 @@ interface Call {
 function makeStub(opts: {
   serviceRequests: { data: unknown; error: unknown };
   firmMembers: (eqCalls: Array<[string, unknown]>) => { data: unknown; error: unknown };
+  /** the firm the caller owns, if any */
+  ownFirm?: { data: unknown; error: unknown };
 }) {
   const calls: Call[] = [];
 
@@ -55,6 +57,9 @@ function makeStub(opts: {
       }
       if (table === "firm_members") {
         return chainFor(table, (eqCalls) => opts.firmMembers(eqCalls));
+      }
+      if (table === "firm_profiles") {
+        return chainFor(table, () => opts.ownFirm ?? { data: null, error: null });
       }
       throw new Error(`unexpected table in stub: ${table}`);
     },
@@ -123,31 +128,30 @@ test("resolveFirmVisibilityFirmId: case unreadable due to a query error -> refus
   assert.equal(calls.some((c) => c.table === "firm_members"), false);
 });
 
-test("resolveFirmVisibilityFirmId: solo case (service_requests.firm_id is null) -> falls back to the caller's own first active membership", async () => {
+// Owner v10 (19 Dec 2026), R30 Q17: a case with no firm is not the office's, so
+// neither is a note on it. It used to fall back to the writer's own firm.
+test("resolveFirmVisibilityFirmId: a case with no firm -> refused, whatever firm the caller is in", async () => {
   const { supabase, calls } = makeStub({
     serviceRequests: { data: { firm_id: null }, error: null },
-    firmMembers: () => ({ data: { firm_id: "firm-B" }, error: null }),
+    firmMembers: () => { throw new Error("no membership is asked for a case with no firm"); },
   });
-
-  const result = await resolveFirmVisibilityFirmId(supabase, "user-1", "case-1");
-  assert.deepEqual(result, { firmId: "firm-B" });
-  const firmMembersCall = calls.find((c) => c.table === "firm_members");
-  assert.ok(firmMembersCall, "firm_members should have been queried");
-  assert.equal(
-    firmMembersCall!.eqCalls.some(([col]) => col === "firm_id"),
-    false,
-    "a solo case must not filter the membership lookup by firm_id",
-  );
+  assert.deepEqual(await resolveFirmVisibilityFirmId(supabase, "user-1", "case-1"), { error: PRIVATE_CASE_NOTE_AR });
+  assert.equal(calls.some((c) => c.table === "firm_members"), false);
 });
 
-test("resolveFirmVisibilityFirmId: solo case, caller has no active membership anywhere -> refused", async () => {
-  const { supabase } = makeStub({
+test("resolveFirmVisibilityFirmId: … except the firm account's own, whose notes stay the office's", async () => {
+  const own = makeStub({
     serviceRequests: { data: { firm_id: null }, error: null },
-    firmMembers: () => ({ data: null, error: null }),
+    firmMembers: () => { throw new Error("not reached"); },
+    ownFirm: { data: { id: "firm-A" }, error: null },
   });
-
-  const result = await resolveFirmVisibilityFirmId(supabase, "user-1", "case-1");
-  assert.ok("error" in result);
+  assert.deepEqual(await resolveFirmVisibilityFirmId(own.supabase, "user-1", "case-1"), { firmId: "firm-A" });
+  const failed = makeStub({
+    serviceRequests: { data: { firm_id: null }, error: null },
+    firmMembers: () => { throw new Error("not reached"); },
+    ownFirm: { data: null, error: { message: "boom", code: "500" } },
+  });
+  assert.deepEqual(await resolveFirmVisibilityFirmId(failed.supabase, "user-1", "case-1"), { error: FIRM_CHECK_FAILED_AR, status: 500 });
 });
 
 test("resolveCaseTeamFirmId: firm case, caller active in that firm -> resolves to the case's firm", async () => {
@@ -175,6 +179,7 @@ test("resolveCaseTeamFirmId: solo case -> refused, with NO fallback to the calle
 
   const result = await resolveCaseTeamFirmId(supabase, "user-1", "case-1");
   assert.ok("error" in result, "a firm-less case has no team");
+  assert.doesNotMatch(result.error, /شاركها/, "nor is it shared with the office");
   assert.equal(calls.some((c) => c.table === "firm_members"), false);
 });
 

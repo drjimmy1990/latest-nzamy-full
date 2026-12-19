@@ -28,6 +28,10 @@
 --      it on a case with no firm, or takes its firm off in a session, is
 --      refused (42501). (Ledger, trust, time, expense and tracking rows are already held
 --      to the case's firm by case_row_scope_ok().)
+--   3. A NOTE ON A PRIVATE CARD IS NOT SHARED WITH AN OFFICE
+--      (public.client_note_scope_ok; a case's notes are in 20270121_31).
+-- The firm's own account has one space: what it holds is the office's even with
+-- no firm_id on it (public.firm_account_case).
 --
 -- Rows already stored are not moved: a case stamped with a firm stays its case.
 --
@@ -39,7 +43,8 @@
 --   20261126_50 / 20261206_70 (and the trigger trg_solo_lawyer_client_cap, whose
 --   column list now has firm_id); drop trigger trg_05_private_case_row on the eight
 --   tables below; drop function public.private_case_row_no_firm(),
---   public.office_scope_capped(uuid, uuid), public.office_plan_entitled_self(uuid),
+--   public.office_scope_capped(uuid, uuid), public.firm_account_case(text, uuid)
+--   (after client_note_scope_ok() from 20261017_41, and 20270121_31 rolled back), public.office_plan_entitled_self(uuid),
 --   public.office_plan_entitled_firm(uuid).
 -- =============================================================================
 
@@ -269,6 +274,53 @@ $do$;
 drop trigger if exists trg_05_private_case_row on public.contracts;
 create trigger trg_05_private_case_row before insert or update of firm_id, request_id on public.contracts
   for each row execute function public.private_case_row_no_firm('request_id');
+
+-- 4) a note on a private card is not shared with an office. The body of
+--    20261017_41, which took the writer's firm when the card had none.
+
+-- A platform client's case sent to the firm account carries no firm_id, and it
+-- is the office's: the account has one space. True for the owner of that firm's
+-- own case only.
+create or replace function public.firm_account_case(p_request text, p_firm uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select exists (
+    select 1
+      from public.service_requests sr
+      join public.firm_profiles f on f.id = p_firm and f.owner_user_id in (sr.assigned_to, sr.requester_user_id)
+     where sr.id = p_request and sr.firm_id is null);
+$$;
+revoke all on function public.firm_account_case(text, uuid) from public, anon, authenticated;
+grant execute on function public.firm_account_case(text, uuid) to service_role;
+
+create or replace function public.client_note_scope_ok(p_client uuid, p_visibility text, p_firm uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select case p_visibility
+    when 'private' then true
+    when 'firm' then
+      p_firm is not null
+      and exists (select 1 from public.firm_members m
+                   where m.firm_id = p_firm and m.user_id = auth.uid() and m.status = 'active')
+      and exists (select 1 from public.lawyer_clients c
+                   where c.id = p_client
+                     and (c.firm_id = p_firm
+                          or (c.firm_id is null
+                              and exists (select 1 from public.firm_profiles f
+                                           where f.id = p_firm and f.owner_user_id = c.owner_user_id))))
+    else false
+  end;
+$$;
+revoke all on function public.client_note_scope_ok(uuid, text, uuid) from public, anon;
+grant execute on function public.client_note_scope_ok(uuid, text, uuid) to authenticated, service_role;
 
 notify pgrst, 'reload schema';
 

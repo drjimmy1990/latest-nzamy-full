@@ -15,7 +15,7 @@ import {
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { useWorkSpace } from "@/hooks/useWorkSpace";
-import { firmScopeUnavailableReason } from "@/components/dashboard/caseNotes/noteScopeRules";
+import { firmScopeUnavailableReason, isPrivateParent } from "@/components/dashboard/caseNotes/noteScopeRules";
 import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import { itemsOf, listFailed, listOk, listViewState, type ListRead } from "@/lib/services/listRead";
 import {
@@ -381,6 +381,8 @@ export default function ClientDetailPage() {
     membershipState: sessionUser.membershipState,
     hasFirmMembership: !!sessionUser.firmMembership,
   });
+  // R30 Q17: a card in his personal space has no office to share its notes with.
+  const privateCard = isPrivateParent(sessionUser.userType, client?.firmId);
   const [addingNote, setAddingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   const [deletingNoteId, setDeletingNoteId] = useState<string | null>(null);
@@ -1160,7 +1162,7 @@ export default function ClientDetailPage() {
               <LockKey size={12} className="flex-shrink-0 mt-0.5" />
               {/* Owner decision ١٦٩: what each scope reaches, as RLS enforces it since
                   20261017_41 (no platform-admin read; a firm note carries the card's firm). */}
-              <span><strong>من يرى هذه الملاحظات:</strong> «خاصة بي» أنت فقط. «للمكتب» أعضاء مكتب هذا الموكّل النشطون. الموكّل لا يراها أبداً.</span>
+              <span><strong>من يرى هذه الملاحظات:</strong> {privateCard ? "أنت فقط، لأن بطاقة هذا الموكّل ليست من بطاقات مكتب." : "«خاصة بي» أنت فقط. «للمكتب» أعضاء مكتب هذا الموكّل النشطون."} الموكّل لا يراها أبداً.</span>
             </div>
 
             <div className="p-4">
@@ -1180,13 +1182,13 @@ export default function ClientDetailPage() {
                           ? isDark ? "bg-white/10 text-white" : "bg-slate-200 text-slate-700"
                           : isDark ? "text-zinc-600" : "text-slate-400"
                       }`}>خاصة بي</button>
-                    <button type="button" onClick={() => setNoteVisibility("firm")}
+                    {!privateCard && <button type="button" onClick={() => setNoteVisibility("firm")}
                       disabled={firmNoteReason !== null} title={firmNoteReason ?? undefined}
                       className={`px-2 py-1 rounded-lg font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                         noteVisibility === "firm"
                           ? isDark ? "bg-white/10 text-white" : "bg-slate-200 text-slate-700"
                           : isDark ? "text-zinc-600" : "text-slate-400"
-                      }`}>للمكتب</button>
+                      }`}>للمكتب</button>}
                   </div>
                   <button onClick={submitNote}
                     disabled={!noteBody.trim() || addingNote}

@@ -34,7 +34,9 @@
 --   4. public.can_restrict_case() and public.can_supervise_case_records(): the
 --      firm account (and, for the first, the managing partner) keep them on a
 --      case and do not have them on a consultation.
---   5. A session does not change the firm of a consultation, as it does not
+--   5. public.case_note_scope_ok(): a note on a case with no firm is not shared
+--      with an office (R30 Q17). Needs public.firm_account_case (20270121_30).
+--   6. A session does not change the firm of a consultation, as it does not
 --      change the firm of a request: the server sets it.
 --
 -- Not touched: public.can_manage_case_team() (sharing is for its filer and its
@@ -212,7 +214,12 @@ as $$
       p_firm is not null
       and exists (select 1 from public.firm_members m
                    where m.firm_id = p_firm and m.user_id = auth.uid() and m.status = 'active')
-      and coalesce((select sr.firm_id from public.service_requests sr where sr.id = p_request), p_firm) = p_firm
+      -- R30 Q17: a note on no case is its writer's to share; one on a case is
+      -- shared with the case's own firm only, and a case with none has none
+      -- (the firm account's own cases are the office's).
+      and (p_request is null
+           or exists (select 1 from public.service_requests sr where sr.id = p_request and sr.firm_id = p_firm)
+           or public.firm_account_case(p_request, p_firm))
     when 'case_team' then
       exists (select 1 from public.service_requests sr
                where sr.id = p_request

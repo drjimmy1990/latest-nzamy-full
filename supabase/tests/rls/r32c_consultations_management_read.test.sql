@@ -158,6 +158,24 @@ select t.eq('the server opens the case of a consultation', t.server(format($q$in
   values ('case-conv', %L, %L, 'service', 'ق', '', '{}', 'lawyer', 'assigned', '{"amount":0,"status":"not_required"}', %L, 'c-consult-l') returning firm_id::text$q$, t.u('L'), t.u('L'), t.f())), t.f()::text);
 select t.eq('… and the lawyer''s session links it', t.one('L', $$update public.consultations set converted_case_request_id = 'case-conv', outcome = 'converted_to_case', status = 'completed', ended_at = now() where id = 'c-consult-l' returning firm_id::text$$), t.f()::text);
 
+-- ── 4c. a note is shared with the office only on what is the office's ───────
+set local session_replication_role = replica;
+insert into public.service_requests (id, requester_user_id, assigned_to, type, title, description, requester, receiver, status, payment, firm_id, metadata) values
+  ('case-mkt-o', t.u('C'), t.u('O'), 'service', 'طلب عميل إلى حساب المكتب', '', '{}', 'lawyer', 'assigned', '{}', null, '{}'),
+  ('case-mkt-l', t.u('C'), t.u('L'), 'service', 'طلب عميل إلى ل', '', '{}', 'lawyer', 'assigned', '{}', null, '{}');
+set local session_replication_role = origin;
+create temp table notes (tbl text, sql text) on commit drop;
+grant select on notes to public;
+insert into notes values
+  ('case note', 'insert into public.case_notes (request_id, author_user_id, original_author_id, firm_id, body, visibility) values (%1$L, %2$L, %2$L, %3$L, ''س'', %4$L)'),
+  ('dashboard note', 'insert into public.dashboard_notes (case_request_id, author_user_id, firm_id, body, visibility) values (%1$L, %2$L, %3$L, ''س'', %4$L)');
+select t.eq('L shares a ' || tbl || ' on ' || c || ' (' || v || ')', t.rows('L', format(sql, c, t.u('L'), t.f(), v)), want)
+  from notes, (values ('case-own', 'firm', 'ERR 42501'), ('case-own', 'case_team', 'ERR 42501'), ('consult-own', 'firm', 'ERR 42501'), ('case-mkt-l', 'firm', 'ERR 42501'),
+                      ('case-l', 'firm', '1'), ('case-l', 'case_team', '1')) x(c, v, want);
+select t.eq('L keeps a ' || tbl || ' on his private case', t.rows('L', format(sql, 'case-own', t.u('L'), null, 'private')), '1') from notes;
+select t.eq('L shares a note on no case', t.rows('L', format((select sql from notes where tbl = 'dashboard note'), null, t.u('L'), t.f(), 'firm')), '1');
+select t.eq('the firm account shares a ' || tbl || ' on a client''s request sent to it', t.rows('O', format(sql, 'case-mkt-o', t.u('O'), t.f(), 'firm')), '1') from notes;
+
 -- ── 5. added, handed over, left ─────────────────────────────────────────────
 select t.eq('its lawyer adds a colleague', t.rows('L', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('consult-l', t.u('M'), t.f(), t.u('L'))$$), '1');
 set local session_replication_role = replica;

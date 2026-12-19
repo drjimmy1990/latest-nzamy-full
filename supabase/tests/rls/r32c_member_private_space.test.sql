@@ -96,6 +96,17 @@ select t.eq(p || ' reads nothing of it', t.sees(p), '0 0 0 0 0 0 0 0 0 0 0')
 select t.eq('a colleague reads the office''s card', t.one('M', $$select count(*)::text from public.lawyer_clients where name = 'موكّل المكتب'$$), '1');
 select t.eq('the firm account reads the office''s card', t.one('O', $$select count(*)::text from public.lawyer_clients where name = 'موكّل المكتب'$$), '1');
 
+-- ── 2b. a note on a private card is its writer's alone ──────────────────────
+\set NOTE 'insert into public.lawyer_client_notes (client_id, author_user_id, firm_id, body, visibility) values (%L, %L, %L, \'ملاحظة\', %L)'
+set local session_replication_role = replica;
+insert into public.lawyer_clients (id, owner_user_id, firm_id, name) values ('00000000-0000-4000-9000-000000000003', t.u('O'), null, 'موكّل حساب المكتب');
+set local session_replication_role = origin;
+select t.eq('L shares a note on his private card with the office', t.rows('L', format(:'NOTE', '00000000-0000-4000-9000-000000000001', t.u('L'), t.f(), 'firm')), 'ERR 42501');
+select t.eq('… keeps it to himself', t.rows('L', format(:'NOTE', '00000000-0000-4000-9000-000000000001', t.u('L'), null, 'private')), '1');
+select t.eq('… shares one on the office''s card', t.rows('L', format(:'NOTE', '00000000-0000-4000-9000-000000000002', t.u('L'), t.f(), 'firm')), '1');
+select t.eq('… in the name of another firm', t.rows('L', format(:'NOTE', '00000000-0000-4000-9000-000000000002', t.u('L'), 'ffffffff-0000-4000-8000-0000000000f2', 'firm')), 'ERR 42501');
+select t.eq('the firm account shares one on its own card, which carries no firm', t.rows('O', format(:'NOTE', '00000000-0000-4000-9000-000000000003', t.u('O'), t.f(), 'firm')), '1');
+
 -- ── 3. nobody opens it to the office ────────────────────────────────────────
 select t.eq('the firm account adds itself to no private case', t.rows('O', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('case-own', t.u('O'), t.f(), t.u('O'))$$), 'ERR 42501');
 select t.eq('the managing partner adds himself to no private case', t.rows('PM', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('case-own', t.u('PM'), t.f(), t.u('PM'))$$), 'ERR 42501');
