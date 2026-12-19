@@ -44,10 +44,31 @@ select t.file('board',    format($q$insert into public.canvas_boards (name, owne
 select t.file('contract', format($q$insert into public.contracts (id, title, owner_user_id, firm_id, request_id) values ('k-own', 'عقد خاص', %L, %L, 'case-own') returning firm_id$q$, t.u('L'), t.f()));
 select t.file('activity', format($q$insert into public.activity_events (kind, summary, owner_user_id, actor_user_id, firm_id, case_request_id) values ('case.note', 'سر', %L, %L, %L, 'case-own') returning firm_id$q$, t.u('L'), t.u('L'), t.f()));
 select t.eq('the ' || what || ' L stamps with the firm on his private case is private', coalesce(firm::text, '-'), '-') from filed;
--- a contract of the office moved onto the private case leaves the office with it
+-- an office row does not leave the office: neither onto a private case …
 insert into public.contracts (id, title, owner_user_id, firm_id) values ('k-office', 'عقد المكتب', t.u('L'), t.f());
-update public.contracts set request_id = 'case-own' where id = 'k-office';
-select t.eq('a contract moved onto a private case', (select coalesce(firm_id::text, '-') from public.contracts where id = 'k-office'), '-');
+insert into public.tasks (title, owner_user_id, firm_id, case_request_id) values ('مهمة تُنقل', t.u('L'), t.f(), null);
+insert into public.hearings (title, hearing_date, owner_user_id, firm_id, case_request_id) values ('جلسة تُنقل', current_date, t.u('L'), t.f(), 'case-l');
+select t.eq('L moves the office''s contract onto his private case', t.rows('L', $$update public.contracts set request_id = 'case-own' where id = 'k-office'$$), 'ERR 42501');
+select t.eq('L moves the office''s task onto it', t.rows('L', $$update public.tasks set case_request_id = 'case-own' where title = 'مهمة تُنقل'$$), 'ERR 42501');
+select t.eq('L moves the office''s hearing onto it', t.rows('L', $$update public.hearings set case_request_id = 'case-own' where title = 'جلسة تُنقل'$$), 'ERR 42501');
+select t.eq('… taking the firm off in the same write', t.rows('L', $$update public.hearings set case_request_id = 'case-own', firm_id = null where title = 'جلسة تُنقل'$$), 'ERR 42501');
+-- … nor by taking its firm off …
+select t.eq('L takes the firm off the office''s ' || x.t, t.rows('L', format('update public.%I set firm_id = null where %s', x.t, x.w)), 'ERR 42501')
+  from (values ('contracts', $$id = 'k-office'$$), ('tasks', $$title = 'مهمة تُنقل'$$), ('hearings', $$title = 'جلسة تُنقل'$$)) x(t, w);
+-- … and off its case it is the office's still; on another case of the office too
+select t.eq('L takes the hearing off its case', t.one('L', $$update public.hearings set case_request_id = null where title = 'جلسة تُنقل' returning firm_id::text$$), t.f()::text);
+select t.eq('L puts the task on a case of the office', t.one('L', $$update public.tasks set case_request_id = 'case-l' where title = 'مهمة تُنقل' returning firm_id::text$$), t.f()::text);
+select t.eq('M reads the hearing as before', t.one('M', $$select count(*)::text from public.hearings where title = 'جلسة تُنقل'$$), '1');
+-- a private row: taken off its case it stays private; its edits go on
+select t.eq('L takes a private hearing off its case', t.one('L', $$update public.hearings set case_request_id = null where case_request_id = 'case-own' returning coalesce(firm_id::text, '-')$$), '-');
+select t.eq('… nobody else reads it', t.one('O', $$select count(*)::text from public.hearings where owner_user_id = t.u('L') and firm_id is null$$), '0');
+select t.eq('… and back on it', t.rows('L', $$update public.hearings set case_request_id = 'case-own' where owner_user_id = t.u('L') and firm_id is null$$), '1');
+update public.hearings set case_request_id = 'case-own' where owner_user_id = t.u('L') and firm_id is null;
+-- a row an older version stamped with the firm on a private case is put right by its next write
+set local session_replication_role = replica;
+update public.case_graphs set firm_id = t.f() where case_request_id = 'case-own';
+set local session_replication_role = origin;
+select t.eq('L saves a map an older version stamped', t.one('L', $$update public.case_graphs set nodes = '[]', firm_id = null where case_request_id = 'case-own' returning coalesce(firm_id::text, '-')$$), '-');
 -- the firm's own case is untouched
 insert into public.tasks (title, owner_user_id, firm_id, case_request_id) values ('مهمة المكتب', t.u('L'), t.f(), 'case-l'), ('مهمة بلا قضية', t.u('L'), t.f(), null);
 select t.eq('a task on the firm''s case keeps the firm', (select string_agg(firm_id::text, ',') from public.tasks where title = 'مهمة المكتب'), t.f()::text);
@@ -68,7 +89,7 @@ create or replace function t.sees(p_who text) returns text language sql as $$
     (select count(*) from public.contracts where request_id = 'case-own'),
     (select count(*) from public.activity_events where case_request_id = 'case-own'))$q$)
 $$;
-select t.eq('L reads all that is his', t.sees('L'), '2 1 1 1 1 1 1 1 1 2 1');
+select t.eq('L reads all that is his', t.sees('L'), '2 1 1 1 1 1 1 1 1 1 1');
 select t.eq(p || ' reads nothing of it', t.sees(p), '0 0 0 0 0 0 0 0 0 0 0')
   from unnest(array['O','PM','PA','SL','M','T','S','OA','HR','FM','CM','C','X']) p;
 -- the office's card, for contrast

@@ -24,15 +24,20 @@
 --      board, hearing, deadline, stage or activity line stamped with the
 --      writer's firm would tell the office about a private case. The API files
 --      each of them with the case's own firm; the trigger keeps it so for every
---      writer. (Ledger, trust, time, expense and tracking rows are already held
+--      writer. A row of the office is not moved out of it: an update that puts
+--      it on a case with no firm, or takes its firm off in a session, is
+--      refused (42501). (Ledger, trust, time, expense and tracking rows are already held
 --      to the case's firm by case_row_scope_ok().)
 --
 -- Rows already stored are not moved: a case stamped with a firm stays its case.
 --
--- RUN ORDER: any time after 20270120_10; before or after the deploy. Idempotent.
+-- RUN ORDER: THE CODE FIRST, then this file (any time after 20270120_10). The
+-- code that was live before release 32 moves a hearing of the office onto any
+-- case; this file refuses that, and only the new code says why. Idempotent.
 --
 -- ROLLBACK: recreate solo_lawyer_case_cap() and solo_lawyer_client_cap() from
---   20261126_50 / 20261206_70; drop trigger trg_05_private_case_row on the eight
+--   20261126_50 / 20261206_70 (and the trigger trg_solo_lawyer_client_cap, whose
+--   column list now has firm_id); drop trigger trg_05_private_case_row on the eight
 --   tables below; drop function public.private_case_row_no_firm(),
 --   public.office_scope_capped(uuid, uuid), public.office_plan_entitled_self(uuid),
 --   public.office_plan_entitled_firm(uuid).
@@ -218,8 +223,10 @@ create trigger trg_solo_lawyer_client_cap
   before insert or update of status, owner_user_id, firm_id on public.lawyer_clients
   for each row execute function public.solo_lawyer_client_cap();
 
--- 3) a row on a case with no firm carries no firm. The case column is named by
---    the trigger's argument (request_id on contracts, case_request_id elsewhere).
+-- 3) a row on a case with no firm carries no firm, and a row of the office stays
+--    in the office: it is not moved onto a case with no firm, and a session does
+--    not take its firm off. The case column is named by the trigger's argument
+--    (request_id on contracts, case_request_id elsewhere).
 
 create or replace function public.private_case_row_no_firm()
 returns trigger
@@ -228,10 +235,17 @@ security definer
 set search_path to ''
 as $$
 declare
-  v_case text := pg_catalog.to_jsonb(new) ->> tg_argv[0];
+  v_case    text := pg_catalog.to_jsonb(new) ->> tg_argv[0];
+  v_private boolean := v_case is not null
+    and exists (select 1 from public.service_requests sr where sr.id = v_case and sr.firm_id is null);
 begin
-  if new.firm_id is not null and v_case is not null
-     and exists (select 1 from public.service_requests sr where sr.id = v_case and sr.firm_id is null) then
+  if tg_op = 'UPDATE' and old.firm_id is not null
+     and ((v_private and v_case is distinct from (pg_catalog.to_jsonb(old) ->> tg_argv[0]))
+          or (not v_private and new.firm_id is null and auth.uid() is not null)) then
+    raise exception using errcode = '42501', message = 'office_row_private_case',
+      detail = 'a row of the office stays in the office';
+  end if;
+  if v_private then
     new.firm_id := null;
   end if;
   return new;

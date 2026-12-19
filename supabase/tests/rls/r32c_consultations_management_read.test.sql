@@ -130,6 +130,34 @@ select t.eq(p || ' still restricts a case', t.one(p, $$select public.set_case_re
 select t.eq('a task and a note on no case', t.rows('M', $$insert into public.tasks (title, owner_user_id, firm_id) values ('x', t.u('M'), t.f())$$) || t.rows('M', $$insert into public.dashboard_notes (author_user_id, body) values (t.u('M'), 'x')$$), '11');
 select t.eq('the firm account still manages a case team', t.rows('O', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('case-l', t.u('M'), t.f(), t.u('O'))$$), '1');
 
+-- ── 4b. the firm of a consultation is the server's ──────────────────────────
+select t.eq('its lawyer takes it out of the office', t.rows('L', $$update public.consultations set firm_id = null where id = 'c-consult-l'$$), 'ERR 42501');
+select t.eq('… or into another', t.rows('L', $$update public.consultations set firm_id = 'ffffffff-0000-4000-8000-0000000000f2' where id = 'c-consult-l'$$), 'ERR 42501');
+select t.eq('… or stamps his personal one', t.rows('L', format('update public.consultations set firm_id = %L where id = %L', t.f(), 'c-consult-own')), 'ERR 42501');
+select t.eq('… and still works on both', t.rows('L', $$update public.consultations set specialty = 'x', firm_id = firm_id where id in ('c-consult-l', 'c-consult-own')$$), '2');
+select t.eq('the firm account still reads it', t.one('O', :'CONS'), 'c-consult-c,c-consult-l');
+-- the server's own writes go on. The request's status, from the lawyer's session, carries over …
+select t.eq('L cancels the request behind it', t.one('L', $$with u as (update public.service_requests set status = 'cancelled' where id = 'consult-own' returning 1) select count(*)::text from u$$), '1');
+select t.eq('… the consultation follows', (select status || ' ' || coalesce(firm_id::text, '-') from public.consultations where id = 'c-consult-own'), 'cancelled -');
+-- … the request's firm, set by the server, reaches the consultation …
+create or replace function t.server(p_sql text) returns text language plpgsql as $$
+declare v text;
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  set local role service_role;
+  begin execute p_sql into v; exception when others then v := 'ERR ' || sqlstate; end;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+  return v;
+end $$;
+select t.eq('the server files a request in the office', t.server(format('update public.service_requests set firm_id = %L where id = %L returning id', t.f(), 'consult-mkt')), 'consult-mkt');
+select t.eq('… the consultation follows', (select firm_id::text from public.consultations where request_id = 'consult-mkt'), t.f()::text);
+select t.eq('the server sets it on the consultation itself', t.server($$update public.consultations set firm_id = null where request_id = 'consult-mkt' returning coalesce(firm_id::text, '-')$$), '-');
+-- … and a conversion: the case from the server, the link from the lawyer's session (buildConsultationLinkPatch)
+select t.eq('the server opens the case of a consultation', t.server(format($q$insert into public.service_requests (id, requester_user_id, assigned_to, type, title, description, requester, receiver, status, payment, firm_id, source_consultation_id)
+  values ('case-conv', %L, %L, 'service', 'ق', '', '{}', 'lawyer', 'assigned', '{"amount":0,"status":"not_required"}', %L, 'c-consult-l') returning firm_id::text$q$, t.u('L'), t.u('L'), t.f())), t.f()::text);
+select t.eq('… and the lawyer''s session links it', t.one('L', $$update public.consultations set converted_case_request_id = 'case-conv', outcome = 'converted_to_case', status = 'completed', ended_at = now() where id = 'c-consult-l' returning firm_id::text$$), t.f()::text);
+
 -- ── 5. added, handed over, left ─────────────────────────────────────────────
 select t.eq('its lawyer adds a colleague', t.rows('L', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('consult-l', t.u('M'), t.f(), t.u('L'))$$), '1');
 set local session_replication_role = replica;

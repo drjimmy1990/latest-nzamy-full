@@ -34,6 +34,8 @@
 --   4. public.can_restrict_case() and public.can_supervise_case_records(): the
 --      firm account (and, for the first, the managing partner) keep them on a
 --      case and do not have them on a consultation.
+--   5. A session does not change the firm of a consultation, as it does not
+--      change the firm of a request: the server sets it.
 --
 -- Not touched: public.can_manage_case_team() (sharing is for its filer and its
 -- lawyer) and a consultation without a firm: a member's personal consultation
@@ -58,8 +60,10 @@
 --   (20261025_31), trust_target_ok() and the three money UPDATE policies
 --   (20261126_40), can_issue_tracking_link() (20261025_32), the two outbox
 --   policies (20260904 phase 5, 20261025_30), "activity insertable by actor"
---   (20261206_13) and "firm deadline: no-case rows" (20270119_23); last, drop
---   functions public.contract_write_ok(text), public.consultation_write_ok(text).
+--   (20261206_13) and "firm deadline: no-case rows" (20270119_23); drop trigger
+--   trg_00_consultation_firm on public.consultations and function
+--   public.guard_consultation_firm(); last, drop functions
+--   public.contract_write_ok(text), public.consultation_write_ok(text).
 -- =============================================================================
 
 set lock_timeout = '5s';
@@ -474,5 +478,33 @@ alter policy "outbox cancellable by deadline owner" on public.notification_outbo
          and public.can_access_case_row(d.owner_user_id, d.firm_id)
          and (d.case_request_id is null or public.consultation_write_ok(d.case_request_id))
          and (d.contract_id is null or public.contract_write_ok(d.contract_id))));
+
+-- ---------------------------------------------------------------------------
+-- 6. The firm of a consultation is set by the server
+-- ---------------------------------------------------------------------------
+-- A request already refuses it to a session (guard_service_request_session_writes).
+-- The server's own functions and the service role go on setting it
+-- (consultation_follow_service_request).
+create or replace function public.guard_consultation_firm()
+returns trigger
+language plpgsql
+set search_path to ''
+as $$
+begin
+  if new.firm_id is distinct from old.firm_id
+     and current_user not in ('postgres', 'service_role', 'supabase_admin') then
+    raise exception using errcode = '42501',
+      message = 'consultations: the firm of a consultation is set by the server';
+  end if;
+  return new;
+end
+$$;
+
+revoke all on function public.guard_consultation_firm() from public, anon, authenticated;
+grant execute on function public.guard_consultation_firm() to service_role;
+
+drop trigger if exists trg_00_consultation_firm on public.consultations;
+create trigger trg_00_consultation_firm before update of firm_id on public.consultations
+  for each row execute function public.guard_consultation_firm();
 
 commit;
