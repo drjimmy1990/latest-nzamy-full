@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/access-control";
+import { readCompanyStandings } from "@/lib/admin/companyStandingsServer";
 import { logAdminAction } from "@/lib/auth/adminAudit";
+import { staffCan } from "@/lib/auth/staffRoles";
 import { createServiceClient } from "@/lib/supabase/server";
 import { monthlyEquivalent } from "@/lib/payments/planRowPrice";
 
@@ -31,8 +33,14 @@ export async function GET(request: NextRequest) {
     const companiesData = companiesRes.data || [];
     const subsData = subsRes.data || [];
 
+    // Owner v10 (19 Dec 2026): the same permissions as the two cards on the account page.
+    const standings = await readCompanyStandings(adminClient, companiesData, {
+      level: staffCan(adminCheck.access, "verifications.decide"),
+      seats: staffCan(adminCheck.access, "payments.read") && staffCan(adminCheck.access, "library.admin"),
+    });
+
     // 3. Map companies to the requested schema
-    const companies = companiesData.map((company: any) => {
+    const companies = companiesData.map((company: any, i: number) => {
       const activeSub = subsData.find((s: any) => s.user_id === company.owner_user_id);
       
       let mrr = 0;
@@ -48,6 +56,8 @@ export async function GET(request: NextRequest) {
 
       return {
         id: company.id,
+        ownerUserId: company.owner_user_id,
+        ...standings[i],
         name: company.company_name_ar || company.company_name_en,
         // Owner v9 (OWN16-06): a company with no subscription is not shown on a plan it never had.
         plan: activeSub?.tier || company.plan_id || "بلا باقة",

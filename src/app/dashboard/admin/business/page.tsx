@@ -15,12 +15,14 @@ import { Buildings, CheckCircle, MagnifyingGlass, MinusCircle, Storefront } from
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { TIER_LABELS_AR } from "@/hooks/featureAccess";
+import { companyStandingLinesAr, type CompanyStanding } from "@/lib/admin/companyStandings";
 import { adminHrefVisible } from "@/lib/auth/adminNavAccess";
 import { toArabicDigits } from "@/lib/services/arabicCount";
 import { SERVER_COMPANY_FLAGS, SERVER_COMPANY_FLAG_LABEL_AR, type ServerCompanyFlag } from "./serverFlags";
 
-type AdminCompany = {
+type AdminCompany = CompanyStanding & {
   id: string;
+  ownerUserId: string;
   name: string | null;
   plan: string;
   mrr: number;
@@ -158,6 +160,13 @@ export default function AdminBusinessProfilesPage() {
                   );
                 })}
               </ul>
+              {/* Owner v10 (19 Dec 2026): both are read in full on the owner's account page */}
+              <div className="mt-4 space-y-1">
+                {companyStandingLinesAr(company).map((line) => <p key={line} className={`text-xs ${strong}`}>{line}</p>)}
+              </div>
+              <Link href={`/dashboard/admin/users/${encodeURIComponent(company.ownerUserId)}`} aria-label={`ملف حساب مالك ${company.name || "الشركة"}`} className={`mt-3 ${linkCls}`}>
+                ملف حساب المالك
+              </Link>
             </li>
           ))}
         </ul>
