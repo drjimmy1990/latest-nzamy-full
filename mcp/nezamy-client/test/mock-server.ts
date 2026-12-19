@@ -154,15 +154,16 @@ export async function startMock(opts: { pollsBeforeDone?: number; port?: number 
       if (!need("account:read")) return;
       return send(res, 200, { request_id, plan: "pro", points: { balance: 1200 }, library: { entitled: true, read_quota: { daily_limit: 220, used_today: 179, locked: false } }, token: { scopes, expires_at: null }, is_staff: token === STAFF_TOKEN });
     }
+    const price = body?.tool === "sayegh-v2" ? (body.input?.kind === "appeal" ? 800 : 500) : body?.tool === "contract-drafter" ? 500 : (body?.input?.phase === "draft" ? 0 : 200);
     if (req.method === "POST" && p === "/ai/runs/quote") {
       if (!need("ai:run")) return;
-      const price = body.tool === "sayegh-v2" ? (body.input?.kind === "appeal" ? 800 : 500) : body.tool === "contract-drafter" ? 500 : (body.input?.phase === "draft" ? 0 : 200);
       return send(res, 200, { request_id, tool: body.tool, price_points: price, balance: 1200, can_afford: 1200 >= price, daily_remaining: 9, note: price === 0 ? "الصياغة بعد التحليل بلا رسوم إضافية." : undefined });
     }
     if (req.method === "POST" && p === "/ai/runs") {
       if (!need("ai:run")) return;
       const existing = byKey.get(body.idempotency_key);
       if (existing) return send(res, 200, { request_id, run_id: existing, conversation_id: runs.get(existing)!.conv, status: "running", charged_points: 0 });
+      if (typeof body.expected_price === "number" && body.expected_price !== price) return send(res, 409, { request_id, error: "تغيّر سعر هذه الأداة", code: "price_changed", price_points: price });
       const id = `run_${runs.size + 1}`;
       const conv = body.conversation_id ?? `conv_${runs.size + 1}`;
       runs.set(id, { key: body.idempotency_key, tool: body.tool, input: body.input, polls: 0, conv });

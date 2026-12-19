@@ -23,10 +23,15 @@
  * are no longer dashed cards in it — every separate file linked to the law
  * opens from «تشريعات مرتبطة (N)» beside the title (the law API puts each
  * child there, relation «child»). The row lists the merged and the locked ones.
+ *
+ * Owner v10 (R29 Q5, 19 Dec 2026): and the names in the law's own list that are
+ * files of their own (separateDocuments.ts), each a link to its page.
  */
 
 import { useState } from "react";
-import { Lock } from "@phosphor-icons/react";
+import Link from "next/link";
+import { ArrowSquareOut, Lock } from "@phosphor-icons/react";
+import { apiSlug } from "@/utils/apiSlug";
 import {
   REG_OPTIONS_SHOWN,
   hasAllOption,
@@ -101,6 +106,19 @@ export function SubLegislationOptions({
               {dot && <span aria-hidden className={`inline-block h-2 w-2 shrink-0 rounded-full ${dot}`} />}
               {o.label}
             </button>
+          );
+        }
+        if (o.kind === "separate") {
+          return (
+            <Link
+              key={o.key}
+              href={`/laws/${apiSlug(o.slug)}`}
+              title={isRTL ? "وثيقة مستقلة في المكتبة" : "A separate document in the library"}
+              className={`inline-flex items-center gap-1 ${chip(false)}`}
+            >
+              {o.label}
+              <ArrowSquareOut size={11} weight="bold" aria-hidden className="shrink-0" />
+            </Link>
           );
         }
         return (

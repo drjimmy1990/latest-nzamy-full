@@ -27,6 +27,7 @@ import { LAW_REVIEWED_SUMMARY_COLUMNS, readerSummaryFields } from './_reviewed-s
 import { readSummariesReviewedOnly } from '@/lib/library/summaryReviewServer';
 import { LAW_CHILDREN_MAX, lawChildKey, lawChildrenForViewer } from './_children';
 import { readRelatedOwnerTargets, relatedLegislationFor } from './_related-legislation';
+import { separateDocumentsFor } from '@/lib/library/separateDocumentsServer';
 import { selectAllPages } from '@/lib/supabase/selectAllPages';
 import { footnotesFromUnparsed } from '@/lib/library/articleFootnotes';
 
@@ -198,6 +199,8 @@ export async function GET(
     // missing column would fail the law). Never throws; awaited at the
     // response build, like childrenLookup (_related-legislation.ts).
     const relatedLookup = readRelatedOwnerTargets(serverOnly as never, law.slug);
+    // Owner v10 (R29 Q5): names in this law's list that are files of their own (never throws).
+    const separateLookup = separateDocumentsFor(serverOnly, law.slug);
 
     // Fetch chapters.
     //
@@ -494,6 +497,8 @@ export async function GET(
       mergedRegulationNames,
     );
 
+    const separateDocuments = await separateLookup;
+
     // Build the response in the LawSystem format the frontend expects
     const lawSystem = {
       id: law.slug,
@@ -586,6 +591,7 @@ export async function GET(
       // l21 regs (§2.3): only when the law has such rows / links (see above).
       ...(generalRegulations ? { generalRegulations } : {}),
       ...(relatedMechanisms.length ? { relatedMechanisms } : {}),
+      ...(separateDocuments.length ? { separateDocuments } : {}),
       // Paywall metadata for frontend
       paywall: {
         isWhitelisted,

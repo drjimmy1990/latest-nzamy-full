@@ -243,7 +243,7 @@ export function isDraftingRequest(message: string): boolean {
 }
 
 export const DRAFTING_REFUSED_CODE = "drafting_refused";
-/** Where «الصائغ القانوني» lives; the only link a refusal may carry. */
+/** Where «الصائغ القانوني» lives. */
 export const DRAFTER_HREF = "/ai/draft";
 
 export const DRAFTING_REFUSAL_TEXT =
@@ -251,16 +251,41 @@ export const DRAFTING_REFUSAL_TEXT =
 const DRAFTER_HINT = " لصياغتها استعمل «الصائغ القانوني».";
 
 /**
+ * Who asks a lawyer where: the client request form («طلب عام») is open to these
+ * accounts only (auth/routeAccess.ts); the rest of the clients are sent to the
+ * contact page, as in lawyerInvitation.ts.
+ */
+const REQUEST_FORM_TYPES: ReadonlySet<string> = new Set(["individual", "corporate", "micro"]);
+const LAWYER_REQUEST_HINT = " يمكنك أن تطلب صياغتها من محامٍ في المنصة.";
+const LAWYER_CONTACT_HINT = " لطلب صياغتها من محامٍ في المنصة تواصل معنا.";
+
+/**
  * The reply body for a refused drafting request. `canUseDrafter` is whether
  * this caller may run «الصائغ القانوني» (a lawyer or a firm, not a consultant,
- * or an admin): only then does it carry the link.
+ * or an admin): only then does it carry that link. A client (`userType` not on
+ * the lawyer side) is offered a lawyer instead (owner v10, 19 Dec 2026); a
+ * lawyer-side caller refused for another reason gets no link.
  */
-export function draftingRefusal(canUseDrafter: boolean): {
+export function draftingRefusal(canUseDrafter: boolean, userType?: string | null): {
   error: string;
   code: typeof DRAFTING_REFUSED_CODE;
   action?: { label: string; href: string };
 } {
-  if (!canUseDrafter) return { error: DRAFTING_REFUSAL_TEXT, code: DRAFTING_REFUSED_CODE };
+  if (!canUseDrafter) {
+    if (!userType || LAWYER_SIDE_TYPES.has(userType)) return { error: DRAFTING_REFUSAL_TEXT, code: DRAFTING_REFUSED_CODE };
+    if (REQUEST_FORM_TYPES.has(userType)) {
+      return {
+        error: DRAFTING_REFUSAL_TEXT + LAWYER_REQUEST_HINT,
+        code: DRAFTING_REFUSED_CODE,
+        action: { label: "اطلبها من محامٍ", href: CLIENT_CONTRACT_DRAFTING_HREF },
+      };
+    }
+    return {
+      error: DRAFTING_REFUSAL_TEXT + LAWYER_CONTACT_HINT,
+      code: DRAFTING_REFUSED_CODE,
+      action: { label: "تواصل معنا", href: "/contact" },
+    };
+  }
   return {
     error: DRAFTING_REFUSAL_TEXT + DRAFTER_HINT,
     code: DRAFTING_REFUSED_CODE,
@@ -278,7 +303,7 @@ const CONTRACTS_HINT = " لصياغة عقدك استعمل «محترف الع�
 /**
  * Owner ٢٦: the client request form («طلب عام»). Until batch l12 the contract
  * refusal sent an individual or a business there; it no longer carries it
- * (below). Kept for the old link's readers.
+ * (below). Since 19 Dec 2026 a refused pleading does (draftingRefusal).
  */
 export const CLIENT_CONTRACT_DRAFTING_HREF = "/dashboard/client/requests/new?type=general";
 /**

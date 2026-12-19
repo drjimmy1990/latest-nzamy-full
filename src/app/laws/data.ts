@@ -1,3 +1,4 @@
+import type { SeparateDocument } from "@/lib/library/separateDocuments";
 import type { LiftedVersion } from "./[slug]/_amendment-split";
 // ─── Types ────────────────────────────────────────────────────────────────────
 export type ArticleStatus =
@@ -270,6 +271,8 @@ export interface LawSystem {
    * one per slug. Absent from an older API.
    */
   relatedLegislation?: RelatedLegislationItem[];
+  /** Owner v10 (R29 Q5): the names in this law's list that are files of their own in the library now. */
+  separateDocuments?: SeparateDocument[];
 
   /**
    * The document's kind exactly as the source states it, straight from

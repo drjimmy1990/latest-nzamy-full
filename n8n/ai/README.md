@@ -2,6 +2,10 @@
 
 One self-contained workflow per AI tool. The plan is `docs/plans/2026-10-26-ai-services-n8n-plan.md`.
 
+## Release 32 (owner CHAT-13): a reply cut at the length limit is refunded — re-apply 8 workflows
+
+The **Parse result** node changed in `assistant`, `quick-answer`, `library-assistant`, `canvas-card`, `communicate`, `najiz-optimizer`, `echo-fast` and `echo-job`: a reply the model stopped at its length limit now ends `output_truncated`, with or without text, and the app gives back what paid for it. Only that node changed; no prompt, model or token budget did. `lib-queries` keeps a partial list, as before. Any order with the deploy works: until a workflow is re-applied, a cut reply with text is still delivered as finished.
+
 ## Batch l16 (owner س٢١٩): the model is chosen in the admin settings — re-apply every workflow
 
 The model is no longer fixed in the workflows. The admin picks it on `/dashboard/admin/ai-usage` («نموذج الذكاء الاصطناعي»), saved as `platform_settings.ai_model` = `{"model": "models/gemini-3.5-flash-lite"}` (the default). Only a model with a price row in `src/lib/ai/modelPrices.ts` can be chosen (`src/lib/ai/aiModel.ts`). The app sends it as `model` in every package: the tool's call and the library search writer's (lib-queries).

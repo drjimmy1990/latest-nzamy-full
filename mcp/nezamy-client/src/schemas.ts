@@ -172,6 +172,8 @@ export const StartRunRequest = z.object({
   idempotency_key: z.string().min(8).max(128),
   /** legal-drafter: the draft turn must carry the analysis run's conversation. */
   conversation_id: z.string().optional(),
+  /** The `price_points` the lawyer agreed to: at any other price the run is refused, uncharged (`price_changed`). */
+  expected_price: z.number().int().min(0).optional(),
 });
 export type StartRunRequest = z.input<typeof StartRunRequest>;
 

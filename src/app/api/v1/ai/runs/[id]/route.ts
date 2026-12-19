@@ -12,9 +12,10 @@ import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
  * succeeded, and what was charged. The session proves who asks; the row is
  * read with the service client by its id AND that user's id, because a session
  * may not read output / citations (20270110_10: an individual must not reach
- * his answers' sources through /rest/v1). The columns below are the reply;
- * input / usage / model / source_ids never leave. Someone else's run, or no
- * run, is 404.
+ * his answers' sources through /rest/v1). The columns below are the reply
+ * (conversation_id, 19 Dec 2026: a chat whose first reply was lost goes on in
+ * its conversation); input / usage / model / source_ids never leave. Someone
+ * else's run, or no run, is 404.
  *
  * A "review" row (stored before review mode was retired; Wave 3 releases or
  * refunds them) keeps its output from its owner, never from an admin.
@@ -41,7 +42,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       let q = admin
         .from("ai_runs")
         .select(
-          "id, tool, variant, class, status, price_points, charged_points, charged, output, citations, error_code, progress_step, created_at, finished_at, refunded_at",
+          "id, tool, conversation_id, variant, class, status, price_points, charged_points, charged, output, citations, error_code, progress_step, created_at, finished_at, refunded_at",
         )
         .eq("id", id)
         .eq("user_id", auth.user.id);

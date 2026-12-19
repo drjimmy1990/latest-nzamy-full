@@ -1,4 +1,6 @@
 import { mergedTitlesForSearch } from '@/lib/library/mergedRegulationNames';
+import { separateDocumentNamed, separateDocumentsOf } from '@/lib/library/separateDocuments';
+import { separateDocumentsInLibrary } from '@/lib/library/separateDocumentsServer';
 import type { createClient, createServiceClient } from '@/lib/supabase/server';
 import { LIBRARY_FTS_CONFIG } from '@/utils/normalizeArabic';
 import {
@@ -91,6 +93,7 @@ async function loadMergedNames(client: ServiceClient, subscriber: boolean): Prom
   const hits: TitleHit[] = [];
   // A cancelled autocomplete request must not cancel the search it shares with the results page.
   const signal = AbortSignal.timeout(3000);
+  const files = await separateDocumentsInLibrary(client);
   for (let offset = 0; ; offset += 250) {
     const { data, error } = await client.schema('library').from('laws')
       .select('slug,title,type,status,section_code,merged_regulations,merged_regulation_names')
@@ -98,7 +101,14 @@ async function loadMergedNames(client: ServiceClient, subscriber: boolean): Prom
       .order('slug').range(offset, offset + 249).abortSignal(signal);
     if (error || !data) throw error ?? new Error('Missing merged titles');
     for (const row of data) {
+      const separate = separateDocumentsOf(row.slug, files);
       for (const title of mergedTitlesForSearch(row.merged_regulations, row.merged_regulation_names, subscriber)) {
+        // Owner v10 (R29 Q5, 19 Dec 2026): the name of a file of its own finds that file, not the law's tab.
+        const file = files.get(separateDocumentNamed(separate, title)?.slug ?? '');
+        if (file) {
+          hits.push({ ...file, title, listedName: true });
+          continue;
+        }
         hits.push({ slug: row.slug, title, parentTitle: row.title, parentType: row.type, type: 'لائحة تنفيذية',
           section_code: row.section_code, status: row.status });
       }

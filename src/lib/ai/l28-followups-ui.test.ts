@@ -67,7 +67,13 @@ test("the studio: chips under each answer fill the question box (prefill); the c
   const hook = read("app/laws/research/_components/useLibraryResearch.ts");
   assert.ok(hook.includes("followups: res.followups"));
   assert.ok(hook.includes("followups?: string[];"));
-  // Wired into /laws/research only: the /laws tab draws the same turn without chips.
+});
+
+test("the /laws tab (19 Dec 2026, changed on purpose): the studio's chips under each answer, filling the box only", () => {
   const tab = read("app/laws/components/AiTabContent.tsx");
-  assert.ok(!tab.includes("onFollowup"));
+  assert.ok(tab.includes("onFollowup={fillExample}"));
+  // fillExample only writes the box and focuses it: nothing is sent or charged until the reader presses send.
+  const fill = tab.slice(tab.indexOf("function fillExample("), tab.indexOf("const headerBtn"));
+  assert.ok(fill.includes("setInput(prompt.slice(0, QUESTION_MAX));"));
+  assert.doesNotMatch(fill, /send\(|reset\(|submit\(/);
 });

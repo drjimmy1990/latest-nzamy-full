@@ -268,6 +268,18 @@ export function cardSubLegislationNames(
   return names.map((n, i) => (shorts[i] !== null && (uses.get(shownAs[i]) ?? 0) === 1 ? shorts[i]! : n));
 }
 
+/** The separate file (separateDocuments.ts) a name under the card stands for, whichever form the card shows it in; null = plain text. */
+export function subLegislationDocument(
+  baseTitle: unknown,
+  shown: string,
+  docs: ReadonlyArray<{ name: string; slug: string }> | undefined,
+): { name: string; slug: string } | null {
+  const key = normalizeLegislationName(shown);
+  return docs?.find((d) =>
+    [d.name, shortSubLegislationName(baseTitle, d.name), ...subsidiaryNamesUnderBase(text(baseTitle), [d.name])]
+      .some((form) => form !== null && normalizeLegislationName(form) === key)) ?? null;
+}
+
 /** The names shown before «إظهار المزيد» (owner file 03 L3: «لائحة أو لائحتان»). */
 export const CARD_SUB_NAMES_SHOWN = 2;
 

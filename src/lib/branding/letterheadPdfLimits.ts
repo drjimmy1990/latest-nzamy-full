@@ -7,8 +7,9 @@
  *
  *   checkLetterheadPdfSize — the raw file, before pdf-lib sees it: every
  *     compressed part that is not an image (object streams, cross-reference
- *     streams, page content, fonts) counts toward one total; at most one
- *     FlateDecode on each; a bounded number of objects.
+ *     streams, page content, fonts) counts toward one total; on each, one
+ *     FlateDecode at most, alone or under one ASCII85Decode (the text form
+ *     several PDF libraries write by default); a bounded number of objects.
  *   checkPageContentSize — page 1's content, once pdf-lib has found the page
  *     and before it unpacks it, whatever the content's dictionary says it is.
  *
@@ -18,7 +19,7 @@
  * at the end (the upload, the margins, the export). Server only (node:zlib).
  */
 import { constants, inflateRawSync } from "node:zlib";
-import { PDFArray, PDFName, PDFRawStream, PDFRef, type PDFPage } from "pdf-lib";
+import { decodePDFRawStream, PDFArray, PDFContext, PDFName, PDFRawStream, PDFRef, type PDFPage } from "pdf-lib";
 import { readLetterheadPdf, stampOnLetterhead, type LetterheadPdfGuard } from "./letterheadPdf.ts";
 
 export const LETTERHEAD_PDF_LIMITS = Object.freeze({
@@ -50,7 +51,31 @@ function inflatedSize(data: Uint8Array, budget: number): number | null {
   }
 }
 
-type Filter = "none" | "flate" | "image" | "refuse";
+const ASCII85 = PDFContext.create().obj({ Filter: "ASCII85Decode" });
+
+/**
+ * The bytes ASCII85 text stands for, by pdf-lib's own decoder, up to its end
+ * mark «~»; `cost` is what reading it takes from the budget (the text, and the
+ * three bytes more that a «z» stands for). Null: no end mark, or over `budget`.
+ */
+function ascii85Bytes(data: Uint8Array, budget: number): { bytes: Uint8Array; cost: number } | null {
+  const end = data.indexOf(0x7e);
+  if (end < 0 || end > budget) return null;
+  let cost = end;
+  for (let i = 0; i < end; i++) if (data[i] === 0x7a) cost += 3;
+  if (cost > budget) return null;
+  return { bytes: decodePDFRawStream(PDFRawStream.of(ASCII85, data.subarray(0, end))).decode(), cost };
+}
+
+/** What unpacking one part takes from the budget, or null when it is over it or broken. */
+function unpackedCost(filter: "flate" | "ascii85", data: Uint8Array, budget: number): number | null {
+  if (filter === "flate") return inflatedSize(data, budget);
+  const text = ascii85Bytes(data, budget);
+  const size = text && inflatedSize(text.bytes, budget - text.cost);
+  return text === null || size === null ? null : text.cost + size;
+}
+
+type Filter = "none" | "flate" | "ascii85" | "image" | "refuse";
 
 /** The dictionary just before «stream» at `at`, or null when none is found. */
 function dictBefore(text: string, at: number): string | null {
@@ -75,6 +100,7 @@ function filterOf(dict: string): Filter {
   if (image) return "image";
   if (!filter) return /\/Filter\b/.test(dict) ? "refuse" : "none";
   const names = filter[1].match(/\/[A-Za-z0-9#]+/g) ?? [];
+  if (names.length === 2 && names[0] === "/ASCII85Decode" && names[1] === "/FlateDecode") return "ascii85";
   return names.length === 1 && (names[0] === "/FlateDecode" || names[0] === "/Fl") ? "flate" : "refuse";
 }
 
@@ -96,9 +122,9 @@ export function checkLetterheadPdfSize(bytes: Uint8Array): { ok: true } | { ok: 
       objects += Number(n[1]);
     }
     if (objects > LETTERHEAD_PDF_LIMITS.objects) return refuse;
-    if (filter !== "flate") continue;
+    if (filter !== "flate" && filter !== "ascii85") continue;
     // where the measure cannot see the dictionary, an unreadable part counts as nothing
-    const size = inflatedSize(bytes.subarray(start), budget);
+    const size = unpackedCost(filter, bytes.subarray(start), budget);
     if (size === null) {
       if (dict !== null) return refuse;
       continue;
@@ -109,7 +135,7 @@ export function checkLetterheadPdfSize(bytes: Uint8Array): { ok: true } | { ok: 
   return objects > LETTERHEAD_PDF_LIMITS.objects ? refuse : { ok: true };
 }
 
-/** Page 1's content, as pdf-lib is about to unpack it: one FlateDecode at most, within the limit. */
+/** Page 1's content, as pdf-lib is about to unpack it: one FlateDecode at most, alone or under ASCII85Decode, within the limit. */
 export function checkPageContentSize(page: PDFPage): string | null {
   const raw = page.node.get(PDFName.of("Contents"));
   const target = raw instanceof PDFRef ? page.doc.context.lookup(raw) : raw;
@@ -120,8 +146,9 @@ export function checkPageContentSize(page: PDFPage): string | null {
     const filter = part.dict.get(PDFName.of("Filter"));
     const names = filter instanceof PDFArray ? filter.asArray() : filter === undefined ? [] : [filter];
     if (names.length === 0) continue;
-    if (names.length > 1 || names[0] !== PDFName.of("FlateDecode")) return PDF_TOO_LARGE_AR;
-    const size = inflatedSize(part.contents, budget);
+    const text = names.length === 2 && names[0] === PDFName.of("ASCII85Decode");
+    if (names.length > (text ? 2 : 1) || names[names.length - 1] !== PDFName.of("FlateDecode")) return PDF_TOO_LARGE_AR;
+    const size = unpackedCost(text ? "ascii85" : "flate", part.contents, budget);
     if (size === null) return PDF_TOO_LARGE_AR;
     budget -= size;
     if (budget < 0) return PDF_TOO_LARGE_AR;

@@ -57,6 +57,8 @@ const sections = {
         // public.ai_runs_retention). Raising it above 12 needs this line changed.
         "أسئلتك إلى أدوات الذكاء الاصطناعي وأجوبتها تُحفظ في «سجلّي» مدة أقصاها ١٢ شهراً، ولك حذف أي منها قبل ذلك، ثم يُمسح نصها ولا يبقى إلا قيد العملية وتاريخها ونقاطها.",
         "بيانات أداتي قياس الزيارات (إن فُعّلتا ووافقت عليهما) تُحفظ لدى مزوّديهما: تحفظ Google Analytics بيانات الأحداث التفصيلية شهرين، وتحفظ Microsoft Clarity تسجيلات التصفح ٣٠ يوماً وقد تُبقي عيّنة منها حتى ٩ أشهر، وتبقى لديهما تقارير إحصائية مجمّعة لا تحدد هويتك.",
+        // Owner v10 (R29 Q4, 19 Dec 2026): what public.account_bans stores (20270117_50). A change there needs this line and §٥ changed.
+        "إذا حُذف حسابك حذفاً نهائياً مع الحظر الدائم، نحتفظ لأجل الحظر برقم الجوال والبريد الإلكتروني ورقم الرخصة فقط، بقصد منع العودة إلى المنصة. لا ينتهي هذا الحظر بمدة، ولا يرفعه إلا المشرف الرئيسي للمنصة بسبب مسجَّل.",
         "يمكنك طلب حذف بياناتك التي لا يوجد التزام قانوني بالاحتفاظ بها عبر نموذج طلب الحذف.",
       ],
     },
@@ -67,6 +69,7 @@ const sections = {
         "**حق الاطلاع**: يحق لك طلب نسخة من بياناتك الشخصية المحتجزة لدينا.",
         "**حق التصحيح**: يحق لك تصحيح أي بيانات غير دقيقة أو ناقصة.",
         "**حق الحذف**: يحق لك طلب حذف بياناتك في حدود ما يسمح به القانون.",
+        "**استثناء من حق الحذف**: لا يشمل الحذف المعرّفات الثلاثة التي نحتفظ بها لأجل الحظر الدائم (القسم ٤) ما دام الحظر قائماً.",
         "**حق الاعتراض**: يحق لك الاعتراض على معالجة بياناتك لأغراض التسويق في أي وقت.",
         "**حق النقل**: يحق لك طلب الحصول على بياناتك في صيغة إلكترونية قابلة للنقل.",
         "**حق الرجوع عن الموافقة**: يحق لك الرجوع عن موافقتك على معالجة بياناتك متى كانت الموافقة هي أساس المعالجة.",
@@ -158,6 +161,7 @@ const sections = {
         "Our own system logs are retained for 90 days at most.",
         "Your questions to the AI tools and their answers are kept in «My history» for 12 months at most, and you may delete any of them sooner; after that their text is erased and only the record of the run, its date and its points remain.",
         "Visitor analytics data (only if those tools are switched on and you agreed) is kept by the providers: Google Analytics keeps detailed event data for 2 months, Microsoft Clarity keeps session recordings for 30 days and may keep a sample for up to 9 months, and both keep aggregated statistics that do not identify you.",
+        "If your account is permanently deleted with a permanent ban, we keep, for the ban, the mobile number, the e-mail address and the licence number only, to stop the banned person from coming back to the platform. The ban has no end date, and only the platform's main administrator can lift it, with a recorded reason.",
         "You can request deletion of data with no legal retention obligation through the deletion request form.",
       ],
     },
@@ -168,6 +172,7 @@ const sections = {
         "**Right of Access**: You have the right to request a copy of your personal data held by us.",
         "**Right of Correction**: You have the right to correct any inaccurate or incomplete data.",
         "**Right of Deletion**: You have the right to request deletion of your data within the limits permitted by law.",
+        "**Exception to the Right of Deletion**: Deletion does not cover the three identifiers we keep for a permanent ban (section 4) while the ban stands.",
         "**Right to Object**: You have the right to object to processing your data for marketing purposes at any time.",
         "**Right of Portability**: You have the right to request your data in a portable electronic format.",
         "**Right to Withdraw Consent**: You may withdraw your consent to the processing of your data wherever consent is its basis.",
@@ -246,7 +251,7 @@ export default function PrivacyPage() {
               {isRTL ? "سياسة الخصوصية" : "Privacy Policy"}
             </h1>
             <p className={`mt-3 text-sm ${isDark ? "text-gray-400" : "text-slate-500"}`}>
-              {isRTL ? "آخر تحديث: ٢٢ نوفمبر ٢٠٢٦" : "Last updated: November 22, 2026"}
+              {isRTL ? "آخر تحديث: ١٩ ديسمبر ٢٠٢٦" : "Last updated: December 19, 2026"}
             </p>
             <div className={`mx-auto mt-3 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm font-medium ${isDark ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
               <ShieldCheck size={14} weight="fill" />

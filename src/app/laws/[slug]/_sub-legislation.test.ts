@@ -200,7 +200,7 @@ test("linked-only sub-legislation keeps the tab and gets an honest note instead 
   assert.match(note, /aria-haspopup="dialog"/);
   assert.match(note, /relatedLawsButtonLabel\(relatedLaws\.length, isRTL\)/);
   // With linked files the tab is always «التشريعات الفرعية», never «<one name> فقط».
-  assert.match(PAGE, /if \(availableRegNames\.length === 1 && !hasLinkedSubLegislation\) \{/);
+  assert.match(PAGE, /if \(availableRegNames\.length === 1 && !hasLinkedSubLegislation && !hasSeparateDocuments\) \{/);
 });
 
 test("«مدمجة في هذا الملف» left the list and stays in the opened regulation's heading", () => {
@@ -213,7 +213,9 @@ test("«مدمجة في هذا الملف» left the list and stays in the opene
 test("options component (l27): no dashed linked-file cards in the page body; a locked one opens the upgrade; no gray-100/200 text", () => {
   // The separate files open from «تشريعات مرتبطة (N)» only (owner 6 Dec §٦.٢, screenshot 06).
   assert.doesNotMatch(SECTION, /LinkedChip|border-dashed/);
-  assert.doesNotMatch(SECTION, /href=\{`\/laws\//);
+  // Owner v10 (R29 Q5, 19 Dec 2026): the one link is a name in the law's own list that is a separate file.
+  assert.deepEqual(SECTION.match(/href=\{`\/laws\/.*/g)?.map((h) => h.trim()), ["href={`/laws/${apiSlug(o.slug)}`}"]);
+  assert.match(SECTION, /if \(o\.kind === "separate"\) \{\s*return \(\s*<Link/);
   assert.match(SECTION, /const entries = options\.filter\(\(o\) => o\.kind !== "linked"\);/, "even if one is handed in");
   assert.match(SECTION, /onClick=\{onLocked\}/);
   assert.match(SECTION, /\{hasAllOption\(entries\) && \(/);

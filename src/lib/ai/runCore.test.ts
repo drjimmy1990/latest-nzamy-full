@@ -1453,13 +1453,15 @@ test("E4: a fast tool that throws is refunded in the request too, not left to th
 });
 
 test("E4 (must prove): the callers that read an answer in the reply call only fast tools", () => {
-  for (const [segs, tool] of [
-    [["app", "ai", "assistant", "_assistant-client.ts"], "assistant"],
-    [["app", "laws", "[slug]", "_library-assistant.ts"], "library-assistant"],
-    [["app", "dashboard", "business", "kanban", "_graph-ai-card.ts"], "canvas-card"],
-  ] as Array<[string[], string]>) {
-    const src = readFileSync(join(process.cwd(), "src", ...segs), "utf8");
-    assert.ok(src.includes(`tool: "${tool}"`), `${segs.join("/")} still calls ${tool}`);
+  // Owner CHAT-13 (19 Dec 2026), changed on purpose: the advisor and the law card ask over the
+  // shared run client (it follows a job too); their tools stay fast, so the answer is in the reply.
+  for (const [segs, tool, call] of [
+    [["app", "ai", "assistant", "_assistant-client.ts"], "assistant", 'runs.ask(\n    "assistant",'],
+    [["app", "laws", "[slug]", "_library-assistant.ts"], "library-assistant", 'tool: "library-assistant"'],
+    [["app", "dashboard", "business", "kanban", "_graph-ai-card.ts"], "canvas-card", 'runs.ask("canvas-card",'],
+  ] as Array<[string[], string, string]>) {
+    const src = readFileSync(join(process.cwd(), "src", ...segs), "utf8").replace(/\r\n/g, "\n");
+    assert.ok(src.includes(call), `${segs.join("/")} still calls ${tool}`);
     assert.equal(AI_TOOLS[tool].class, "fast", `${tool} stays in the request`);
   }
 });
@@ -1941,4 +1943,20 @@ test("free office gate: a paid office and a missing function go on; a failed rea
     assert.notEqual(r.body.code, "office_plan_required", tool);
   }
   assert.equal(asked, 0);
+});
+
+// ── CHAT-13 (owner v10, 19 Dec 2026): a reply cut at the length limit ────────
+
+test("CHAT-13: a cut reply refunds the run and says so in its own words, under its own code", async () => {
+  const { client, log } = db();
+  const cut = { kind: "result" as const, result: { run_id: RUN, status: "failed", output: null, usage: { model: "claude-haiku-5-5", input_tokens: 10, output_tokens: 5 }, error: { code: "output_truncated", message: "the reply was cut at the length limit (finish: MAX_TOKENS)" } } };
+  const r = await startRunWith(client as never, deps(cut), LAWYER, body());
+  assert.equal(r.status, 502);
+  assert.deepEqual(r.body, { error: AI_COPY.truncated, code: "output_truncated", runId: RUN });
+  assert.deepEqual(failCalls(log).map(failCode), ["output_truncated"], "one ai_fail_run: points, credit, free question and allowance go back with it");
+  assert.ok(log.some((q) => q.table === "ai_runs" && q.op === "update" && (q.payload as Record<string, unknown>).usage), "the spent tokens are kept");
+  // True for points, a free question and the yearly allowance alike; no free retry is promised.
+  assert.match(AI_COPY.truncated, /لم يُحسب عليك شيء من نقاطك ولا من حصتك/);
+  assert.match(AI_COPY.truncated, /أعد المحاولة/);
+  assert.doesNotMatch(AI_COPY.truncated, /مجان/);
 });

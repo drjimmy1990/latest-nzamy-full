@@ -1903,3 +1903,83 @@ test("rewrite instructions appear only on the individual retry", () => {
   assert.doesNotMatch(prompt("individual", false), /أعد صياغة الجواب/);
   assert.doesNotMatch(prompt("lawyer", true), /أعد صياغة الجواب/);
 });
+
+// ── CHAT-13 (owner v10, 19 Dec 2026): a reply cut at the length limit ────────
+// The EXPORTED code is run (the .json files a person imports), not the source.
+type Cut = { tool: string; text: string; out: (o: any) => unknown; whole: unknown };
+const PARSE_USERS: Cut[] = [
+  { tool: "communicate", text: "السلام عليكم، نفيدكم بأن", out: (o) => o.text, whole: "السلام عليكم، نفيدكم بأن" },
+  { tool: "najiz-optimizer", text: "أطلب إلزام المدعى عليه", out: (o) => o.text, whole: "أطلب إلزام المدعى عليه" },
+  { tool: "quick-answer", text: "يستحق العامل المكافأة [S1].", out: (o) => o.answer, whole: "يستحق العامل المكافأة [S1]." },
+  { tool: "library-assistant", text: "يجوز الفسخ في حالات [S1].", out: (o) => o.reply, whole: "يجوز الفسخ في حالات [S1]." },
+  { tool: "assistant", text: "تبدأ المدة من التبليغ [S1].", out: (o) => o.reply, whole: "تبدأ المدة من التبليغ [S1]." },
+  { tool: "canvas-card", text: "S1 | سند المطالبة", out: (o) => o.cards, whole: [{ sid: "S1", why: "سند المطالبة" }] },
+  { tool: "echo-fast", text: "مرحبا", out: (o) => o.echo, whole: "مرحبا" },
+  { tool: "echo-job", text: "مرحبا", out: (o) => o.echo, whole: "مرحبا" },
+];
+const exportedParse = (tool: string): string => {
+  const file = JSON.parse(readFileSync(new URL(`../../../n8n/ai/${tool}.json`, import.meta.url), "utf8")) as { nodes: Node[] };
+  return file.nodes.find((n) => n.name === "Parse result")!.parameters.jsCode as string;
+};
+const geminiStopped = (text: string, finishReason: string) => {
+  const r = rawGemini(text);
+  return { ...r, candidates: [{ ...r.candidates[0], finishReason }] };
+};
+
+test("CHAT-13: the list above is every workflow that uses parse(), the search writer aside", () => {
+  const uses = (d: { tool: string }) => exportedParseOrNull(d.tool)?.includes("'the model returned no text' + whyEmpty($json)") === true;
+  const exportedParseOrNull = (tool: string) => { try { return exportedParse(tool); } catch { return null; } };
+  const found = [...AI_WORKFLOWS, ...ECHO_WORKFLOWS].filter(uses).map((d: { tool: string }) => d.tool).sort();
+  assert.deepEqual(found, [...PARSE_USERS.map((c) => c.tool), "lib-queries"].sort());
+});
+
+for (const c of PARSE_USERS) {
+  test(`CHAT-13: ${c.tool} — a reply cut at the length limit is output_truncated with its tokens, a whole one is delivered`, () => {
+    const code = exportedParse(c.tool);
+    const body = pkg(c.tool, {});
+    const usage = { input_tokens: 1000, output_tokens: 250, cache_read_tokens: 100 };
+    for (const [name, reply] of [
+      ["Claude max_tokens", claudeReply(c.text, undefined, "max_tokens")],
+      ["Claude context window", claudeReply(c.text, undefined, "model_context_window_exceeded")],
+      ["Claude max_tokens, no text", claudeReply("", undefined, "max_tokens")],
+      ["Gemini MAX_TOKENS", geminiStopped(c.text, "MAX_TOKENS")],
+      ["Gemini MAX_TOKENS, no text", geminiStopped("", "MAX_TOKENS")],
+    ] as const) {
+      const r = runCode(code, body, reply as never)[0].json;
+      assert.equal(r.status, "failed", name);
+      assert.equal(r.error.code, "output_truncated", name);
+      assert.equal(r.output, null, `${name}: the cut text is not sent as an answer`);
+      assert.deepEqual(r.citations, [], name);
+      assert.ok(r.usage.input_tokens > 0 && r.usage.output_tokens > 0, `${name}: the tokens were spent`);
+      if (name.startsWith("Claude")) assert.deepEqual({ ...r.usage, model: undefined }, { ...usage, model: undefined }, name);
+    }
+    for (const [name, reply] of [
+      ["Claude end_turn", claudeReply(c.text)],
+      ["Claude stop_sequence", claudeReply(c.text, undefined, "stop_sequence")],
+      ["Gemini STOP", rawGemini(c.text)],
+    ] as const) {
+      const r = runCode(code, body, reply as never)[0].json;
+      assert.equal(r.status, "succeeded", name);
+      assert.deepEqual(c.out(r.output), c.whole, name);
+    }
+  });
+}
+
+test("CHAT-13: a reply cut inside the suggested questions is a cut reply too (ruling: one rule, never charged)", () => {
+  const text = "يستحق العامل المكافأة [S1].\n[[أسئلة_مقترحة]]\n- هل تسقط بالاستق";
+  for (const tool of ["quick-answer", "library-assistant", "assistant"]) {
+    const r = runCode(exportedParse(tool), pkg(tool, {}), claudeReply(text, undefined, "max_tokens"))[0].json;
+    assert.equal(r.error?.code, "output_truncated", tool);
+  }
+});
+
+test("CHAT-13: the search writer keeps a partial list — a cut one still searches, an empty cut one fails as before", () => {
+  const code = exportedParse("lib-queries");
+  const body = pkg("lib-queries", { text: "س" });
+  for (const reply of [claudeReply("مكافأة نهاية الخدمة\nاستقالة الع", undefined, "max_tokens"), geminiStopped("مكافأة نهاية الخدمة\nاستقالة الع", "MAX_TOKENS")]) {
+    const r = runCode(code, body, reply as never)[0].json;
+    assert.equal(r.status, "succeeded");
+    assert.deepEqual(r.output.queries, ["مكافأة نهاية الخدمة", "استقالة الع"]);
+  }
+  assert.equal(runCode(code, body, claudeReply("", undefined, "max_tokens"))[0].json.error.code, "output_truncated");
+});

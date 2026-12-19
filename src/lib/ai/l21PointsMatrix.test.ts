@@ -231,7 +231,8 @@ test("P-01: no client starts a priced tool from a place the matrix does not know
     if (exempt.has(f.rel) || f.rel.startsWith("app/api/")) continue;
     const posts = f.src.includes("/api/v1/ai/runs") && /method:\s*"POST"/.test(f.src);
     const ids = new Set<string>();
-    for (const m of f.src.matchAll(/\.start\(\s*"([a-z0-9-]+)"/g)) ids.add(m[1]);
+    // .ask: the shared client's one-question form (createRunAsker, 19 Dec 2026)
+    for (const m of f.src.matchAll(/\.(?:start|ask)\(\s*"([a-z0-9-]+)"/g)) ids.add(m[1]);
     if (posts) for (const m of f.src.matchAll(/tool:\s*"([a-z0-9-]+)"/g)) ids.add(m[1]);
     for (const id of ids) {
       if (!(id in MATRIX)) continue;

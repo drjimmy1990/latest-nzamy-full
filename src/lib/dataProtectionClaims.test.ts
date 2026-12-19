@@ -62,3 +62,22 @@ test("Q2: the privacy policy states the data subject's rights and how to use the
   // Encryption in transit is the one encryption the policy names.
   assert.match(text, /اتصال مشفّر \(TLS\)/);
 });
+
+test("owner v10 (R29 Q4, 19 Dec 2026): §4 says what a permanent ban keeps, §5 says it is the exception to deletion, in both languages", () => {
+  const text = code("app/privacy/page.tsx");
+  const section = (id: string, n: number) => text.split(`id: "${id}"`)[n].split("id: \"")[0];
+  const line = (part: string, re: RegExp) => part.split("\n").filter((l) => re.test(l));
+  const [keepAr] = line(section("data-retention", 1), /الحظر الدائم/);
+  const [keepEn] = line(section("data-retention", 2), /permanent ban/);
+  // Exactly what 20270117_50 stores (phone_key, email_key, licence_key), why, for how long, and who lifts it.
+  for (const re of [/رقم الجوال والبريد الإلكتروني ورقم الرخصة فقط/, /منع العودة/, /لا ينتهي/, /المشرف الرئيسي/, /بسبب مسجَّل/]) assert.match(keepAr, re);
+  for (const re of [/mobile number, the e-mail address and the licence number only/, /from coming back/, /no end date/, /main administrator/, /recorded reason/]) assert.match(keepEn, re);
+  const [exceptAr] = line(section("user-rights", 1), /استثناء من حق الحذف/);
+  const [exceptEn] = line(section("user-rights", 2), /Exception to the Right of Deletion/);
+  assert.match(exceptAr, /القسم ٤/);
+  assert.match(exceptEn, /section 4/);
+  // No claim that a law requires or approves it.
+  for (const l of [keepAr, keepEn, exceptAr, exceptEn]) assert.doesNotMatch(l, /نظام حماية|PDPL|Protection Law|امتثال|complian/i);
+  assert.match(text, /آخر تحديث: ١٩ ديسمبر ٢٠٢٦/);
+  assert.match(text, /Last updated: December 19, 2026/);
+});

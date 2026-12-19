@@ -233,10 +233,10 @@ test("each library tool's screen maps the gate's refusal to its own words", () =
   assert.match(src("app/ai/assistant/_QuickAnswerMode.tsx"), /libraryToolRefusal\(run\.code, "سؤال قانوني سريع", user\.userType, true\)/);
   // l28 (owner ٩): the chat's refusal names the merged page, «المستشار القانوني الذكي».
   assert.match(src("app/ai/assistant/_assistant-client.ts"), /libraryToolRefusal\(code, "المستشار القانوني الذكي", input\.userType \?\? null\)/);
-  assert.match(src("app/ai/assistant/page.tsx"), /askAssistant\(\{ message: content, context, conversationId, userType, mode, caseId: context === "case" \? caseId \|\| null : null \}\)/);
+  assert.match(src("app/ai/assistant/page.tsx"), /askAssistant\(\{ message: content, context, conversationId, userType, mode, caseId: context === "case" \? caseId \|\| null : null \}, runs\)/);
   assert.match(src("app/dashboard/business/kanban/_graph-ai-card.ts"), /libraryToolRefusal\([^)]*"اقترح سنداً نظامياً", userType\)/);
   // l27: «خريطة القضية» asks it (the old canvas is deleted)
-  assert.match(src("components/dashboard/caseMap/StrategicMapCanvas.tsx"), /askCanvasCard\(chosen\.slice\(0, 8\), fetch, userType\)/);
+  assert.match(src("components/dashboard/caseMap/StrategicMapCanvas.tsx"), /askCanvasCard\(chosen\.slice\(0, 8\), lawCardRuns, userType\)/);
   // /ai/legal-opinion already had its own (aiOpinion.ts), and the law reader its own (_ai-reply.ts).
   assert.match(src("app/ai/legal-opinion/_components/aiOpinion.ts"), /code === "library_tier"/);
 });

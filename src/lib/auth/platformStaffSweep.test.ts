@@ -41,6 +41,7 @@ const INVENTORY: Record<string, Why> = {
   "src/app/api/v1/service-requests/route.ts": S("internal notes + the rate-limit exemption"),
   "src/app/api/v1/service-requests/[id]/route.ts": S("internal notes + the any-status change"),
   "src/app/api/v1/admin/service-orders/[id]/route.ts": S("the routed assignee must act as platform staff"),
+  "src/app/api/v1/ext/ai/runs/route.ts": S("staffAwareUserTypeOf; an exempt admin is quoted 0, so no price is held against his run"),
   "src/app/api/v1/ext/ai/runs/quote/route.ts": S("staffAwareUserTypeOf before the free/staff tool decision"),
   "src/lib/ai/toolStatus.ts": S("staffAwareUserTypeWith, as the run path"),
   "src/lib/ai/pointsStanding.ts": S("the points exemption is platform staff only"),

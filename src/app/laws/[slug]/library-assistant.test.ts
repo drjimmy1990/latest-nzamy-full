@@ -7,12 +7,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { askLibrary, LIBRARY_AI_SOON, lawSlugFromPath, loadLibraryHistory } from "./_library-assistant.ts";
+import { draftingRefusal } from "../../../lib/ai/draftingRequest.ts";
 import { libraryLockMessageAr, LIBRARY_LOCK_SUPPORT_PATH } from "../../../lib/library/readQuota.ts";
+
+/** CHAT-13 (19 Dec 2026): an answer that is not the server's is looked for during a minute; here the minute takes no time. */
+function fastClock() {
+  let t = 0;
+  return { now: () => t, sleep: async (ms: number) => void (t += ms) };
+}
 
 function reply(status: number, body: unknown) {
   const sent: Array<Record<string, unknown>> = [];
   const fetchImpl = (async (_url: string, init: RequestInit) => {
-    sent.push(JSON.parse(String(init.body)));
+    if (init.method === "POST") sent.push(JSON.parse(String(init.body)));
     return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   }) as unknown as typeof fetch;
   return { fetchImpl, sent };
@@ -80,7 +87,7 @@ test("only the assistant's reply is unmarked; every other answer is marked refus
   const ok = await askLibrary({ message: "س" }, "/laws", reply(200, { output: { reply: "ج [S1]" }, citations: [] }).fetchImpl);
   assert.equal(ok.refused, undefined);
   for (const [status, body] of [[401, {}], [403, { code: "library_tier" }], [423, { code: "tool_off" }], [502, { error: "تعذّر إكمال الطلب، وأُعيدت نقاطك", code: "tool_failed" }], [500, {}]] as const) {
-    assert.equal((await askLibrary({ message: "س" }, "/laws", reply(status, body).fetchImpl)).refused, true, String(status));
+    assert.equal((await askLibrary({ message: "س" }, "/laws", reply(status, body).fetchImpl, undefined, fastClock())).refused, true, String(status));
   }
 });
 
@@ -107,7 +114,7 @@ test("a network failure is a plain error, never an invented reply", async () => 
   const fetchImpl = (async () => {
     throw new Error("offline");
   }) as unknown as typeof fetch;
-  const out = await askLibrary({ message: "س" }, "/", fetchImpl);
+  const out = await askLibrary({ message: "س" }, "/", fetchImpl, undefined, fastClock());
   assert.equal(out.citations.length, 0);
   assert.match(out.text, /تعذّر/);
 });
@@ -123,6 +130,14 @@ test("a refused drafting request (owner Q485) shows the server's sentence, and t
   const odd = await askLibrary({ message: "اكتب لي مذكرة" }, "/laws/a",
     reply(422, { error: text, code: "drafting_refused", action: { label: "x", href: "https://evil.example" } }).fetchImpl);
   assert.equal(odd.action, undefined);
+});
+
+test("owner v10 (19 Dec 2026): the lawyer button of a refused pleading reaches the page for every client account", async () => {
+  for (const t of ["individual", "corporate", "micro", "government", "ngo", "provider"]) {
+    const refusal = draftingRefusal(false, t);
+    const out = await askLibrary({ message: "اكتب لي مذكرة" }, "/laws/a", reply(422, refusal).fetchImpl);
+    assert.deepEqual(out, { text: refusal.error, citations: [], action: refusal.action, refused: true }, t);
+  }
 });
 
 test("owner ٢٢: a refused contract request offers «محترف العقود» at /ai/contracts; an extraction refusal is the server's sentence", async () => {

@@ -318,6 +318,9 @@ export const AI_COPY = {
   unavailable: "تعذّر بدء الأداة الآن — حاول بعد قليل",
   failed: "تعذّر إكمال الطلب، وأُعيدت نقاطك",
   timeout: "استغرق الطلب وقتاً أطول من المسموح، وأُعيدت نقاطك — حاول مرة أخرى",
+  // CHAT-13 (owner v10, 19 Dec 2026): a reply cut at the model's length limit. Points, a credit, a free question
+  // or the yearly allowance may have paid, so it names no refund of points: all of them go back with ai_fail_run.
+  truncated: "انقطع الرد قبل أن يكتمل، فلم يُحسب عليك شيء من نقاطك ولا من حصتك — أعد المحاولة، وإن تكرّر ذلك فاختصر الطلب أو قسّمه",
   noSources: "لم أجد في مكتبة الأنظمة نصوصاً تتعلق بسؤالك، وأُعيدت نقاطك — جرّب صياغة أخرى",
   ungrounded: "لم تُجب نصوص المكتبة التي وجدتها عن سؤالك، وأُعيدت نقاطك — جرّب صياغة أخرى",
   // Release 29 (C1): why a document with an unconfirmed reference was not delivered.
@@ -446,6 +449,35 @@ export async function readPriceSetting(
     console.error("[ai] price setting read threw:", setting.key, errorName(err));
     return "error";
   }
+}
+
+/**
+ * What a run of `spec` with this input costs now, in points: the registry's
+ * price over the admin's own settings. The one reading of it, for the run below
+ * and for a quote before it (ext/ai/runs/quote; owner package v10, 19 Dec 2026),
+ * so the two cannot differ. "error": an admin-set price could not be read.
+ *
+ * l12 (owner N6): the drafter's prices are the admin setting ai_draft_prices
+ * (the code defaults when it cannot be read — never 0); l21 T14: sayegh-v2 is
+ * priced by the same kinds and the same setting. l12 simpledraft: a tool's own
+ * priceSetting.
+ */
+export async function readRunPrice(
+  admin: SupabaseClient,
+  spec: AiToolSpec,
+  input: Record<string, unknown>,
+  ctx: { pages: number | null; turn: number; priorSectionEdits?: SectionEditCounts },
+): Promise<number | "error"> {
+  const draftPrices = spec.id === "legal-drafter" || spec.id === SAYEGH_V2_TOOL ? await readDraftPrices(admin) : undefined;
+  const settingPrice = spec.priceSetting ? await readPriceSetting(admin, spec.priceSetting) : undefined;
+  if (settingPrice === "error") return "error";
+  return spec.price(input, {
+    pages: ctx.pages,
+    turn: ctx.turn,
+    ...(ctx.priorSectionEdits ? { priorSectionEdits: ctx.priorSectionEdits } : {}),
+    ...(draftPrices ? { draftPrices } : {}),
+    ...(settingPrice !== undefined ? { settingPrice } : {}),
+  });
 }
 
 /** The membership credit kind the founder's library points are stored as (20261124_10). */
@@ -1024,7 +1056,8 @@ export async function startRunWith(
     if (guarded) return guarded;
   }
   // Owner Q485: a request to draft a memo or a pleading is refused here, before
-  // the charge and the model; the drafter is offered to whoever may run it.
+  // the charge and the model; the drafter is offered to whoever may run it, a
+  // lawyer to a client (owner v10, 19 Dec 2026).
   // Owner ٢٢: a contract likewise, with «محترف العقود» for whoever may run it.
   if (spec.draftingGuard) {
     const draftingText = String(checked.input[spec.draftingGuard.field] ?? "");
@@ -1037,7 +1070,7 @@ export async function startRunWith(
     }
     if (kind === "pleading") {
       const drafter = getAiTool("legal-drafter");
-      return { status: 422, body: draftingRefusal(drafter !== null && toolRoleRefusal(drafter, actor) === null) };
+      return { status: 422, body: draftingRefusal(drafter !== null && toolRoleRefusal(drafter, actor) === null, actor.userType) };
     }
   }
   if (spec.promptGuard) {
@@ -1202,20 +1235,8 @@ export async function startRunWith(
   // above from this user's own runs of this conversation (never the browser's).
   const sectionEdit = !!spec.sectionEdit && !!conversationId && checked.input.phase === spec.sectionEdit.phase;
   const priorSectionEdits: SectionEditCounts | undefined = sectionEdit ? countSectionEdits(prior) : undefined;
-  // l12 (owner N6): the drafter's prices are the admin setting ai_draft_prices
-  // (the code defaults when it cannot be read — never 0).
-  // l21 T14: sayegh-v2 is priced by the same kinds and the same admin setting.
-  const draftPrices = spec.id === "legal-drafter" || spec.id === SAYEGH_V2_TOOL ? await readDraftPrices(admin) : undefined;
-  // l12 simpledraft: an admin-set price is read here, before the charge.
-  const settingPrice = spec.priceSetting ? await readPriceSetting(admin, spec.priceSetting) : undefined;
-  if (settingPrice === "error") return { status: 503, body: { error: AI_COPY.unavailable, code: "unavailable" } };
-  const price = spec.price(checked.input, {
-    pages,
-    turn,
-    ...(priorSectionEdits ? { priorSectionEdits } : {}),
-    ...(draftPrices ? { draftPrices } : {}),
-    ...(settingPrice !== undefined ? { settingPrice } : {}),
-  });
+  const price = await readRunPrice(admin, spec, checked.input, { pages, turn, ...(priorSectionEdits ? { priorSectionEdits } : {}) });
+  if (price === "error") return { status: 503, body: { error: AI_COPY.unavailable, code: "unavailable" } };
   // The screen showed a price before the user confirmed: a different one now is
   // refused, uncharged, with the counts to show again.
   if (req.expectedPrice !== undefined && req.expectedPrice !== price) {
@@ -1765,6 +1786,9 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   }
   if (settled.code === "ungrounded") {
     return { status: 422, body: { error: AI_COPY.ungrounded, code: "ungrounded", runId: run.run_id } };
+  }
+  if (settled.code === "output_truncated") {
+    return { status: 502, body: { error: AI_COPY.truncated, code: "output_truncated", runId: run.run_id } };
   }
   if (settled.code === OUTPUT_BLOCKED && spec.promptGuard) {
     // Counted like a flagged question; the log carries the question's hash, never a text.
