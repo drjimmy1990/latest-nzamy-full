@@ -83,8 +83,9 @@ test("file 10 / OWN16-15 / OWN16-28: the founder row and the named seat card on 
   assert.match(read("FounderPlanOfferRow.tsx"), /!founderPlanCardShown\(offer, nowMs\)/);
   assert.match(read("PricingOfferStrip.tsx"), /founderPlanStripLine\(id, founderOffers \? founderOffers\[id\] : null, nowMs\)/);
   // review L3: the seat card and the bundle cards follow the seats API (the same 503 checkout answers)
-  assert.match(page, /const seatSale\s+= useLibrarySeatSale\(isLoggedIn && !userLoading && librarySeatCardShown\(audience\)\);/);
-  assert.match(page, /\{librarySeatCardShown\(audience\) && <LibrarySeatsCard audience=\{audience\} isAr=\{isAr\} sale=\{seatSale\} \/>\}/);
+  // owner v10, 19 Dec 2026: the same reply says whether this firm is on a running bundle (1,990 a seat)
+  assert.match(page, /const \{ sale: seatSale, bundleFirm \} = useLibrarySeats\(isLoggedIn && !userLoading && librarySeatCardShown\(audience\)\);/);
+  assert.match(page, /\{librarySeatCardShown\(audience\) && <LibrarySeatsCard audience=\{audience\} isAr=\{isAr\} sale=\{seatSale\} bundleFirm=\{bundleFirm\} \/>\}/);
   assert.ok(at("<PricingCards") < at("<LibrarySeatsCard"), "the seats under the plans");
 });
 

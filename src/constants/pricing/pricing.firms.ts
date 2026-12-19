@@ -1,16 +1,17 @@
 import { Users, ShieldCheck } from "@phosphor-icons/react";
 import { Plan, ComparisonCategory } from "./pricing.types";
-import { bookPriceText } from "../../lib/pricing/priceBook";
+import { bookPriceText, formatSarAmount } from "../../lib/pricing/priceBook";
 import { FIRM_PLAN_SEATS } from "../../lib/pricing/firmSeats";
-import { firmBundleCards, namedSeatsAr, type FirmBundleCard } from "../../lib/pricing/librarySeats";
+import { LIBRARY_SEAT_BUNDLE_FIRM_SAR, firmBundleCards, namedSeatsAr, type FirmBundleCard } from "../../lib/pricing/librarySeats";
 
 // ─── The firm bundles (owner v9, 16 Dec 2026: decision 3 / OWN16-28) ──────────
 // «إدارة المكتب + المكتبة القانونية» for a firm: the office plan of five or
 // fifteen users WITH its NAMED library seats (one / two), never the library for
 // every user. No price is typed here: the card reads the price book
-// (cardPrice), so the one duration switch moves it; the seat sentence and the
-// next seat's price are librarySeats.ts's — the very words checkout prints
-// before payment (librarySeatCheckoutNotes).
+// (cardPrice), so the one duration switch moves it; the seat sentence and an
+// extra seat's price (1,990 while the bundle runs — owner v10, 19 Dec 2026)
+// are librarySeats.ts's — the very words checkout prints before payment
+// (librarySeatCheckoutNotes).
 const BUNDLE_TARGET_AR: Readonly<Record<FirmBundleCard["officePlanId"], string>> = {
   "firm-basic": "مكتب المحاماة — ٥ مستخدمين",
   "firm-enterprise": "شركة المحاماة — ١٥ مستخدماً",
@@ -42,7 +43,7 @@ function firmBundlePlan(card: FirmBundleCard, lang: "ar" | "en"): Plan {
       ai: [],
       platform: ar
         ? [card.seatsLineAr, `كل ما في «${office ? "مكتب المحاماة" : "شركة المحاماة"}»`, "يُسند المقعد لمحامٍ من الفريق باسمه من صفحة «مقاعد المكتبة»", card.extraSeatAr]
-        : [`Includes ${seatsEn}, not the library for every user`, `Everything in «${office ? "Law Office" : "Law Firm"}»`, "Each seat is assigned to a named team lawyer on the «Library seats» page", "Extra named seats: see the seat prices below"],
+        : [`Includes ${seatsEn}, not the library for every user`, `Everything in «${office ? "Law Office" : "Law Firm"}»`, "Each seat is assigned to a named team lawyer on the «Library seats» page", `Each extra named library seat while the bundle runs: SAR ${formatSarAmount(LIBRARY_SEAT_BUNDLE_FIRM_SAR, "en")} a year, before VAT`],
       support: [],
     },
   };

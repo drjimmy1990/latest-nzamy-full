@@ -229,14 +229,16 @@ import {
   LIBRARY_SEATS_FREE_REFUSED_AR,
   LIBRARY_SEATS_NO_COUPON_AR,
   LIBRARY_SEATS_NO_ENTITY_AR,
+  LIBRARY_SEATS_READ_FAILED_AR,
   LIBRARY_SEATS_UNAVAILABLE_AR,
   quoteLibrarySeatsOrder,
+  readFirmOnRunningBundle,
   readSeatEntity,
   readSeatsHeld,
   reserveSeatPositions,
   seatOrderLabelAr,
 } from "./librarySeatCheckout.ts";
-import { LIBRARY_SEAT_ABOVE_MAX_AR } from "../pricing/librarySeats.ts";
+import { librarySeatAboveMaxAr } from "../pricing/librarySeats.ts";
 import { CHECKOUT_CAPTCHA_CODE, CHECKOUT_CAPTCHA_REFUSED_AR } from "./checkoutCaptcha.ts";
 import type { Attribution } from "../attribution/utmAttribution.ts";
 import type { OrderAnalytics } from "../analytics/analytics.ts";
@@ -785,7 +787,9 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   // 2s (release 30, track B — librarySeatCheckout.ts). Named library seats are
   // the entity's: its profile must exist, and the extra seats are priced from
   // the positions it holds now (the browser sends only the count). The SQL not
-  // run yet → «not available yet», nothing written.
+  // run yet → «not available yet», nothing written. Owner v10 (19 Dec 2026): a
+  // firm on a running bundle pays 1,990 a seat; when that cannot be read there
+  // is no price at all — the ladder is never charged on a guess.
   let seatMeta: Record<string, unknown> | null = null;
   let seatQuote: Extract<ReturnType<typeof quoteLibrarySeatsOrder>, { ok: true }> | null = null;
   if (itemMakesSeats(known)) {
@@ -796,15 +800,19 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     if (known.kind === "seats") {
       const held = await readSeatsHeld(admin, entity);
       if (held === null) return fail(503, CHECKOUT_FAILED_AR);
-      const sq = quoteLibrarySeatsOrder(held, input.seatCount, catalog, input.vatPercent);
+      const onBundle = await readFirmOnRunningBundle(admin, entity, { testMode: input.gatewayMode === "test", now: deps.now?.() });
+      if (onBundle === null) return fail(503, LIBRARY_SEATS_READ_FAILED_AR);
+      const rate = onBundle ? "firm_bundle" : "ladder";
+      const sq = quoteLibrarySeatsOrder(held, input.seatCount, catalog, input.vatPercent, rate);
       if (!sq.ok) {
-        if (sq.reason === "above_online_max") return fail(409, LIBRARY_SEAT_ABOVE_MAX_AR);
+        if (sq.reason === "above_online_max") return fail(409, librarySeatAboveMaxAr(rate));
         return fail(400, sq.reason === "bad_count" ? LIBRARY_SEATS_BAD_COUNT_AR : UNKNOWN_ITEM_AR);
       }
       seatQuote = sq;
       seatMeta = {
         entity_kind: entity.kind, entity_id: entity.id, count: sq.count,
         first_position: sq.firstPosition, last_position: sq.lastPosition, lines: sq.lines,
+        ...(onBundle ? { rate } : {}),
       };
     } else {
       seatMeta = { entity_kind: entity.kind, entity_id: entity.id, count: known.namedLibrarySeats };

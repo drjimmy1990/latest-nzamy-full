@@ -8,21 +8,25 @@
  *     the replacements left; assign / replace / withdraw;
  *   - the rules, stated on the screen (one holder per seat, one seat per
  *     person, no shared accounts, two replacements per period);
- *   - buy more: the count only — the price shown here is the public ladder
- *     from the entity's held positions; the checkout prices it again on the
+ *   - buy more: the count only — the price shown here is the server's rate
+ *     (`seatRate`: 1,990 a seat for a firm on a running bundle, else the public
+ *     ladder from the held positions; owner v10, 19 Dec 2026), and no price at
+ *     all when it could not be read; the checkout prices it again on the
  *     server.
  * Every decision is the server's (/api/v1/library-seats → 20270119_60).
  */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  LIBRARY_SEAT_ABOVE_MAX_AR,
+  LIBRARY_SEAT_BUNDLE_FIRM_AR,
   LIBRARY_SEAT_ENTITY_NOTICE_AR,
   LIBRARY_SEAT_LADDER_AR,
   LIBRARY_SEAT_ONLINE_MAX_POSITION,
   LIBRARY_SEAT_RULES_AR,
+  librarySeatAboveMaxAr,
   librarySeatsCheckoutHref,
   librarySeatsQuote,
+  type LibrarySeatRate,
 } from "@/lib/pricing/librarySeats";
 import { formatSarAmount } from "@/lib/pricing/priceBook";
 
@@ -47,13 +51,16 @@ type Overview = { entity_kind: string; entity_id: string; held: number; seats: S
 type Load =
   | { kind: "loading" }
   | { kind: "error"; message: string; forbidden?: boolean }
-  | { kind: "ready"; overview: Overview; canBuy: boolean };
+  | { kind: "ready"; overview: Overview; canBuy: boolean; rate: LibrarySeatRate | null };
 
 const CARD = "rounded-2xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:p-6";
 const MUTED = "text-sm text-zinc-600 dark:text-zinc-400";
 const PRIMARY = "inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#0E4D3A] disabled:opacity-60 dark:bg-[#C8A762] dark:text-zinc-900 dark:hover:bg-[#d6b877]";
 const SECONDARY = "inline-flex items-center justify-center rounded-xl border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-800 transition-colors hover:border-zinc-400 disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-200 dark:hover:border-zinc-500";
 const FAILED_AR = "تعذّر تحميل مقاعد المكتبة، حاول مرة أخرى بعد قليل";
+const LIBRARY_SEATS_PRICE_FAILED_AR = "تعذّر حساب سعر المقاعد الإضافية الآن، حاول مرة أخرى بعد قليل";
+/** The server's rate; anything else is «not read»: no price is shown. */
+const rateOf = (v: unknown): LibrarySeatRate | null => (v === "firm_bundle" || v === "ladder" ? v : null);
 
 const DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const ar = (n: number) => String(n).replace(/\d/g, (d) => DIGITS[Number(d)]);
@@ -76,8 +83,8 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/v1/library-seats", { cache: "no-store" });
-      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; error?: string };
-      if (res.ok && body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false });
+      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; seatRate?: unknown; error?: string };
+      if (res.ok && body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false, rate: rateOf(body.seatRate) });
       else setLoad({ kind: "error", message: body.error ?? FAILED_AR, forbidden: res.status === 403 });
     } catch {
       setLoad({ kind: "error", message: FAILED_AR });
@@ -102,12 +109,12 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(action === "assign" ? { action, seatId, holderUserId } : { action, seatId }),
       });
-      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; error?: string };
+      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; seatRate?: unknown; error?: string };
       if (!res.ok) {
         setNotice({ tone: "error", text: body.error ?? FAILED_AR });
       } else {
         setNotice({ tone: "ok", text: action === "assign" ? "تم إسناد المقعد" : "تم سحب المقعد، وأُغلق وصول صاحبه" });
-        if (body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false });
+        if (body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false, rate: rateOf(body.seatRate) });
         else await refresh();
       }
     } catch {
@@ -141,9 +148,10 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
     );
   }
 
-  const { overview, canBuy } = load;
+  const { overview, canBuy, rate } = load;
   const eligible = overview.members.filter((m) => m.eligible);
-  const quote = librarySeatsQuote(overview.held, count);
+  const quote = librarySeatsQuote(overview.held, count, rate ?? "ladder");
+  const aboveMaxAr = librarySeatAboveMaxAr(rate ?? "ladder");
   const maxMore = Math.max(0, LIBRARY_SEAT_ONLINE_MAX_POSITION - overview.held);
 
   return (
@@ -258,14 +266,23 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
 
       <section className={CARD} aria-labelledby="seats-buy">
         <h2 id="seats-buy" className="text-base font-bold">شراء مقاعد إضافية</h2>
-        <p className={`mt-1 ${MUTED}`}>المقعد سنوي، وسعره بحسب ترتيبه في الجهة (مقاعد الباقة تُحتسب). الأسعار قبل ضريبة القيمة المضافة.</p>
+        <p className={`mt-1 ${MUTED}`}>
+          {rate === "ladder" ? "المقعد سنوي، وسعره بحسب ترتيبه في الجهة. الأسعار قبل ضريبة القيمة المضافة." : "المقعد سنوي. الأسعار قبل ضريبة القيمة المضافة."}
+        </p>
         <ul className="mt-3 space-y-1 text-sm text-zinc-700 dark:text-zinc-300">
-          {LIBRARY_SEAT_LADDER_AR.map((line) => <li key={line}>{line}</li>)}
+          {(rate === "firm_bundle" ? [LIBRARY_SEAT_BUNDLE_FIRM_AR] : rate === "ladder" ? LIBRARY_SEAT_LADDER_AR : []).map((line) => <li key={line}>{line}</li>)}
         </ul>
         {!canBuy ? (
           <p className="mt-4 text-sm font-semibold">يشتري المقاعد الإضافية حساب المكتب نفسه، ثم تُسند من هذه الصفحة.</p>
+        ) : rate === null ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3" role="alert">
+            <p className="text-sm font-semibold">{LIBRARY_SEATS_PRICE_FAILED_AR}</p>
+            <button type="button" className={SECONDARY} onClick={() => { setLoad({ kind: "loading" }); void refresh(); }}>
+              إعادة المحاولة
+            </button>
+          </div>
         ) : maxMore === 0 ? (
-          <p className="mt-4 text-sm font-semibold">{LIBRARY_SEAT_ABOVE_MAX_AR}</p>
+          <p className="mt-4 text-sm font-semibold">{aboveMaxAr}</p>
         ) : (
           <div className="mt-4 flex flex-wrap items-end gap-3">
             <div>
@@ -291,7 +308,7 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
               </>
             ) : (
               <p className="text-sm font-semibold" role="alert">
-                {quote.reason === "above_online_max" ? LIBRARY_SEAT_ABOVE_MAX_AR : `اختر عدداً من ١ إلى ${ar(maxMore)}`}
+                {quote.reason === "above_online_max" ? aboveMaxAr : `اختر عدداً من ١ إلى ${ar(maxMore)}`}
               </p>
             )}
           </div>

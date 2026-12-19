@@ -64,10 +64,11 @@ import {
   librarySeatCheckoutNotes,
   parseSeatCountQuery,
   quoteLibrarySeatsOrder,
+  readFirmOnRunningBundle,
   readSeatEntity,
   readSeatsHeld,
 } from "@/lib/payments/librarySeatCheckout";
-import { LIBRARY_SEAT_ABOVE_MAX_AR } from "@/lib/pricing/librarySeats";
+import { librarySeatAboveMaxAr } from "@/lib/pricing/librarySeats";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
 import { FOUNDER_INVITE_TRIAL_PLAN_REF, GATED_LIBRARY_PLAN_REFS } from "@/lib/library/pointsGate";
@@ -194,13 +195,14 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // Test mode is for platform staff and test accounts only (B1 final review):
   // anyone else sees the gateway as off, exactly as GET /api/v1/payments/status.
   let gatewayOn = false;
+  let gatewayTest = false;
   try {
-    gatewayOn = gatewayAllowsCheckout(
-      await viewerGatewayState(await getPaymentGatewayStatus(), {
-        userId: async () => user.id,
-        admin: () => createServiceClient(),
-      }),
-    );
+    const gateway = await viewerGatewayState(await getPaymentGatewayStatus(), {
+      userId: async () => user.id,
+      admin: () => createServiceClient(),
+    });
+    gatewayOn = gatewayAllowsCheckout(gateway);
+    gatewayTest = gateway.status === "test";
   } catch {
     console.error("[checkout] reading the gateway status threw");
   }
@@ -237,7 +239,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   }
   if (profile && !buyerAllowed(item, userType)) return <Notice title={AUDIENCE_REFUSED_AR} />;
   // release 30 (track B): seats and firm bundles need the buyer's entity, as the POST reads it (checkoutCore 2s);
-  // extra seats are priced from the positions it holds. A failed read shows a notice, never a figure.
+  // extra seats are priced from the positions it holds, at 1,990 each for a firm on a running bundle
+  // (owner v10, 19 Dec 2026). A failed read shows a notice, never a figure.
   let seatEntityKind: string | null = null;
   let seatPriced: Extract<ReturnType<typeof quoteLibrarySeatsOrder>, { ok: true }> | null = null;
   if (itemMakesSeats(item)) {
@@ -248,12 +251,13 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     seatEntityKind = entity.entity.kind;
     if (item.kind === "seats") {
       const held = await readSeatsHeld(seatSvc, entity.entity);
-      if (held === null) return <Notice title={LIBRARY_SEATS_READ_FAILED_AR} />;
+      const onBundle = await readFirmOnRunningBundle(seatSvc, entity.entity, { testMode: gatewayTest });
+      if (held === null || onBundle === null) return <Notice title={LIBRARY_SEATS_READ_FAILED_AR} />;
       const vatNow = await readVatRegistered(seatSvc).catch(() => null);
-      const seatQuote = quoteLibrarySeatsOrder(held, seatCount, undefined, vatPercentFor(vatNow === true));
+      const seatQuote = quoteLibrarySeatsOrder(held, seatCount, undefined, vatPercentFor(vatNow === true), onBundle ? "firm_bundle" : "ladder");
       if (!seatQuote.ok) {
         return seatQuote.reason === "above_online_max"
-          ? <Notice title={LIBRARY_SEAT_ABOVE_MAX_AR} action={{ href: "/contact", label: "تواصل معنا" }} />
+          ? <Notice title={librarySeatAboveMaxAr(onBundle ? "firm_bundle" : "ladder")} action={{ href: "/contact", label: "تواصل معنا" }} />
           : <Notice title={LIBRARY_SEATS_BAD_COUNT_AR} />;
       }
       seatPriced = seatQuote;
