@@ -16,8 +16,12 @@
  * Who (readYearlyHoldings): the account that HOLDS the yearly plan, read on
  * the server — a firm's member buying on his own account gets none (the points
  * are his, not the firm's; R30 Q1's default until the owner answers):
- *   - a plan: his own `subscriptions` row is active, unexpired and paid yearly
- *     (billing_cycle 'yearly'); an admin gift (billing_cycle 'custom') is not;
+ *   - a plan: the period of his own `subscriptions` running NOW is paid yearly
+ *     (billing_cycle 'yearly'); an admin gift (billing_cycle 'custom') is not.
+ *     A plan renewed early is one active row that starts later (19 Dec 2026):
+ *     the running period is the row it replaced (planPeriods.ts), so a yearly
+ *     holder keeps the percent to the end of the year he paid, and a year that
+ *     has not begun gives none yet;
  *   - `lib-annual`: his own running library_access_grants row of that plan
  *     that was BOUGHT (source 'purchase'), not revoked; a named seat, a gift,
  *     a trial or a shorter pass is not;
@@ -41,6 +45,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { bookEntry } from "../pricing/priceBook.ts";
 import { FOUNDER_PLAN_CAMPAIGNS } from "../membership/founderCampaigns.ts";
 import { activeFounderSeat, founderDiscountHalalas, founderPlanCampaignsHeld, MISSING_CODES } from "./founderDiscount.ts";
+import { HELD_PLAN_COLUMNS, periodsAhead, readEarlierPeriods, type HeldPlanRow } from "./planPeriods.ts";
 import {
   DEFAULT_FOUNDER_BONUS_MODE,
   founderVsBonus,
@@ -136,24 +141,26 @@ export async function readAnnualTopupDiscountMap(admin: SupabaseClient): Promise
 
 const runsAt = (end: unknown, now: Date): boolean => typeof end === "string" && Date.parse(end) > now.getTime();
 
-/** His own active yearly subscriptions among `ids`. */
+/** The plans among `ids` whose period running at `now` is a yearly one of his own. */
 async function yearlyPlansHeld(admin: SupabaseClient, userId: string, ids: string[], now: Date): Promise<string[] | "failed"> {
   if (ids.length === 0) return [];
   const { data, error } = await admin
     .from("subscriptions")
-    .select("plan_id, current_period_end")
+    .select(HELD_PLAN_COLUMNS)
     .eq("user_id", userId)
     .eq("status", "active")
-    .eq("billing_cycle", "yearly")
-    .in("plan_id", ids)
     .limit(20);
   if (error) {
     console.error("[payments/annual-topup-discount] reading the subscription failed:", error.code);
     return "failed";
   }
-  return ((Array.isArray(data) ? data : []) as Array<{ plan_id?: unknown; current_period_end?: unknown }>).flatMap((row) => {
-    const end = row.current_period_end;
-    return typeof row.plan_id === "string" && (end === null || end === undefined || runsAt(end, now)) ? [row.plan_id] : [];
+  const rows = ((Array.isArray(data) ? data : []) as HeldPlanRow[]).filter((r) => (r.current_period_end ?? null) === null || runsAt(r.current_period_end, now));
+  const earlier = await readEarlierPeriods(admin, userId, rows, now.getTime());
+  if (!earlier) return "failed";
+  return rows.flatMap((row) => {
+    const { periods, complete } = periodsAhead(row, earlier, now.getTime());
+    const today = complete ? periods[periods.length - 1] : undefined;
+    return today?.billing_cycle === "yearly" && typeof today.plan_id === "string" && ids.includes(today.plan_id) ? [today.plan_id] : [];
   });
 }
 

@@ -93,6 +93,9 @@ import { planEndsAtMs, tierRank, type TierRankTable } from "../entitlementGrantR
 import { billingDateAr } from "./billingView.ts";
 import { formatHalalas } from "./catalog.ts";
 import { bookEntry } from "../pricing/priceBook.ts";
+import { HELD_PLAN_COLUMNS, parseMs, periodsAhead, readEarlierPeriods, rowStartMs, type HeldPlanRow } from "./planPeriods.ts";
+
+export type { HeldPlanRow };
 
 export const DAY_MS = 86_400_000;
 /** Moyasar's smallest charge (1 SAR). A credit leaving less is refused. */
@@ -128,21 +131,6 @@ export const PRORATION_ORDER_INDEX = "payment_orders_proration_once_key";
 export function isProrationOrderConflict(error: { code?: string; message?: string } | null | undefined): boolean {
   return error?.code === "23505" && typeof error.message === "string" && error.message.includes(PRORATION_ORDER_INDEX);
 }
-
-/** The columns of a `subscriptions` row the rule reads. */
-export interface HeldPlanRow {
-  id: string;
-  plan_id?: string | null;
-  tier?: string | null;
-  status?: string | null;
-  started_at?: string | null;
-  current_period_start?: string | null;
-  current_period_end?: string | null;
-  metadata?: Record<string, unknown> | null;
-  [key: string]: unknown;
-}
-
-const HELD_PLAN_COLUMNS = "id, plan_id, tier, status, started_at, current_period_start, current_period_end, metadata";
 
 /** What readUpgrade is asked: `itemId` is the item being bought (owner v10: a firm bundle on its own plain plan). */
 export interface HeldPlansInput {
@@ -290,11 +278,6 @@ export function creditableNetHalalas(order: SourceOrderRow): number {
   return Math.min(paid, Math.floor((paid * num) / den));
 }
 
-function parseMs(raw: string | null | undefined): number {
-  if (!raw) return Number.NaN;
-  return Date.parse(raw);
-}
-
 /** The order id a subscriptions row was granted by (grant_plan_subscription writes metadata.order_id). */
 export function rowOrderId(row: HeldPlanRow): string | null {
   const id = row.metadata?.order_id;
@@ -305,41 +288,6 @@ export function rowOrderId(row: HeldPlanRow): string | null {
 export function bundlePlainPlanId(itemId: string | null | undefined): string | null {
   const entry = itemId ? bookEntry(itemId) : undefined;
   return entry?.kind === "plan" && entry.namedLibrarySeats && entry.grantsPlan ? entry.grantsPlan : null;
-}
-
-/** The rows a stacked row replaced when it was granted (grant_plan_subscription writes metadata.replaced_ids). */
-function replacedIds(row: HeldPlanRow): string[] {
-  const ids = row.metadata?.replaced_ids;
-  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id !== "") : [];
-}
-
-const rowStartMs = (row: HeldPlanRow): number => parseMs(row.current_period_start ?? row.started_at);
-
-/** How many early renewals in a row are followed back. */
-const MAX_EARLIER_PERIODS = 5;
-
-/**
- * A running row's periods still ahead: the row and, when it starts in the
- * future, the period it was stacked after (the row it replaced, whose end is
- * its start), and so on back to the one running now — the last of `periods`
- * when `complete`. Not complete: a period behind could not be found.
- */
-export function periodsAhead(row: HeldPlanRow, earlier: ReadonlyMap<string, HeldPlanRow>, nowMs: number): { periods: HeldPlanRow[]; complete: boolean } {
-  const periods = [row];
-  let first = row;
-  while (rowStartMs(first) > nowMs) {
-    if (periods.length > MAX_EARLIER_PERIODS) return { periods, complete: false };
-    const startMs = rowStartMs(first);
-    const before = replacedIds(first)
-      .map((id) => earlier.get(id))
-      .filter((r): r is HeldPlanRow => !!r && !periods.includes(r) && r.tier === row.tier)
-      .filter((r) => planEndsAtMs(r) > nowMs && planEndsAtMs(r) <= startMs)
-      .sort((a, b) => planEndsAtMs(b) - planEndsAtMs(a))[0];
-    if (!before) return { periods, complete: false };
-    periods.push(before);
-    first = before;
-  }
-  return { periods, complete: true };
 }
 
 /** Owner v10: the credit of the plain plan whose bundle is bought — every period of it, or none at all. */
@@ -573,34 +521,6 @@ export function otherPaidPlanRunning(rows: readonly HeldPlanRow[] | null | undef
       (r.tier ?? "free") !== "free" &&
       r.plan_id !== planId,
   );
-}
-
-/**
- * Owner v10: for the active rows that start in the future, the rows they were
- * stacked after (this user's own, whatever their status), followed back to the
- * one running now — what periodsAhead walks. null = a read failed.
- */
-export async function readEarlierPeriods(
-  admin: SupabaseClient,
-  userId: string,
-  rows: readonly HeldPlanRow[],
-  nowMs: number,
-): Promise<Map<string, HeldPlanRow> | null> {
-  const earlier = new Map<string, HeldPlanRow>();
-  let stacked = rows.filter((r) => rowStartMs(r) > nowMs);
-  for (let i = 0; i < MAX_EARLIER_PERIODS; i++) {
-    const ids = [...new Set(stacked.flatMap(replacedIds))].filter((id) => !earlier.has(id));
-    if (ids.length === 0) break;
-    const { data, error } = await admin.from("subscriptions").select(HELD_PLAN_COLUMNS).eq("user_id", userId).in("id", ids).limit(ids.length);
-    if (error) {
-      console.error("[payments/upgrade] reading the period behind a renewed plan failed:", error.code);
-      return null;
-    }
-    const found = Array.isArray(data) ? (data as HeldPlanRow[]) : [];
-    for (const r of found) earlier.set(r.id, r);
-    stacked = found.filter((r) => rowStartMs(r) > nowMs);
-  }
-  return earlier;
 }
 
 /** readUpgrade's decision together with the active rows it was made from (one read). */

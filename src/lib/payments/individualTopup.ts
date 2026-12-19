@@ -66,10 +66,17 @@ export function indAiActiveFrom(rows: unknown, nowMs: number): boolean {
 /**
  * Owner v9 (16 Dec 2026, decision 12): is that plan a YEARLY subscription —
  * the one whose holder pays less for a pack (annualTopupDiscount.ts; checkout
- * decides again on the server)? An admin gift (billing_cycle 'custom') is not.
+ * decides again on the server)? An admin gift (billing_cycle 'custom') is not,
+ * nor a year that has not begun (19 Dec 2026): a plan renewed early is one row
+ * that starts later, and the browser does not read the period before it, so the
+ * card then says nothing and /checkout shows what applies.
  */
 export function indAiYearlyFrom(rows: unknown, nowMs: number): boolean {
-  return Array.isArray(rows) && indAiActiveFrom(rows.filter((r) => (r as { billing_cycle?: unknown } | null)?.billing_cycle === "yearly"), nowMs);
+  return Array.isArray(rows) && indAiActiveFrom(rows.filter((r) => {
+    const row = (r ?? {}) as { billing_cycle?: unknown; current_period_start?: unknown };
+    const later = typeof row.current_period_start === "string" && Date.parse(row.current_period_start) > nowMs;
+    return row.billing_cycle === "yearly" && !later;
+  }), nowMs);
 }
 
 /**

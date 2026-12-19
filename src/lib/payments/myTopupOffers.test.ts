@@ -33,8 +33,7 @@ const db = (w: Who) => fakeDb((q) => {
   }
   if (q.table === "profiles") return { data: w.type ? { user_type: w.type } : null };
   if (q.table === "subscriptions") {
-    const ids = q.filters.find(([op, c]) => op === "in" && c === "plan_id")?.[2] as string[];
-    return { data: w.sub && ids.includes(w.sub) ? [{ plan_id: w.sub, current_period_end: "2027-12-01T00:00:00Z" }] : [] };
+    return { data: w.sub ? [{ id: "s", plan_id: w.sub, tier: "pro", status: "active", billing_cycle: "yearly", current_period_start: "2026-12-01T00:00:00Z", current_period_end: "2027-12-01T00:00:00Z" }] : [] };
   }
   if (q.table === "library_access_grants") return { data: w.pass ? [{ starts_at: "2026-12-01T00:00:00Z", ends_at: "2027-12-01T00:00:00Z" }] : [] };
   if (q.table === "founder_seats") {
