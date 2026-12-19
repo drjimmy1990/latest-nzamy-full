@@ -60,11 +60,11 @@ export default function ProviderRefunds({ rows, canRefund, onSaved }: {
         <p role="alert" className="mt-2 text-sm">تعذّرت قراءة هذه الاستردادات. حدّث الصفحة.</p>
       ) : (
         <>
-          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">رُدّت هذه المبالغ من خارج المنصة، فلم يُسأل منفّذها عن السبب، ولم تُلغَ صلاحيات العملية تلقائيًا. راجع صلاحيات صاحبها من صفحة حسابه.</p>
+          <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">رُدّ مبلغ هذه العمليات أو جزء منه من خارج المنصة، فلم يُسأل منفّذه عن السبب، ولم تُلغَ صلاحيات العملية تلقائيًا. راجع المبلغ المردود لدى مزوّد الدفع، وصلاحيات صاحب العملية من صفحة حسابه.</p>
           <ul className="mt-4 space-y-3 text-sm">
             {rows.map((r) => (
               <li key={`${r.kind}:${r.id}`} className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-                <p className="break-words font-bold">{r.kind === "link" ? `رابط دفع: ${r.item}` : billingItemAr(r.item)} — {formatHalalas(r.total_halalas)}</p>
+                <p className="break-words font-bold">{r.kind === "link" ? `رابط دفع: ${r.item}` : billingItemAr(r.item)} — قيمة العملية {formatHalalas(r.total_halalas)}</p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{r.at ? `وصلنا خبر الرد في ${billingDateAr(r.at)} — ` : ""}<bdi className="break-all">{r.receipt_number ?? r.id}</bdi></p>
                 {r.live === false ? <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">عملية تجريبية</p> : null}
                 {r.reason ? <p className="mt-2 break-words">السبب: {r.reason}</p> : (

@@ -12,6 +12,7 @@ function setup(over: Partial<typeof order> = {}, gatewayFails = false, claimLost
   const events: string[] = [];
   const db = fakeDb(q => {
     events.push(q.table);
+    if (q.filters.some(([k]) => k === "contains")) return { data: [] }; // no later order credited this one
     if (q.table === "payment_orders") return { data: { ...order, ...over } };
     if (q.table === "points_lots") return { data: [{ id: "lot", points_total: 100, points_left: 80 }] };
     // the order lot's own use (20 points) — and the buyer's debits since payment, read by the evidence

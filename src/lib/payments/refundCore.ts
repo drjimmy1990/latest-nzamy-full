@@ -5,10 +5,11 @@ import { BILLING_ORDER_COLUMNS } from "./billingCore.ts";
 import { releaseCouponUsage } from "./couponServer.ts";
 import { cleanOverrideReason, needsOverride, OVERRIDE_REQUIRED_AR, refundEligibility } from "./refundEligibility.ts";
 import { readRefundEvidence } from "./refundEvidence.ts";
+import { readRefundCreditWith, refundCreditLineAr, REFUND_CREDIT_UNREAD_AR } from "./refundCredit.ts";
 import { buildAdminAuditRow } from "../auth/adminAuditRow.ts";
 import { isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 import { syncFounderContinuity } from "../membership/founderPlanContinuity.ts";
-interface RefundRow { id: string; user_id: string | null; merchant: string; kind: string; item_id?: string | null; status: string; total_halalas: number; paid_at: string | null; fulfilled_at: string | null; moyasar_payment_id: string | null; live: boolean | null; metadata: Record<string, unknown> }
+interface RefundRow { id: string; user_id: string | null; merchant: string; kind: string; item_id?: string | null; status: string; net_halalas: number; total_halalas: number; refunded_halalas?: number | null; paid_at: string | null; fulfilled_at: string | null; moyasar_payment_id: string | null; live: boolean | null; metadata: Record<string, unknown> }
 interface RefundJob { token: string; state: string; method: "void" | "refund"; actor_id: string }
 export interface RefundDeps {
   admin: SupabaseClient;
@@ -69,6 +70,16 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     if (!order) return fail(404, "عملية الدفع غير موجودة");
     if (order.status !== "paid" || !order.fulfilled_at || !order.moyasar_payment_id) return fail(409, "هذه العملية غير متاحة للاسترداد؛ راجع حالة الدفع والتفعيل");
     if (order.merchant !== "platform" || typeof order.live !== "boolean") return fail(409, REFUND_NOT_HERE_AR);
+    // A claim already in flight (money may have moved) is finished, never re-judged.
+    const pending = order.metadata?.refund_job as RefundJob | undefined;
+    const fresh = !pending || pending.state === "retryable";
+    // Owner v10 (19 Dec 2026): days a later order took off its price are not paid back.
+    // Only a plan order is ever credited (upgradeProration.orderCreditable).
+    if (fresh && order.kind === "plan") {
+      const taken = await readRefundCreditWith(deps.admin, order);
+      if (!taken.ok) return fail(503, REFUND_CREDIT_UNREAD_AR);
+      if (taken.credit) return fail(409, refundCreditLineAr(taken.credit));
+    }
     // A deleted account (metadata.no_user) has no subscription to look up;
     // finish_payment_refund handles the null user.
     if (order.kind === "plan" && order.user_id && !order.metadata?.already_entitled) {
@@ -96,9 +107,6 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     }
     const decision = refundDecision(order, deps.now?.() ?? new Date(), { pointsUsedFromOrderLot: used, planPointsUsedPct: total ? used * 100 / total : 0 });
     if (!decision) return fail(409, "هذه العملية غير متاحة للاسترداد");
-    // A claim already in flight (money may have moved) is finished, never re-judged.
-    const pending = order.metadata?.refund_job as RefundJob | undefined;
-    const fresh = !pending || pending.state === "retryable";
     const now = deps.now?.() ?? new Date();
     const verdict = !confirm || fresh ? refundEligibility(order, now, await readRefundEvidence(deps.admin, order, { total, used, readFailed: lotsReadFailed })) : null;
     if (!confirm) return { status: 200, body: { review: true, method: decision.method, warnings: decision.warnings, totalHalalas: order.total_halalas, eligibility: verdict, reasonRequired: fresh || !!opts.monitored } };

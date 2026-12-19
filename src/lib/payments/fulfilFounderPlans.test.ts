@@ -291,6 +291,7 @@ function refund(item_id: string, revokeError = false) {
   const row = { id: ORDER, user_id: USER, merchant: "platform", kind: "plan", item_id, status: "paid", total_halalas: 34040, paid_at: "2026-12-10T08:00:00Z", fulfilled_at: "2026-12-10T08:00:01Z", moyasar_payment_id: "pay_c", live: true, metadata: {} };
   const { client, log } = fakeDb((q) => {
     events.push(q.table);
+    if (q.filters.some(([k]) => k === "contains")) return { data: [] }; // no later order credited this one
     if (q.table === "payment_orders") return { data: row };
     if (q.table === "subscriptions") return { data: { id: "s", status: "active" } };
     if (q.table === "points_lots" || q.table === "points_ledger" || q.table === "ai_runs" || q.table === "full_text_reads") return { data: [] };
