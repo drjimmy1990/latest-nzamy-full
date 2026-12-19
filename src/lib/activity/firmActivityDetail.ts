@@ -11,7 +11,9 @@
  *     finance) reads its own lines and the lines of a case assigned to it.
  * Any other line is the fact alone: who, when, and what kind of work. No title,
  * no reason, no outcome, no link. A line on a restricted case or on a
- * colleague's consultation (rule ح٦) is not shown at all, nor (after review,
+ * colleague's consultation (rule ح٦) is not shown at all to a reader who may
+ * not open it (the firm account and the managing partner read the firm's
+ * consultations: owner v10, 19 Dec 2026, R30 Q14), nor (after review,
  * release 30) a line on a case the reader may not open, outside the full roles.
  *
  * The database holds the same rule for a direct read (20270119_21). The role

@@ -45,7 +45,19 @@ interface CaseRow {
   title: string | null;
   firm_id: string | null;
   assigned_to: string | null;
+  requester_user_id: string | null;
+  type: string | null;
 }
+
+/**
+ * Owner v10 (19 Dec 2026, R30 Q14): the firm account and the managing partner
+ * read every consultation of the firm, to supervise it. Handing one to another
+ * lawyer opens it to him and closes it to its own, so it stays with the two who
+ * share a consultation (public.can_manage_case_team): its lawyer and its filer.
+ */
+const consultationOfOthers = (row: CaseRow, userId: string) =>
+  row.type === "consultation" && row.assigned_to !== userId && row.requester_user_id !== userId;
+const CONSULTATION_ASSIGN_AR = "الاستشارة يسندها محاميها أو من سجّلها. تطّلع عليها إدارة المكتب دون تعديل.";
 
 async function loadContext(supabase: Parameters<typeof resolveCallerFirm>[0], userId: string, caseId: string) {
   const { data: callerFirm, error: firmError } = await resolveCallerFirm(supabase, userId);
@@ -56,7 +68,7 @@ async function loadContext(supabase: Parameters<typeof resolveCallerFirm>[0], us
   // Read through the caller's own client: RLS decides whether he sees the case at all.
   const { data: row, error: caseError } = await supabase
     .from("service_requests")
-    .select("id, title, firm_id, assigned_to")
+    .select("id, title, firm_id, assigned_to, requester_user_id, type")
     .eq("id", caseId)
     .maybeSingle();
   if (caseError) {
@@ -113,7 +125,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     if ("error" in ctx) return "noFirm" in ctx ? NextResponse.json(NO_FIRM_ASSIGNMENT) : ctx.error;
     const { callerFirm, row } = ctx;
 
-    const canAssign = auth.userType === "admin" || FIRM_CASE_ASSIGN_ROLES.has(callerFirm.role);
+    const canAssign = !consultationOfOthers(row, user.id) && (auth.userType === "admin" || FIRM_CASE_ASSIGN_ROLES.has(callerFirm.role));
     const assignable = row.firm_id === callerFirm.id;
     const options = canAssign && assignable ? await readAssignees(callerFirm.id) : [];
     if (options === null) return NextResponse.json({ error: ROSTER_UNREADABLE_AR }, { status: 500 });
@@ -173,6 +185,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (row.firm_id !== callerFirm.id) {
       return NextResponse.json({ error: NOT_FIRM_CASE_AR }, { status: 409 });
     }
+    if (consultationOfOthers(row, user.id)) return NextResponse.json({ error: CONSULTATION_ASSIGN_AR }, { status: 403 });
     const options = await readAssignees(callerFirm.id);
     if (options === null) return NextResponse.json({ error: ROSTER_UNREADABLE_AR }, { status: 500 });
     const target = options.find((o) => o.userId === assigneeUserId);

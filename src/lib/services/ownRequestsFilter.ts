@@ -16,9 +16,11 @@
  *                               (narrowed by RLS for a trainee or a legal
  *                               secretary — FIRM_CASE_SCOPED_ROLES below).
  *                               Never a consultation: owner v9 (16 Dec 2026),
- *                               rule ح٦ — a colleague's consultation is his,
- *                               and one shared with the caller is in the
- *                               consultations list (consultationPrivacy.ts)
+ *                               rule ح٦ — a colleague's consultation is his;
+ *                               one shared with the caller, and every one of
+ *                               a firm he owns or manages (owner v10, 19 Dec
+ *                               2026), is in the consultations list
+ *                               (consultationPrivacy.ts)
  *   business_id in (his …)    — "business members read business service requests"
  * With `receiver`, every row he filed stays (whatever its receiver — the
  * route's earlier contract), and the other arms are limited to that receiver.

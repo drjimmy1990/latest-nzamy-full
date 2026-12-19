@@ -6,7 +6,7 @@ import Link from "next/link";
 import {
   ChatDots, CalendarCheck, Clock, User, Phone, EnvelopeSimple,
   Warning, ArrowClockwise, Scales, FileText, LockKey, Trash,
-  CheckCircle, XCircle, UserCircleMinus, IdentificationCard, CurrencyCircleDollar,
+  CheckCircle, XCircle, UserCircleMinus, IdentificationCard, CurrencyCircleDollar, Eye,
 } from "@phosphor-icons/react";
 
 import { useUser } from "@/hooks/useUser";
@@ -27,6 +27,7 @@ import ConsultationActionModal, { type ConsultationAction } from "./Consultation
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OfficeLockChip, OfficeLockedAction, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
 import { convertLocked } from "@/lib/consultations/consultationOfficeLocks";
+import { CONSULTATION_READ_ONLY_AR } from "@/lib/firm/consultationPrivacy";
 import { RequestZipDownloadButton } from "@/components/attachments/ZipDownloadButton";
 
 /**
@@ -219,12 +220,14 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
   const createdDescribed = formatDateTimeAr(consultation.createdAt);
   const opinionDeliveredDescribed = formatDateTimeAr(consultation.opinionDeliveredAt);
 
-  const showSchedule = canTransitionConsultation(consultation.status, "scheduled");
-  const showComplete = canTransitionConsultation(consultation.status, "completed");
-  const showNoShow = canTransitionConsultation(consultation.status, "no_show");
-  const showCancel = canTransitionConsultation(consultation.status, "cancelled");
-  const showOpinionAction = canDeliverOpinion(consultation);
-  const showConvertAction = !consultation.convertedCaseRequestId;
+  // R30 Q14: the office's management reads it; the server refuses its writes too.
+  const readOnly = consultation.canEdit === false;
+  const showSchedule = !readOnly && canTransitionConsultation(consultation.status, "scheduled");
+  const showComplete = !readOnly && canTransitionConsultation(consultation.status, "completed");
+  const showNoShow = !readOnly && canTransitionConsultation(consultation.status, "no_show");
+  const showCancel = !readOnly && canTransitionConsultation(consultation.status, "cancelled");
+  const showOpinionAction = !readOnly && canDeliverOpinion(consultation);
+  const showConvertAction = !readOnly && !consultation.convertedCaseRequestId;
 
   const actionBtnCls = (variant: "primary" | "neutral" | "danger") =>
     `flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-bold transition-colors ${
@@ -259,6 +262,13 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
         </div>
       </motion.div>
 
+      {readOnly && (
+        <p role="note" className={`flex items-start gap-2 rounded-2xl border p-3.5 text-[12px] leading-relaxed ${isDark ? "border-white/[0.08] bg-white/[0.02] text-zinc-400" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
+          <Eye size={15} className="mt-0.5 shrink-0 text-royal" />
+          {CONSULTATION_READ_ONLY_AR}{consultation.lawyerName ? ` محاميها: ${consultation.lawyerName}.` : ""}
+        </p>
+      )}
+
       {/* ── Actions row ── */}
       <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 }} className="flex flex-wrap gap-2">
         {showSchedule && (
@@ -292,7 +302,7 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
           <button onClick={() => setActiveAction("convert")} className={actionBtnCls("neutral")}>
             <Scales size={14} /> تحويل إلى قضية
           </button>
-        ) : (
+        ) : consultation.convertedCaseRequestId && (
           <Link href={`${basePath}/cases/${consultation.convertedCaseRequestId}`} className={actionBtnCls("neutral")}>
             <Scales size={14} /> القضية
           </Link>
@@ -378,7 +388,7 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
             </div>
 
             <div className="p-4">
-              <div className={`flex flex-col gap-2 p-3 rounded-xl border ${isDark ? "border-white/[0.07] bg-white/[0.02]" : "border-slate-200 bg-slate-50"}`}>
+              {!readOnly && <div className={`flex flex-col gap-2 p-3 rounded-xl border ${isDark ? "border-white/[0.07] bg-white/[0.02]" : "border-slate-200 bg-slate-50"}`}>
                 <textarea
                   value={noteBody} onChange={(e) => setNoteBody(e.target.value)}
                   placeholder="أضف ملاحظة جديدة..."
@@ -414,9 +424,9 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
                 {/* Owner decision ١٦٩ — what the chosen scope reaches (RLS, 20261017_41). */}
                 <p className={`text-[10px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
                   <span className="font-bold">من يرى هذه الملاحظة: </span>
-                  {noteVisibility === "firm" ? "أنت ومن شوركت معه هذه الاستشارة من أعضاء المكتب. لا يراها العميل." : "أنت فقط. لا يراها زملاؤك ولا العميل."}
+                  {noteVisibility === "firm" ? "أنت ومن شوركت معه هذه الاستشارة من أعضاء المكتب، وإدارة المكتب (حساب المكتب والشريك المدير). لا يراها العميل." : "أنت فقط. لا يراها زملاؤك ولا إدارة المكتب ولا العميل."}
                 </p>
-              </div>
+              </div>}
 
               {noteError && <p className="mt-2 text-[11px] font-semibold text-red-500">{noteError}</p>}
 
@@ -445,7 +455,7 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
                     <div className="flex items-center justify-between">
                       <span className={`flex items-center gap-2 text-[9px] ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
                         {note.authorName ?? "مستخدم"} · {formatDateTimeAr(note.createdAt) ?? note.createdAt}
-                        <span title={note.visibility === "firm" ? "من يراها: من يفتح هذه الاستشارة من أعضاء المكتب" : "من يراها: كاتبها فقط"} className={`px-1.5 py-0.5 rounded-full font-bold ${
+                        <span title={note.visibility === "firm" ? "من يراها: من شوركت معه هذه الاستشارة من أعضاء المكتب وإدارته" : "من يراها: كاتبها فقط"} className={`px-1.5 py-0.5 rounded-full font-bold ${
                           note.visibility === "firm"
                             ? isDark ? "bg-indigo-500/10 text-indigo-400" : "bg-indigo-50 text-indigo-600"
                             : isDark ? "bg-white/[0.06] text-zinc-500" : "bg-slate-100 text-slate-500"
@@ -494,7 +504,7 @@ export default function ConsultationDetail({ consultationId, isDark, basePath }:
               </Link>
             )}
           </motion.div>
-          {/* Owner v9, rule ح٦: the explicit share of a firm's consultation. */}
+          {/* Rule ح٦: the explicit share of a firm's consultation. */}
           {consultation.firmId && <ConsultationSharePanel requestId={consultation.requestId} isDark={isDark} card={card} />}
         </div>
       </div>

@@ -98,6 +98,7 @@ const INVENTORY: Record<string, Why> = {
   "src/lib/nav/adminSimulation.ts": R("UI: the admin's own view simulation"),
   "src/lib/nav/shellContext.ts": R("UI: which shell a page draws"),
   "src/lib/nav/sessionMenuAccess.ts": R("UI: which menu rows a session is drawn; the admin's own menu is built by staff role, and the pages and routes decide"),
+  "src/lib/nav/workSpace.ts": R("browser-side: on a firm page an admin's form names no space; the server proves the membership of whoever names one"),
   "src/lib/firm/leaveFirm.ts": R("restrictive UI: an admin is never offered «مغادرة المكتب»; the leave route decides"),
   "src/proxy.ts": R("page shells and the admin MFA redirect; a marketing account must reach /dashboard/admin; data stays with the routes"),
 };

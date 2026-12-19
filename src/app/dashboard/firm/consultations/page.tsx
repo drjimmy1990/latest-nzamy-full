@@ -4,10 +4,13 @@
  * Firm consultations list — rewritten 2026-09-04 (item firm-consult-ai).
  *
  * ── WHAT THIS PAGE READS ────────────────────────────────────────────────────
- * `getLawyerConsultations({ status: "all", limit: 200 })` — no extra filter.
- * The service's RLS already scopes the result to what the signed-in firm
- * account can read: owner v9 (16 Dec 2026), rule ح٦ — its own consultations and
- * the ones a member shared with it, never every member's.
+ * `getLawyerConsultations({ status: "all", limit: 200, office: true })`. The
+ * server decides what comes back. A member: his own consultations and the ones
+ * a colleague shared with him (owner v9, 16 Dec 2026, rule ح٦). The firm
+ * account and the managing partner: every consultation of the office, to
+ * supervise it (owner v10, 19 Dec 2026, R30 Q14). On the ones they only read
+ * (`canEdit: false`) the row has no quick actions and names its lawyer.
+ * Nobody's personal consultation is here.
  *
  * ── BOOKING ──────────────────────────────────────────────────────────────────
  * «استشارة جديدة» opens the lawyer page's own booking form with the firm's
@@ -115,6 +118,7 @@ export default function FirmConsultationsPage() {
   const { isDark } = useTheme();
   const user = useUser();
   const canBook = user.userType === "lawyer" || user.userType === "firm";
+  const supervises = user.userType === "firm" || user.firmMembership?.role === "managing_partner";
   const bookingControl = officeControlState(useOfficeGateFor("office"));
   const [showBooking, setShowBooking] = useState(false);
 
@@ -127,7 +131,7 @@ export default function FirmConsultationsPage() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    getLawyerConsultations({ status: "all", limit: LIST_LIMIT })
+    getLawyerConsultations({ status: "all", limit: LIST_LIMIT, office: true })
       .then((r) => { if (!cancelled) setRead(r); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -206,7 +210,9 @@ export default function FirmConsultationsPage() {
       {/* Whose consultations these are */}
       <div className={`flex items-start gap-2.5 rounded-2xl border p-3.5 text-[12px] leading-relaxed ${isDark ? "border-white/[0.08] bg-white/[0.02] text-zinc-400" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
         <Info size={15} className="mt-0.5 shrink-0 text-royal" />
-        هنا استشاراتك في المكتب وما شاركه معك أعضاؤه. استشارة الزميل خاصة به حتى يشاركها، وما تحجزه من مساحتك الشخصية لا يظهر لمكتبك.
+        {supervises
+          ? "هنا كل استشارات المكتب. تطّلع على استشارات الأعضاء للإشراف، ويعدّلها محاميها ومن شوركت معه. وما يحجزه العضو من مساحته الشخصية لا يظهر هنا."
+          : "هنا استشاراتك في المكتب وما شاركه معك أعضاؤه. لا يفتح زميل استشارتك حتى تشاركها معه، ويطّلع عليها حساب المكتب والشريك المدير للإشراف دون تعديل. وما تحجزه من مساحتك الشخصية لا يظهر لمكتبك."}
       </div>
 
       {/* Status tabs */}
@@ -251,7 +257,7 @@ export default function FirmConsultationsPage() {
         <EmptyState
           icon={<ChatDots />}
           title="لا توجد استشارات بعد"
-          description="تظهر هنا استشاراتك وما يشاركه معك أعضاء المكتب من صفحة الاستشارة."
+          description={supervises ? "تظهر هنا استشارات المكتب فور تسجيلها." : "تظهر هنا استشاراتك وما يشاركه معك أعضاء المكتب من صفحة الاستشارة."}
         />
       ) : (
         <>
@@ -287,6 +293,12 @@ export default function FirmConsultationsPage() {
                       </div>
                       <div className={`flex items-center gap-2 text-[11px] flex-wrap ${isDark ? "text-zinc-500" : "text-slate-400"}`}>
                         <span>{c.clientName}</span>
+                        {c.canEdit === false && c.lawyerName && (
+                          <>
+                            <span className="w-1 h-1 rounded-full bg-current opacity-40" />
+                            <span>المحامي: {c.lawyerName}</span>
+                          </>
+                        )}
                         <span className="w-1 h-1 rounded-full bg-current opacity-40" />
                         <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-medium ${isDark ? "bg-white/[0.04]" : "bg-slate-100"}`}>{CONSULTATION_MODE_AR[c.mode]}</span>
                         {dt && (
@@ -298,7 +310,7 @@ export default function FirmConsultationsPage() {
                       </div>
                     </div>
                     <div className="hidden sm:flex items-center gap-1.5 flex-shrink-0">
-                      {quickActionsFor(c).map((a) => {
+                      {(c.canEdit === false ? [] : quickActionsFor(c)).map((a) => {
                         const Icon = QUICK_ACTION_ICON[a];
                         return (
                           <button key={a} onClick={() => setQuickAction({ consultation: c, action: a })} title={QUICK_ACTION_LABEL[a]}

@@ -1,13 +1,17 @@
 "use client";
 
 /**
- * «من يفتح هذه الاستشارة» — owner v9 (16 Dec 2026), rule ح٦: a consultation is
- * its lawyer's own until he shares it. This panel is that explicit share: it
- * lists who opens the consultation and lets its lawyer (or who filed it) add or
- * remove a colleague of the same firm.
+ * «من يعمل على هذه الاستشارة» — owner v9 (16 Dec 2026), rule ح٦: no colleague
+ * opens a consultation until its lawyer shares it. This panel is that explicit
+ * share: it lists who works on the consultation and lets its lawyer (or who
+ * filed it) add or remove a colleague of the same firm.
+ *
+ * Owner v10 (19 Dec 2026, R30 Q14): the firm account and the managing partner
+ * read every consultation of the firm without being added; the panel says so.
+ * They change nothing on it and cannot share it.
  *
  * It rides on the case team of the same request (/api/v1/cases/[id]/team); the
- * database decides who may add and what the added colleague reads (20270119_20).
+ * database decides who may add and what each one reads (20270121_31).
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -49,10 +53,10 @@ export default function ConsultationSharePanel({ requestId, isDark, card }: { re
     <div className={`${card} p-4`}>
       <div className="flex items-center gap-2 mb-1">
         <UsersThree size={15} weight="duotone" className="text-royal" />
-        <p className={`text-[12px] font-bold ${strong}`}>من يفتح هذه الاستشارة</p>
+        <p className={`text-[12px] font-bold ${strong}`}>من يعمل على هذه الاستشارة</p>
       </div>
       <p className={`text-[10px] leading-relaxed mb-3 ${muted}`}>
-        الاستشارة خاصة بمحاميها. لا يفتحها زميل ولا مدير المكتب إلا إذا أُضيف هنا أو أُسندت إليه مهمة عليها.
+        يطّلع حساب المكتب والشريك المدير على استشارات المكتب للإشراف دون تعديل. ولا يفتحها زميل آخر إلا إذا أُضيف هنا أو أُسندت إليه مهمة عليها.
       </p>
 
       {team === undefined && (

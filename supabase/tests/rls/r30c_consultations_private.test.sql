@@ -1,5 +1,9 @@
 -- r30c_consultations_private.test.sql — proves 20270119_20 (owner v9, rule ح٦).
 --
+-- The firm account and the managing partner read them since 20270121_31 (owner
+-- v10, 19 Dec 2026, R30 Q14); r32c_consultations_management_read.test.sql holds
+-- that half. Changing and sharing are refused to them here as before.
+--
 -- CHAIN: every file of supabase/migrations in name order (the new file twice),
 -- then r30c_people.fixture.sql, then this file. Throw-away postgres:15.
 -- NEGATIVE CONTROL (must FAIL): the same without 20270119_20 →
@@ -12,17 +16,18 @@ begin;
 select t.eq('a colleague reads no consultation of another', t.one('M', :'CONS'), 'c-consult-mkt');
 select t.eq('its lawyer reads his', t.one('L', :'CONS'), 'c-consult-c,c-consult-l');
 select t.eq('its client reads his', t.one('C', :'CONS'), 'c-consult-c,c-consult-mkt');
-select t.eq('the firm account, not added', t.one('O', :'CONS'), '-');
-select t.eq('the managing partner, not added', t.one('PM', :'CONS'), '-');
+select t.eq('the firm account reads the firm''s', t.one('O', :'CONS'), 'c-consult-c,c-consult-l');
+select t.eq('the managing partner too', t.one('PM', :'CONS'), 'c-consult-c,c-consult-l');
 select t.eq('a partner, not added', t.one('PA', :'CONS'), '-');
 select t.eq('an outside lawyer', t.one('X', :'CONS'), '-');
 select t.eq('a colleague: the requests', t.one('M', :'REQS'), 'case-l,case-m,case-t,consult-mkt');
-select t.eq('the firm account: the cases stay', t.one('O', :'REQS'), 'case-l,case-m,case-t');
+select t.eq('the firm account: no private one', t.one('O', :'REQS'), 'case-l,case-m,case-t,consult-c,consult-l');
 select t.eq('the lawyer: everything of his', t.one('L', :'REQS'), 'case-l,case-m,case-own,case-t,consult-c,consult-l');
 select t.eq('the trainee: his case only', t.one('T', :'REQS'), 'case-t');
 
 -- changing it
 select t.eq('a colleague changes nothing', t.rows('M', $$update public.consultations set opinion_text = 'x' where id = 'c-consult-l'$$), '0');
+select t.eq(p || ' changes nothing', t.rows(p, $$update public.consultations set specialty = 'x' where id = 'c-consult-l'$$), '0') from unnest(array['O','PM']) p;
 select t.eq('its lawyer changes it', t.rows('L', $$update public.consultations set specialty = 'x' where id = 'c-consult-l'$$), '1');
 select t.eq('the market lawyer changes his', t.rows('M', $$update public.consultations set specialty = 'x' where id = 'c-consult-mkt'$$), '1');
 

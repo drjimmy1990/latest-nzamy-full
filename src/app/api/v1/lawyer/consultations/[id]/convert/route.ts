@@ -1,7 +1,7 @@
 import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
-import { mayOpenConsultation } from "@/lib/firm/consultationPrivacy";
+import { consultationAccess, consultationWriteRefusal } from "@/lib/firm/consultationPrivacy";
 import { createServiceClient } from "@/lib/supabase/server";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { recordNotification } from "@/lib/notify";
@@ -145,10 +145,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     if (!existing) return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
     const row = existing as unknown as ConsultationRow;
-    // Owner v9, rule ح٦: a colleague's consultation, unless it was shared.
-    if (!(await mayOpenConsultation(supabase, user.id, row))) {
-      return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
-    }
+    // Rule ح٦: its own people convert it; the firm's management reads it only.
+    const refused = consultationWriteRefusal(await consultationAccess(supabase, user.id, row));
+    if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status });
     // Owner v9 (16 Dec 2026), rule ح٤: the follow-up of a market request is free —
     // his own consultation, in no firm, on a request a client filed and he was given.
     const stillLocked = row.lawyer_user_id === user.id && !row.firm_id

@@ -38,6 +38,8 @@ export interface LawyerConsultation {
   clientPhone: string | null;
   lawyerClientId: string | null;
   lawyerUserId: string | null;
+  /** His display name, or null when it could not be read. */
+  lawyerName?: string | null;
   firmId: string | null;
   title: string;
   description: string;
@@ -59,6 +61,11 @@ export interface LawyerConsultation {
   notesCount: number;
   createdAt: string;
   updatedAt: string;
+  /**
+   * false = he reads it as the office's management and changes nothing (owner
+   * v10, R30 Q14); a write answers 403. Absent on the answer of a write.
+   */
+  canEdit?: boolean;
   /** l7 decision 3: a test account's consultation — shown «تجريبي». Absent on a real one. */
   isTest?: boolean;
 }
@@ -117,10 +124,11 @@ export async function mutateConsultationSlot<T>(url: string, method: "POST" | "P
 const BASE = "/api/v1/lawyer/consultations";
 const path = (id: string, ...rest: string[]) => [BASE, encodeURIComponent(id), ...rest].join("/");
 
-export async function getLawyerConsultations(opts?: { status?: ConsultationStatus | "all"; limit?: number }): Promise<ListRead<LawyerConsultation>> {
+/** `office` = the firm's own page: the firm account and the managing partner also get the firm's consultations, to read. */
+export async function getLawyerConsultations(opts?: { status?: ConsultationStatus | "all"; limit?: number; office?: boolean }): Promise<ListRead<LawyerConsultation>> {
   if (!isSupabaseMode) return listOk([]);
   try {
-    const body = await apiGet<{ data: LawyerConsultation[]; total?: number }>(BASE, { status: opts?.status, limit: opts?.limit });
+    const body = await apiGet<{ data: LawyerConsultation[]; total?: number }>(BASE, { status: opts?.status, limit: opts?.limit, view: opts?.office ? "office" : undefined });
     return listFromApi(body);
   } catch (error) {
     console.error("[lawyerConsultationsService] getLawyerConsultations failed:", error);

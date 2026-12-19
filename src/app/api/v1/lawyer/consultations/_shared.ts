@@ -70,6 +70,7 @@ export interface ConsultationExtras {
   description?: string;
   requestStatus?: string;
   notesCount?: number;
+  lawyerName?: string | null;
 }
 
 /** Maps one `consultations` row (+ hydrated extras) to the `LawyerConsultation` DTO. */
@@ -83,6 +84,7 @@ export function toConsultationDto(row: ConsultationRow, extras: ConsultationExtr
     clientPhone: extras.clientPhone ?? null,
     lawyerClientId: row.lawyer_client_id,
     lawyerUserId: row.lawyer_user_id,
+    lawyerName: extras.lawyerName ?? null,
     firmId: row.firm_id,
     title: extras.title ?? "استشارة",
     description: extras.description ?? "",
@@ -129,6 +131,8 @@ export async function hydrateConsultations(
 
   const requestIds = [...new Set(rows.map((r) => r.request_id))];
   const requesterIds = [...new Set(rows.map((r) => r.requester_user_id).filter((v): v is string => !!v))];
+  // His name, for the office's management: whose consultation is this (R30 Q14).
+  const lawyerIds = [...new Set(rows.map((r) => r.lawyer_user_id).filter((v): v is string => !!v))];
   const consultationIds = rows.map((r) => r.id);
 
   const [requestsRes, notesRes] = await Promise.all([
@@ -160,10 +164,11 @@ export async function hydrateConsultations(
   }
 
   const profiles = new Map<string, { name?: string; email?: string | null; phone?: string | null }>();
-  if (requesterIds.length > 0) {
+  const profileIds = [...new Set([...requesterIds, ...lawyerIds])];
+  if (profileIds.length > 0) {
     try {
       const service = await createServiceClient();
-      const { data, error } = await service.from("profiles").select("id, display_name, email, phone").in("id", requesterIds);
+      const { data, error } = await service.from("profiles").select("id, display_name, email, phone").in("id", profileIds);
       if (error) {
         console.error("[lawyer/consultations/_shared] profile lookup failed:", error.message, error.code);
       } else {
@@ -195,6 +200,7 @@ export async function hydrateConsultations(
       description: req?.description ?? "",
       requestStatus: req?.status ?? "",
       notesCount: notesCounts.get(row.id) ?? 0,
+      lawyerName: (row.lawyer_user_id && profiles.get(row.lawyer_user_id)?.name) || null,
     });
   }
   return out;

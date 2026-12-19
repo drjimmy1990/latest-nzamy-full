@@ -1,13 +1,18 @@
 /**
  * consultationPrivacy.test.ts — owner v9 (16 Dec 2026), rule ح٦: a firm
  * member works on his own consultations only, unless one was explicitly shared
- * with him or a task on it was handed to him.
+ * with him or a task on it was handed to him. Owner v10 (19 Dec 2026, R30 Q14):
+ * the firm account and the managing partner READ every consultation of the
+ * firm; they change none.
  *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/firm/consultationPrivacy.test.ts
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { consultationOpenTo, consultationsOrFilter, sharedConsultationRequestIds } from "./consultationPrivacy.ts";
+import {
+  CONSULTATION_READ_ONLY_AR, consultationAccess, consultationOpenTo, consultationsOrFilter,
+  consultationWriteRefusal, managedConsultationFirmIds, sharedConsultationRequestIds,
+} from "./consultationPrivacy.ts";
 
 const L = "11111111-1111-4111-8111-111111111111";
 const M = "22222222-2222-4222-8222-222222222222";
@@ -32,6 +37,12 @@ test("consultationsOrFilter: own rows, plus the shared requests; nothing unsafe 
   assert.equal(consultationsOrFilter(L, ["req-1", "a_b", "x),id.neq.1", "req-1", ""]), `lawyer_user_id.eq.${L},requester_user_id.eq.${L},request_id.in.(req-1,a_b)`);
   assert.equal(consultationsOrFilter(L, ["req-1"], true), `lawyer_user_id.eq.${L},request_id.in.(req-1)`, "the office map: not the ones he booked as a client");
   assert.throws(() => consultationsOrFilter("not-a-uuid", []));
+});
+
+test("consultationsOrFilter: the firms he manages add their consultations, and nothing unsafe", () => {
+  assert.equal(consultationsOrFilter(L, [], false, [F, "x),id.neq.1", F]), `lawyer_user_id.eq.${L},requester_user_id.eq.${L},firm_id.in.(${F})`);
+  assert.equal(consultationsOrFilter(L, ["req-1"], true, [F]), `lawyer_user_id.eq.${L},request_id.in.(req-1),firm_id.in.(${F})`);
+  assert.equal(consultationsOrFilter(L, [], false, []), consultationsOrFilter(L, []), "a colleague manages none: as before");
 });
 
 type Answer = { data: unknown[] | null; error: { message: string; code?: string } | null };
@@ -72,13 +83,96 @@ test("a failed read shares nothing", async () => {
   } finally { console.error = err; }
 });
 
+const none = { data: [], error: null };
+/** M's answers: shares, then the firm he owns and the one he is an active managing partner of. */
+const people = (over: Record<string, Answer> = {}) =>
+  db({ case_team_members: none, tasks: none, firm_profiles: none, firm_members: none, ...over });
+
+test("managedConsultationFirmIds: the firm he owns and the one he is an ACTIVE managing partner of", async () => {
+  const d = people({ firm_profiles: { data: [{ id: F }], error: null }, firm_members: { data: [{ firm_id: F }, { firm_id: null }], error: null } });
+  assert.deepEqual(await managedConsultationFirmIds(d as never, M), [F]);
+  for (const c of [`firm_profiles.owner_user_id=${M}`, `firm_members.user_id=${M}`, "firm_members.status=active", "firm_members.role=managing_partner"]) {
+    assert.ok(d.calls.includes(c), c);
+  }
+});
+
+test("consultationAccess: its people edit, the firm's management reads, a colleague gets nothing", async () => {
+  const owner = people({ firm_profiles: { data: [{ id: F }], error: null } });
+  const manager = people({ firm_members: { data: [{ firm_id: F }], error: null } });
+  assert.equal(await consultationAccess(people() as never, L, row), "edit", "its lawyer");
+  assert.equal(await consultationAccess(people({ case_team_members: { data: [{ request_id: "req-1" }], error: null } }) as never, M, row), "edit", "a colleague it was shared with");
+  assert.equal(await consultationAccess(owner as never, M, row), "read", "the firm account");
+  assert.equal(await consultationAccess(manager as never, M, row), "read", "the managing partner");
+  assert.equal(await consultationAccess(people({ ...{ firm_members: { data: [{ firm_id: F }], error: null } }, case_team_members: { data: [{ request_id: "req-1" }], error: null } }) as never, M, row), "edit", "a managing partner it was shared with");
+  assert.equal(await consultationAccess(people() as never, M, row), "none", "a colleague, a partner, the office manager");
+  const other = "55555555-5555-4555-8555-555555555555";
+  assert.equal(await consultationAccess(people({ firm_profiles: { data: [{ id: other }], error: null } }) as never, M, row), "none", "the owner of another firm");
+  // a member's personal consultation is in no firm: nobody's management reads it
+  assert.equal(await consultationAccess(owner as never, M, { ...row, firm_id: null }), "none");
+  assert.equal(await consultationAccess(manager as never, M, { ...row, firm_id: null }), "none");
+  assert.equal(await consultationAccess(owner as never, "", row), "none", "no user");
+});
+
+test("a failed membership read manages nothing", async () => {
+  const failed = { data: null, error: { message: "boom" } };
+  const err = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(await consultationAccess(people({ firm_profiles: failed, firm_members: failed }) as never, M, row), "none");
+  } finally { console.error = err; }
+});
+
+test("consultationWriteRefusal: reading is not changing", () => {
+  assert.equal(consultationWriteRefusal("edit"), null);
+  assert.deepEqual(consultationWriteRefusal("read"), { status: 403, error: CONSULTATION_READ_ONLY_AR });
+  assert.equal(consultationWriteRefusal("none")?.status, 404, "he is not told that it exists");
+});
+
 test("every consultation route asks before it answers or writes", () => {
   const base = "app/api/v1/lawyer/consultations";
-  assert.match(read(`${base}/route.ts`), /\.or\(consultationsOrFilter\(user\.id, await sharedConsultationRequestIds\(supabase, user\.id\)\)\)/);
+  const list = read(`${base}/route.ts`);
+  assert.match(list, /searchParams\.get\("view"\) === "office" \? managedConsultationFirmIds\(supabase, user\.id\) : Promise\.resolve\(\[\]\)/);
+  assert.match(list, /\.or\(consultationsOrFilter\(user\.id, shared, false, managed\)\)/);
+  assert.match(list, /canEdit: consultationOpenTo\(r, user\.id, shared\)/);
   for (const r of ["[id]/route.ts", "[id]/opinion/route.ts", "[id]/convert/route.ts", "[id]/notes/route.ts"]) {
-    const src = read(`${base}/${r}`);
-    const handlers = src.split(/export async function /).slice(1);
-    for (const h of handlers) assert.match(h, /mayOpenConsultation\(supabase, user\.id, /, `${r}: ${h.slice(0, 8)}`);
+    const handlers = read(`${base}/${r}`).split(/export async function /).slice(1);
+    assert.ok(handlers.length > 0, r);
+    for (const h of handlers) {
+      // A read asks for any access; a write is refused to whoever only reads.
+      const asks = h.startsWith("GET")
+        ? /await consultationAccess\(supabase, user\.id, \w+\)/
+        : /const refused = consultationWriteRefusal\(await consultationAccess\(supabase, user\.id, \w+\)\);\n\s*if \(refused\) return /;
+      const at = h.search(asks);
+      assert.ok(at > 0, `${r}: ${h.slice(0, 8)}`);
+      const firstWrite = h.search(/\.(update|insert|upsert|delete)\(/);
+      assert.ok(firstWrite === -1 || at < firstWrite, `${r}: ${h.slice(0, 8)} asks before it writes`);
+    }
   }
-  assert.match(read("app/api/v1/lawyer/office-graph/route.ts"), /\.or\(consultationsOrFilter\(uid, sharedConsultations, true\)\)/);
+  assert.match(read("app/api/v1/lawyer/office-graph/route.ts"), /\.or\(consultationsOrFilter\(uid, sharedConsultations, true, managedFirmIds\)\)/);
+});
+
+test("a reader cannot hand the consultation to another lawyer", () => {
+  const src = read("app/api/v1/firm/cases/[id]/assign/route.ts");
+  const post = src.slice(src.indexOf("export async function POST"));
+  assert.ok(post.indexOf("if (consultationOfOthers(row, user.id)) return") > 0);
+  assert.ok(post.indexOf("consultationOfOthers(row, user.id)") < post.indexOf(".update("));
+  assert.match(src, /const canAssign = !consultationOfOthers\(row, user\.id\) && /);
+});
+
+test("the screens say who reads it, and offer a reader no change", () => {
+  const page = read("app/dashboard/firm/consultations/page.tsx");
+  assert.match(page, /getLawyerConsultations\(\{ status: "all", limit: LIST_LIMIT, office: true \}\)/);
+  assert.match(page, /c\.canEdit === false \? \[\] : quickActionsFor\(c\)/);
+  assert.match(page, /ويطّلع عليها حساب المكتب والشريك المدير للإشراف/);
+  assert.doesNotMatch(read("app/dashboard/lawyer/consultations/page.tsx"), /office: true/, "the personal page never asks for the office's");
+  const panel = read("app/dashboard/lawyer/_components/consultations/ConsultationSharePanel.tsx");
+  assert.match(panel, /يطّلع حساب المكتب والشريك المدير على استشارات المكتب للإشراف دون تعديل/);
+  assert.doesNotMatch(panel, /ولا مدير المكتب/);
+  const detail = read("app/dashboard/lawyer/_components/consultations/ConsultationDetail.tsx");
+  assert.match(detail, /const readOnly = consultation\.canEdit === false;/);
+  for (const a of ["showSchedule", "showComplete", "showNoShow", "showCancel", "showOpinionAction", "showConvertAction"]) {
+    assert.match(detail, new RegExp(`const ${a} = !readOnly && `), a);
+  }
+  assert.match(detail, /\{!readOnly && <div [\s\S]{0,200}<textarea/, "no note form");
+  assert.match(detail, /وإدارة المكتب \(حساب المكتب والشريك المدير\)/, "the note says who reads it");
 });

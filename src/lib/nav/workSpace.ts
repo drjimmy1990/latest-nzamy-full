@@ -76,7 +76,7 @@ export function spaceNote(
   if (what === "consultation") {
     if (space === "firm") {
       return {
-        text: "تُحفظ هذه الاستشارة ضمن استشارات المكتب.",
+        text: "تُحفظ هذه الاستشارة ضمن استشارات المكتب، وتطّلع عليها إدارته: حساب المكتب والشريك المدير.",
         link: who.userType === "lawyer"
           ? { href: "/dashboard/lawyer/consultations", label: "استشارة في مساحتي الشخصية" }
           : null,
