@@ -7,6 +7,10 @@ import { describeDateAr } from "@/lib/services/hijri";
 import { daysAr } from "@/lib/payments/accountCouponView";
 import { CasePicker } from "@/components/ui/CasePicker";
 import DualDatePicker from "@/components/ui/DualDatePicker";
+import SpaceLockGate, { SpaceLockLine } from "@/components/limits/SpaceLockGate";
+import { useSpaceLock } from "@/hooks/useSpaceLock";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
+import type { WorkSpace } from "@/lib/nav/workSpace";
 import {
   createDeadline,
   getDeadlineRules,
@@ -33,6 +37,10 @@ interface Props {
    * (due date, Hijri, what it rolled past) stays until the lawyer closes it.
    */
   onCreated: (deadline: Deadline) => void;
+  /** R30 Q17: the space of the page (the quick add knows better than the address); the page's own when absent. */
+  space?: WorkSpace;
+  /** The fixed case is one he filed in his personal space (isOwnPrivateRow): it follows his own plan. */
+  privateCase?: boolean;
 }
 
 type Mode = "rule" | "manual";
@@ -45,7 +53,23 @@ const PRIORITY_OPTIONS: { value: DeadlinePriority; label: string }[] = [
 
 const OFFSET_OPTIONS = [7, 3, 1] as const;
 
-export default function AddDeadlineModal({ onClose, isDark, caseRequestId, onCreated }: Props) {
+/**
+ * Owner v10 (19 Dec 2026), R30 Q17: a deadline on his private case follows his
+ * own plan, so on that case's page the form opens only when his plan reaches
+ * it. Elsewhere the form opens and says, beside the case picker, what is left.
+ */
+export default function AddDeadlineModal(props: Props) {
+  if (!props.privateCase) return <AddDeadlineForm {...props} />;
+  return (
+    <SpaceLockGate space={props.space} what="deadline" isDark={props.isDark} onClose={props.onClose}>
+      <AddDeadlineForm {...props} />
+    </SpaceLockGate>
+  );
+}
+
+function AddDeadlineForm({ onClose, isDark, caseRequestId, onCreated, space: givenSpace }: Props) {
+  const { space } = useWorkSpace(givenSpace);
+  const spaceLock = useSpaceLock(space);
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -289,6 +313,9 @@ export default function AddDeadlineModal({ onClose, isDark, caseRequestId, onCre
                   onChange={(id) => setCaseId(id)}
                   isDark={isDark}
                 />
+                <SpaceLockLine lock={spaceLock} what="deadline" isDark={isDark}>
+                  {space === "personal" && "ويبقى لك هنا أن تضيف مهلة بلا قضية، أو على قضية من قضايا المكتب أو قضية وصلتك من المنصة."}
+                </SpaceLockLine>
               </div>
             )}
 

@@ -203,3 +203,40 @@ test("the client card and contract forms file in the space of the page they are 
   const modal = read("components/dashboard/lawyer/AddClientModal.tsx");
   assert.match(modal, /createLawyerClient\(\{ \.\.\.input, \.\.\.spaceScope \}\)/);
 });
+
+// Track D, release 33 (owner v10, 19 Dec 2026): the deadline, time, expense and
+// trust forms say it before they are filled, as the case and booking forms do.
+test("spaceLockNote: deadlines, time, expenses and trust name the office's page", () => {
+  const lawyer = { userType: "lawyer", role: "lawyer" };
+  for (const [what, page] of [["deadline", "cases"], ["time", "cases"], ["expense", "cases"]] as const) {
+    assert.equal(spaceLockNote("personal", lawyer, what, true).links[0].href, `/dashboard/firm/${page}`, what);
+  }
+  assert.match(spaceLockNote("personal", lawyer, "deadline", true).text, /وباقتك الحالية لا تشمل مهل القضايا فيها/);
+  assert.match(spaceLockNote("firm", lawyer, "time", false).text, /باقة مكتبك الحالية لا تشمل تسجيل الوقت في لوحة المكتب/);
+  // the office's money pages are not a lawyer's: his own plan is the way out
+  assert.deepEqual(spaceLockNote("personal", lawyer, "trust", true).links.map((l) => l.href), ["/pricing"]);
+  assert.deepEqual(spaceLockNote("personal", { userType: "lawyer", role: "partner" }, "trust", true).links[0].href, "/dashboard/firm/finance");
+});
+
+test("the deadline, time, expense and trust forms warn before they are filled", () => {
+  const deadline = read("app/dashboard/lawyer/_components/AddDeadlineModal.tsx");
+  assert.match(deadline, /if \(!props\.privateCase\) return <AddDeadlineForm \{\.\.\.props\} \/>;/);
+  assert.match(deadline, /<SpaceLockGate space=\{props\.space\} what="deadline" isDark=\{props\.isDark\} onClose=\{props\.onClose\}>\s*<AddDeadlineForm \{\.\.\.props\} \/>/);
+  assert.match(deadline, /const spaceLock = useSpaceLock\(space\);/);
+  assert.match(deadline, /<SpaceLockLine lock=\{spaceLock\} what="deadline" isDark=\{isDark\}>/);
+  for (const [f, what] of [["TimeEntriesPanel", "time"], ["ExpensesPanel", "expense"], ["TrustPanel", "trust"]]) {
+    const src = read(`components/dashboard/financeLedger/${f}.tsx`);
+    assert.match(src, /const \{ space \} = useWorkSpace\(\);\n\s*const spaceLock = useSpaceLock\(space\);/, f);
+    assert.match(src, /\{!caseId && spaceLock\.state === "locked" && \(/, f);
+    assert.match(src, new RegExp(`<SpaceLockLine lock=\\{spaceLock\\} what="${what}" isDark=\\{isDark\\}>`), f);
+  }
+  // on his private case's page the panels turn read-only and say why
+  const section = read("components/dashboard/financeLedger/CaseTimeExpensesSection.tsx");
+  assert.match(section, /const spaceClosed = privateCase && spaceLock\.state === "locked";/);
+  assert.match(section, /readOnly=\{officeLocked \|\| spaceClosed\}/);
+  const page = read("app/dashboard/lawyer/cases/[id]/page.tsx");
+  assert.match(page, /const privateCase = isOwnPrivateRow\(/);
+  assert.match(page, /<CaseTimeExpensesSection [^>]*privateCase=\{privateCase\}/);
+  assert.match(page, /<AddDeadlineModal\s+onClose=\{\(\) => setShowAddDeadline\(false\)\}\s+isDark=\{isDark\}\s+caseRequestId=\{id\}\s+privateCase=\{privateCase\}/);
+  assert.match(read("components/dashboard/quickAdd/QuickAdd.tsx"), /<AddDeadlineModal key="qa-deadline" space=\{space\}/);
+});

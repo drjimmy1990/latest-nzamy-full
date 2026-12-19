@@ -29,6 +29,7 @@ import {
 import { CASE_MAP_MODE_PARAM, type CaseMapMode } from "@/components/dashboard/caseBoard/caseMapMode";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
+import { isOwnPrivateRow, worksInTwoSpaces } from "@/lib/nav/workSpace";
 import { OfficePlanTeaser, useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OFFICE_MARKET_CASE_TOOLS_NOTE_AR, isMarketClaimedCase } from "@/lib/auth/officePages";
 import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
@@ -1244,6 +1245,13 @@ export default function CaseDetailPage() {
     caseFirmId: (caseData as { firm_id?: unknown }).firm_id,
     viewerId: user.userId,
   });
+  // R30 Q17 (owner v10, 19 Dec 2026): a case he filed in his personal space follows
+  // his own plan; its deadline, time and expense forms say so before they open.
+  const privateCase = isOwnPrivateRow(
+    { firmId: (caseData as { firm_id?: unknown }).firm_id, requesterUserId: (caseData as { requester_user_id?: unknown }).requester_user_id },
+    user.userId,
+    worksInTwoSpaces(user),
+  );
   // A-15: «تغيير الحالة» only for the lawyer the case is assigned to — the
   // PATCH refuses a colleague (same rule as the firm board's canMoveCaseOnBoard).
   const mayChangeStatus = canMoveCaseOnBoard(caseData.assignedTo, user.userId);
@@ -1753,7 +1761,7 @@ export default function CaseDetailPage() {
           {/* ── l6-ledger (owner F3/F4): الوقت والمصروفات of this case ── */}
           {activeTab === "overview" && (
             <div className="mt-5">
-              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/lawyer/finance/statement" officeLocked={officeGate.locked} lockAudience={lockAudience} />
+              <CaseTimeExpensesSection caseId={id} isDark={isDark} statementBase="/dashboard/lawyer/finance/statement" officeLocked={officeGate.locked} lockAudience={lockAudience} privateCase={privateCase} />
             </div>
           )}
 
@@ -2612,6 +2620,7 @@ export default function CaseDetailPage() {
           onClose={() => setShowAddDeadline(false)}
           isDark={isDark}
           caseRequestId={id}
+          privateCase={privateCase}
           onCreated={() => loadDeadlines()}
         />
       )}
