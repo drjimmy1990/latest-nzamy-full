@@ -11,6 +11,8 @@ import { UUID_RE, errorResponse, labelRows, withExpenseKind } from "../../_finan
  *                             writer, while neither voided nor billed.
  *   { rechargeKind }        — owner v9, rule ح٢: the solo writer, or the firm's
  *                             finance roles, until billed (the database's rule).
+ * A category changed to court fees while nobody has classified the expense makes
+ * it «مدفوع باسم الموكّل» (R30 Q18; the database's rule too, 20270121_32).
  * No DELETE (void with a reason instead).
  */
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {

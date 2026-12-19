@@ -23,8 +23,10 @@ import { errorResponse, labelRows, resolveRowFirm, withExpenseKind } from "../_f
  *        amountHalalas, billable?, rechargeKind? } → { data } (201)
  *
  * rechargeKind (owner v9, rule ح٢): a supplier's expense charged on, or money
- * paid in the client's own name. Left out, the expense waits for the firm's
- * accountant (PATCH), and no statement that carries it is issued.
+ * paid in the client's own name. Left out, a court fee is recorded as paid in
+ * the client's name (owner v10, 19 Dec 2026, R30 Q18: defaultRechargeKind); any
+ * other expense, or an explicit null, waits for the firm's accountant (PATCH),
+ * and no statement that carries it is issued.
  */
 
 export async function GET(request: NextRequest) {

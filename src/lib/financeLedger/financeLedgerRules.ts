@@ -278,7 +278,8 @@ export function parseTimePatch(raw: unknown, todayIso: string): Parsed<FinancePa
 /**
  * Owner v9 (16 Dec 2026), rule ح٢: an expense charged to the client is one of
  * two things, and the tax differs. `null` = nobody has said which (yet): it
- * waits for the accountant, and nothing here guesses it from the category.
+ * waits for the accountant, and nothing guesses it from the category, with one
+ * exception the owner made (v10, 19 Dec 2026, R30 Q18): see defaultRechargeKind.
  */
 export type RechargeKind = "supplier_recharge" | "paid_on_behalf";
 export const RECHARGE_KIND_LABEL_AR: Record<RechargeKind, string> = {
@@ -287,6 +288,15 @@ export const RECHARGE_KIND_LABEL_AR: Record<RechargeKind, string> = {
 };
 export const RECHARGE_KIND_HINT_AR =
   "باسم الموكّل: المستند صادر باسمه ودفعتَ عنه، كرسوم المحكمة. مصروف مورّد: فاتورته باسم مكتبك ثم تُحمّل على الموكّل، كالترجمة والسفر.";
+/**
+ * R30 Q18: a court fee is «مدفوع باسم الموكّل» unless somebody chose otherwise.
+ * The form preselects it and POST applies it; an expense whose category changes
+ * to court fees gets it from the database (20270121_32).
+ */
+export const defaultRechargeKind = (category: ExpenseCategory): RechargeKind | null =>
+  category === "court_fees" ? "paid_on_behalf" : null;
+export const COURT_RECEIPT_NOTE_AR =
+  "رسوم المحكمة تُسجَّل مدفوعة باسم الموكّل. فإن كان إيصال المحكمة صادراً باسم المكتب، فاختر «مصروف مورّد مُعاد تحميله».";
 export const EXPENSES_NOT_CLASSIFIED_AR =
   "في البيان مصروفات غير مصنّفة. يصنّفها محاسب المكتب من تبويب «المصروفات» أولاً، ثم يصدر البيان.";
 export const EXPENSES_SPLIT_NOT_ACTIVE_AR =
@@ -317,7 +327,8 @@ export function parseExpenseCreate(raw: unknown, todayIso: string): Parsed<Expen
   if (!amount.ok) return amount;
   const billable = parseBool(r.billable, true, "قابلية الفوترة");
   if (!billable.ok) return billable;
-  const kind = r.rechargeKind ?? null;
+  // Left out = nobody chose; an explicit null = left to the accountant on purpose.
+  const kind = r.rechargeKind === undefined ? defaultRechargeKind(r.category) : r.rechargeKind;
   if (kind !== null && !isRechargeKind(kind)) return { ok: false, error: "نوع تحميل المصروف غير صالح." };
   return {
     ok: true,
