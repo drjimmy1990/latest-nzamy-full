@@ -20,10 +20,12 @@ const later = (credits: Array<[string, number]>, over: Record<string, unknown> =
   metadata: { proration: prorationMetadata({ kind: "credit", creditHalalas: credits.reduce((n, [, c]) => n + c, 0), parts: credits.map(([o, c]) => part(o, c)), key: "k" }, 300_000) },
   ...over,
 });
+const NOW = new Date("2026-12-12T10:00:00Z");
 /** Answers the containment read the way the database does: status, owner, and from[].order_id. */
 const orders = (rows: Array<ReturnType<typeof later>>) => (q: FakeQuery) => {
   const wanted = (q.filters.find(([k]) => k === "contains")?.[2] as { proration: { from: Array<{ order_id: string }> } }).proration.from[0].order_id;
-  return rows.filter((r) => r.status === "paid" && has(q, "eq", "status", "paid") && r.metadata.proration.from.some((f) => f.order_id === wanted));
+  const statuses = q.filters.find(([k, c]) => k === "in" && c === "status")?.[2] as string[];
+  return rows.filter((r) => statuses.includes(r.status) && r.metadata.proration.from.some((f) => f.order_id === wanted));
 };
 
 test("the credit is compared like with like: before VAT on the new order, with VAT on the refund", async () => {
@@ -64,14 +66,23 @@ test("a failed read, or a credit that cannot be read, is never «no credit»", a
   const quiet = console.error;
   console.error = () => {};
   try {
-    assert.deepEqual(await readRefundCreditWith(fakeDb(() => ({ error: { code: "57014" } })).client, OLD), { ok: false });
+    assert.deepEqual(await readRefundCreditWith(fakeDb(() => ({ error: { code: "57014" } })).client, OLD), { ok: false, reason: "unread" });
     const bad = later([["old", 40_000]]);
     (bad.metadata.proration.from[0] as { credit_halalas: unknown }).credit_halalas = "40000";
-    assert.deepEqual(await readRefundCreditWith(fakeDb(() => ({ data: [bad] })).client, OLD), { ok: false });
-    assert.deepEqual(await readRefundCreditWith(fakeDb((q) => ({ data: orders([later([["old", 40_000]])])(q) })).client, { ...OLD, net_halalas: 0 }), { ok: false });
+    assert.deepEqual(await readRefundCreditWith(fakeDb(() => ({ data: [bad] })).client, OLD), { ok: false, reason: "unread" });
+    assert.deepEqual(await readRefundCreditWith(fakeDb((q) => ({ data: orders([later([["old", 40_000]])])(q) })).client, { ...OLD, net_halalas: 0 }), { ok: false, reason: "unread" });
   } finally {
     console.error = quiet;
   }
+});
+
+test("an upgrade still being paid holds the refund; one whose hour has passed does not", async () => {
+  const open = (minutesAgo: number, status = "initiated") =>
+    fakeDb((q) => ({ data: orders([later([["old", 40_000]], { status, created_at: new Date(NOW.getTime() - minutesAgo * 60_000).toISOString() })])(q) })).client;
+  for (const status of ["created", "initiated"]) assert.deepEqual(await readRefundCreditWith(open(5, status), OLD, NOW), { ok: false, reason: "open_upgrade" });
+  assert.deepEqual(await readRefundCreditWith(open(24 * 60), OLD, NOW), { ok: true, credit: null });
+  const undated = fakeDb((q) => ({ data: orders([later([["old", 40_000]], { status: "created", created_at: null })])(q) }));
+  assert.deepEqual(await readRefundCreditWith(undated.client, OLD, NOW), { ok: false, reason: "open_upgrade" }, "an unreadable date is treated as fresh");
 });
 
 // ── through the refund itself ───────────────────────────────────────────────
@@ -133,6 +144,14 @@ test("a failed read of the later orders moves no money and names no amount", asy
   } finally {
     console.error = quiet;
   }
+});
+
+test("while an upgrade that credited this order is being paid, its refund waits and nothing moves", async () => {
+  const { deps, events } = world({ data: [later([["old", 40_000]], { status: "initiated", created_at: "2026-12-12T09:50:00Z" })] });
+  const r = await refundOrderWith(deps, "old", "admin", true, WHY);
+  assert.equal(r.status, 409);
+  assert.match((r.body as { error: string }).error, /لم يكتمل دفعها/);
+  for (const e of MONEY) assert.ok(!events.includes(e), e);
 });
 
 test("an order nobody credited is refunded as before; one already at the provider is finished without this read", async () => {

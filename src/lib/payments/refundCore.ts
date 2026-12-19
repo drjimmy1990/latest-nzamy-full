@@ -5,7 +5,7 @@ import { BILLING_ORDER_COLUMNS } from "./billingCore.ts";
 import { releaseCouponUsage } from "./couponServer.ts";
 import { cleanOverrideReason, needsOverride, OVERRIDE_REQUIRED_AR, refundEligibility } from "./refundEligibility.ts";
 import { readRefundEvidence } from "./refundEvidence.ts";
-import { readRefundCreditWith, refundCreditLineAr, REFUND_CREDIT_UNREAD_AR } from "./refundCredit.ts";
+import { readRefundCreditWith, refundCreditLineAr, REFUND_CREDIT_UNREAD_AR, REFUND_OPEN_UPGRADE_AR } from "./refundCredit.ts";
 import { buildAdminAuditRow } from "../auth/adminAuditRow.ts";
 import { isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 import { syncFounderContinuity } from "../membership/founderPlanContinuity.ts";
@@ -76,8 +76,8 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     // Owner v10 (19 Dec 2026): days a later order took off its price are not paid back.
     // Only a plan order is ever credited (upgradeProration.orderCreditable).
     if (fresh && order.kind === "plan") {
-      const taken = await readRefundCreditWith(deps.admin, order);
-      if (!taken.ok) return fail(503, REFUND_CREDIT_UNREAD_AR);
+      const taken = await readRefundCreditWith(deps.admin, order, deps.now?.() ?? new Date());
+      if (!taken.ok) return taken.reason === "open_upgrade" ? fail(409, REFUND_OPEN_UPGRADE_AR) : fail(503, REFUND_CREDIT_UNREAD_AR);
       if (taken.credit) return fail(409, refundCreditLineAr(taken.credit));
     }
     // A deleted account (metadata.no_user) has no subscription to look up;
