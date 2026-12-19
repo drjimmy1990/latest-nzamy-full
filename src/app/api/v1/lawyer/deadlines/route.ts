@@ -318,13 +318,13 @@ export async function POST(request: NextRequest) {
     }
 
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» adds none of these rows
-    // to a case of his firm, nor one on no case (it is the firm's row).
-    const workFirmId = caseRequestId ? caseFirmId : undefined;
-    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, workFirmId);
+    // to a case of his firm. One on no case is stored with no firm: it is his
+    // own, like a hearing in his personal space (owner v10, 19 Dec 2026, R30 Q17).
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, caseFirmId);
     if (firmRoleRefusal) return firmRoleRefusal;
 
     // A-39: a deadline on a case follows the case's own firm; one with no
-    // case keeps the caller's own (resolveCaseRowFirmId).
+    // case carries none (resolveCaseRowFirmId).
     const rowFirm = await resolveCaseRowFirmId(supabase, user.id, caseFirmId);
     if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
     const firmId = rowFirm.firmId;

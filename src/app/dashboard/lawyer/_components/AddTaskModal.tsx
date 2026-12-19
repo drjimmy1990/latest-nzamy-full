@@ -10,13 +10,18 @@ import { createLawyerTask, getTaskAssigneeOptions, type TaskAssigneeOption } fro
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
 import { TASK_ASSIGNEE_LABEL_AR, assigneeOptionLabelAr } from "@/lib/services/item59Labels";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
+import type { WorkSpace } from "@/lib/nav/workSpace";
 
 interface Props {
   onClose: () => void;
   isDark: boolean;
+  /** R30 Q17: the space a task on no case is filed in; the page's own when absent. */
+  space?: WorkSpace;
 }
 
-export default function AddTaskModal({ onClose, isDark }: Props) {
+export default function AddTaskModal({ onClose, isDark, space: givenSpace }: Props) {
+  const { space, spaceScope } = useWorkSpace(givenSpace);
   // `done` is set ONLY after the server has confirmed the insert — never
   // optimistically. The old version flipped it on click, so the lawyer read a
   // success screen for a task that was never written anywhere.
@@ -30,8 +35,9 @@ export default function AddTaskModal({ onClose, isDark }: Props) {
   const [caseId, setCaseId] = useState("");
   const [caseRef, setCaseRef] = useState("");
   // «المحامي المُكلَّف» (owner item 59). "" = nobody. The options come from
-  // the server: the caller, plus their firm's active members. A solo lawyer
-  // gets «—» and themself. Only a failed read (no options) hides the picker,
+  // the server: the caller, plus their firm's active members — nobody else for
+  // a task on no case in his personal space (R30 Q17). A solo lawyer gets «—»
+  // and themself. Only a failed read (no options) hides the picker,
   // and the task is then saved unassigned. The route re-checks whatever is
   // sent.
   const [assigneeId, setAssigneeId] = useState("");
@@ -39,11 +45,13 @@ export default function AddTaskModal({ onClose, isDark }: Props) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const options = await getTaskAssigneeOptions();
-      if (!cancelled) setAssigneeOptions(options);
+      const options = await getTaskAssigneeOptions(caseId ? undefined : space);
+      if (cancelled) return;
+      setAssigneeOptions(options);
+      setAssigneeId(id => (options?.some(o => o.userId === id) ? id : ""));
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [caseId, space]);
   // Owner ق٢٦-٤: «مهامي (بلا قضايا)» is free; on the free side the case link
   // and the colleague picker (both «إدارة المكتب») are not offered — the
   // server refuses them there too (taskNeedsOfficePlan).
@@ -67,6 +75,7 @@ export default function AddTaskModal({ onClose, isDark }: Props) {
     setError(null);
     try {
       await createLawyerTask({
+        ...spaceScope,
         title: clean,
         category: caseId ? "case" : "admin",
         priority,

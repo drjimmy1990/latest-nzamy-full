@@ -185,7 +185,8 @@ begin
   end if;
   if tg_op = 'UPDATE'
      and coalesce(v_old ->> 'status', 'active') <> 'archived'
-     and (v_old ->> 'owner_user_id') = (v_new ->> 'owner_user_id') then
+     and (v_old ->> 'owner_user_id') = (v_new ->> 'owner_user_id')
+     and (v_old ->> 'firm_id') is not distinct from (v_new ->> 'firm_id') then
     return new;
   end if;
   if not public.office_scope_capped(v_user, v_firm) then
@@ -210,6 +211,12 @@ revoke all on function public.solo_lawyer_case_cap() from public, anon, authenti
 revoke all on function public.solo_lawyer_client_cap() from public, anon, authenticated;
 grant execute on function public.solo_lawyer_case_cap() to service_role;
 grant execute on function public.solo_lawyer_client_cap() to service_role;
+
+-- a card that changes space meets the limit of the space it enters
+drop trigger if exists trg_solo_lawyer_client_cap on public.lawyer_clients;
+create trigger trg_solo_lawyer_client_cap
+  before insert or update of status, owner_user_id, firm_id on public.lawyer_clients
+  for each row execute function public.solo_lawyer_client_cap();
 
 -- 3) a row on a case with no firm carries no firm. The case column is named by
 --    the trigger's argument (request_id on contracts, case_request_id elsewhere).

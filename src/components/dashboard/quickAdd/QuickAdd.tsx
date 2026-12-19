@@ -181,10 +181,10 @@ export function QuickAddProvider({ scope, firmRole, canAddCase, children }: Prov
   // modal here is a compile error, not a dead menu entry.
   const MODALS: Record<QuickAddItemId, () => ReactNode> = {
     case: () => <AddCaseModal key="qa-case" space={space} onClose={closeModal} isDark={isDark} user={modalUser} />,
-    hearing: () => <AddHearingModal key="qa-hearing" onClose={closeModal} isDark={isDark} user={modalUser} />,
+    hearing: () => <AddHearingModal key="qa-hearing" space={space} onClose={closeModal} isDark={isDark} user={modalUser} />,
     // AddClientModal fires «nzamy-workflow-updated» and closes itself after a save.
     client: () => <AddClientModal key="qa-client" space={space} isDark={isDark} onClose={closeModal} onCreated={() => {}} />,
-    task: () => <AddTaskModal key="qa-task" onClose={closeModal} isDark={isDark} />,
+    task: () => <AddTaskModal key="qa-task" space={space} onClose={closeModal} isDark={isDark} />,
     deadline: () => <AddDeadlineModal key="qa-deadline" onClose={closeModal} isDark={isDark} onCreated={() => refreshed()} />,
     // The note service fires its own event; the wall re-reads on it.
     note: () => <NoteEditorModal key="qa-note" isDark={isDark} onClose={closeModal} />,

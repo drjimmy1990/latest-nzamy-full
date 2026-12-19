@@ -159,6 +159,7 @@ interface CalEvent {
    * colleague I assigned one of mine to.
    */
   isOwn?: boolean;
+  inFirm?: boolean;
   ownerName?: string | null;
   assigneeUserId?: string;
   assigneeName?: string | null;
@@ -283,6 +284,7 @@ function hearingDtoToCalEvent(row: HearingDto): CalEvent | null {
     history: row.history,
     actionable: true,
     isOwn: row.isOwn !== false,
+    inFirm: row.inFirm,
     ownerName: row.ownerName ?? null,
     assigneeUserId: row.assigneeUserId ?? undefined,
     assigneeName: row.assigneeName ?? null,
@@ -789,7 +791,7 @@ function EventCard({ev,isDark}:{ev:CalEvent;isDark:boolean}) {
         )}
         {pendingAction && (
           <HearingActionDialog
-            hearing={{ id: ev.id, title: ev.title, status: ev.status ?? "scheduled", date: ev.date, time: ev.time, location: ev.location, notes: ev.notes, caseId: ev.caseId, caseName: ev.caseName, assigneeUserId: ev.assigneeUserId }}
+            hearing={{ id: ev.id, title: ev.title, status: ev.status ?? "scheduled", date: ev.date, time: ev.time, location: ev.location, notes: ev.notes, caseId: ev.caseId, caseName: ev.caseName, assigneeUserId: ev.assigneeUserId, inFirm: ev.inFirm }}
             action={pendingAction}
             isDark={isDark}
             onClose={()=>setPendingAction(null)}

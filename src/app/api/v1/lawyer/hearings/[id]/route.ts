@@ -9,7 +9,7 @@ import { recordActivity, RequestEvent } from "@/lib/events";
 import { appendHearingHistory, planHearingChange } from "@/lib/services/hearingChange";
 import { riyadhToday } from "@/lib/riyadhDay";
 import { recordNotification } from "@/lib/notify";
-import { HEARINGS_SELECT, hearingNamesFor, parseHearingAssignee, readCallerHearingFirmId, resolveOwnCase, toDto, type HearingRow } from "../_shared";
+import { HEARING_PRIVATE_CASE_AR, HEARINGS_SELECT, hearingNamesFor, parseHearingAssignee, resolveOwnCase, toDto, type HearingRow } from "../_shared";
 
 /**
  * N01-18: what the hearing's ASSIGNEE (a colleague the owner named) may do —
@@ -113,10 +113,12 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     // R9-1 (A-39, edit half): moving a hearing to another case moves it to that
     // case's firm, by POST's rule — the case's firm while the caller is an
-    // active member of it, else his own row (null); unlinked, his own firm. It
-    // used to keep the old firm_id, so a hearing moved onto firm B's case stayed
-    // readable by firm A's colleagues and hidden from firm B's. planHearingChange
-    // sets caseRequestId only when the case really changes.
+    // active member of it, else his own row (null). It used to keep the old
+    // firm_id, so a hearing moved onto firm B's case stayed readable by firm A's
+    // colleagues and hidden from firm B's. planHearingChange sets caseRequestId
+    // only when the case really changes.
+    // Owner v10 (19 Dec 2026), R30 Q17: unlinked, it keeps the space it had; an
+    // office hearing is not moved onto a case outside the office (20270121_30).
     let nextFirmId: string | null = current.firm_id ?? null;
     let linkedCaseTitle: string | null = null;
     if (change.caseRequestId !== undefined) {
@@ -128,9 +130,10 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         linkedCaseTitle = linked.title;
         const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
         if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+        if (current.firm_id && !linked.firmId) {
+          return NextResponse.json({ error: HEARING_PRIVATE_CASE_AR }, { status: 400 });
+        }
         nextFirmId = rowFirm.firmId;
-      } else {
-        nextFirmId = await readCallerHearingFirmId(supabase, user.id);
       }
     }
     const firmMoved = nextFirmId !== (current.firm_id ?? null);

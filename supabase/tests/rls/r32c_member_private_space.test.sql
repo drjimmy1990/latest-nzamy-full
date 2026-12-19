@@ -93,6 +93,12 @@ select t.eq('paid firm, no plan of his own: a case in the firm', t.try(format(:'
 select t.eq('… a case in his personal space', t.try(format(:'OWN_CASE', t.u('L'), t.u('L'), null)), 'plan_limit:cases');
 select t.eq('… a card in the firm', t.try(format(:'CARD', t.u('L'), t.f())), 'ok');
 select t.eq('… a card in his personal space', t.try(format(:'CARD', t.u('L'), null)), 'plan_limit:clients');
+-- the limit follows a card that changes space, not only a new one
+select t.eq('… the office''s card moved to his personal space', t.try($$update public.lawyer_clients set firm_id = null where name = 'موكّل المكتب'$$), 'plan_limit:clients');
+select t.eq('… the same from his own session', t.rows('L', $$update public.lawyer_clients set firm_id = null where name = 'موكّل المكتب'$$), 'ERR P0001');
+select t.eq('… the office''s card merely edited', t.try($$update public.lawyer_clients set firm_id = firm_id, city = 'الرياض' where name = 'موكّل المكتب'$$), 'ok');
+select t.eq('… the private card he has, edited', t.try($$update public.lawyer_clients set firm_id = null, city = 'الرياض' where name = 'موكّل خاص'$$), 'ok');
+select t.eq('… and opened to the office, which has a plan', t.try(format('update public.lawyer_clients set firm_id = %L where name = %L', t.f(), 'موكّل خاص')), 'ok');
 select t.eq('… an edit of the private case he has', t.try($$update public.service_requests set status = 'in_review' where id = 'case-own'$$), 'ok');
 select t.eq('the firm account, no scope on the row', t.try(format(:'OWN_CASE', t.u('O'), t.u('O'), null)), 'ok');
 select t.eq('a market case he takes is never counted', t.try(format(:'OWN_CASE', t.u('C'), t.u('L'), null)), 'ok');

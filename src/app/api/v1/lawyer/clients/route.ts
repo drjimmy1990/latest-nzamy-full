@@ -471,7 +471,7 @@ export async function POST(request: NextRequest) {
       fee_total_sar: feeTotalSar ?? null,
       fee_paid_sar: feePaidSar ?? null,
     }]]))[0];
-    const linked = clientUserId ? await propagateLink(supabase, createdCard.id, clientUserId) : null;
+    const linked = clientUserId ? await propagateLink(supabase, createdCard, clientUserId, auth.userType) : null;
     return NextResponse.json({ data: cardToDto(createdCard, zeroStats()), linked }, { status: 201 });
   } catch (err) {
     console.error("[lawyer/clients POST] Unexpected error:", err);

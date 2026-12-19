@@ -20,6 +20,8 @@ import { createLawyerTask } from "@/lib/services/lawyerTasksService";
 import { riyadhToday } from "@/lib/riyadhDay";
 import { prepTaskDueDate, prepTaskTitle, prepTaskPriority } from "./hearingPrepTask";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
+import type { WorkSpace } from "@/lib/nav/workSpace";
 import { marketLinkableCases } from "@/lib/auth/officeControls";
 import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF, officeAudienceFor, officePlanPhraseAr } from "@/lib/auth/officePlan";
 
@@ -50,6 +52,8 @@ interface Props {
    * and the hearings rows use. The lawyer can still change it before saving.
    */
   initialDate?: string;
+  /** R30 Q17: the space a hearing on no case is filed in; the page's own when absent. */
+  space?: WorkSpace;
 }
 
 type Urgency = "critical" | "high" | "normal";
@@ -97,7 +101,8 @@ export async function loadLinkableCases(): Promise<LinkableCase[]> {
     }));
 }
 
-export default function AddHearingModal({ onClose, isDark, user, caseRequestId, defaultCaseName, initialDate }: Props) {
+export default function AddHearingModal({ onClose, isDark, user, caseRequestId, defaultCaseName, initialDate, space: givenSpace }: Props) {
+  const { space, spaceScope } = useWorkSpace(givenSpace);
   const [step, setStep] = useState<1 | 2>(1);
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -140,9 +145,9 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
   useEffect(() => {
     if (!isSupabaseMode) return;
     let cancelled = false;
-    getHearingAssigneeOptions(caseRequestId ?? linkedCaseId).then(options => { if (!cancelled) setAssigneeOptions(options); });
+    getHearingAssigneeOptions(caseRequestId ?? linkedCaseId, space).then(options => { if (!cancelled) setAssigneeOptions(options); });
     return () => { cancelled = true; };
-  }, [caseRequestId, linkedCaseId]);
+  }, [caseRequestId, linkedCaseId, space]);
   // A-11: on the free side (or while the gate loads) a hearing is free only
   // on a market case assigned to him and kept to himself — no colleague, no
   // prep task (a case task is «إدارة المكتب»), no unlinked appointment.
@@ -268,6 +273,7 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
         // The free-text label travels only when no case is linked; the server
         // ignores it for a linked row anyway and stores the case's own title.
         const created = await createLawyerHearing({
+          ...spaceScope,
           type, date, time, caseName: linkId ? undefined : caseName, caseRequestId: linkId, urgency,
           location: effectiveLocation, notes, title, durationMinutes: effectiveDuration,
           ...(confirmOverlap ? { confirmOverlap: true } : {}),
@@ -280,6 +286,7 @@ export default function AddHearingModal({ onClose, isDark, user, caseRequestId, 
           if (dueDate) {
             try {
               await createLawyerTask({
+                ...spaceScope,
                 title: prepTaskTitle(created.caseName || shownName),
                 category: "case",
                 priority: prepTaskPriority(urgency),

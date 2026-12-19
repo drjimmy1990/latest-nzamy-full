@@ -12,11 +12,15 @@ import { join } from "node:path";
 const src = readFileSync(join(import.meta.dirname, "route.ts"), "utf8");
 const patch = src.slice(src.indexOf("export async function PATCH"));
 
-test("R9-1: a moved hearing takes the new case's firm (POST's rule), or the caller's own when unlinked", () => {
+test("R9-1: a moved hearing takes the new case's firm (POST's rule); unlinked, it keeps the space it had", () => {
   assert.match(src, /import \{ resolveCaseRowFirmId \} from "@\/app\/api\/v1\/cases\/\[id\]\/notes\/_resolveFirmVisibility";/);
   assert.match(patch, /const rowFirm = await resolveCaseRowFirmId\(supabase, user\.id, linked\.firmId\);/);
   assert.match(patch, /if \("error" in rowFirm\) return NextResponse\.json\(\{ error: rowFirm\.error \}, \{ status: rowFirm\.status \}\);/);
-  assert.match(patch, /nextFirmId = await readCallerHearingFirmId\(supabase, user\.id\);/);
+  // owner v10 (19 Dec 2026), R30 Q17: no firm is read for an unlinked one …
+  assert.match(patch, /let nextFirmId: string \| null = current\.firm_id \?\? null;/);
+  assert.equal((patch.match(/nextFirmId = /g) ?? []).length, 1);
+  // … and an office hearing is not moved onto a case outside the office
+  assert.match(patch, /if \(current\.firm_id && !linked\.firmId\) \{\s*return NextResponse\.json\(\{ error: HEARING_PRIVATE_CASE_AR \}, \{ status: 400 \}\);/);
   // only when the case really changes (planHearingChange sets caseRequestId only then)
   assert.match(patch, /if \(change\.caseRequestId !== undefined\) \{/);
 });

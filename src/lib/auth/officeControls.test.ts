@@ -47,7 +47,7 @@ test("AddHearingModal narrows itself on the free side", () => {
 
 test("tasks: no colleague picker while the gate says free side or is loading", () => {
   assert.match(read("app/dashboard/lawyer/_components/AddTaskModal.tsx"), /const freeSide = officeGate\.locked \|\| officeGate\.pending;/);
-  assert.match(read("app/dashboard/lawyer/tasks/page.tsx"), /assigneeOptions=\{officeGate\.locked \|\| officeGate\.pending \? null : assigneeOptions\}/);
+  assert.match(read("app/dashboard/lawyer/tasks/page.tsx"), /assigneeOptions=\{officeGate\.locked \|\| officeGate\.pending \? null\s*: task\.inFirm === false && !task\.caseId \? assigneeOptions\?\.filter\(o => o\.isSelf\) \?\? null : assigneeOptions\}/);
 });
 
 test("the case page locks the deadline add, the task quick add and time/expenses", () => {

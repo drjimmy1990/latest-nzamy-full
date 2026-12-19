@@ -52,8 +52,8 @@ test("N01-18: «جلساتي» lists owner OR assignee; an assignee records the 
   assert.match(patch, /\.eq\("owner_user_id", current\.owner_user_id \?\? user\.id\)/);
   assert.match(shared, /HEARINGS_SELECT =\s*"[^"]*assignee_user_id/);
   assert.match(shared, /namesVisibleTo\(/);
-  assert.match(modal, /getHearingAssigneeOptions\(caseRequestId \?\? linkedCaseId\)/);
-  assert.match(dialog, /getHearingAssigneeOptions\(caseId\)/);
+  assert.match(modal, /getHearingAssigneeOptions\(caseRequestId \?\? linkedCaseId, space\)/);
+  assert.match(dialog, /getHearingAssigneeOptions\(caseId, /);
   assert.match(modal, /assigneeUserId: assigneeId/);
   assert.match(dialog, /editChanges\.assigneeUserId = assigneeId \|\| null/);
   assert.match(diary, /ASSIGNEE_HEARING_ACTIONS/);

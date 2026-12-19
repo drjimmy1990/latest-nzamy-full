@@ -367,7 +367,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       [updatedBase],
       feesVisible ? await readCardFees(supabase, uid, [updatedBase.id]) : null,
     )[0];
-    const linked = linkTargetUserId ? await propagateLink(supabase, updatedCard.id, linkTargetUserId) : null;
+    const linked = linkTargetUserId ? await propagateLink(supabase, updatedCard, linkTargetUserId, auth.userType) : null;
     const stats = await statsForCard(supabase, uid, updatedCard);
     const dto = withFeesVisibleTo(cardToDto(updatedCard, stats ?? zeroStats()), feesVisible);
     return NextResponse.json({ data: stats ? dto : { ...dto, statsUnreadable: true }, linked });

@@ -35,7 +35,7 @@ test("the firm's screens name the firm, and a lawyer member gets the proven one"
 });
 
 test("a personal scope carries no firm and no business, whoever sends it and from wherever", () => {
-  for (const userType of ["lawyer", "firm", "corporate", "individual", null]) {
+  for (const userType of ["lawyer", "corporate", "individual", null]) {
     for (const sourcePath of ["", "/dashboard/lawyer/cases", "/dashboard/business", "/dashboard/client/requests/new"]) {
       assert.deepEqual(
         resolveServiceRequestEntityScope({ ...BOTH, userType, sourcePath, requestedScope: "personal" }),
@@ -49,6 +49,16 @@ test("a personal scope carries no firm and no business, whoever sends it and fro
     resolveServiceRequestEntityScope({ firmId: null, businessId: null, userType: "lawyer", requestedScope: "personal" }),
     { firmId: null, businessId: null, error: null },
   );
+});
+
+test("the firm's own account has one space: personal from it is the firm's", () => {
+  const ask = (over: object) => resolveServiceRequestEntityScope({ ...BOTH, userType: "firm", requestedScope: "personal", ...over });
+  for (const sourcePath of ["", undefined, "/dashboard/lawyer/cases", "/dashboard/firm/cases"]) {
+    assert.deepEqual(ask({ sourcePath }), { firmId: "firm-1", businessId: null, error: null }, String(sourcePath));
+  }
+  // what it orders as a client stays out of the firm, and no company is guessed
+  assert.deepEqual(ask({ sourcePath: "/dashboard/client/requests/new" }), { firmId: null, businessId: null, error: null });
+  assert.deepEqual(ask({ firmId: null }), { firmId: null, businessId: null, error: null });
 });
 
 test("personal client intake is never exposed to the user's firm", () => {

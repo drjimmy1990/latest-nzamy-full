@@ -57,6 +57,8 @@ export interface LawyerTask {
   assigneeName?: string | null;
   /** tasks.owner_user_id — who created the task (A-09: a case page lists colleagues' tasks too). */
   ownerUserId?: string | null;
+  /** R30 Q17: false = in its owner's personal space. */
+  inFirm?: boolean;
   /** The owner's display name when it is not the caller and the server could show it. */
   ownerName?: string | null;
 }
@@ -72,6 +74,8 @@ export interface CreateLawyerTaskInput {
   subtasks?: LawyerSubtask[];
   /** «المحامي المُكلَّف»: null/absent = nobody. The route accepts only the caller or an active member of their firm. */
   assigneeUserId?: string | null;
+  /** R30 Q17: the space of the screen, for a task on no case (useWorkSpace().spaceScope). */
+  entityScope?: "personal" | "firm";
 }
 
 /**
@@ -159,11 +163,12 @@ export async function createLawyerTask(input: CreateLawyerTaskInput): Promise<La
  * member of their firm. null when it could not be read (or in demo mode,
  * which has no task store) — the forms then hide the picker rather than offer
  * a list they cannot vouch for. The route re-checks every choice anyway.
+ * `space` speaks for a task on no case: "personal" offers only the caller (R30 Q17).
  */
-export async function getTaskAssigneeOptions(): Promise<TaskAssigneeOption[] | null> {
+export async function getTaskAssigneeOptions(space?: "personal" | "firm"): Promise<TaskAssigneeOption[] | null> {
   if (!isSupabaseMode) return null;
   try {
-    const res = await apiGet<{ data?: TaskAssigneeOption[] }>("/api/v1/lawyer/tasks/assignees");
+    const res = await apiGet<{ data?: TaskAssigneeOption[] }>("/api/v1/lawyer/tasks/assignees" + (space ? "?entityScope=" + space : ""));
     return Array.isArray(res.data) ? res.data : null;
   } catch (e) {
     console.error("[lawyerTasksService] getTaskAssigneeOptions failed:", e);

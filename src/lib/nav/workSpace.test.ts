@@ -110,6 +110,22 @@ test("every screen that opens a case says which space it is", () => {
   assert.match(modal, /sourcePath: "",\n {8}\.\.\.spaceScope,\n/);
 });
 
+test("the hearing and task forms file in the space of the page they are on, and offer its colleagues only", () => {
+  const hearing = read("app/dashboard/lawyer/_components/AddHearingModal.tsx");
+  assert.match(hearing, /const \{ space, spaceScope \} = useWorkSpace\(givenSpace\);/);
+  assert.match(hearing, /createLawyerHearing\(\{\n\s*\.\.\.spaceScope,/);
+  assert.match(hearing, /createLawyerTask\(\{\n\s*\.\.\.spaceScope,/, "the prep task goes where its hearing went");
+  assert.match(hearing, /getHearingAssigneeOptions\(caseRequestId \?\? linkedCaseId, space\)/);
+  const task = read("app/dashboard/lawyer/_components/AddTaskModal.tsx");
+  assert.match(task, /const \{ space, spaceScope \} = useWorkSpace\(givenSpace\);/);
+  assert.match(task, /createLawyerTask\(\{\n\s*\.\.\.spaceScope,/);
+  assert.match(task, /getTaskAssigneeOptions\(caseId \? undefined : space\)/);
+  const quickAdd = read("components/dashboard/quickAdd/QuickAdd.tsx");
+  for (const m of ["AddCaseModal", "AddHearingModal", "AddClientModal", "AddTaskModal"]) assert.match(quickAdd, new RegExp(`<${m} key="[a-z-]+" space=\\{space\\}`), m);
+  // an existing hearing offers the colleagues of the space it is in
+  assert.match(read("app/dashboard/lawyer/hearings/_HearingActionDialog.tsx"), /getHearingAssigneeOptions\(caseId, hearing\.inFirm === false \? "personal" : undefined\)/);
+});
+
 test("the client card and contract forms file in the space of the page they are on", () => {
   for (const file of [
     "components/dashboard/lawyer/ClientDrawer.tsx",

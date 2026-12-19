@@ -1,6 +1,6 @@
 /**
- * firmRecordScope.ts — which firm a client card or a contract is filed under
- * (owner v10, 19 Dec 2026, R30 Q17). The rule is the one a new case follows
+ * firmRecordScope.ts — which firm a client card, a contract, or a task or a
+ * hearing on no case is filed under (owner v10, 19 Dec 2026, R30 Q17). The rule is the one a new case follows
  * (serviceRequestEntityScope.ts): the screen names the space, the server proves
  * the membership, and a lawyer's record with no named space is his own. A card
  * or a contract that carried the firm by itself would show the office the
@@ -24,7 +24,8 @@ export async function firmForRecord(
   userId: string,
   input: { requestedScope: unknown; userType: string | null | undefined },
 ): Promise<FirmRecordScope> {
-  if (input.requestedScope === "personal") return { ok: true, firmId: null };
+  const ownAccount = input.userType === "firm";
+  if (input.requestedScope === "personal" && !ownAccount) return { ok: true, firmId: null };
   const { data, error } = await supabase
     .from("firm_members")
     .select("firm_id")
@@ -34,8 +35,8 @@ export async function firmForRecord(
     .maybeSingle();
   if (error) {
     console.error("[firmForRecord] firm_members lookup failed:", error.message, error.code);
-    // Asked for the firm: say it could not be checked, never file it elsewhere.
-    if (input.requestedScope === "firm") return { ok: false, status: 503, error: MEMBERSHIP_UNREAD_AR };
+    // Asked for the firm, or is the firm: say it could not be checked, never file it elsewhere.
+    if (input.requestedScope === "firm" || ownAccount) return { ok: false, status: 503, error: MEMBERSHIP_UNREAD_AR };
   }
   const scope = resolveServiceRequestEntityScope({
     requestedScope: input.requestedScope,

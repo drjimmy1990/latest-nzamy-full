@@ -46,8 +46,10 @@ test("the firm is given only to an active member, whatever his account type", as
   assert.deepEqual(await firmForRecord(db(none), "u", { requestedScope: "firm", userType: "lawyer" }), { ok: false, status: 403, error: SCOPE_UNAUTHORIZED_AR });
 });
 
-test("the firm's own account keeps its firm with no named space", async () => {
-  assert.deepEqual(await firmForRecord(db(member), "u", { requestedScope: undefined, userType: "firm" }), { ok: true, firmId: "firm-1" });
+test("the firm's own account keeps its firm, whatever space the screen names", async () => {
+  for (const requestedScope of [undefined, "", "firm", "personal"]) {
+    assert.deepEqual(await firmForRecord(db(member), "u", { requestedScope, userType: "firm" }), { ok: true, firmId: "firm-1" }, String(requestedScope));
+  }
 });
 
 test("another scope is refused; an unread membership never becomes a silent private record", async () => {
@@ -58,6 +60,7 @@ test("another scope is refused; an unread membership never becomes a silent priv
   try {
     assert.deepEqual(await firmForRecord(db(broken), "u", { requestedScope: "firm", userType: "lawyer" }), { ok: false, status: 503, error: MEMBERSHIP_UNREAD_AR });
     assert.deepEqual(await firmForRecord(db(broken), "u", { requestedScope: undefined, userType: "lawyer" }), { ok: true, firmId: null });
+    assert.deepEqual(await firmForRecord(db(broken), "u", { requestedScope: "personal", userType: "firm" }), { ok: false, status: 503, error: MEMBERSHIP_UNREAD_AR });
   } finally { console.error = err; }
 });
 
@@ -120,7 +123,20 @@ test("wiring: the client card, the contract and what hangs on a case ask, and ne
 
   const tasks = read(`${base}/tasks/route.ts`);
   assert.match(tasks, /const taskCase = caseId \? await readTaskCase\(supabase, user\.id, caseId\) : null;/);
-  assert.match(tasks, /const firmId = taskCase \? taskCase\.firmId : callerFirmId;/);
+  // … and with no case the space of the screen, never the member's firm by itself
+  assert.match(tasks, /const scope = taskCase\s*\? \{ ok: true as const, firmId: taskCase\.firmId \}\s*: await firmForRecord\(supabase, user\.id, \{ requestedScope: entityScope, userType: auth\.userType \}\);/);
+  assert.match(tasks, /if \(namesOther && \(taskCase \? taskCase\.isPrivate : !firmId && !!callerFirmId\)\) return/);
+  const hearings = read(`${base}/hearings/route.ts`);
+  assert.match(hearings, /const scope = await firmForRecord\(supabase, user\.id, \{ requestedScope: entityScope, userType: auth\.userType \}\);/);
+  assert.doesNotMatch(hearings, /readCallerHearingFirmId/);
+  // the activity line and the court-role check follow the row's own firm
+  assert.match(hearings, /firmId = scope\.firmId;\n\s*workFirmId = firmId;/);
+  for (const src of [tasks, hearings]) assert.match(src, /await recordActivity\(\{[\s\S]{0,160}\n\s*firmId,\n/);
+  const hearingPatch = read(`${base}/hearings/[id]/route.ts`);
+  assert.doesNotMatch(hearingPatch, /readCallerHearingFirmId/, "an unlinked hearing keeps the space it had");
+  for (const f of ["tasks/assignees/route.ts", "hearings/assignees/route.ts"]) {
+    assert.match(read(`${base}/${f}`), /=== "personal" && auth\.userType !== "firm"/, f);
+  }
   for (const f of ["case-graph/[caseId]/route.ts", "case-graph/[caseId]/boards/route.ts"]) {
     const src = read(`${base}/${f}`);
     assert.match(src, /resolveCaseRowFirmId\(supabase, user\.id, /, f);

@@ -42,6 +42,8 @@ export async function readCallerFirmId(supabase: SupabaseClient, userId: string)
 
 /** A task on a case the member keeps in his personal space is handed to nobody in the office (owner v10, 19 Dec 2026, R30 Q17). */
 export const TASK_PRIVATE_CASE_AR = "هذه القضية في مساحتك الشخصية، فلا تُسند مهمتها إلى زميل في المكتب.";
+/** The same for a task on no case in his personal space. */
+export const TASK_PERSONAL_AR = "هذه المهمة في مساحتك الشخصية، فلا تُسند إلى زميل في المكتب. أضفها من لوحة المكتب لتُسندها إليه.";
 
 /**
  * Where a task on this case belongs: the case's own firm while the caller is an

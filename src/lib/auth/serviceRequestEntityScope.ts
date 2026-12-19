@@ -34,6 +34,7 @@ const EMPTY_SCOPE: ServiceRequestEntityScope = {
  * screen says which it is (src/lib/nav/workSpace.ts): "firm" needs the proven
  * membership, "personal" needs nothing and stores neither id. A lawyer whose
  * request names no scope is filed as personal — the firm is never guessed.
+ * The firm's own account has one space: "personal" from it is the firm's.
  */
 export function resolveServiceRequestEntityScope(
   input: ServiceRequestEntityScopeInput,
@@ -41,7 +42,10 @@ export function resolveServiceRequestEntityScope(
   const { requestedScope, firmId, businessId } = input;
 
   if (requestedScope !== undefined && requestedScope !== null && requestedScope !== "") {
-    if (requestedScope === "personal") return EMPTY_SCOPE;
+    if (requestedScope === "personal") {
+      const ownAccount = input.userType === "firm" && !isSharedClientIntakePath(typeof input.sourcePath === "string" ? input.sourcePath : "");
+      return firmId && ownAccount ? { firmId, businessId: null, error: null } : EMPTY_SCOPE;
+    }
     if (requestedScope !== "firm" && requestedScope !== "business") {
       return { ...EMPTY_SCOPE, error: "invalid_scope" };
     }

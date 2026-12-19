@@ -10,8 +10,9 @@ import { firmCourtWriteDecision, rolesForWork, FIRM_COURT_WRITE_REFUSED_AR } fro
  * fails. Returns null when the write may go on. Runs after assertCaseWorker.
  *
  * Owner v9 (16 Dec 2026), rule ح٢٣: `workFirmId` is the firm of the case (or
- * row) being written — null when it belongs to no firm. Leave it undefined for
- * a row on no case: it is stamped with the caller's firm, so his role counts.
+ * row) being written — null when it belongs to no firm, as a row on no case in
+ * his personal space does (owner v10, 19 Dec 2026, R30 Q17). Undefined: every
+ * firm role he holds counts.
  */
 export async function firmCourtWriteRefusal(
   supabase: SupabaseClient,
