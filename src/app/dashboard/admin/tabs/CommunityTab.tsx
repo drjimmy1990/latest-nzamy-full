@@ -5,6 +5,7 @@ import { ChatTeardrop, Check, X, MagnifyingGlass, Flag, UsersThree } from "@phos
 import { adminToast } from "@/components/admin/adminToast";
 import ReasonDialog from "@/components/admin/ReasonDialog";
 import { accountTypeLabelAr, baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
+import { uploadedDocsLineAr } from "@/lib/lawyerSignup/licencePhoto";
 import { useUser } from "@/hooks/useUser";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { verificationCountsFrom, type VerificationCounts } from "@/app/api/v1/admin/verifications/verificationCounts";
@@ -240,14 +241,14 @@ export default function CommunityTab() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
-                      {e.docs && Array.isArray(e.docs) ? (
+                      {Array.isArray(e.docs) && e.docs.length > 0 ? (
                         e.docs.map((doc: string, idx: number) => (
                           <span key={idx} className="text-[9px] bg-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded">
                             {doc}
                           </span>
                         ))
                       ) : (
-                        <span className="text-[10px] text-zinc-600">—</span>
+                        <span className="text-[10px] text-zinc-600">{Array.isArray(e.docs) ? uploadedDocsLineAr(e.docs) : "—"}</span>
                       )}
                     </div>
                   </td>
