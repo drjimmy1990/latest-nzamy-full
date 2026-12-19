@@ -5,6 +5,7 @@ import { BILLING_ORDER_COLUMNS } from "./billingCore.ts";
 import { releaseCouponUsage } from "./couponServer.ts";
 import { cleanOverrideReason, needsOverride, OVERRIDE_REQUIRED_AR, refundEligibility } from "./refundEligibility.ts";
 import { readRefundEvidence } from "./refundEvidence.ts";
+import { bundleSeatsRefundWarningAr } from "./refundBundleSeats.ts";
 import { readRefundCreditWith, refundCreditLineAr, REFUND_CREDIT_UNREAD_AR, REFUND_OPEN_UPGRADE_AR } from "./refundCredit.ts";
 import { buildAdminAuditRow } from "../auth/adminAuditRow.ts";
 import { isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
@@ -109,7 +110,12 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     if (!decision) return fail(409, "هذه العملية غير متاحة للاسترداد");
     const now = deps.now?.() ?? new Date();
     const verdict = !confirm || fresh ? refundEligibility(order, now, await readRefundEvidence(deps.admin, order, { total, used, readFailed: lotsReadFailed })) : null;
-    if (!confirm) return { status: 200, body: { review: true, method: decision.method, warnings: decision.warnings, totalHalalas: order.total_halalas, eligibility: verdict, reasonRequired: fresh || !!opts.monitored } };
+    if (!confirm) {
+      // M5 (19 Dec 2026): a firm bundle's refund leaves the seats bought at its price
+      const seatsWarning = await bundleSeatsRefundWarningAr(deps.admin, order);
+      const warnings = seatsWarning ? [...decision.warnings, seatsWarning] : decision.warnings;
+      return { status: 200, body: { review: true, method: decision.method, warnings, totalHalalas: order.total_halalas, eligibility: verdict, reasonRequired: fresh || !!opts.monitored } };
+    }
     if (opts.monitored) {
       const reason = cleanOverrideReason(opts.monitored.reason);
       if (!reason) return { status: 400, body: { error: MONITORED_REASON_REQUIRED_AR, reasonRequired: true } };
