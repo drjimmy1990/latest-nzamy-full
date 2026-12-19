@@ -155,6 +155,22 @@ test("every screen that opens a case says which space it is", () => {
   assert.match(modal, /sourcePath: "",\n {8}\.\.\.spaceScope,\n/);
 });
 
+test("the forms that name a client offer the cards of their own space, and no other list of them", () => {
+  for (const [file, all, uses] of [
+    ["app/dashboard/lawyer/_components/AddCaseModal.tsx", "allCards", 2],
+    ["app/dashboard/lawyer/_components/consultations/BookingModal.tsx", "allCards", 2],
+    ["app/dashboard/lawyer/_components/contracts/ContractFormModal.tsx", "allClients", 2],
+    ["app/dashboard/lawyer/_components/contracts/ContractChildForms.tsx", "allClients", 2],
+  ] as const) {
+    const src = read(file);
+    assert.ok(src.includes(`const clientCards = ${all}.filter((c) => cardInSpace(c, space, twoSpaces));`), file);
+    // the unfiltered list is read by that line alone: what is drawn, picked and sent is the filtered one
+    assert.equal(src.split(new RegExp(`\\b${all}\\b`)).length - 1, uses, file);
+    assert.match(src, /\{clientCards\.map\(\(?c\)? => \(/, file);
+  }
+  assert.match(read("app/dashboard/lawyer/_components/contracts/ContractFormModal.tsx"), /\(caseRead\?\.items \?\? \[\]\)\.filter\(\(c\) => cardInSpace\(c, space, twoSpaces\)\)/);
+});
+
 test("the hearing and task forms file in the space of the page they are on, and offer its colleagues only", () => {
   const hearing = read("app/dashboard/lawyer/_components/AddHearingModal.tsx");
   assert.match(hearing, /const \{ space, spaceScope \} = useWorkSpace\(givenSpace\);/);
