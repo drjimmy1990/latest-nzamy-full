@@ -10,6 +10,8 @@ import { lawSummaryVisible } from "@/lib/library/lawSummaryVisibility";
 import { latestLegislativeEvent, summaryForViewer } from "@/lib/library/legislativeEvent";
 import { decreeTitleForViewer } from "@/lib/library/decreeDisplay";
 import { mergedNamesForViewer, mergedNamesFromDetails } from "@/lib/library/mergedRegulationNames";
+import { namesSeparateDocuments, separateDocumentsOf } from "@/lib/library/separateDocuments";
+import { separateDocumentsInLibrary } from "@/lib/library/separateDocumentsServer";
 import { readWithOptionalFeatures, type OptionalFeature } from "@/lib/library/optionalColumn";
 import { summaryShown } from "@/lib/library/summaryReview";
 import { keepAllowed, listItemKey } from "@/lib/library/publicListCap";
@@ -500,8 +502,15 @@ export async function GET(request: Request) {
       }
     }
 
+    // Owner v10 (R29 Q5, 19 Dec 2026): a listed name that is a file of its own opens it.
+    // Read only when a law of this page names one; a failed read sends no link.
+    const separateFiles = lawsRows.some((row) => namesSeparateDocuments(row.slug))
+      ? await separateDocumentsInLibrary(serverOnly)
+      : new Map<string, unknown>();
+
     laws.data = lawsRows.map((row) => {
       const slug = row.slug as string;
+      const separate = separateDocumentsOf(slug, separateFiles);
       const isFree = isFreeLibraryItem({ contentType: "laws", itemId: slug, hasFullAccess, freeItemsByType, whitelistedLawSlugs: whitelistedSlugs });
       const replacedBy = isRepealedLawStatus(row.status) ? successors.get(slug) : undefined;
       // Owner ٣١٨: the one public date, from the UNMASKED row (the mask below
@@ -546,6 +555,7 @@ export async function GET(request: Request) {
         ...(childCount > 0 ? { sub_legislation_count: childCount } : {}),
         // File 03 L3 (batch l12): their first titles (public, like the catalogue).
         ...((childTitles.get(slug)?.length ?? 0) > 0 ? { sub_legislation_titles: childTitles.get(slug) } : {}),
+        ...(separate.length > 0 ? { separate_documents: separate } : {}),
         free: isFree,
         locked: !isFree,
       };

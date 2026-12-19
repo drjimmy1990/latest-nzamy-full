@@ -312,7 +312,7 @@ export function regulationIndexGroups(
   return out;
 }
 
-/** The chooser's entries: the regulations merged into this file (and the locked ones) — never a linked file. */
+/** The chooser's entries: the regulations merged into this file (and the locked ones), and the names in its list that are separate files — never a linked file. */
 export function regulationFilterOptions(options: readonly RegulationOption[]): RegulationOption[] {
   return options.filter((o) => o.kind !== "linked");
 }
@@ -323,10 +323,12 @@ export function regulationFilterOptions(options: readonly RegulationOption[]): R
  * or the appendices — and lists the regulations merged into this file (and
  * the locked ones). The separate files linked to the law are not chips any
  * more: they are in the header's «تشريعات مرتبطة (N)» (§٦.٢). null = no row:
- * another tab, or fewer than two entries (nothing to choose between).
+ * another tab, or fewer than two entries (nothing to choose between). Owner v10
+ * (R29 Q5, 19 Dec 2026): a name in the law's own list that is a separate file is
+ * an entry, and one is enough — it is a link, not a choice.
  */
 export function subLegislationBarOptions(viewMode: string, options: readonly RegulationOption[]): RegulationOption[] | null {
   if (viewMode !== "regulation") return null;
   const entries = regulationFilterOptions(options);
-  return entries.length >= 2 ? entries : null;
+  return entries.length >= 2 || entries.some((o) => o.kind === "separate") ? entries : null;
 }

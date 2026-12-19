@@ -49,6 +49,7 @@ import { READER_TABS_FAB_CLEARANCE } from "./_reader-fab-clearance";
 import { GeneralRegulationsSection, hasGeneralRegulationsBlock } from "./_general-regulations";
 import { mergedSelection } from "@/lib/library/mergedSearch";
 import { regulationOptions } from "./_regulation-options";
+import { readSeparateDocuments } from "@/lib/library/separateDocuments";
 import { buildChapterTree } from "./_chapter-tree";
 import { READER_SCROLL_MARGIN_TOP, buildRegulationAnchors, jumpToReaderAnchor, regulationCardId } from "./_reader-anchors";
 import { arrivalAnchorIds, regulationBlockDraftEntry, regulationBlockKeys, regulationBlocksByCard, type RegulationBlockView } from "./_regulation-block";
@@ -324,6 +325,8 @@ function LawSystemPageContent() {
   // Owner spec 06 (l14): the documents linked by parent_law_id count too — the
   // permanent «التشريعات الفرعية (N)» box is gone, so the tab is their way in.
   const hasLinkedSubLegislation = (law?.subLegislation?.children?.length ?? 0) > 0;
+  // Owner v10 (R29 Q5, 19 Dec 2026): so do the names in the law's list that are files of their own.
+  const hasSeparateDocuments = (law?.separateDocuments?.length ?? 0) > 0;
   // l26 (task 10): the children and the owner's related / affected / repealed files.
   const relatedLaws = law?.relatedLegislation ?? EMPTY_RELATED_LAWS;
   // l21 regs (library §2.3): «لائحة عامة» / «آليات مرتبطة» — false until the full reload sends them.
@@ -332,6 +335,7 @@ function LawSystemPageContent() {
     law.chapters.some(ch => ch.articles.some(a => a.regulations && a.regulations.length > 0)) ||
     (law.regulationInstrumentsLocked ?? 0) > 0 ||
     hasLinkedSubLegislation ||
+    hasSeparateDocuments ||
     hasGeneralRegulations ||
     (law.appendices?.length ?? 0) > 0
   );
@@ -496,6 +500,7 @@ function LawSystemPageContent() {
             : null,
           // l26 (task 10): «تشريعات مرتبطة (N)»; read field by field (_related-laws.ts).
           relatedLegislation: readRelatedLegislation(data.relatedLegislation),
+          separateDocuments: readSeparateDocuments(data.separateDocuments),
           // l21 regs (library §2.3): sent only after the full reload; this mapping is a whitelist.
           generalRegulations: data.generalRegulations && Array.isArray(data.generalRegulations.groups)
             ? data.generalRegulations
@@ -728,7 +733,7 @@ function LawSystemPageContent() {
     // إذا كان هناك نوع واحد فقط → نسميه باسمه (مثل "اللائحة التنفيذية فقط" أو "الضوابط فقط")
     // إذا كان هناك أكثر من نوع → "التشريعات الفرعية" (شامل)
     // وكذلك إذا رُبطت بالنظام ملفات مستقلة (parent_law_id): التبويب يجمعها كلها.
-    if (availableRegNames.length === 1 && !hasLinkedSubLegislation) {
+    if (availableRegNames.length === 1 && !hasLinkedSubLegislation && !hasSeparateDocuments) {
       const name = availableRegNames[0];
       // اسم قصير → نضيف "فقط"
       if (name.length <= 25) return isRTL ? `${name} فقط` : "Sub-legislation Only";
@@ -736,7 +741,7 @@ function LawSystemPageContent() {
       return isRTL ? "التشريعات الفرعية" : "Sub-legislation";
     }
     return isRTL ? "التشريعات الفرعية" : "Sub-legislation";
-  }, [availableRegNames, hasLinkedSubLegislation, isRTL]);
+  }, [availableRegNames, hasLinkedSubLegislation, hasSeparateDocuments, isRTL]);
 
   // ── The flat «التشريعات الفرعية» view (law.regulationInstruments) renders
   // regulation cards, not نظام articles. Its cards carry ids, and each نظام
@@ -838,6 +843,7 @@ function LawSystemPageContent() {
       flatRegulationData
         ? { instruments: law?.regulationInstruments, index: law?.regulationIndex, children: law?.subLegislation?.children }
         : { legacyNames: availableRegNames, children: law?.subLegislation?.children },
+      law?.separateDocuments,
     ),
     [law, flatRegulationData, availableRegNames],
   );
@@ -1517,7 +1523,7 @@ function LawSystemPageContent() {
                     affordance behind it) reachable. Owner spec 06 (l14): so do
                     the documents linked by parent_law_id. */}
                 {/* l21 regs (§2.3): «لائحة عامة» / «آليات مرتبطة» open it too (false until the reload). */}
-                {(hasGeneralRegulations || law.chapters.some(ch => ch.articles.some(a => a.regulations && a.regulations.length > 0)) ||
+                {(hasGeneralRegulations || hasSeparateDocuments || law.chapters.some(ch => ch.articles.some(a => a.regulations && a.regulations.length > 0)) ||
                   (law.regulationInstrumentsLocked ?? 0) > 0 ||
                   hasLinkedSubLegislation) && (
                   <button
@@ -1906,6 +1912,20 @@ function LawSystemPageContent() {
                           </button>
                         )}
                       </div>
+                    );
+                  }
+
+                  // Owner v10 (R29 Q5): only names of separate files — their links are the row above.
+                  if (regArticles.length === 0 && hasSeparateDocuments) {
+                    return (
+                      <p
+                        role="note"
+                        className={`rounded-xl border p-4 text-[12.5px] leading-relaxed ${isDark ? "bg-zinc-900 border-white/[0.07] text-zinc-300" : "bg-white border-slate-200 shadow-sm text-slate-600"}`}
+                      >
+                        {isRTL
+                          ? "التشريعات المذكورة أعلاه وثائق مستقلة في المكتبة؛ اضغط على اسم الوثيقة لفتحها."
+                          : "The legislation named above is kept as separate documents in the library; choose a name to open it."}
+                      </p>
                     );
                   }
 
