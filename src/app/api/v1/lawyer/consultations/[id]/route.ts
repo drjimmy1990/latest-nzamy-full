@@ -1,6 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { cardSpaceRefusal } from "@/lib/auth/firmRecordScope";
 import { CONSULTATION_NOT_FOUND_AR, consultationAccess, consultationWriteRefusal } from "@/lib/firm/consultationPrivacy";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { recordNotification } from "@/lib/notify";
@@ -232,7 +233,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       } else if (typeof body.lawyerClientId === "string" && body.lawyerClientId.trim()) {
         const { data: clientRow, error: clientError } = await supabase
           .from("lawyer_clients")
-          .select("id")
+          .select("id, firm_id")
           .eq("id", body.lawyerClientId.trim())
           .maybeSingle();
         if (clientError) {
@@ -241,6 +242,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         if (!clientRow) {
           return NextResponse.json({ error: "بطاقة الموكّل غير موجودة" }, { status: 400 });
         }
+        // Owner v10 (19 Dec 2026), R30 Q17: a card of the consultation's own space. The one it already has stays.
+        const otherSpace = clientRow.id === row.lawyer_client_id ? null : cardSpaceRefusal(clientRow.firm_id, row.firm_id, auth.userType);
+        if (otherSpace) return NextResponse.json({ error: otherSpace.error }, { status: otherSpace.status });
         patch.lawyer_client_id = clientRow.id;
       } else {
         return NextResponse.json({ error: "قيمة lawyerClientId غير صالحة." }, { status: 400 });

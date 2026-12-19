@@ -261,6 +261,9 @@ export async function resolveCaseLink(
 
 /** An office contract is not tied to a case outside the office (R30 Q17): the colleagues who read it do not see that case. */
 export const CONTRACT_PRIVATE_CASE_AR = "هذا العقد من عقود المكتب، فلا يُربط بقضية من خارج قضايا المكتب.";
+/** … nor a private contract to a case of the office: a new contract on that case is the office's. */
+export const CONTRACT_OFFICE_CASE_AR =
+  "هذا العقد في مساحتك الشخصية، فلا يُربط بقضية من قضايا المكتب. أضف عقد هذه القضية من لوحة المكتب.";
 
 /**
  * Display names for a set of user ids — through the service client, and ONLY

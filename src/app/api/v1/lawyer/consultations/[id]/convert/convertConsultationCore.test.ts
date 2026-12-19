@@ -232,6 +232,10 @@ test("cardMissingAr: the case is made, the card is not, and the reason is said",
   for (const t of texts) assert.ok(t.startsWith("أُنشئت القضية، ولم تُنشأ بطاقة للموكل"), t);
   assert.ok(texts[0].endsWith("متاحة في باقة «إدارة المكتب»."));
   assert.equal(new Set(texts).size, 4);
+  // an older consultation's card of the other space does not go along (R30 Q17)
+  const other = cardMissingAr({ why: "other_space" });
+  assert.match(other, /^أُنشئت القضية بلا بطاقة موكّل، .*أضف بطاقته من صفحة الموكلين\.$/);
+  assert.ok(!texts.includes(other));
 });
 
 test("the route answers with it on every way the card can be missing, and the screen shows it", () => {

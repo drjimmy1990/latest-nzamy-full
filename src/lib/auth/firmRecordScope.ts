@@ -1,6 +1,7 @@
 /**
  * firmRecordScope.ts — which firm a client card, a contract, or a task or a
- * hearing on no case is filed under (owner v10, 19 Dec 2026, R30 Q17). The rule is the one a new case follows
+ * hearing on no case is filed under, and which card a record may name
+ * (owner v10, 19 Dec 2026, R30 Q17). The rule is the one a new case follows
  * (serviceRequestEntityScope.ts): the screen names the space, the server proves
  * the membership, and a lawyer's record with no named space is his own. A card
  * or a contract that carried the firm by itself would show the office the
@@ -47,6 +48,32 @@ export async function firmForRecord(
   if (scope.error === "invalid_scope") return { ok: false, status: 400, error: SCOPE_INVALID_AR };
   if (scope.error) return { ok: false, status: 403, error: SCOPE_UNAUTHORIZED_AR };
   return { ok: true, firmId: scope.firmId };
+}
+
+/**
+ * A record and the client card it names are in one space (owner v10, 19 Dec
+ * 2026, R30 Q17): the card brings its client's name, phone and register number
+ * with it. The forms offer the cards of their own space (cardInSpace); the
+ * routes ask here, on a new record and when the card of an old one changes.
+ * The firm account has one space, so any card it opens goes with any record of
+ * its own; a lawyer outside any office has no firm on either side.
+ *
+ * An office card on a private record is refused too. The office reads nothing
+ * of that record, but the two do not work together: no expense, time or trust
+ * money may name both (finance_target_ok, trust_target_ok).
+ */
+export const CARD_NOT_OFFICE_AR =
+  "بطاقة هذا الموكّل ليست من بطاقات المكتب، وهذا السجل يُحفظ في المكتب ويطّلع عليه أعضاؤه بحسب أدوارهم. اختر بطاقة من موكلي المكتب، أو أضف الموكّل من لوحة المكتب أولًا.";
+export const CARD_NOT_PRIVATE_AR =
+  "بطاقة هذا الموكّل من بطاقات المكتب، وهذا السجل في مساحتك الشخصية. اختر بطاقة من موكليك، أو أضف الموكّل في مساحتك الشخصية أولًا.";
+
+export function cardSpaceRefusal(
+  cardFirmId: string | null | undefined,
+  recordFirmId: string | null | undefined,
+  userType: string | null | undefined,
+): { status: 409; error: string } | null {
+  if (userType === "firm" || (cardFirmId ?? null) === (recordFirmId ?? null)) return null;
+  return { status: 409, error: recordFirmId ? CARD_NOT_OFFICE_AR : CARD_NOT_PRIVATE_AR };
 }
 
 /**

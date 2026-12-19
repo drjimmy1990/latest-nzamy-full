@@ -296,7 +296,9 @@ test("the task, contract, map and board routes use it, and the firm account may 
   for (const p of ["case-graph/[caseId]/route.ts", "case-graph/[caseId]/boards/route.ts"]) {
     assert.match(read(p), /const rowFirm = await resolveCaseFileFirmId\(supabase, user\.id, /, p);
   }
-  for (const [p, link] of [["hearings/[id]/route.ts", "linked"], ["contracts/[id]/route.ts", "caseLink"]]) {
+  // a contract is asked both ways: the office's onto a private case, and a private one onto the office's
+  assert.match(read("contracts/[id]/route.ts"), /if \(\(current\.firm_id \?\? null\) !== caseLink\.firmId\) \{\s*const own = await readOwnFirmId\(supabase, user\.id\);\s*if \("error" in own\) return NextResponse\.json\(\{ error: own\.error \}, \{ status: own\.status \}\);\s*if \(own\.firmId !== \(current\.firm_id \?\? caseLink\.firmId\)\) \{/);
+  for (const [p, link] of [["hearings/[id]/route.ts", "linked"]]) {
     assert.match(read(p), new RegExp(`if \\(current\\.firm_id && !${link}\\.firmId\\) \\{\\s*const own = await readOwnFirmId\\(supabase, user\\.id\\);\\s*if \\("error" in own\\) return NextResponse\\.json\\(\\{ error: own\\.error \\}, \\{ status: own\\.status \\}\\);\\s*if \\(own\\.firmId !== current\\.firm_id\\) `), p);
   }
 });

@@ -3,7 +3,7 @@
 -- personal space (no firm_id) is read by nobody in the office, nor is anything
 -- that hangs on it; and each space follows its own plan's limits.
 --
--- CHAIN: every file of supabase/migrations in name order (20270121_30 twice),
+-- CHAIN: every file of supabase/migrations in name order (20270121_30 and _33 twice),
 -- then r30c_people.fixture.sql, then this file. Throw-away postgres:15.
 -- NEGATIVE CONTROL (must FAIL): the same without 20270121_30 →
 --   «FAIL the task L stamps with the firm on his private case is private: got ffffffff…».
@@ -162,7 +162,10 @@ select t.eq('… a card in the firm', t.try(format(:'CARD', t.u('L'), t.f())), '
 select t.eq('… a card in his personal space', t.try(format(:'CARD', t.u('L'), null)), 'plan_limit:clients');
 -- the limit follows a card that changes space, not only a new one
 select t.eq('… the office''s card moved to his personal space', t.try($$update public.lawyer_clients set firm_id = null where name = 'موكّل المكتب'$$), 'plan_limit:clients');
-select t.eq('… the same from his own session', t.rows('L', $$update public.lawyer_clients set firm_id = null where name = 'موكّل المكتب'$$), 'ERR P0001');
+-- a session does not change the space of a card at all (20270121_33), so the limit above is the server's answer
+select t.eq('… the same from his own session', t.rows('L', $$update public.lawyer_clients set firm_id = null where name = 'موكّل المكتب'$$), 'ERR 42501');
+select t.eq('the limit is asked when a card changes space', (select string_agg(a.attname, ',' order by a.attname) from pg_trigger g
+  join pg_attribute a on a.attrelid = g.tgrelid and a.attnum = any (g.tgattr::int2[]) where g.tgrelid = 'public.lawyer_clients'::regclass and g.tgname = 'trg_solo_lawyer_client_cap'), 'firm_id,owner_user_id,status');
 select t.eq('… the office''s card merely edited', t.try($$update public.lawyer_clients set firm_id = firm_id, city = 'الرياض' where name = 'موكّل المكتب'$$), 'ok');
 select t.eq('… the private card he has, edited', t.try($$update public.lawyer_clients set firm_id = null, city = 'الرياض' where name = 'موكّل خاص'$$), 'ok');
 select t.eq('… and opened to the office, which has a plan', t.try(format('update public.lawyer_clients set firm_id = %L where name = %L', t.f(), 'موكّل خاص')), 'ok');
