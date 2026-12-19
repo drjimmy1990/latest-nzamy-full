@@ -16,7 +16,9 @@
 --   * public.transfer_firm_assets() (20261026_70; SECURITY DEFINER), called
 --     when a member leaves and when an account is deleted. It is the only
 --     function in the database that writes either column (owner_user_id; its
---     list is public.firm_asset_specs(), 20261030_12).
+--     list is public.firm_asset_specs(), 20261030_12). It writes as its owner,
+--     and it records a refused move and goes on, so the check of this file asks
+--     that its owner is one of the roles above.
 --   * the two foreign keys, which act as the table's owner: a removed firm
 --     leaves its cards in no firm (on delete set null), a deleted account takes
 --     its own cards with it (on delete cascade: a delete, not an update).
