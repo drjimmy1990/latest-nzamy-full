@@ -46,7 +46,8 @@
  *     actually PAID for it: its
  *     metadata.order_id names a payment_orders row of this user, kind
  *     'plan', status 'paid' (not refunded / voided), live = true (never a
- *     test-mode payment), not «already entitled». Admin grants, invites,
+ *     test-mode payment), not «already entitled», with no refund in flight
+ *     (metadata.refund_job). Admin grants, invites,
  *     trials and the founder membership (no subscriptions row; its plan id is
  *     excluded anyway) give no credit.
  *   - What an order is worth (orderValueHalalas, 19 Dec 2026): its stored
@@ -71,6 +72,10 @@
  *     subscription the upgrade cancels), so crediting it too would leave the
  *     firm a free seat. The checkout says so before paying
  *     (upgradeCreditSeatNoteAr).
+ *   - The price is frozen at the checkout and paid up to an hour later, so the
+ *     grant reads the credited orders once more (creditStillStands): one that
+ *     is no longer creditable, or a lower plan paid for meanwhile that the
+ *     grant would cancel uncredited → nothing granted, the refund review.
  *   - The credit comes off the net BEFORE VAT; VAT (15 %) is recomputed on
  *     what is left (the coupon rule's applyDiscount). If less than
  *     MIN_CHARGE_HALALAS would be left the checkout is refused: Moyasar
@@ -198,6 +203,12 @@ export function rowCredit(
   return { periodDays, remainingDays, creditHalalas: Math.min(creditHalalas, paidNetHalalas) };
 }
 
+/** A refund of this order has been claimed and not released: its money is leaving (refundCore.ts). */
+function refundInFlight(metadata: Record<string, unknown> | null | undefined): boolean {
+  const job = metadata?.refund_job as { state?: unknown } | null | undefined;
+  return !!job && job.state !== "retryable";
+}
+
 /** Whether a paid order may be credited (see the header). */
 export function orderCreditable(order: SourceOrderRow | null | undefined, userId: string): order is SourceOrderRow {
   if (!order) return false;
@@ -206,6 +217,7 @@ export function orderCreditable(order: SourceOrderRow | null | undefined, userId
   if (order.status !== "paid") return false;
   if (order.live !== true) return false;
   if (order.metadata?.already_entitled === true) return false;
+  if (refundInFlight(order.metadata)) return false;
   if (order.item_id && NO_CREDIT_PLAN_IDS.includes(order.item_id)) return false;
   return Number.isSafeInteger(order.net_halalas) && order.net_halalas > 0;
 }
@@ -460,6 +472,42 @@ export function samePlanCreditedIds(metadata: Record<string, unknown> | null | u
       .filter((p) => p?.same_plan === true && typeof p.subscription_id === "string" && p.subscription_id !== "")
       .map((p) => (p as { subscription_id: string }).subscription_id),
   );
+}
+
+/**
+ * 19 Dec 2026: the credit an order carries, checked again when it is granted.
+ * true: every order it was taken from is still a live paid one, and every plan
+ * the grant would cancel uncredited was not paid for. `cancels` = the running
+ * rows this grant cancels without stacking after them. null = a read failed
+ * (the caller retries; it never grants). Called only for an order that carries
+ * a credit.
+ */
+export async function creditStillStands(
+  admin: SupabaseClient,
+  order: { user_id: string; metadata?: Record<string, unknown> | null },
+  cancels: readonly HeldPlanRow[],
+): Promise<boolean | null> {
+  const from = (order.metadata?.proration as { from?: unknown } | null | undefined)?.from;
+  const parts = (Array.isArray(from) ? from : []) as Array<{ subscription_id?: unknown; order_id?: unknown } | null>;
+  const text = (v: unknown): v is string => typeof v === "string" && v !== "";
+  if (parts.length === 0 || !parts.every((p) => text(p?.subscription_id) && text(p?.order_id))) return false;
+  const credited = new Set(parts.map((p) => p?.subscription_id));
+  const creditedOrders = parts.map((p) => p?.order_id as string);
+  const uncredited = cancels.filter((r) => !credited.has(r.id)).map(rowOrderId).filter((id): id is string => !!id);
+  const ids = [...new Set([...creditedOrders, ...uncredited])];
+  const { data, error } = await admin
+    .from("payment_orders")
+    .select("id, user_id, kind, item_id, status, live, net_halalas, metadata")
+    .eq("user_id", order.user_id)
+    .in("id", ids)
+    .limit(ids.length);
+  if (error) {
+    console.error("[payments/upgrade] reading the credited orders again failed:", error.code);
+    return null;
+  }
+  const orders = new Map((Array.isArray(data) ? (data as SourceOrderRow[]) : []).map((o) => [o.id, o]));
+  return creditedOrders.every((id) => orderCreditable(orders.get(id), order.user_id))
+    && !uncredited.some((id) => orderCreditable(orders.get(id), order.user_id));
 }
 
 /**

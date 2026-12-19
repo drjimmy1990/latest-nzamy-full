@@ -42,6 +42,8 @@ export interface ResultOrder {
   /** Release 30: an extra-seat order's count and entity kind (metadata.library_seats), when read. */
   seat_count?: number | null;
   seat_entity?: string | null;
+  /** 19 Dec 2026: set when the order took a credit off a lower plan (metadata.proration), when read. */
+  credited_key?: string | null;
 }
 
 export interface ResultInput {
@@ -136,6 +138,7 @@ export function paymentResultView(result: ResultInput, order: ResultOrder): Resu
         lawsOfferClaimed: alreadyEntitled && order.item_id === LAWS_OFFER_ITEM_ID,
         founderStatusAr: founderPlanStatusAr(order.item_id),
         firmBundle: isFirmBundle(order.item_id),
+        creditedPlan: !!order.credited_key,
       }),
       order.item_id,
       alreadyEntitled,

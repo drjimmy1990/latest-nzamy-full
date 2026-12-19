@@ -264,7 +264,7 @@ test("checkout: the days of a renewed plan's first period are never credited twi
 const noLibrary: GrantLibraryFn = async () => ({ ok: false, error: "no personal library pass here" });
 
 /** The account's rows as they are when the order is fulfilled; the grant writes its row as the SQL does. */
-function grantDb(active: HeldPlanRow[]) {
+function grantDb(active: HeldPlanRow[], orders: SourceOrderRow[] = [order(), order({ id: "ord-2" })]) {
   let granted: { current_period_start: string; current_period_end: string } | null = null;
   return fakeDb((q) => {
     if (q.table === "subscriptions" && q.op === "select" && has(q, "eq", "metadata->>order_id")) return { data: granted ? [{ id: "sub-new", ...granted }] : [] };
@@ -278,6 +278,8 @@ function grantDb(active: HeldPlanRow[]) {
       return { data: { inserted: true, current_period_end: p.p_period_end } };
     }
     if (q.table === "library_seat_fulfil") return { data: "created" };
+    // the grant reads the credited orders once more (fix round, M2 — upgradeCreditRecheck.test.ts)
+    if (q.table === "payment_orders") return { data: orders };
     return { data: null };
   });
 }
@@ -337,7 +339,8 @@ test("a repeated webhook or a second fulfilment changes nothing", async () => {
 
 test("an order that credited nothing on the same plan (opened before this rule) still waits for the running plan", async () => {
   const lower = { proration: { credit_halalas: 1, key: "sub-1", from: [{ subscription_id: "sub-1", order_id: "ord-1" }] } };
-  for (const metadata of [{}, { proration: null }, { proration: { from: "odd" } }, lower]) {
+  // a proration that names no order is no longer granted on trust (upgradeCreditRecheck.test.ts)
+  for (const metadata of [{}, { proration: null }, lower]) {
     const g = grantDb([row()]);
     const r = await grantPurchase({ admin: g.client, grantLibrary: noLibrary, ranks: RANKS }, paid(metadata as Record<string, unknown>), { now: NOW });
     assert.deepEqual(r, { ok: true, alreadyEntitled: false });
@@ -350,7 +353,7 @@ test("the credited plan was renewed or replaced before this order was fulfilled:
   const renewed = row({ id: "sub-9", current_period_start: iso(END), current_period_end: iso(END + 365 * DAY), metadata: { order_id: "ord-9", replaced_ids: ["sub-1"] } });
   const g = grantDb([renewed]);
   const r = await grantPurchase({ admin: g.client, grantLibrary: noLibrary, ranks: RANKS }, paid(CREDITED), { now: NOW });
-  assert.deepEqual(r, { ok: true, alreadyEntitled: true });
+  assert.deepEqual(r, { ok: true, alreadyEntitled: true, creditChanged: true });
   assert.equal(grants(g.log).length, 0);
   assert.equal(seats(g.log).length, 0);
   // it simply ended (a licence approved later): the bundle starts the day it is activated

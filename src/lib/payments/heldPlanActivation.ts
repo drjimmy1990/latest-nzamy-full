@@ -200,12 +200,17 @@ async function activate(deps: HeldPlanDeps, row: HeldRow, now: Date, result: Hel
     return false;
   }
   if (granted.alreadyEntitled) {
-    // review L-1: named, so the super admin's list says why
-    if (!(await mark(deps.admin, row.id, { licence_pending: false, already_entitled: true, licence_higher_plan: true }))) {
+    // review L-1: named, so the super admin's list says why (a credit that no longer stands is not «a higher plan»)
+    const why = granted.creditChanged ? {} : { licence_higher_plan: true };
+    if (!(await mark(deps.admin, row.id, { licence_pending: false, already_entitled: true, ...why }))) {
       await unmarked(deps, result, row.id);
       return false;
     }
     result.review.push(row.id);
+    if (granted.creditChanged) {
+      await alert(deps, "باقة محجوزة لم تُفعَّل لتغيّر الباقة التي خُصم المتبقي منها", `اعتُمد التوثيق، لكن الباقة السابقة لصاحب الطلب ${row.id} استُردت أو جُددت أو استُبدلت بعد الدفع؛ راجع الاسترداد.`);
+      return false;
+    }
     await alert(deps, "باقة محجوزة لم تُفعَّل لوجود باقة أعلى", `اعتُمد التوثيق، ولدى صاحب الطلب ${row.id} باقة أعلى سارية؛ راجع الاسترداد.`);
     return false;
   }

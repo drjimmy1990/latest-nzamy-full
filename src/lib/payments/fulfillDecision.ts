@@ -388,6 +388,8 @@ export function fulfilmentNoticeAr(input: {
   planEndsAt?: string | null;
   /** Owner v10 (19 Dec 2026): a firm bundle left for a refund review — the running plan has no library seat, so it does not cover what was bought. */
   firmBundle?: boolean;
+  /** 19 Dec 2026: the order took a credit off a lower plan — that plan does not cover what was bought either. */
+  creditedPlan?: boolean;
 }): FulfilmentNotice {
   const label = `«${input.labelAr}»`;
   const receipt = input.receiptNumber ? ` رقم الإيصال: ${input.receiptNumber}.` : "";
@@ -453,7 +455,7 @@ export function fulfilmentNoticeAr(input: {
   if (input.alreadyEntitled) {
     return {
       title: "دفعتك قيد المراجعة",
-      body: `استلمنا دفعتك مقابل ${label}، ولم نغيّر اشتراكك الحالي${input.firmBundle ? "" : " لأنه يشمل ما اشتريته"}.${receipt} ستراجع الإدارة الدفعة لاسترداد المبلغ.`,
+      body: `استلمنا دفعتك مقابل ${label}، ولم نغيّر اشتراكك الحالي${input.firmBundle || input.creditedPlan ? "" : " لأنه يشمل ما اشتريته"}.${receipt} ستراجع الإدارة الدفعة لاسترداد المبلغ.`,
       href,
     };
   }
