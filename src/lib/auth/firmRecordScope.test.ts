@@ -65,13 +65,25 @@ test("another scope is refused; an unread membership never becomes a silent priv
 });
 
 test("a fee statement of a private record is not issued in the office's name", async () => {
-  const CARD = "11111111-2222-4333-8444-555555555555";
+  const CARD = "11111111-2222-4333-8444-555555555555", OFFICE_CARD = "21111111-2222-4333-8444-555555555555",
+    MARKET_CARD = "31111111-2222-4333-8444-555555555555", LINKED_CARD = "41111111-2222-4333-8444-555555555555";
+  const row = (data: Record<string, unknown>) => ({ data, error: null });
   const rows: Record<string, { data: unknown; error: { message: string } | null }> = {
     "firm_members": member,
-    "service_requests:mine": { data: { firm_id: null }, error: null },
-    "service_requests:office": { data: { firm_id: "firm-1" }, error: null },
-    "contracts:k-mine": { data: { firm_id: null }, error: null },
-    [`lawyer_clients:${CARD}`]: { data: { firm_id: null }, error: null },
+    "service_requests:mine": row({ firm_id: null, requester_user_id: "u" }),
+    "service_requests:office": row({ firm_id: "firm-1", requester_user_id: "u" }),
+    // a platform client's request given to him: no firm, filed by the client
+    "service_requests:market": row({ firm_id: null, requester_user_id: "client", lawyer_client_id: LINKED_CARD }),
+    "contracts:k-mine": row({ firm_id: null, request_id: null }),
+    "contracts:k-on-mine": row({ firm_id: null, request_id: "mine" }),
+    "contracts:k-on-office": row({ firm_id: null, request_id: "office" }),
+    "contracts:k-on-market": row({ firm_id: null, request_id: "market" }),
+    "contracts:k-market-client": row({ firm_id: null, request_id: null, client_user_id: "client" }),
+    "contracts:k-office": row({ firm_id: "firm-1", request_id: null }),
+    [`lawyer_clients:${CARD}`]: row({ firm_id: null, client_user_id: null }),
+    [`lawyer_clients:${OFFICE_CARD}`]: row({ firm_id: "firm-1", client_user_id: null }),
+    [`lawyer_clients:${MARKET_CARD}`]: row({ firm_id: null, client_user_id: "client" }),
+    [`lawyer_clients:${LINKED_CARD}`]: row({ firm_id: null, client_user_id: null }),
   };
   const admin = (over: typeof rows = {}) => ({
     from(t: string) {
@@ -89,9 +101,19 @@ test("a fee statement of a private record is not issued in the office's name", a
   assert.deepEqual(await ask({ caseId: "mine" }), refused);
   assert.deepEqual(await ask({ requestId: "mine" }), refused);
   assert.deepEqual(await ask({ contractId: "k-mine" }), refused);
+  assert.deepEqual(await ask({ contractId: "k-on-mine" }), refused);
   assert.deepEqual(await ask({ clientId: CARD }), refused);
-  // the case decides before the card
-  assert.equal(await ask({ caseId: "office", clientId: CARD }), null);
+  // every record named counts, not the first one
+  for (const body of [
+    { caseId: "office", clientId: CARD }, { caseId: "office", contractId: "k-mine" }, { caseId: "office", requestId: "mine" },
+    { caseId: "market", contractId: "k-on-office" }, { contractId: "k-office", clientId: CARD }, { caseId: "market", clientId: CARD }, { caseId: "market", contractId: "k-mine" },
+  ]) assert.deepEqual(await ask(body), refused, JSON.stringify(body));
+  for (const body of [
+    { caseId: "office", clientId: OFFICE_CARD }, { contractId: "k-office" }, { clientId: OFFICE_CARD },
+    // a platform client's case assigned to him is billed as before, with that client's card and contract
+    { caseId: "market" }, { requestId: "market" }, { caseId: "market", clientId: MARKET_CARD }, { caseId: "market", clientId: LINKED_CARD },
+    { contractId: "k-on-market" }, { caseId: "market", contractId: "k-on-market" }, { caseId: "market", contractId: "k-market-client" },
+  ]) assert.equal(await ask(body), null, JSON.stringify(body));
   assert.equal(await ask({ client: "اسم", clientType: "individual" }), null, "names no record: as before");
   assert.equal(await ask({ caseId: "unknown" }), null, "the database answers forbidden");
   assert.equal(await ask({ clientId: "not-a-uuid" }), null, "the body check answers");
@@ -102,6 +124,8 @@ test("a fee statement of a private record is not issued in the office's name", a
   try {
     assert.equal((await ask({ caseId: "mine" }, "lawyer", { firm_members: broken }))?.status, 503);
     assert.equal((await ask({ caseId: "mine" }, "lawyer", { "service_requests:mine": broken }))?.status, 503);
+    assert.equal((await ask({ caseId: "office", clientId: CARD }, "lawyer", { [`lawyer_clients:${CARD}`]: broken }))?.status, 503);
+    assert.equal((await ask({ contractId: "k-on-market" }, "lawyer", { "service_requests:market": broken }))?.status, 503);
   } finally { console.error = err; }
   const route = read("app/api/v1/lawyer/finance/route.ts");
   assert.ok(route.indexOf("privateStatementRefusal(service, user.id, auth.userType, body)") > 0);

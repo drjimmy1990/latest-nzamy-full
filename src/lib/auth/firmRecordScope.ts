@@ -55,12 +55,22 @@ export async function firmForRecord(
  * names a private case, contract or client would tell the office about it and
  * put the office's name on a document it knows nothing of. The owner has not
  * said who issues it, so nothing is issued (owner v10, 19 Dec 2026, R30 Q17).
+ * Private = a case with no firm that HE filed, or a contract or a card with no
+ * firm. Every record the statement names is looked at.
  */
 export const PRIVATE_STATEMENT_AR =
   "هذا السجل في مساحتك الشخصية، وبيانات أتعابك تصدر باسم مكتبك ويطّلع عليها قسمه المالي. لم يُصدر أي بيان.";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const idOf = (v: unknown) => (typeof v === "string" && v ? v : null);
+
+interface Named {
+  firm_id: string | null;
+  requester_user_id?: string | null;
+  request_id?: string | null;
+  client_user_id?: string | null;
+  lawyer_client_id?: string | null;
+}
 
 /** null = nothing stands in the way; ownership stays the database's answer. `admin` is the service client. */
 export async function privateStatementRefusal(
@@ -71,23 +81,43 @@ export async function privateStatementRefusal(
 ): Promise<{ status: 409 | 503; error: string } | null> {
   if (userType === "firm") return null;
   const b = (body ?? {}) as Record<string, unknown>;
-  const request = idOf(b.caseId) ?? idOf(b.requestId);
-  const contract = idOf(b.contractId);
-  const client = idOf(b.clientId);
-  const [table, id] = request ? ["service_requests", request]
-    : contract ? ["contracts", contract]
-    : client && UUID_RE.test(client) ? ["lawyer_clients", client]
-    : [null, null];
-  if (!table) return null;
+  const caseIds = [...new Set([idOf(b.caseId), idOf(b.requestId)].filter((v): v is string => v !== null))];
+  const contractId = idOf(b.contractId);
+  const clientId = UUID_RE.test(String(b.clientId)) ? idOf(b.clientId) : null;
+  if (!caseIds.length && !contractId && !clientId) return null;
+  const failed = (why: string | undefined) => {
+    console.error("[privateStatementRefusal] read failed:", why);
+    return { status: 503 as const, error: MEMBERSHIP_UNREAD_AR };
+  };
   const { data: member, error: memberError } = await admin
     .from("firm_members").select("firm_id").eq("user_id", userId).eq("status", "active").limit(1).maybeSingle();
-  if (!memberError && !member) return null;
-  const { data: row, error: rowError } = memberError
-    ? { data: null, error: null }
-    : await admin.from(table).select("firm_id").eq("id", id).maybeSingle();
-  if (memberError || rowError) {
-    console.error("[privateStatementRefusal] read failed:", (memberError ?? rowError)?.message);
-    return { status: 503, error: MEMBERSHIP_UNREAD_AR };
-  }
-  return row && !(row as { firm_id?: string | null }).firm_id ? { status: 409, error: PRIVATE_STATEMENT_AR } : null;
+  if (memberError) return failed(memberError.message);
+  if (!member) return null;
+
+  const read = (table: string, columns: string, id: string) => admin.from(table).select(columns).eq("id", id).maybeSingle();
+  const [contract, card] = await Promise.all([
+    contractId ? read("contracts", "firm_id, request_id, client_user_id, lawyer_client_id", contractId) : null,
+    clientId ? read("lawyer_clients", "firm_id, client_user_id", clientId) : null,
+  ]);
+  if (contract?.error || card?.error) return failed((contract?.error ?? card?.error)?.message);
+  const contractRow = contract?.data as unknown as Named | null | undefined;
+  const cardRow = card?.data as unknown as Named | null | undefined;
+  if (contractRow?.request_id && !caseIds.includes(contractRow.request_id)) caseIds.push(contractRow.request_id);
+  const cases = await Promise.all(caseIds.map((id) => read("service_requests", "firm_id, requester_user_id, lawyer_client_id", id)));
+  const caseError = cases.find((c) => c.error)?.error;
+  if (caseError) return failed(caseError.message);
+
+  const refused = { status: 409 as const, error: PRIVATE_STATEMENT_AR };
+  const noFirm = cases.map((c) => c.data as unknown as Named | null).filter((c): c is Named => !!c && !c.firm_id);
+  if (noFirm.some((c) => c.requester_user_id === userId)) return refused;
+  // What is left with no firm is a platform client's case given to him: billed
+  // as before, with that client's own card and contract.
+  const theirs = new Set(noFirm.flatMap((c) => [c.requester_user_id, c.lawyer_client_id]).filter(Boolean));
+  const ofTheirs = (...ids: (string | null | undefined)[]) => ids.some((id) => !!id && theirs.has(id));
+  const contractCase = contractRow?.request_id
+    ? cases[caseIds.indexOf(contractRow.request_id)].data as unknown as Named | null : null;
+  if (contractRow && !contractRow.firm_id && !(contractCase && !contractCase.firm_id)
+      && !ofTheirs(contractRow.client_user_id, contractRow.lawyer_client_id)) return refused;
+  if (cardRow && !cardRow.firm_id && !ofTheirs(clientId, cardRow.client_user_id)) return refused;
+  return null;
 }
