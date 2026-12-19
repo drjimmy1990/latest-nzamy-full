@@ -43,6 +43,16 @@ test("payment result: a seat order names count + seat page (+ the entity notice)
   assert.ok(!review.body.includes(FIRM_BUNDLE_SEAT_SENTENCE_AR));
 });
 
+test("payment result: a seat order whose card was refused, or that was closed, offers «حاول مرة أخرى» for the same count", () => {
+  const order = { id: ORDER.id, kind: "seats", item_id: "library-seats", billing: "yearly", status: "pending", receipt_number: null, seat_count: 3, seat_entity: "firm" };
+  assert.equal(paymentResultView({ outcome: "failed", reason: "declined" }, order).retryHref, "/checkout?item=library-seats&billing=yearly&seats=3");
+  assert.equal(paymentResultView({ outcome: "already_done", reason: "order_cancelled" }, order).retryHref, "/checkout?item=library-seats&billing=yearly&seats=3");
+  // no count on the order: no link to a checkout that would refuse it
+  for (const seat_count of [null, undefined, 0, 1.5]) {
+    assert.equal(paymentResultView({ outcome: "failed" }, { ...order, seat_count }).retryHref, undefined);
+  }
+});
+
 test("wiring: the receipt and the result page read the seat count from the order (service client)", () => {
   const core = readFileSync(new URL("./billingCore.ts", import.meta.url), "utf8");
   assert.equal(core.match(/seat_count:metadata->library_seats->count/g)?.length, 2, "the user's receipt and the staff invoice");
