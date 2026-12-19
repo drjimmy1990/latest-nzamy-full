@@ -26,6 +26,7 @@ import { toolRoleRefusal } from "@/lib/ai/aiToolsConfig";
 import { libraryToolRefusal } from "@/lib/ai/libraryToolRefusal";
 import LibraryToolRefusalNote from "@/components/ai/LibraryToolRefusalNote";
 import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import BriefReviewTab from "./_BriefReviewTab";
 import AILoading from "../loading";
@@ -47,6 +48,9 @@ import {
   FREE_MEMO_METHOD_AR, FREE_MEMO_NONE_AR, FREE_MEMO_SUBMIT_AR, FREE_MEMO_TITLE_AR, FREE_MEMO_USE_PARAM,
   FREE_MEMO_USED_AR, isFreeMemoKind, parseFreeMemoView, type FreeMemoView,
 } from "@/lib/membership/freeMemo";
+
+/** The specialist modes the team writes (no pleading kind, draftKindFromMemo): nothing in points to show. */
+const TEAM_ORDER_MODES: readonly string[] = ["arbitration", "notary", "report", "minutes"];
 
 // Labels shown as badge in wizard header when ?mode= param is present
 // Profile review E-03: the specialist modes are orders the Nezamy team drafts,
@@ -196,7 +200,8 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
   // team order; the role rule is the run path's own (toolRoleRefusal), the
   // consultant lock is the line below.
   const kind = draftKindFromMemo(s.memoType, s.memoSubType);
-  const aiOpen = kind !== null && toolRoleRefusal(AI_TOOLS["legal-drafter"], { userType: user.userType ?? "", practiceKind: null }) === null;
+  const drafterRole = toolRoleRefusal(AI_TOOLS["legal-drafter"], { userType: user.userType ?? "", practiceKind: null }) === null;
+  const aiOpen = kind !== null && drafterRole;
   // Art. 18: a legal consultant does not plead — neither by the AI nor by
   // the team (the service-requests POST refuses it too). l26 (م/١٨): the
   // admin's consultant preview meets the same block (UI only); `kind` is
@@ -347,11 +352,19 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
     </p>
   ) : null;
 
+  // OWN18-04 (owner v10, 19 Dec 2026): the points bar from the first screen. The
+  // cost depends on the pleading kind and a founder credit, so the AI step's own
+  // bar names it; only for an account the drafter may run for, never beside the free memo.
+  const drafterRole = toolRoleRefusal(AI_TOOLS["legal-drafter"], { userType: user.userType ?? "", practiceKind: null }) === null;
+  const headBar = drafterRole && !aiOff && !freeMemoActive && user.practiceKind !== "consultant" && !simulatesConsultant
+    ? <AiPointsBar tool="legal-drafter" showCost="later" /> : null;
+
   // ── Pre-step: route chooser ────────────────────────────────────────────────
   if (preMode === "pre") {
     return (
       <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
         {freeMemoReminder}
+        {headBar}
         <DraftPreStep onStartDraft={() => setPreMode("draft")} initialMode={modeParam} onOpenReview={onOpenReview} />
       </div>
     );
@@ -383,6 +396,9 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
           <p className={`text-[13px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>صياغة جديدة — ٣ خطوات</p>
         </div>
       </div>
+
+      {/* The submit step has its own: the AI step's bar, or a team order with no price in points. */}
+      {s.step !== "submit" && !TEAM_ORDER_MODES.includes(s.memoType) && headBar}
 
       {freeMemoReminder}
 

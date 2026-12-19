@@ -25,8 +25,6 @@
 export const BUSINESS_LETTER_TOOL = "business-letter";
 export const BUSINESS_LETTER_PAGE = "/ai/business-letter";
 export const BUSINESS_LETTER_ROLES = ["corporate", "micro"] as const;
-/** Where a company orders a paper only a licensed lawyer writes. */
-export const BUSINESS_LETTER_SERVICES_HREF = "/dashboard/client/services";
 
 export const BUSINESS_LETTER_TYPES = [
   { id: "letter", label: "خطاب إداري أو تجاري", hint: "إلى عميل أو مورد أو موظف أو جهة إدارية" },

@@ -35,7 +35,8 @@ export default function AiPointsBar({
   recheck?: unknown;
   paidByCredit?: boolean;
   free?: { left: number; total: number } | null;
-  showCost?: boolean;
+  /** "later": the head of a wizard; the exact cost is shown beside its run button. */
+  showCost?: boolean | "later";
   /** An individual tops up from his wallet (the 100 / 250 packs), others from /pricing; the server's quota says so too. */
   individual?: boolean;
   className?: string;
@@ -64,9 +65,17 @@ export default function AiPointsBar({
     };
   }, [tool, query, recheck, attempt]);
 
-  if (answer === "guest" || answer === "loading") return null;
-  const view = pointsBarView(answer, { paidByCredit, free, showCost });
+  if (answer === "guest") return null;
   const box = `flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-[#C8A762]/30 bg-[#C8A762]/[0.06] px-3 py-2 text-[12px] leading-relaxed text-zinc-700 dark:text-zinc-300 ${className}`;
+  // The first read only: a re-read keeps the last answer on screen.
+  if (answer === "loading") {
+    return (
+      <p className={box} role="status" data-testid="ai-points-bar">
+        جارٍ قراءة رصيدك…
+      </p>
+    );
+  }
+  const view = pointsBarView(answer, { paidByCredit, free, showCost });
 
   if (view.state === "failed") {
     return (

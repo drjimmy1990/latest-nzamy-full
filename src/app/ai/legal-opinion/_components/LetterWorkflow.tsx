@@ -21,6 +21,7 @@ import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftChoice, draftText, draftTextList } from "@/lib/payments/topUpDraft";
 import { LEGAL_LETTER_PRICE, LETTER_SUBJECT_MAX } from "@/lib/ai/tools";
 import { AiOpinionPanel, TeamOrderDivider } from "./AiOpinionPanel";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 import { letterRunInput } from "./aiOpinion";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
@@ -318,6 +319,8 @@ export function LetterWorkflow({ isDark, card, onBack, initialType }: LetterWork
             );
           })}
         </div>
+        {/* OWN18-04: step 4 has its own bar with the exact cost (AiOpinionPanel). */}
+        {letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later" className="mt-3" />}
       </div>
 
       {/* Step 1 — نوع الخطاب */}

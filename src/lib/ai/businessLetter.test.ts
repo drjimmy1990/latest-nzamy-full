@@ -112,6 +112,7 @@ test("OWN18-07: the page shows the outline's line and the button to the existing
   assert.match(tool, /BUSINESS_LETTER_LAWYER_BUTTON_AR/);
   assert.match(tool, /invitationHref\("general", run\.runId\)/);
   assert.doesNotMatch(tool, /BUSINESS_LETTER_COURT_REFUSAL_AR/, "no refusal any more");
+  assert.match(tool, /\{!outline && isPracticalOutput\(run\.output\) && <PracticalInvitation/, "one lawyer button on an outline");
   // the request form offers the run only when it has a question: a letter without a subject is its body
   assert.equal(runQuestion({ type: "outline", tone: "رسمي", recipient: null, subject: null, body: "اكتب صحيفة دعوى" }), "اكتب صحيفة دعوى");
   assert.equal(runQuestion({ type: "letter", subject: "تأخر التسليم", body: "نص" }), "تأخر التسليم");

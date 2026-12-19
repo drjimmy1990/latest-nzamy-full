@@ -95,6 +95,16 @@ test("pointsBarView: the four parts, and no price where the run is free", () => 
   const hub = pointsBarView({ charged: true, available: 9, price: 5, short: false }, { showCost: false });
   if (hub.state === "ok") assert.equal(hub.cost, null);
 
+  // the head of a wizard: the cost waits for the run button (a founder credit may pay), the rest is said now
+  const later = pointsBarView({ charged: true, available: 9, price: 500, short: true }, { showCost: "later" });
+  if (later.state === "ok") {
+    assert.equal(later.cost, "تظهر تكلفة العملية بجانب زر التشغيل");
+    assert.equal(later.short, false);
+    assert.equal(later.balance, "رصيد النقاط المتاح: ٩ نقاط");
+  }
+  const laterAdmin = pointsBarView({ charged: false, available: null, price: null, short: false }, { showCost: "later" });
+  if (laterAdmin.state === "ok") assert.equal(laterAdmin.cost, "لا تُخصم نقاط لهذه العملية");
+
   assert.deepEqual(pointsBarView(null, {}), { state: "failed", text: POINTS_BAR_FAILED_AR });
   assert.equal(POINTS_BAR_FAILED_AR, "تعذّر عرض الرصيد");
 });
@@ -111,6 +121,30 @@ test("the route sends the bar's price only when asked, from readRunPrice, and ne
 test("the sixth screen: the legal opinion's automatic path carries the bar, no price on a founder credit", () => {
   const panel = read("../../app/ai/legal-opinion/_components/AiOpinionPanel.tsx");
   assert.match(panel, /<AiPointsBar tool=\{AI_OPINION_TOOL\[kind\]\} paidByCredit=\{useCredit\} recheck=\{run\.phase\} \/>/);
+});
+
+test("the wizards carry the bar at their head too, one bar at a time, only where the tool may run", () => {
+  const draft = read("../../app/ai/draft/page.tsx");
+  assert.match(draft, /<AiPointsBar tool="legal-drafter" showCost="later" \/>/);
+  assert.match(draft, /const drafterRole = toolRoleRefusal\(AI_TOOLS\["legal-drafter"\], \{ userType: user\.userType \?\? "", practiceKind: null \}\) === null/);
+  // the pre-step and the wizard's header; the AI step has its own bar with the exact price
+  assert.match(draft, /\{headBar\}\n\s*<DraftPreStep/);
+  assert.match(draft, /\{s\.step !== "submit" && !TEAM_ORDER_MODES\.includes\(s\.memoType\) && headBar\}/);
+  const opinion = read("../../app/ai/legal-opinion/page.tsx");
+  assert.match(opinion, /tool="legal-opinion-consult"/);
+  assert.match(opinion, /currentStep === "submit" && selectedType === "consult"/);
+  const letter = read("../../app/ai/legal-opinion/_components/LetterWorkflow.tsx");
+  assert.match(letter, /\{letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later"/);
+  // no price for a tool this account may not run yet
+  assert.match(read("../../app/ai/draft/_BriefReviewTab.tsx"), /\{signedIn && access\?\.usable === true && <AiPointsBar tool="brief-check"/);
+  assert.match(read("../../app/ai/contracts/page.tsx"), /showCost=\{s\.contractMode !== "review" && draftReserved === false\}/);
+});
+
+test("the bar says it is reading the balance while it waits, and keeps the last answer on a re-read", () => {
+  const bar = read("../../components/ai/AiPointsBar.tsx");
+  assert.match(bar, /جارٍ قراءة رصيدك…/);
+  assert.match(bar, /if \(answer === "guest"\) return null;/);
+  assert.doesNotMatch(bar, /setAnswer\("loading"\)/, "a re-read never blanks the numbers");
 });
 
 test("the bar component: the server's numbers, a retry on a failed read, a refresh after every answer, wraps at 390px", () => {

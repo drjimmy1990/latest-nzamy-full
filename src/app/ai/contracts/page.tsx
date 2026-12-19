@@ -315,8 +315,8 @@ function AIContractsPageInner() {
       </div>
 
       {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this draft's cost, read again when a run starts or ends.
-          The review's price is not shown before it is live (q296): there, the points only. */}
-      <AiPointsBar tool="contracts-pro" showCost={s.contractMode !== "review"} paidByCredit={useCredit} recheck={`${run.phase}|${reviewRun.phase}`} />
+          The review's price is not shown before it is live (q296), nor the draft's to an account it is reserved from: there, the points only. */}
+      <AiPointsBar tool="contracts-pro" showCost={s.contractMode !== "review" && draftReserved === false} paidByCredit={useCredit} recheck={`${run.phase}|${reviewRun.phase}`} />
 
       {/* Linked-contract banner — item 115: opened from an existing contract's
           «افحص العقد بالذكاء الاصطناعي» link. Stays visible across every step

@@ -84,8 +84,11 @@ export interface PointsBarOptions {
   paidByCredit?: boolean;
   /** The free questions left, as the page read them from /api/v1/ai/free-question. */
   free?: { left: number; total: number } | null;
-  /** False on a page with no single press (the /ai hub). */
-  showCost?: boolean;
+  /**
+   * False on a page with no single press (the /ai hub). "later" at the head of a
+   * wizard, where a founder credit may still pay: the cost is named beside the run button.
+   */
+  showCost?: boolean | "later";
 }
 
 export function pointsBarView(answer: PointsBarAnswer | null, opts: PointsBarOptions): PointsBarView {
@@ -108,7 +111,7 @@ export function pointsBarView(answer: PointsBarAnswer | null, opts: PointsBarOpt
     if (opts.paidByCredit) cost = "تُحتسب من رصيد باقة المؤسس — لا تُخصم نقاط";
     else if (plan && plan.left > 0) cost = "مشمولة ضمن حصتك — ٠ نقطة إضافية";
     else if (free) cost = "مشمولة ضمن أسئلتك المجانية — ٠ نقطة إضافية";
-    else if (answer.price === null) cost = "تظهر تكلفة العملية بجانب زر التشغيل";
+    else if (answer.price === null || opts.showCost === "later") cost = "تظهر تكلفة العملية بجانب زر التشغيل";
     else {
       cost = plan ? `انتهت حصتك؛ تكلفة هذه العملية: ${points(answer.price)} من رصيدك` : `تكلفة هذه العملية: ${points(answer.price)}`;
       short = answer.short;

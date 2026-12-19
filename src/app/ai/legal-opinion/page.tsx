@@ -37,6 +37,7 @@ import { LEGAL_CONSULT_PRICE, LEGAL_OPINION_QUESTION_MAX, LEGAL_OPINION_QUESTION
 import { AiOpinionPanel, TeamOrderDivider } from "./_components/AiOpinionPanel";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftText } from "@/lib/payments/topUpDraft";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 import { consultRunInput } from "./_components/aiOpinion";
 import { ReservedLock, useConsultantReserved } from "@/components/ai/ConsultantReservedGate";
 import { useToolUsable } from "@/hooks/useToolUsable";
@@ -667,6 +668,16 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
           الاستشارة والخطاب يكتبهما الذكاء الاصطناعي فوراً، ومراجعة الفريق لهما طلب منفصل اختياري. بقية المسارات طلبات يعدّها فريق نظامي.
         </p>
       </div>
+
+      {/* OWN18-04: the points bar from the first screen. The AI step has its own with the exact cost
+          (a founder credit may pay), so has the letter; a path the team writes has no price in points. */}
+      {!isLetterMode && !(currentStep === "submit" && selectedType === "consult") && (
+        <AiPointsBar
+          tool="legal-opinion-consult"
+          showCost={selectedType === "" || selectedType === "consult" ? "later" : false}
+          recheck={consultRun.phase}
+        />
+      )}
 
       {/* Progress */}
       {currentStep !== "type" && !isLetterMode && (

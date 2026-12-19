@@ -240,7 +240,7 @@ function AIBriefCheckPage() {
       </div>
 
       {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this review's cost, read again when a run starts or ends. */}
-      {!user.loading && user.isLoggedIn && <AiPointsBar tool="brief-check" recheck={ai.phase} />}
+      {signedIn && access?.usable === true && <AiPointsBar tool="brief-check" recheck={ai.phase} />}
 
       {/* Guests: the page stays readable, the form needs a session. */}
       {user.loading && (

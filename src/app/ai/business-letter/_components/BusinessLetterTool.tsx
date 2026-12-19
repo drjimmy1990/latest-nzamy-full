@@ -200,7 +200,8 @@ function BusinessLetterForm() {
                   {BUSINESS_LETTER_LAWYER_BUTTON_AR}
                 </Link>
               )}
-              {isPracticalOutput(run.output) && <PracticalInvitation tool="business-letter" runId={run.runId} isDark={isDark} />}
+              {/* One button on an outline: the owner's, above. */}
+              {!outline && isPracticalOutput(run.output) && <PracticalInvitation tool="business-letter" runId={run.runId} isDark={isDark} />}
               {run.chargedPoints > 0 && <p className={`text-[11px] ${muted}`}>خُصمت {run.chargedPoints} نقاط</p>}
             </>
           )}
