@@ -1027,7 +1027,8 @@ export async function startRunWith(
     if (guarded) return guarded;
   }
   // Owner Q485: a request to draft a memo or a pleading is refused here, before
-  // the charge and the model; the drafter is offered to whoever may run it.
+  // the charge and the model; the drafter is offered to whoever may run it, a
+  // lawyer to a client (owner v10, 19 Dec 2026).
   // Owner ٢٢: a contract likewise, with «محترف العقود» for whoever may run it.
   if (spec.draftingGuard) {
     const draftingText = String(checked.input[spec.draftingGuard.field] ?? "");
@@ -1040,7 +1041,7 @@ export async function startRunWith(
     }
     if (kind === "pleading") {
       const drafter = getAiTool("legal-drafter");
-      return { status: 422, body: draftingRefusal(drafter !== null && toolRoleRefusal(drafter, actor) === null) };
+      return { status: 422, body: draftingRefusal(drafter !== null && toolRoleRefusal(drafter, actor) === null, actor.userType) };
     }
   }
   if (spec.promptGuard) {

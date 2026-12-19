@@ -81,7 +81,8 @@ const TOP_UP = { label: "شحن النقاط", href: "/pricing" } as const;
 /**
  * draftingRequest.DRAFTER_HREF / CONTRACTS_HREF / CLIENT_CONTRACT_DRAFTING_HREF /
  * CONTRACT_SERVICES_HREF: the only links a drafting refusal may carry (owner ٢٦
- * added drafting through a lawyer for an individual or a business).
+ * added drafting through a lawyer for an individual or a business; owner v10,
+ * 19 Dec 2026, the contact page for a client account the request form is closed to).
  */
 const DRAFTER_HREF = "/ai/draft";
 const CONTRACTS_HREF = "/ai/contracts";
@@ -89,7 +90,7 @@ const CLIENT_CONTRACT_DRAFTING_HREF = "/dashboard/client/requests/new?type=gener
 const CONTRACT_SERVICES_HREF = "/services/contracts";
 /** draftingRequest.SIMPLE_CONTRACT_HREF — owner س٢٦: the simplified drafter first. */
 const SIMPLE_CONTRACT_HREF = "/ai/simple-contract";
-const REFUSAL_LINKS: ReadonlySet<string> = new Set([DRAFTER_HREF, CONTRACTS_HREF, CLIENT_CONTRACT_DRAFTING_HREF, CONTRACT_SERVICES_HREF, SIMPLE_CONTRACT_HREF]);
+const REFUSAL_LINKS: ReadonlySet<string> = new Set([DRAFTER_HREF, CONTRACTS_HREF, CLIENT_CONTRACT_DRAFTING_HREF, CONTRACT_SERVICES_HREF, SIMPLE_CONTRACT_HREF, LOCK_SUPPORT]);
 
 function newKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
