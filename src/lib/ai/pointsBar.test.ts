@@ -108,6 +108,11 @@ test("the route sends the bar's price only when asked, from readRunPrice, and ne
   assert.match(route, /if \(state\.state === "unavailable"\) return NextResponse\.json\(\{ short: false \}, \{ headers: NO_STORE \}\);/);
 });
 
+test("the sixth screen: the legal opinion's automatic path carries the bar, no price on a founder credit", () => {
+  const panel = read("../../app/ai/legal-opinion/_components/AiOpinionPanel.tsx");
+  assert.match(panel, /<AiPointsBar tool=\{AI_OPINION_TOOL\[kind\]\} paidByCredit=\{useCredit\} recheck=\{run\.phase\} \/>/);
+});
+
 test("the bar component: the server's numbers, a retry on a failed read, a refresh after every answer, wraps at 390px", () => {
   const bar = read("../../components/ai/AiPointsBar.tsx");
   assert.match(bar, /\/api\/v1\/ai\/points-standing\?/);
@@ -117,4 +122,6 @@ test("the bar component: the server's numbers, a retry on a failed read, a refre
   assert.match(bar, /flex-wrap/);
   assert.match(bar, /\[tool, query, recheck, attempt\]/);
   assert.doesNotMatch(bar, /available - |price \* |< price/, "nothing computed in the browser");
+  // an ind-ai subscriber (the server sent his quota) tops up from his wallet, like ToolPointsAvailable
+  assert.match(bar, /individual \|\| answer\?\.planAllowance \? PLAN_ALLOWANCE_TOPUP_HREF : "\/pricing"/);
 });

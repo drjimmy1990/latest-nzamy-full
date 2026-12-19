@@ -36,7 +36,7 @@ export default function AiPointsBar({
   paidByCredit?: boolean;
   free?: { left: number; total: number } | null;
   showCost?: boolean;
-  /** An individual tops up from his wallet (the 100 / 250 packs), others from /pricing. */
+  /** An individual tops up from his wallet (the 100 / 250 packs), others from /pricing; the server's quota says so too. */
   individual?: boolean;
   className?: string;
 }) {
@@ -97,7 +97,7 @@ export default function AiPointsBar({
       )}
       {view.topup && (
         <Link
-          href={individual ? PLAN_ALLOWANCE_TOPUP_HREF : "/pricing"}
+          href={individual || answer?.planAllowance ? PLAN_ALLOWANCE_TOPUP_HREF : "/pricing"}
           className="ms-auto rounded-lg bg-[#0B3D2E] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#0B3D2E]/90"
         >
           شحن النقاط
