@@ -2,7 +2,7 @@
  * Owner v10 (19 Dec 2026, A 6.2 / live note 3): the «مقدمو الخدمات» tab of
  * /pricing names the library passes an independent legal consultant may buy,
  * at the price book's prices, and says who may buy them. Nobody else on that
- * tab is offered them: a notary, arbitrator or tracker account (`provider`) is
+ * tab is offered them: a notary, arbitrator or government agent (`provider`) is
  * refused at checkout, so he never sees the card.
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/pricing/consultantLibraryCard.test.ts
@@ -58,7 +58,7 @@ test("what the card says about the buyer is what the sale decides", () => {
   assert.equal(libraryPurchaseEligibility("provider").eligible, false);
   const card = readFileSync(new URL("../../components/pricing/ConsultantLibraryCard.tsx", import.meta.url), "utf8");
   assert.match(card, /المستشار القانوني المستقل \(م\/١٨\)/);
-  assert.match(card, /ولا تُباع لحسابات الموثّق والمحكّم والمعقّب/);
+  assert.match(card, /ولا تُباع لحسابات الموثّق والمحكّم والمراجع الحكومي/);
   for (const lang of ["ar", "en"] as const) {
     for (const r of consultantLibraryPasses(null, lang)) assert.ok(!card.includes(r.price), `${r.price} is typed on the card`);
   }

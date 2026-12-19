@@ -10,7 +10,7 @@
  *     or price is typed here.
  *   - Who sees it (consultantLibraryView): a guest, with links to the
  *     consultant's sign-up; an admin or an account with no type yet, the
- *     prices alone; a `provider` account (notary, arbitrator, tracker) never —
+ *     prices alone; a `provider` account (notary, arbitrator, government agent) never —
  *     the library's checkout refuses it (libraryPurchaseEligibility.ts).
  *     A signed-in consultant is a lawyer account: he is on «محامون», where
  *     the library section already sells him the passes.

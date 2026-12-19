@@ -64,8 +64,8 @@ function Passes({ isAr, signUp }: { isAr: boolean; signUp: boolean }) {
         <p role="note" className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-xs font-semibold leading-relaxed text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
           <Info size={16} weight="fill" className="mt-0.5 shrink-0" aria-hidden />
           {isAr
-            ? "يشتريها هنا المستشار القانوني المستقل (م/١٨) بحساب مستشار. ولا تُباع لحسابات الموثّق والمحكّم والمعقّب."
-            : "On this tab they are for the independent legal consultant (Art. 18), with a consultant account. They are not sold to notary, arbitrator or tracker accounts."}
+            ? "يشتريها هنا المستشار القانوني المستقل (م/١٨) بحساب مستشار. ولا تُباع لحسابات الموثّق والمحكّم والمراجع الحكومي."
+            : "On this tab they are for the independent legal consultant (Art. 18), with a consultant account. They are not sold to notary, arbitrator or government agent accounts."}
         </p>
       </div>
     </section>
