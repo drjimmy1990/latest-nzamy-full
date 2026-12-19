@@ -42,9 +42,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       syncTier: async (userId, tier) => { await admin.auth.admin.updateUserById(userId, { user_metadata: { tier } }); },
       notify: async userId => recordNotification({ userId, title: REFUND_NOTICE_AR.title, body: REFUND_NOTICE_AR.body, href: "/dashboard/billing" }),
     }, id, gate.userId, (body as { confirm: boolean }).confirm, {
-      // l7 decision 10: an ineligible founder refund needs a typed, audited reason.
+      // l7 decision 10: an ineligible refund is logged as an exception. Owner v10
+      // (19 Dec 2026): every refund, the one-click waiting one included, needs a
+      // typed, audited reason («overrideReason»: a page opened before that).
       enforceEligibility: true,
-      overrideReason: (body as { overrideReason?: unknown }).overrideReason,
+      reason: (body as { reason?: unknown; overrideReason?: unknown }).reason ?? (body as { overrideReason?: unknown }).overrideReason,
       // l21 (owner file 01 §2–§3): partner_ops refunds are monitored — a typed
       // reason, audited before money moves; the super admins are notified.
       ...(notifiesSuperAdmins(gate.role)

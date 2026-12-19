@@ -22,6 +22,8 @@ import {
 import { normalizeCommercialRegister, isValidCommercialRegister } from "@/lib/services/clientIdentityRules";
 import { checkSaudiPhone, checkOptionalEmail, phoneAllowsUnified } from "@/lib/services/contactFieldRules";
 import { getLawyerClients, createLawyerClient, type LawyerClient } from "@/lib/services/lawyerClientsService";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
+import { cardInSpace, type WorkSpace } from "@/lib/nav/workSpace";
 import {
   clientOptionValue, clientOptionLabel, parseClientOptionValue, orderPickable, ensureClientCard,
 } from "@/lib/services/clientPickOptions";
@@ -101,6 +103,8 @@ function ErrorBanner({ isDark, error }: { isDark: boolean; error: string | null 
 
 interface PartyFormProps {
   contractId: string;
+  /** The contract's own space (its firm, or the member's): the cards offered, and the one it files. */
+  space: WorkSpace;
   isDark: boolean;
   onClose: () => void;
   initial?: ContractParty;
@@ -128,8 +132,9 @@ interface PaymentFormProps {
 
 // ─── PartyFormModal ──────────────────────────────────────────────────────────
 
-export function PartyFormModal({ contractId, isDark, onClose, initial, onSaved, parties }: PartyFormProps) {
+export function PartyFormModal({ contractId, space, isDark, onClose, initial, onSaved, parties }: PartyFormProps) {
   const isEdit = !!initial;
+  const { twoSpaces, spaceScope } = useWorkSpace(space);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -141,7 +146,8 @@ export function PartyFormModal({ contractId, isDark, onClose, initial, onSaved, 
   const [contactPhone, setContactPhone] = useState(initial?.contactPhone ?? "");
   const [contactEmail, setContactEmail] = useState(initial?.contactEmail ?? "");
 
-  const [clientCards, setClientCards] = useState<LawyerClient[]>([]);
+  const [allClients, setClientCards] = useState<LawyerClient[]>([]);
+  const clientCards = allClients.filter((c) => cardInSpace(c, space, twoSpaces));
   const [clientsLoading, setClientsLoading] = useState(true);
   const [clientsUnreadable, setClientsUnreadable] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState(initial?.lawyerClientId ?? "");
@@ -171,7 +177,7 @@ export function PartyFormModal({ contractId, isDark, onClose, initial, onSaved, 
     if (row.source === "profile") {
       setPickBusy(true);
       try {
-        picked = await ensureClientCard(row, (input) => createLawyerClient(input));
+        picked = await ensureClientCard(row, (input) => createLawyerClient({ ...input, ...spaceScope }));
         setClientCards((prev) => prev.map((c) => (c.source === "profile" && c.id === row.id ? picked : c)));
       } catch (err) {
         setPickError(err instanceof Error && err.message ? err.message : "تعذّر إنشاء بطاقة لهذا الموكّل.");

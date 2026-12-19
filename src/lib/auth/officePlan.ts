@@ -127,6 +127,26 @@ export function officePlanRefusalBody(feature?: OfficeFeature | null, audience: 
   };
 }
 
+/**
+ * Owner v10 (19 Dec 2026), R30 Q17: «تتبع باقته الشخصية». A firm's member whose
+ * account is open through the firm's plan, writing in a space that plan does not
+ * reach: his personal one, or the firm's when only his own plan runs. Says what
+ * closes it and the ways out (assertOfficePlan.ts, officeScopeRefusal).
+ */
+export function officeScopeMessageAr(feature: OfficeFeature, space: "personal" | "firm", userType?: string | null): string {
+  const name = feature === "finance" ? "الحسابات المالية" : FEATURE_AR[feature];
+  if (space === "firm") {
+    return `${name} في لوحة المكتب متاحة في ${FIRM_PLANS_AR}، ومكتبك غير مشترك فيها الآن. راجع إدارة مكتبك.`;
+  }
+  return userType === "lawyer"
+    ? `${name} في مساحتك الشخصية متاحة في باقة «${OFFICE_PLAN_NAME_AR}» باشتراكك أنت، وباقة مكتبك لا تشملها. أضِف ما تريده من لوحة المكتب ليُحفظ ضمن أعماله، أو اشترك في الباقة.`
+    : `${name} في مساحتك الشخصية لا تشملها باقة مكتبك. أضِف ما تريده من لوحة المكتب ليُحفظ ضمن أعماله.`;
+}
+
+export function officeScopeRefusalBody(feature: OfficeFeature, space: "personal" | "firm", userType?: string | null) {
+  return { ...officePlanRefusalBody(feature), error: officeScopeMessageAr(feature, space, userType) };
+}
+
 /** A failed check that is not a refusal: the account was not read. */
 export const OFFICE_PLAN_UNAVAILABLE_AR = "تعذّر التحقق من باقتك الآن، حاول مرة أخرى بعد قليل.";
 

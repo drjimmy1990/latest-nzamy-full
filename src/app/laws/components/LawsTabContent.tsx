@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -24,7 +24,7 @@ import { OfficialMetaLockedRow } from "./OfficialMetaLockedRow";
 import { ResultsSkeleton } from "./ResultsSkeleton";
 import { ClampedSummary } from "./ClampedSummary";
 import { lawCardSummaryText } from "./summaryClamp";
-import { CARD_SUB_NAMES_SHOWN, cardSubLegislationNames, lawCardDates, mergedFileBadge, subLegislationCountLabel, subNameFormOf, unnamedSubLegislationCount } from "../catalogueCardLabels";
+import { CARD_SUB_NAMES_SHOWN, cardSubLegislationNames, lawCardDates, mergedFileBadge, subLegislationCountLabel, subLegislationDocument, subNameFormOf, unnamedSubLegislationCount } from "../catalogueCardLabels";
 import { withSearchQuery } from "@/lib/search/multiColorSearch";
 import { mergedReaderHref } from "@/lib/library/mergedSearch";
 import { apiSlug } from "@/utils/apiSlug";
@@ -55,9 +55,10 @@ function lawCategoryLabel(id: string): { label: string; labelEn: string } | null
  * File 03 L3 (batch l12): the sub-legislation names under a /laws card —
  * two names, then «إظهار المزيد» opens the rest in place; the documents the
  * API counted but did not name stay a «+N تشريعات فرعية» line. The button
- * never opens the card (it sits inside the card's click target).
+ * never opens the card (it sits inside the card's click target). Owner v10
+ * (R29 Q5, 19 Dec 2026): a name `documentOf` knows as a file of its own opens it.
  */
-function SubLegislationNames({ names, prefix, unnamed, isDark }: { names: string[]; prefix: string; unnamed: number; isDark: boolean }) {
+function SubLegislationNames({ names, prefix, unnamed, documentOf, isDark }: { names: string[]; prefix: string; unnamed: number; documentOf: (name: string) => { slug: string } | null; isDark: boolean }) {
   const [open, setOpen] = useState(false);
   const hidden = Math.max(0, names.length - CARD_SUB_NAMES_SHOWN);
   const shown = open ? names : names.slice(0, CARD_SUB_NAMES_SHOWN);
@@ -70,7 +71,26 @@ function SubLegislationNames({ names, prefix, unnamed, isDark }: { names: string
           className={`text-[11px] font-semibold leading-snug ${open ? "" : "line-clamp-2"} ${isDark ? "text-gray-400" : "text-gray-500"}`}
           data-testid="law-card-merged-includes"
         >
-          {prefix} {shown.join(" • ")}
+          {prefix}{" "}
+          {shown.map((name, i) => {
+            const doc = documentOf(name);
+            return (
+              <Fragment key={name}>
+                {i > 0 && " • "}
+                {doc ? (
+                  <Link
+                    href={`/laws/${apiSlug(doc.slug)}`}
+                    onClick={stop}
+                    onKeyDown={stop}
+                    data-testid="law-card-separate-document"
+                    className={`underline underline-offset-2 ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}
+                  >
+                    {name}
+                  </Link>
+                ) : name}
+              </Fragment>
+            );
+          })}
         </p>
       )}
       {(moreLabel || hidden > 0) && (
@@ -489,6 +509,7 @@ export function LawsTabContent({
                       names={subNames}
                       prefix={mergedLabel && (sys.mergedNames ?? []).length > 0 ? "يشتمل على:" : "التشريعات الفرعية:"}
                       unnamed={unnamedSubs}
+                      documentOf={(name) => subLegislationDocument(sys.title, name, sys.separateDocuments)}
                       isDark={isDark}
                     />
                   ) : (

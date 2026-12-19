@@ -73,6 +73,10 @@ test("owner v9 (OWN16-06, ح٢٢): no verification screen prints a field count a
   }
 });
 
+test("the verification queue prints only figures counted from its requests", () => {
+  assert.equal(/weeklyData|طلبات أسبوعية|معدل الموافقة|٧٨\.٤|مدعوم بتقييم AI/.test(page("admin/provider-verification")), false);
+});
+
 test("the firm roles page no longer prints the literal member counts", () => {
   assert.ok(!/\{role\.memberCount\} \{role\.memberCount > 1/.test(page("firm/team/roles")));
 });

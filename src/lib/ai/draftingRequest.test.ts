@@ -25,6 +25,8 @@ import {
   foldArabic,
   isDraftingRequest,
 } from "./draftingRequest.ts";
+import { invitationFor } from "./lawyerInvitation.ts";
+import { ROUTE_ACCESS, isSharedClientIntakePath } from "../auth/routeAccess.ts";
 
 const REQUESTS = [
   "اكتب لي مذكرة",
@@ -97,6 +99,23 @@ test("the refusal: the drafter link only for a caller who may use it", () => {
   assert.match(lawyer.error, /الصائغ القانوني/);
   assert.deepEqual(lawyer.action, { label: "افتح الصائغ القانوني", href: DRAFTER_HREF });
   assert.equal(DRAFTER_HREF, "/ai/draft");
+});
+
+test("owner v10 (19 Dec 2026): a client is offered a lawyer, where his account can ask for one", () => {
+  for (const t of ["individual", "corporate", "micro"]) {
+    const r = draftingRefusal(false, t);
+    assert.deepEqual(r.action, { label: "اطلبها من محامٍ", href: "/dashboard/client/requests/new?type=general" }, t);
+    assert.ok(isSharedClientIntakePath(r.action!.href) && ROUTE_ACCESS.find((x) => r.action!.href.startsWith(x.prefix))!.allowedTypes.includes(t as never), `${t} may open the form`);
+    assert.ok(r.error.startsWith(DRAFTING_REFUSAL_TEXT) && /محامٍ/.test(r.error), t);
+  }
+  // The request form is closed to these accounts (routeAccess): the contact page, as the practical invitation does.
+  for (const t of ["government", "ngo", "provider"]) {
+    const r = draftingRefusal(false, t);
+    assert.deepEqual(r.action, { label: "تواصل معنا", href: "/contact" }, t);
+    assert.equal(r.action!.href, invitationFor({ userType: t }).href);
+  }
+  // A lawyer-side caller who may not run the drafter (a consultant) is not sent to a client's form.
+  for (const t of ["lawyer", "firm", "admin", null]) assert.equal("action" in draftingRefusal(false, t), false, String(t));
 });
 
 // ── owner ١٣ / ٢٢ (17 Nov 2026): contract writing is refused, contract review is not ──

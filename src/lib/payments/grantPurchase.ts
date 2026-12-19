@@ -16,7 +16,14 @@
  *             user_metadata.tier is stamped.
  *             The window (planWindow, ./fulfillDecision.ts): one month or one
  *             year from now; on the SAME rank it starts at the end of the
- *             running row, so the remaining days carry over. Lapsed rows (period
+ *             running row, so the remaining days carry over — except a firm's
+ *             bundle bought on its own plain plan (owner v10, 19 Dec 2026, R30
+ *             Q10): the checkout took that plan's unused days off the price
+ *             (metadata.proration, same_plan), so the bundle and its named
+ *             seat start today and replace it. Should the firm hold another
+ *             period of the plan by then, which the order did not credit,
+ *             nothing is granted and the order waits for a refund review: a
+ *             day is never given and credited both. Lapsed rows (period
  *             ended, status still 'active') never block. planGrantDecision
  *             guards the rest: a higher-ranked running plan (or an open-ended
  *             one of the same rank) is never replaced — the result is
@@ -90,10 +97,11 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { planGrantDecision, type ActivePlanRow, type TierRankTable } from "../entitlementGrantRules.ts";
+import { planGrantDecision, tierRank, type ActivePlanRow, type TierRankTable } from "../entitlementGrantRules.ts";
 import type { LibraryGrantSource, LibraryPlanRef } from "../libraryAccess.ts";
 import { grantedPlanId, resolveItem, type Billing, type PayableItem } from "./catalog.ts";
 import { addMonthsUtc, isMissingPaymentsObject, planWindow } from "./fulfillDecision.ts";
+import { creditStillStands, samePlanCreditedIds, type HeldPlanRow } from "./upgradeProration.ts";
 import { readLibraryPlanPoints } from "../points/pointsSettings.ts";
 import { grantedTopupPoints } from "./topupBonus.ts";
 import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
@@ -140,6 +148,8 @@ export type GrantPurchaseResult =
       refundReason?: RefundReason;
       /** l7 (decision 1): a membership paid by a lawyer whose licence is still being checked — the seat waits. */
       founderPending?: boolean;
+      /** 19 Dec 2026: nothing granted because the credit in the price no longer stands — not because a better plan runs. */
+      creditChanged?: true;
       /** Release 30 (review L3): a founder plan's year end as granted (it may start after a running plan); absent when unread. */
       planEndsAt?: string;
     }
@@ -318,29 +328,51 @@ async function grantPlan(
   if (!done) {
     const { data: activeRows, error: activeErr } = await admin
       .from("subscriptions")
-      .select("id, tier, status, current_period_end")
+      // the plans' own orders are only needed to check a credit again (below)
+      .select(order.metadata?.proration ? "id, tier, status, current_period_end, metadata" : "id, tier, status, current_period_end")
       .eq("user_id", order.user_id)
       .eq("status", "active");
     // Fail closed: what the user holds must be known before anything is cancelled.
     if (activeErr) return failure("active subscriptions read", activeErr);
 
+    // owner v10: the plain plan this bundle's checkout credited is replaced today
+    const credited = samePlanCreditedIds(order.metadata);
     const window = planWindow({
       now,
       billing: order.billing,
       tier,
-      activeRows: (activeRows as ActivePlanRow[] | null) ?? [],
+      // through unknown: the client's types cannot read a select chosen at run time
+      activeRows: (activeRows as unknown as ActivePlanRow[] | null) ?? [],
       ranks: deps.ranks,
+      creditedIds: credited,
     });
     if (!window) return { ok: false, error: `plan order with billing ${order.billing}` };
+    const notCredited = window.running.filter((row) => !(row.id && credited.has(row.id)));
+    if (credited.size > 0 && notCredited.some((row) => tierRank(row.tier, deps.ranks) === tierRank(tier, deps.ranks))) {
+      console.warn("[payments] a bundle credited a plan that was renewed or replaced since; nothing granted:", order.id);
+      return { ok: true, alreadyEntitled: true, creditChanged: true };
+    }
 
     // Only the rows still running are protected; a lapsed row is cancelled below.
     const decision = planGrantDecision({
-      activeRows: window.running,
+      activeRows: notCredited,
       tier,
       newPeriodEnd: window.end,
       ranks: deps.ranks,
     });
     if (decision.keepExisting) return { ok: true, alreadyEntitled: true };
+
+    // 19 Dec 2026: the price took days off other orders up to an hour ago — they are read once more.
+    // An order that carries no credit makes no such read.
+    if (order.metadata?.proration) {
+      const lower = window.running.filter((row) => tierRank(row.tier, deps.ranks) < tierRank(tier, deps.ranks));
+      const stands = await creditStillStands(admin, order, lower as HeldPlanRow[]);
+      if (stands === null) return { ok: false, error: "credited orders read: failed" };
+      if (!stands) {
+        console.warn("[payments] an order's credit no longer stands (a credited order is not paid, or a plan was paid for since); nothing granted:", order.id);
+        return { ok: true, alreadyEntitled: true, creditChanged: true };
+      }
+    }
 
     // ONE transaction (grant_plan_subscription, 20261025_10): under a per-user
     // lock it re-checks that the running rows are still the ones this window

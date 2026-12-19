@@ -29,25 +29,31 @@ test("marketLinkableCases: on the free side only a market case assigned to him",
     { id: "own", assignedTo: "me", requesterUserId: "me" },
     { id: "other", assignedTo: "someone", requesterUserId: "client" },
     { id: "bare" },
+    { id: "office", assignedTo: "me", requesterUserId: "me", firmId: "f" },
   ];
   assert.deepEqual(marketLinkableCases(cases, "me", true).map((c) => c.id), ["m"]);
-  assert.deepEqual(marketLinkableCases(cases, "me", false).map((c) => c.id), ["m", "own", "other", "bare"]);
+  assert.deepEqual(marketLinkableCases(cases, "me", false).map((c) => c.id), ["m", "own", "other", "bare", "office"]);
+  // R30 Q17: a member whose personal space alone is closed keeps the office's cases
+  assert.deepEqual(marketLinkableCases(cases, "me", true, true).map((c) => c.id), ["m", "office"]);
   assert.deepEqual(marketLinkableCases(cases, undefined, true), []);
 });
 
 test("AddHearingModal narrows itself on the free side", () => {
   const src = read("app/dashboard/lawyer/_components/AddHearingModal.tsx");
-  assert.match(src, /const officeLimited = officeGate\.locked \|\| officeGate\.pending;/);
+  assert.match(src, /const freeSide = officeGate\.locked \|\| officeGate\.pending;/);
+  // R30 Q17: the plan of the space the hearing is filed in; a case he picks decides for itself
+  assert.match(src, /const spaceClosed = !caseRequestId && spaceLock\.state !== "open";/);
+  assert.match(src, /const officeLimited = freeSide \|\| \(spaceClosed && !linkedCaseId\);/);
   assert.match(src, /const showAssignee = !officeLimited && /);
   assert.match(src, /const wantsPrepTask = prepTask && !officeLimited;/);
-  assert.match(src, /marketLinkableCases\(cases \?\? \[\], user\.userId, officeLimited\)/);
+  assert.match(src, /marketLinkableCases\(cases \?\? \[\], user\.userId, freeSide \|\| spaceClosed, !freeSide\)/);
   assert.match(src, /\{!linkedCaseId && !officeLimited && \(/);
   assert.match(src, /assignedTo: r\.assignedTo \?\? null,/);
 });
 
 test("tasks: no colleague picker while the gate says free side or is loading", () => {
   assert.match(read("app/dashboard/lawyer/_components/AddTaskModal.tsx"), /const freeSide = officeGate\.locked \|\| officeGate\.pending;/);
-  assert.match(read("app/dashboard/lawyer/tasks/page.tsx"), /assigneeOptions=\{officeGate\.locked \|\| officeGate\.pending \? null : assigneeOptions\}/);
+  assert.match(read("app/dashboard/lawyer/tasks/page.tsx"), /assigneeOptions=\{officeGate\.locked \|\| officeGate\.pending \? null\s*: task\.inFirm === false && !task\.caseId \? assigneeOptions\?\.filter\(o => o\.isSelf\) \?\? null : assigneeOptions\}/);
 });
 
 test("the case page locks the deadline add, the task quick add and time/expenses", () => {

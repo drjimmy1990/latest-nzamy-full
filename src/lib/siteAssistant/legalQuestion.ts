@@ -96,7 +96,7 @@ export function canSendAsLegal(intent: unknown, free: FreeStatus | null, message
 export function floatingRefusalText(code: string | null | undefined): string | null {
   if (code === "free_questions_none") return FREE_QUESTION_COPY.floatingNone;
   if (code === "no_sources" || code === "ungrounded") return LEGAL_COPY.noSources;
-  if (code === "tool_failed" || code === "timeout" || code === "unavailable") return LEGAL_COPY.notCounted;
+  if (code === "tool_failed" || code === "output_truncated" || code === "timeout" || code === "unavailable") return LEGAL_COPY.notCounted;
   return null;
 }
 

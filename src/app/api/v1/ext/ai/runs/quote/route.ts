@@ -4,21 +4,22 @@ import { staffAwareUserTypeOf } from "@/lib/access-control";
 import { practiceKindFromRead } from "@/lib/auth/courtPracticeDecision";
 import { getAiTool } from "@/lib/ai/tools";
 import { resolveToolRuntime, toolAvailability, toolNeedsLicence, toolRoleRefusal } from "@/lib/ai/aiToolsConfig";
-import { readAiToolsSetting } from "@/lib/ai/runCore";
+import { readAiToolsSetting, readRunPrice } from "@/lib/ai/runCore";
 import { sayeghV2StaffRefusedWith } from "@/lib/ai/sayeghV2Platform";
 import { pointsShort } from "@/lib/ai/pointsStanding";
 import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
-import { licenceRefusalBody, verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
-import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
+import { aiToolLicence } from "@/lib/auth/aiToolLicence";
+import { licenceRefusalBody } from "@/lib/auth/verifiedProvider";
 import { parseExtRunRequest } from "@/lib/ext/extRuns";
 import { extError, extJson, requireExtCaller } from "../../../_extAuth";
 
 /**
  * POST /api/v1/ext/ai/runs/quote — the price and the balance BEFORE any charge.
  *
- * Read-only: it never calls ai_start_run, never reserves, never writes. The price is the
- * registry's own (spec.price over the validated input, the turn counted from this user's own
- * runs of the conversation), so nothing here knows a number. It refuses what the run would
+ * Read-only: it never calls ai_start_run, never reserves, never writes. The price is read by
+ * readRunPrice (runCore), as the run reads it: the registry's price over the admin's own
+ * settings, the turn counted from this user's own runs of the conversation. Sent back as the
+ * run's `expected_price`, it is the price charged or nothing is (19 Dec 2026). It refuses what the run would
  * refuse first (role, Art. 18, licence, tool off, bad input), so a quote that says "can afford" is
  * not followed by a refusal the lawyer could have been told about.
  * Not answered: daily_remaining is null (the day's count lives in ai_start_run); the run's
@@ -55,7 +56,7 @@ export async function POST(request: NextRequest) {
     // Owner س٢١٤ (l16): the run refuses a drafting tool before the verified licence (runCore,
     // right after the role); the quote says the same instead of quoting a price (review 2026-12-12).
     if (!isAdmin && toolNeedsLicence(spec)) {
-      const licence = verifiedProviderDecision(await readVerifiedProviderFacts(admin, caller.userId, userType));
+      const licence = await aiToolLicence(admin, caller.userId, userType);
       if (!licence.ok) {
         if (licence.status !== 403) return extError(503, "unavailable", licence.error, rid);
         const refusal = licenceRefusalBody(userType);
@@ -85,7 +86,8 @@ export async function POST(request: NextRequest) {
       if (prior.error) return extError(503, "unavailable", "تعذّر حساب السعر الآن — حاول بعد قليل.", rid);
       turn = prior.data?.length ?? 0;
     }
-    const price = isAdmin ? 0 : spec.price(checked.input, { pages: null, turn });
+    const price = isAdmin ? 0 : await readRunPrice(admin, spec, checked.input, { pages: null, turn });
+    if (price === "error") return extError(503, "unavailable", "تعذّر حساب السعر الآن — حاول بعد قليل.", rid);
 
     const setting = await admin.from("platform_settings").select("value").eq("key", "points_enforcement").maybeSingle();
     const enforced = !setting.error && setting.data?.value === true;

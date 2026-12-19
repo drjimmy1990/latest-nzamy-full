@@ -1,9 +1,10 @@
 import { NextResponse, NextRequest } from "next/server";
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
-import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
+import { dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
+import { firmForRecord } from "@/lib/auth/firmRecordScope";
 import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import {
@@ -13,11 +14,12 @@ import {
 } from "@/lib/services/hearingVocabulary";
 import { recordNotification } from "@/lib/notify";
 import {
-  HEARINGS_SELECT, hearingCaseInfosFor, hearingNamesFor, parseHearingAssignee, readCallerHearingFirmId, resolveOwnCase, toDto, type HearingRow,
+  HEARINGS_SELECT, hearingCaseInfosFor, hearingNamesFor, parseHearingAssignee, resolveOwnCase, toDto, type HearingRow,
 } from "./_shared";
 import { validateHearingDuration } from "@/lib/services/item59Labels";
 import { DEADLINE_HEARING_KIND, hearingDurationMinutes, hearingStartMs } from "@/lib/services/scheduleClash";
 import { hearingOverlapRefusal } from "@/app/api/v1/lawyer/consultations/_scheduleGuard";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/hearings — Phase 1 (خطة_البناء_الكاملة §5).
@@ -152,11 +154,11 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       type, date, time, caseName, caseRequestId, urgency, location, notes, title, durationMinutes, confirmOverlap,
-      assigneeUserId,
+      assigneeUserId, entityScope,
     } = body as {
       type?: string; date?: string; time?: string; caseName?: string;
       caseRequestId?: string; urgency?: string; location?: string; notes?: string; title?: string;
-      durationMinutes?: unknown; confirmOverlap?: unknown; assigneeUserId?: unknown;
+      durationMinutes?: unknown; confirmOverlap?: unknown; assigneeUserId?: unknown; entityScope?: unknown;
     };
     // L20-06 (owner ٢٤٩): on the free side, only a hearing of a market case
     // assigned to him, kept to himself (no colleague: the team is paid). A
@@ -211,14 +213,17 @@ export async function POST(request: NextRequest) {
     // A-39: a hearing on a case carries the CASE's firm, and only while the
     // caller is an active member of it (resolveCaseRowFirmId — the rule case
     // stages and deadlines follow); otherwise it is the owner's own row (null).
-    // A hearing with no case keeps the caller's own firm. On a case, a failed
-    // membership read refuses the write (500); no firm is guessed.
+    // A hearing with no case is filed in the space the screen names, and one
+    // that names none is the lawyer's own (owner v10, 19 Dec 2026, R30 Q17). On
+    // a case, a failed membership read refuses the write (500); no firm is guessed.
     let firmId: string | null;
-    let workFirmId: string | null | undefined;
+    let workFirmId: string | null;
     if (typeof caseRequestId === "string" && caseRequestId.trim()) {
       const linked = await resolveOwnCase(supabase, user.id, caseRequestId.trim());
       if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
       linkedCaseId = linked.id;
+      const readOnly = await refuseConsultationWrite(supabase, user.id, linkedCaseId);
+      if (readOnly) return readOnly;
       workFirmId = linked.firmId;
       metadata.caseName = linked.title;
       const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
@@ -226,12 +231,15 @@ export async function POST(request: NextRequest) {
       firmId = rowFirm.firmId;
     } else {
       if (caseName && caseName.trim()) metadata.caseName = caseName.trim();
-      // Solo lawyer → no firm row → firm_id stays null, exactly what
-      // can_access_case_row's owner arm is for.
-      firmId = await readCallerHearingFirmId(supabase, user.id);
+      const scope = await firmForRecord(supabase, user.id, { requestedScope: entityScope, userType: auth.userType });
+      if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
+      firmId = scope.firmId;
+      workFirmId = firmId;
     }
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "hearings", firmId, linkedCaseId);
+    if (closed) return closed;
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» adds none of these rows
-    // to a case of his firm, nor one on no case (it is the firm's row).
+    // to a case of his firm, nor one of the firm's on no case.
     const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, workFirmId);
     if (firmRoleRefusal) return firmRoleRefusal;
 
@@ -262,7 +270,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error || !data) {
-      return dbErrorJson("lawyer/hearings POST", error);
+      return dbWriteErrorJson("lawyer/hearings POST", error);
     }
 
     // Never blocks the response and never fails the create — see recordActivity's own contract.

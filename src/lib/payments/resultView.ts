@@ -28,7 +28,7 @@ import { founderPlanStatusAr } from "../membership/founderCampaigns.ts";
 import { FOUNDER_BENEFITS } from "../pricing/founderCard.ts";
 import { gatewayErrorAr } from "./gatewayErrorAr.ts";
 import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
-import { librarySeatsPaidNoticeAr, withBundleSeatSentence } from "../pricing/librarySeats.ts";
+import { LIBRARY_SEAT_ITEM_ID, isFirmBundle, librarySeatsCheckoutHref, librarySeatsPaidNoticeAr, withBundleSeatSentence } from "../pricing/librarySeats.ts";
 
 export interface ResultOrder {
   id: string;
@@ -42,6 +42,8 @@ export interface ResultOrder {
   /** Release 30: an extra-seat order's count and entity kind (metadata.library_seats), when read. */
   seat_count?: number | null;
   seat_entity?: string | null;
+  /** 19 Dec 2026: set when the order took a credit off a lower plan (metadata.proration), when read. */
+  credited_key?: string | null;
 }
 
 export interface ResultInput {
@@ -92,7 +94,12 @@ function noticeKind(kind: string): "plan" | "library" | "topup" | "membership" {
 }
 
 /** /checkout for the order's own item and billing — only while that item is still sold so. */
-export function retryHrefFor(order: Pick<ResultOrder, "item_id" | "billing">): string | undefined {
+export function retryHrefFor(order: Pick<ResultOrder, "item_id" | "billing" | "seat_count">): string | undefined {
+  // extra library seats have no listed price (the server prices the count), so sellableItem() never knows them
+  if (order.item_id === LIBRARY_SEAT_ITEM_ID) {
+    const count = order.seat_count;
+    return typeof count === "number" && Number.isSafeInteger(count) && count > 0 ? librarySeatsCheckoutHref(count) : undefined;
+  }
   const sold = sellableItem(order.item_id);
   if (!sold || !Object.hasOwn(sold.prices, order.billing)) return undefined;
   return `/checkout?item=${encodeURIComponent(order.item_id)}&billing=${encodeURIComponent(order.billing)}`;
@@ -135,6 +142,8 @@ export function paymentResultView(result: ResultInput, order: ResultOrder): Resu
         alreadyEntitled,
         lawsOfferClaimed: alreadyEntitled && order.item_id === LAWS_OFFER_ITEM_ID,
         founderStatusAr: founderPlanStatusAr(order.item_id),
+        firmBundle: isFirmBundle(order.item_id),
+        creditedPlan: !!order.credited_key,
       }),
       order.item_id,
       alreadyEntitled,

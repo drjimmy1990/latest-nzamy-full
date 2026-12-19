@@ -52,7 +52,7 @@ export function useIndividualTopup(): IndividualTopupView {
     let live = true;
     createClient()
       .from("subscriptions")
-      .select("plan_id, status, current_period_end, billing_cycle")
+      .select("plan_id, status, current_period_start, current_period_end, billing_cycle")
       .eq("user_id", userId)
       .eq("status", "active")
       .eq("plan_id", "ind-ai")

@@ -266,6 +266,7 @@ function Shell({
                 isDark={isDark}
                 onOpenCite={(cite, n) => setOpenCite({ cite, n })}
                 renderPlain={(text) => <LiteMarkdown text={text} />}
+                onFollowup={fillExample}
               />
             </div>
           ))}

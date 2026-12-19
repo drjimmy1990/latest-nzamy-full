@@ -11,13 +11,19 @@
  *   - An extra seat is yearly and priced by its POSITION in the entity: the
  *     1st 6,990, the 2nd to 5th 4,990, the 6th to 15th 3,990, above 15 by
  *     quote (no online purchase). Graduated: crossing a step never re-prices
- *     the seats already bought, and the seats a firm bundle includes count as
- *     positions (a 5-seat firm's first extra seat is position 2 = 4,990).
+ *     the seats already bought.
+ *   - A law firm on a RUNNING bundle (owner v10, 19 Dec 2026 — R30 Q13 /
+ *     OWN18-02; replaces «the bundle's seats count as positions on the ladder»)
+ *     pays 1,990 for every extra seat, whatever the number. Companies,
+ *     government bodies, associations and firms with no running bundle keep the
+ *     ladder. Which of the two applies is the server's answer
+ *     (readFirmOnRunningBundle, librarySeatCheckout.ts), never the browser's.
  *   - The firm bundles (firm-bundle-5 / firm-bundle-15, priceBook.ts) bring 1 /
  *     2 named seats for the bundle's period.
  *
- * The server prices an order from the number of seats asked and the seats the
- * entity already holds (checkoutCore); the browser sends the count only.
+ * The server prices an order from the number of seats asked, the seats the
+ * entity already holds and that answer (checkoutCore); the browser sends the
+ * count only.
  *
  * Pure: relative imports only, so `node --test` loads it; /pricing (track F)
  * reads firmBundleCards() and the ladder from here.
@@ -31,6 +37,7 @@ export const LIBRARY_SEAT_ITEM_ID = "library-seats";
 
 /** The firm bundles, in card order. */
 export const FIRM_BUNDLE_IDS: readonly string[] = Object.freeze(["firm-bundle-5", "firm-bundle-15"]);
+export const isFirmBundle = (itemId: string): boolean => FIRM_BUNDLE_IDS.includes(itemId);
 
 export interface LibrarySeatStep {
   readonly from: number;
@@ -48,6 +55,12 @@ export const LIBRARY_SEAT_LADDER: readonly LibrarySeatStep[] = Object.freeze([
 
 /** The last position sold online; above it, a quote from sales. */
 export const LIBRARY_SEAT_ONLINE_MAX_POSITION = 15;
+
+/** An extra seat of a firm on a running bundle (owner v10, 19 Dec 2026): SAR before VAT, per seat, per year. */
+export const LIBRARY_SEAT_BUNDLE_FIRM_SAR = 1990;
+
+/** Which price an entity's extra seats take; the server decides (readFirmOnRunningBundle). */
+export type LibrarySeatRate = "ladder" | "firm_bundle";
 
 /** An extra seat's term, in months (yearly). */
 export const LIBRARY_SEAT_TERM_MONTHS = 12;
@@ -80,16 +93,17 @@ export type LibrarySeatsQuote =
 
 /**
  * The price of `count` more seats for an entity that holds `held` now: the
- * seats take positions held+1 … held+count, each at its step's price.
+ * seats take positions held+1 … held+count, each at its step's price — or, for
+ * a firm on a running bundle (`rate` "firm_bundle"), at 1,990 each.
  */
-export function librarySeatsQuote(held: number, count: number): LibrarySeatsQuote {
+export function librarySeatsQuote(held: number, count: number, rate: LibrarySeatRate = "ladder"): LibrarySeatsQuote {
   if (!Number.isSafeInteger(held) || held < 0 || !Number.isSafeInteger(count) || count < 1) {
     return { ok: false, reason: "bad_count" };
   }
   if (held + count > LIBRARY_SEAT_ONLINE_MAX_POSITION) return { ok: false, reason: "above_online_max" };
   const lines: Array<{ position: number; sar: number }> = [];
   for (let position = held + 1; position <= held + count; position++) {
-    lines.push({ position, sar: librarySeatPriceSar(position) as number });
+    lines.push({ position, sar: rate === "firm_bundle" ? LIBRARY_SEAT_BUNDLE_FIRM_SAR : (librarySeatPriceSar(position) as number) });
   }
   return {
     ok: true,
@@ -125,6 +139,12 @@ export const LIBRARY_SEAT_LADDER_AR: readonly string[] = Object.freeze([
   "أكثر من ١٥ مقعداً: بعرض سعر من فريق المبيعات",
 ]);
 
+/** A bundle firm's price as the screens print it (owner v10, 19 Dec 2026). Nothing is said of the time after the bundle. */
+export const LIBRARY_SEAT_BUNDLE_FIRM_AR =
+  `مكتب المحاماة المشترك في باقة «إدارة المكتب + المكتبة» السارية: ${formatSarAmount(LIBRARY_SEAT_BUNDLE_FIRM_SAR, "ar")} ر.س لكل مقعد إضافي سنوياً، أياً كان عدد المقاعد`;
+export const LIBRARY_SEAT_BUNDLE_FIRM_EN =
+  `A law firm on a running «Office + library» bundle: SAR ${formatSarAmount(LIBRARY_SEAT_BUNDLE_FIRM_SAR, "en")} a year for every extra seat, whatever the number`;
+
 /** The rules every seat screen states (owner: «بضوابط معلنة»). */
 export const LIBRARY_SEAT_RULES_AR: readonly string[] = Object.freeze([
   // Release 30 review (18 Dec 2026): one seat at a time (the next period's may be his),
@@ -144,6 +164,14 @@ export const LIBRARY_SEAT_ENTITY_NOTICE_AR =
 export const LIBRARY_SEAT_ABOVE_MAX_AR =
   "أكثر من ١٥ مقعداً للمكتبة يكون بعرض سعر. تواصل مع فريق المبيعات من صفحة «تواصل معنا».";
 
+/** The same for a firm on a running bundle: its price does not change with the number; only the online sale stops at 15. */
+export const LIBRARY_SEAT_BUNDLE_FIRM_ABOVE_MAX_AR =
+  `يصل الشراء الإلكتروني إلى ١٥ مقعداً للمكتب الواحد. لإضافة مقاعد بعدها بسعر ${formatSarAmount(LIBRARY_SEAT_BUNDLE_FIRM_SAR, "ar")} ر.س للمقعد سنوياً قبل الضريبة، تواصل مع فريق المبيعات من صفحة «تواصل معنا».`;
+
+/** The «above 15» sentence of a rate. */
+export const librarySeatAboveMaxAr = (rate: LibrarySeatRate): string =>
+  rate === "firm_bundle" ? LIBRARY_SEAT_BUNDLE_FIRM_ABOVE_MAX_AR : LIBRARY_SEAT_ABOVE_MAX_AR;
+
 /** What /pricing shows of one firm bundle (track F). Amounts in SAR before VAT. */
 export interface FirmBundleCard {
   readonly id: string;
@@ -154,22 +182,31 @@ export interface FirmBundleCard {
   readonly namedLibrarySeats: number;
   readonly pricesSar: Readonly<Record<Exclude<Cycle, "monthly">, number>>;
   readonly vatAr: string;
-  /** «يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين» (OWN16-28: the number, stated). */
+  /** LIBRARY_SEAT_INCLUDED_AR's sentence for this bundle's number of seats (OWN16-28: the number, stated). */
   readonly seatsLineAr: string;
-  /** The next seat's price for this firm (bundle seats count as positions). */
+  /** Every extra seat's price while the bundle runs (owner v10, 19 Dec 2026: 1,990). */
   readonly extraSeatAr: string;
   readonly checkoutHref: string;
 }
 
+/**
+ * The owner's seat sentence (owner v10, 19 Dec 2026 — R30 Q12, row 5.14), one
+ * per number of seats a bundle brings; his «[أو مقعدَين]» is written in its
+ * grammatical form. Every screen that prints it reads it from here. Who may
+ * hold a seat, the firm account included, is LIBRARY_SEAT_RULES_AR.
+ */
+export const LIBRARY_SEAT_INCLUDED_AR: Readonly<Record<1 | 2, string>> = Object.freeze({
+  1: "يشمل مقعد مكتبة واحداً باسم محامٍ محدد، لا المكتبة لكل المستخدمين",
+  2: "يشمل مقعدَي مكتبة باسم محاميَين محددَين، لا المكتبة لكل المستخدمين",
+});
+
 function seatsLineAr(count: number): string {
-  if (count === 1) return "يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين";
-  if (count === 2) return "يشمل مقعدَين للمكتبة بالاسم، لا المكتبة لكل المستخدمين";
+  if (count === 1 || count === 2) return LIBRARY_SEAT_INCLUDED_AR[count];
   return `يشمل ${namedSeatsAr(count)}، لا المكتبة لكل المستخدمين`;
 }
 
 function bundleCard(entry: BookEntry): FirmBundleCard {
   const seats = entry.namedLibrarySeats ?? 0;
-  const next = librarySeatPriceSar(seats + 1) ?? 0;
   return Object.freeze({
     id: entry.id,
     nameAr: entry.labelAr,
@@ -183,7 +220,7 @@ function bundleCard(entry: BookEntry): FirmBundleCard {
     }),
     vatAr: "قبل ضريبة القيمة المضافة",
     seatsLineAr: seatsLineAr(seats),
-    extraSeatAr: `مقعد مكتبة إضافي بالاسم: ${formatSarAmount(next, "ar")} ر.س سنوياً قبل الضريبة (يتدرّج بعدها)`,
+    extraSeatAr: `كل مقعد مكتبة إضافي بالاسم أثناء سريان الباقة: ${formatSarAmount(LIBRARY_SEAT_BUNDLE_FIRM_SAR, "ar")} ر.س سنوياً قبل الضريبة`,
     checkoutHref: `/checkout?item=${entry.id}&billing=yearly`,
   });
 }
@@ -238,6 +275,6 @@ export const FIRM_BUNDLE_SEAT_SENTENCE_AR = "مقعد المكتبة بالاس�
 
 /** A paid firm bundle's notice with the seat line added (any other order, or one granted nothing: unchanged). */
 export function withBundleSeatSentence<T extends { body: string }>(notice: T, itemId: string, alreadyEntitled: boolean): T {
-  if (alreadyEntitled || !FIRM_BUNDLE_IDS.includes(itemId)) return notice;
+  if (alreadyEntitled || !isFirmBundle(itemId)) return notice;
   return { ...notice, body: `${notice.body} ${FIRM_BUNDLE_SEAT_SENTENCE_AR}` };
 }

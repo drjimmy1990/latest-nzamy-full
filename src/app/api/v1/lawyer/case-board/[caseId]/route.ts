@@ -5,6 +5,7 @@ import { assertRole } from "@/lib/auth/assertRole";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { checkFreeBoard } from "@/lib/services/caseFreeBoard";
 import { CASE_MAP_STORES, caseMapSideFor, type CaseMapSide } from "@/lib/services/caseMapSide";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/case-board/[caseId] — the free board of a case («لوحة», owner
@@ -103,6 +104,8 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ cas
     const side = caseMapSideFor(auth.userType);
     const table = CASE_MAP_STORES[side].board;
     const { caseId } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
+    if (readOnly) return readOnly;
     if (!validCaseId(caseId)) return NextResponse.json(OPEN_FAILED, { status: 404 });
 
     const body = (await request.json().catch(() => null)) as { cards?: unknown; links?: unknown; baseUpdatedAt?: unknown } | null;

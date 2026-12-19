@@ -11,7 +11,9 @@ import { resolveOwnCase, readCallerHearingFirmId, readHearingAssignableIds } fro
  * Response: `{ data: [{ userId, name, isSelf }], firm: boolean }`, the caller
  * first. A solo lawyer gets only himself and `firm: false` (the form then
  * hides the picker). A firm member gets every ACTIVE member of his firm in a
- * pleading role (HEARING_ASSIGNABLE_ROLES).
+ * pleading role (HEARING_ASSIGNABLE_ROLES) — of the case's firm with `?caseId=`,
+ * and only himself with `?entityScope=personal` (a hearing on no case in his
+ * own space; owner v10, 19 Dec 2026, R30 Q17).
  *
  * Display only: POST/PATCH /api/v1/lawyer/hearings re-read the same roster
  * through the same helper (parseHearingAssignee) and refuse anyone else.
@@ -22,7 +24,8 @@ export async function GET(request: Request) {
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
 
-    const caseId = new URL(request.url).searchParams.get("caseId")?.trim();
+    const params = new URL(request.url).searchParams;
+    const caseId = params.get("caseId")?.trim();
     let firmId: string | null;
     if (caseId) {
       const linked = await resolveOwnCase(supabase, user.id, caseId);
@@ -30,6 +33,8 @@ export async function GET(request: Request) {
       const scope = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
       if ("error" in scope) return NextResponse.json({ error: scope.error }, { status: scope.status });
       firmId = scope.firmId;
+    } else if (params.get("entityScope") === "personal" && auth.userType !== "firm") {
+      firmId = null;
     } else {
       firmId = await readCallerHearingFirmId(supabase, user.id);
     }

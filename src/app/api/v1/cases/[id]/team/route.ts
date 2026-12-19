@@ -6,6 +6,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
 import type { FirmRole } from "@/types/firmBackendReady";
 import { buildCaseTeamDto, isTeamFeatureMissing, noTeamDto } from "./_team";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/cases/[id]/team — owner decision ١٦٩ («فريق القضية»), migration
@@ -113,6 +114,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
     const { id } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const body = (await request.json().catch(() => null)) as { userId?: unknown } | null;
     const userId = typeof body?.userId === "string" ? body.userId.trim() : "";

@@ -12,9 +12,14 @@
  *      (`subLegislation.children`, already in the owner's order: the executive
  *      regulation first, then the newest) — each opens its own page.
  *
+ *   3. the names in the law's list that are files of their own (owner v10, R29
+ *      Q5, 19 Dec 2026; separateDocuments.ts) — each a link to its page.
+ *
  * The first REG_OPTIONS_SHOWN, then «عرض المزيد» (owner file 16 §7); a chosen
  * one always stays visible. Pure, so the order is tested without a browser.
  */
+
+import { separateDocumentNamed, type SeparateDocument } from "../../../lib/library/separateDocuments.ts";
 
 /** Owner file 16 §7: two or three entries, then «عرض المزيد». */
 export const REG_OPTIONS_SHOWN = 3;
@@ -25,7 +30,9 @@ export type RegulationOption =
   /** Every article of it is behind the paywall: named, opens the upgrade. */
   | { kind: "locked"; key: string; label: string }
   /** A separate file in the library: opens its page. */
-  | { kind: "linked"; key: string; slug: string; label: string; status?: string };
+  | { kind: "linked"; key: string; slug: string; label: string; status?: string }
+  /** A name in the law's own list that is a separate file: opens its page. */
+  | { kind: "separate"; key: string; slug: string; label: string };
 
 export interface RegulationOptionsInput {
   instruments?: ReadonlyArray<{ ref: string; label?: string }> | null;
@@ -35,7 +42,7 @@ export interface RegulationOptionsInput {
   children?: ReadonlyArray<{ slug: string; title?: string; status?: string }> | null;
 }
 
-export function regulationOptions(input: RegulationOptionsInput): RegulationOption[] {
+export function regulationOptions(input: RegulationOptionsInput, separate: readonly SeparateDocument[] = []): RegulationOption[] {
   const instruments = input.instruments ?? [];
   const index = input.index ?? [];
   const out: RegulationOption[] = [];
@@ -71,6 +78,11 @@ export function regulationOptions(input: RegulationOptionsInput): RegulationOpti
     }
   }
 
+  for (const doc of separate) {
+    // Stored in the law under that name since: the law's own text is the entry.
+    if (out.some((o) => separateDocumentNamed([doc], o.label))) continue;
+    push({ kind: "separate", key: `separate:${doc.slug}`, slug: doc.slug, label: doc.name });
+  }
   for (const child of input.children ?? []) {
     if (!child?.slug) continue;
     push({ kind: "linked", key: `child:${child.slug}`, slug: child.slug, label: (child.title || child.slug).trim(), status: child.status });
@@ -83,12 +95,12 @@ export function regulationOptions(input: RegulationOptionsInput): RegulationOpti
  * any linked document (it is the only way into that file from this page).
  */
 export function showRegulationOptions(options: readonly RegulationOption[]): boolean {
-  return options.length >= 2 || options.some((o) => o.kind === "linked");
+  return options.length >= 2 || options.some((o) => o.kind === "linked" || o.kind === "separate");
 }
 
 /** «الكل» leads the row when at least one entry is part of this file. */
 export function hasAllOption(options: readonly RegulationOption[]): boolean {
-  return options.some((o) => o.kind !== "linked");
+  return options.some((o) => o.kind === "merged" || o.kind === "locked");
 }
 
 /** The entries on screen: the first REG_OPTIONS_SHOWN, plus the chosen one. */

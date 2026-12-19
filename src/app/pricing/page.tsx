@@ -30,10 +30,12 @@ import { PricingOfferStrip } from "@/components/pricing/PricingOfferStrip";
 import { FounderPlanOfferRow } from "@/components/pricing/FounderPlanOfferRow";
 import { MemberPlanBlock } from "@/components/pricing/MemberPlanBlock";
 import { LibrarySeatsCard } from "@/components/pricing/LibrarySeatsCard";
+import { ConsultantLibraryCard } from "@/components/pricing/ConsultantLibraryCard";
+import { consultantLibraryView } from "@/lib/pricing/consultantLibraryCard";
 import { LawyerSectionTabs } from "@/components/pricing/LawyerSectionTabs";
 import { useMemberPlan } from "@/components/pricing/useMemberPlan";
 import { memberCardMark, sectionCoveredLineAr, splitMemberPlans } from "@/components/pricing/memberPlans";
-import { useLibrarySeatSale } from "@/components/pricing/useLibrarySeatSale";
+import { useLibrarySeats } from "@/components/pricing/useLibrarySeatSale";
 import { useDeadlineClock } from "@/components/pricing/useDeadlineClock";
 import { FOUNDER_PLAN_CAMPAIGN_IDS } from "@/lib/membership/founderCampaigns";
 import { PRICING_PLANS_ATTR, PRICING_SESSION_ATTR, PRICING_SESSION_PENDING_ATTR } from "./_firstPaint/pricingFirstPaint";
@@ -122,7 +124,7 @@ export default function PricingPage() {
   // OWN16-12: what the server records for this member now («باقتك الحالية»: plan, library, held plans).
   const memberView     = useMemberPlan();
   // Review L3: whether named seats can be bought now (the seats API: its 503 is checkout's «غير متاح بعد»).
-  const seatSale       = useLibrarySeatSale(isLoggedIn && !userLoading && librarySeatCardShown(audience));
+  const { sale: seatSale, bundleFirm } = useLibrarySeats(isLoggedIn && !userLoading && librarySeatCardShown(audience));
 
   // Review M3: the session is known — drop the first-paint mark (./_firstPaint), before paint.
   useLayoutEffect(() => {
@@ -202,8 +204,8 @@ export default function PricingPage() {
   return (
     <>
       <Navbar />
-      {isLoggedIn && !userLoading && ["provider", "individual", "firm", "lawyer", "ngo", "government"].includes(userType ?? "") && (
-        <a className="block text-center pt-24 font-bold text-royal dark:text-gold" href="/plans">{isAr ? (userType === "ngo" || userType === "government" || userType === "provider" ? "قارن باقات حسابك" : "قارن باقات حسابك وعاين الكود") : "Compare your plans"}</a>
+      {isLoggedIn && !userLoading && ["provider", "individual", "firm", "lawyer", "ngo", "government", "corporate"].includes(userType ?? "") && (
+        <a className="block text-center pt-24 font-bold text-royal dark:text-gold" href="/plans">{isAr ? (userType === "ngo" || userType === "government" || userType === "provider" || userType === "corporate" ? "قارن باقات حسابك" : "قارن باقات حسابك وعاين الكود") : "Compare your plans"}</a>
       )}
       <div className="bg-surface dark:bg-dark-bg transition-colors duration-300">
 
@@ -301,10 +303,14 @@ export default function PricingPage() {
           </div>
         )}
 
+        {/* Owner v10 (19 Dec 2026, live note 3): on «مقدمو الخدمات», the library
+            passes the independent legal consultant may buy, and who may. */}
+        <ConsultantLibraryCard isAr={isAr} view={consultantLibraryView({ audience, loading: userLoading, isLoggedIn, userType, libraryLocked: libraryLock.locked })} />
+
         {/* OWN16-15 / OWN16-08 / OWN16-28: the named library seats — companies,
             government bodies, associations (with the legal-department notice)
             and law firms. */}
-        {librarySeatCardShown(audience) && <LibrarySeatsCard audience={audience} isAr={isAr} sale={seatSale} />}
+        {librarySeatCardShown(audience) && <LibrarySeatsCard audience={audience} isAr={isAr} sale={seatSale} bundleFirm={bundleFirm} />}
 
         {/* Explain Sub-Roles for B2G License */}
         {audience === "government" && (

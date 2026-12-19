@@ -17,6 +17,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/server";
+import { resolveCaseFileFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 
 /**
  * The caller's firm, the same read the tasks POST has always made for
@@ -37,6 +38,37 @@ export async function readCallerFirmId(supabase: SupabaseClient, userId: string)
     return null;
   }
   return (data?.firm_id as string | undefined) ?? null;
+}
+
+/** A task on a case the member keeps in his personal space is handed to nobody in the office (owner v10, 19 Dec 2026, R30 Q17). */
+export const TASK_PRIVATE_CASE_AR = "هذه القضية في مساحتك الشخصية، فلا تُسند مهمتها إلى زميل في المكتب.";
+/** The same for a task on no case in his personal space. */
+export const TASK_PERSONAL_AR = "هذه المهمة في مساحتك الشخصية، فلا تُسند إلى زميل في المكتب. أضفها من لوحة المكتب لتُسندها إليه.";
+
+/**
+ * Where a task on this case belongs: the case's own firm while the caller is an
+ * active member of it, else none — the rule hearings, stages and deadlines
+ * follow — and the firm account's on its own cases (resolveCaseFileFirmId).
+ * `isPrivate`: the caller filed the case himself, in no firm. A case he cannot read gives no firm; a failed read refuses.
+ */
+export async function readTaskCase(
+  supabase: SupabaseClient,
+  userId: string,
+  caseId: string,
+): Promise<{ firmId: string | null; isPrivate: boolean } | { error: string; status: 500 }> {
+  const { data, error } = await supabase
+    .from("service_requests")
+    .select("firm_id, requester_user_id")
+    .eq("id", caseId)
+    .maybeSingle();
+  if (error) {
+    console.error("[lawyer/tasks] case lookup failed:", error.message, error.code);
+    return { error: "تعذّر التحقق من القضية المختارة، لم يُحفظ شيء.", status: 500 };
+  }
+  const row = data as { firm_id?: string | null; requester_user_id?: string | null } | null;
+  const firm = await resolveCaseFileFirmId(supabase, userId, row?.firm_id ?? null);
+  if ("error" in firm) return firm;
+  return { firmId: firm.firmId, isPrivate: !!row && !firm.firmId && !row.firm_id && row.requester_user_id === userId };
 }
 
 /**

@@ -10,6 +10,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveItem, sellableItem } from "../../lib/payments/catalog.ts";
+import { parseCheckoutQuery } from "../../lib/payments/checkoutView.ts";
 
 function codeOnly(source: string): string {
   return source
@@ -38,6 +40,16 @@ test("/checkout is a server component, per request, not indexed", () => {
   assert.match(page, /robots: \{ index: false, follow: false \}/);
 });
 
+test("/checkout opens every item its link reader accepts: the extra library seats and the welcome month are not on general sale", () => {
+  for (const [id, billing] of [["library-seats", "yearly"], ["laws-offer", "once"], ["firm-basic", "yearly"]] as const) {
+    assert.deepEqual(parseCheckoutQuery(id, billing), { ok: true, itemId: id, billing });
+    assert.ok(resolveItem(id), id);
+  }
+  assert.equal(sellableItem("library-seats"), undefined);
+  assert.match(page, /const item = resolveItem\(parsed\.itemId\)!;/);
+  assert.doesNotMatch(page, /sellableItem/);
+});
+
 test("/checkout: a guest goes to /login?next=<this page>; the gateway and the audience are checked first", () => {
   assert.match(page, /auth\.getUser\(\)/);
   assert.match(page, /redirect\(`\/login\?next=\$\{encodeURIComponent\(selfHref\)\}`\)/);
@@ -45,8 +57,11 @@ test("/checkout: a guest goes to /login?next=<this page>; the gateway and the au
   assert.match(page, /import \{ viewerGatewayState \} from "@\/lib\/payments\/testModeAccess"/);
   assert.match(
     page,
-    /gatewayAllowsCheckout\(\s*await viewerGatewayState\(await getPaymentGatewayStatus\(\), \{\s*userId: async \(\) => user\.id,\s*admin: \(\) => createServiceClient\(\),\s*\}\),\s*\)/,
+    /const gateway = await viewerGatewayState\(await getPaymentGatewayStatus\(\), \{\s*userId: async \(\) => user\.id,\s*admin: \(\) => createServiceClient\(\),\s*\}\);\s*gatewayOn = gatewayAllowsCheckout\(gateway\);/,
   );
+  // release 32: the one decision the page makes of it — anything else leaves the gateway off
+  assert.match(page, /let gatewayOn = false;/);
+  assert.equal(page.match(/gatewayOn = /g)?.length, 2);
   assert.ok(page.indexOf("viewerGatewayState(") > page.indexOf("redirect(`/login"), "the viewer is signed in first");
   assert.match(page, /<Notice title=\{MOYASAR_DISABLED_MESSAGE_AR\} \/>/);
   assert.match(page, /!buyerAllowed\(item, userType\)\) return <Notice title=\{AUDIENCE_REFUSED_AR\} \/>/);

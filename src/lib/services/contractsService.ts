@@ -187,9 +187,11 @@ export interface CreateContractInput {
   signedOn?: string | null;
   notes?: string;
   parties?: Omit<ContractParty, "id" | "contractId" | "createdAt" | "position">[];
+  /** The space the contract is filed in (src/lib/nav/workSpace.ts); a contract on a case follows the case. Create only. */
+  entityScope?: "firm" | "personal";
 }
 
-export type UpdateContractInput = Partial<Omit<CreateContractInput, "parties">>;
+export type UpdateContractInput = Partial<Omit<CreateContractInput, "parties" | "entityScope">>;
 
 export interface VersionInput {
   fileName: string;

@@ -9,15 +9,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { changeSeat, readManagedSeats, readSeatsAsStaff, SEATS_NOT_MANAGER_AR, SEATS_UNAVAILABLE_AR } from "./librarySeatManage.ts";
-import { fakeDb, type FakeQuery } from "./fakeDb.test-helper.ts";
+import { fakeDb, type FakeHandler, type FakeQuery } from "./fakeDb.test-helper.ts";
 
 const ACTOR = "00000000-0000-0000-0000-0000000000a1";
 const SEAT = "00000000-0000-0000-0000-0000000000s1".replace("s", "5");
 const MEMBER = "00000000-0000-0000-0000-0000000000m1".replace("m", "6");
 const OVERVIEW = { entity_kind: "business", entity_id: "e1", held: 2, seats: [], members: [] };
 
-function db(opts: { managed?: unknown; managedErr?: string; assign?: unknown; overviewErr?: string } = {}) {
+function db(opts: { managed?: unknown; managedErr?: string; assign?: unknown; overviewErr?: string } = {}, over?: FakeHandler) {
   return fakeDb((q) => {
+    const r = over?.(q);
+    if (r) return r;
     if (q.table === "library_seat_managed_entity") {
       return opts.managedErr ? { error: { code: opts.managedErr } } : { data: opts.managed === undefined ? [{ entity_kind: "business", entity_id: "e1", owner_user_id: ACTOR }] : opts.managed };
     }
@@ -66,6 +68,41 @@ test("POST: assign / withdraw with the session user as actor; the database's ref
   }
 });
 
+// Owner v10, 19 Dec 2026 (R30 Q13 / OWN18-02): the screen prints the price the checkout will charge
+test("GET and POST: the seat price's rate is the server's — a bundle firm's, the ladder's, or none when it cannot be read", async () => {
+  const firm = [{ entity_kind: "firm", entity_id: "f1", owner_user_id: ACTOR }];
+  const past = new Date(Date.now() - 86_400_000).toISOString();
+  const bundle = (live: boolean): FakeHandler => (q) => {
+    if (q.table === "library_seats") return { data: [{ order_id: "o1", starts_at: past }] };
+    if (q.table === "payment_orders") return { data: [{ id: "o1", status: "paid", live, metadata: {} }] };
+    return undefined;
+  };
+  assert.equal((await readManagedSeats(db({ managed: firm }, bundle(true)).client, ACTOR)).body.seatRate, "firm_bundle");
+  assert.equal((await changeSeat(db({ managed: firm }, bundle(true)).client, ACTOR, { action: "withdraw", seatId: SEAT })).body.seatRate, "firm_bundle");
+  // a firm with no bundle, a test-mode bundle outside test mode: the ladder
+  const none = db({ managed: firm }, (q) => (q.table === "library_seats" ? { data: [] } : undefined));
+  assert.equal((await readManagedSeats(none.client, ACTOR)).body.seatRate, "ladder");
+  assert.equal((await readManagedSeats(db({ managed: firm }, bundle(false)).client, ACTOR)).body.seatRate, "ladder");
+  assert.equal((await readManagedSeats(db({ managed: firm }, bundle(false)).client, ACTOR, { testMode: true })).body.seatRate, "firm_bundle");
+  // a company is never asked about a bundle
+  const company = db({}, (q) => (q.table === "library_seats" ? { error: { code: "57014" } } : undefined));
+  assert.equal((await readManagedSeats(company.client, ACTOR)).body.seatRate, "ladder");
+  assert.equal(rpcs(company.log, "library_seats").length, 0);
+  // a failed read: the seats still show, with no price
+  const failed = await readManagedSeats(db({ managed: firm }, (q) => (q.table === "library_seats" ? { error: { code: "57014" } } : undefined)).client, ACTOR);
+  assert.equal(failed.status, 200);
+  assert.equal(failed.body.seatRate, null);
+});
+
+test("the seat screen: no price without the server's rate; a bundle firm reads 1,990, never the ladder", () => {
+  const ui = readFileSync(new URL("../../components/payments/LibrarySeatsManager.tsx", import.meta.url), "utf8");
+  assert.match(ui, /librarySeatsQuote\(overview\.held, count, rate \?\? "ladder"\)/);
+  assert.match(ui, /\) : rate === null \? \(/);
+  assert.match(ui, /LIBRARY_SEATS_PRICE_FAILED_AR/);
+  assert.match(ui, /rate === "firm_bundle" \? \[LIBRARY_SEAT_BUNDLE_FIRM_AR\] : rate === "ladder" \? LIBRARY_SEAT_LADDER_AR : \[\]/);
+  assert.match(ui, /librarySeatAboveMaxAr\(/);
+});
+
 test("staff: an owner's entity seats; no entity → 404; a bad id → 400", async () => {
   const s = db();
   const r = await readSeatsAsStaff(s.client, ACTOR);
@@ -77,8 +114,8 @@ test("staff: an owner's entity seats; no entity → 404; a bad id → 400", asyn
 
 test("wiring: the routes take the actor from the session and gate staff with payments.read", () => {
   const route = readFileSync(new URL("../../app/api/v1/library-seats/route.ts", import.meta.url), "utf8");
-  assert.match(route, /readManagedSeats\(await createServiceClient\(\), user\.id\)/);
-  assert.match(route, /changeSeat\(await createServiceClient\(\), user\.id, raw\)/);
+  assert.match(route, /readManagedSeats\(await createServiceClient\(\), user\.id, await seatPriceCtx\(\)\)/);
+  assert.match(route, /changeSeat\(await createServiceClient\(\), user\.id, raw, await seatPriceCtx\(\)\)/);
   assert.match(route, /frozenAccountResponse\(user\)/);
   const staff = readFileSync(new URL("../../app/api/v1/admin/library-seats/route.ts", import.meta.url), "utf8");
   assert.match(staff, /requireStaff\("payments\.read", \{ area: "library" \}\)/);

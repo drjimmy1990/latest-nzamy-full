@@ -11,6 +11,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { XCircle, PushPin } from "@phosphor-icons/react";
 import { CasePicker } from "@/components/ui/CasePicker";
+import { useUser } from "@/hooks/useUser";
+import { getCaseTeam } from "@/lib/services/caseTeamService";
+import { isPrivateParent } from "@/components/dashboard/caseNotes/noteScopeRules";
 import {
   MAX_NOTE_BODY,
   NOTE_COLORS,
@@ -47,6 +50,18 @@ export default function NoteEditorModal({ isDark, onClose, note, onSaved }: Prop
   const bodyId = useId();
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
+  // R30 Q17: a note on a case with no firm is its writer's alone; the server refuses the rest.
+  const { userType } = useUser();
+  const [caseFirm, setCaseFirm] = useState<{ caseId: string; firmId: string | null } | null>(null);
+  useEffect(() => {
+    if (!caseId) return;
+    let live = true;
+    void getCaseTeam(caseId).then((team) => { if (live && team) setCaseFirm({ caseId, firmId: team.firmId }); });
+    return () => { live = false; };
+  }, [caseId]);
+  const privateCase = isPrivateParent(userType, caseFirm && caseFirm.caseId === caseId ? caseFirm.firmId : undefined);
+  const scope: NoteVisibility = privateCase ? "private" : visibility;
+
   useEffect(() => {
     setTimeout(() => textareaRef.current?.focus(), 0);
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -55,7 +70,7 @@ export default function NoteEditorModal({ isDark, onClose, note, onSaved }: Prop
   }, [onClose]);
 
   const trimmed = body.trim();
-  const needsCase = visibility === "case_team" && !caseId;
+  const needsCase = scope === "case_team" && !caseId;
   const canSave = !saving && trimmed.length > 0 && body.length <= MAX_NOTE_BODY && !needsCase;
 
   async function save() {
@@ -63,7 +78,7 @@ export default function NoteEditorModal({ isDark, onClose, note, onSaved }: Prop
     setSaving(true);
     setError(null);
     try {
-      const input = { body: trimmed, color, pinned, visibility, caseRequestId: caseId || null };
+      const input = { body: trimmed, color, pinned, visibility: scope, caseRequestId: caseId || null };
       const saved = note ? await updateDashboardNote(note.id, input) : await createDashboardNote(input);
       onSaved?.(saved);
       onClose();
@@ -155,15 +170,15 @@ export default function NoteEditorModal({ isDark, onClose, note, onSaved }: Prop
 
           <fieldset>
             <legend className={label}>من يرى الملاحظة</legend>
-            <div className="grid grid-cols-3 gap-2">
-              {NOTE_VISIBILITIES.map((v) => (
+            <div className={privateCase ? "grid" : "grid grid-cols-3 gap-2"}>
+              {NOTE_VISIBILITIES.filter((v) => v === "private" || !privateCase).map((v) => (
                 <button
                   key={v}
                   type="button"
-                  aria-pressed={visibility === v}
+                  aria-pressed={scope === v}
                   onClick={() => setVisibility(v)}
                   className={`rounded-xl border px-2 py-2 text-[12px] font-bold transition ${
-                    visibility === v
+                    scope === v
                       ? "bg-[#0B3D2E] text-white border-[#0B3D2E] dark:bg-[#C8A762] dark:text-[#0B3D2E] dark:border-[#C8A762]"
                       : isDark ? "border-white/10 text-zinc-300 hover:bg-white/[0.04]" : "border-slate-200 text-slate-600 hover:bg-slate-50"
                   }`}
@@ -172,7 +187,12 @@ export default function NoteEditorModal({ isDark, onClose, note, onSaved }: Prop
                 </button>
               ))}
             </div>
-            {visibility === "case_team" && (
+            {privateCase && (
+              <p className={`mt-1.5 text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
+                القضية المختارة ليست من قضايا المكتب، فلا يرى ملاحظتها غيرك.
+              </p>
+            )}
+            {scope === "case_team" && (
               <p className={`mt-1.5 text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>
                 فريق القضية: المحامي المسؤول وأعضاء المكتب المضافون إلى القضية. اختر القضية أدناه.
               </p>
@@ -180,7 +200,7 @@ export default function NoteEditorModal({ isDark, onClose, note, onSaved }: Prop
           </fieldset>
 
           <div>
-            <span className={label}>القضية {visibility === "case_team" ? <span className="text-red-500">*</span> : "(اختياري)"}</span>
+            <span className={label}>القضية {scope === "case_team" ? <span className="text-red-500">*</span> : "(اختياري)"}</span>
             <CasePicker value={caseId} onChange={(id) => setCaseId(id)} isDark={isDark} />
             {caseId && (
               <button

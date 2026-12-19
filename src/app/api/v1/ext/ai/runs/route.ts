@@ -9,8 +9,7 @@ import { withGraphCallLog } from "@/lib/ai/graphCallLog";
 import { startRunWith, type RunActor } from "@/lib/ai/runCore";
 import { presentationForViewer } from "@/lib/ai/answerPresentation";
 import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
-import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
-import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
+import { aiToolLicence } from "@/lib/auth/aiToolLicence";
 import { readOfficeAiGate } from "@/lib/ai/officeAiGate";
 import { progressSink } from "@/lib/ai/progressEvents";
 import { namespacedKey, parseExtRunRequest, toExtStartReply } from "@/lib/ext/extRuns";
@@ -25,7 +24,8 @@ import { extLibraryAccess } from "../../_extLibraryAccess";
  * Differences from /api/v1/ai/runs, all deliberate: token auth (_extAuth), the library gate
  * keyed by the token's user (_extLibraryAccess), an allowlist of tools (extRuns.ts), no files
  * and no case loader (v1), the idempotency key namespaced by token, and the contract's flat
- * snake_case replies. A repeat of the same key answers 200 with charged_points 0.
+ * snake_case replies. A repeat of the same key answers 200 with charged_points 0. An optional
+ * `expected_price` (what the quote said) refuses the run, uncharged, when its price is another one.
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
   try {
     const parsed = parseExtRunRequest(await request.json().catch(() => null), { needKey: true });
     if (!parsed.ok) return extError(parsed.status, parsed.code, parsed.error, rid);
-    const { tool, input, idempotencyKey, conversationId } = parsed.value;
+    const { tool, input, idempotencyKey, conversationId, expectedPrice } = parsed.value;
 
     const admin = await createServiceClient();
     const profile = await admin.from("profiles").select("user_type, display_name").eq("id", caller.userId).maybeSingle();
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
         // Owner س٢١٤ (l16): every tool this door runs is a drafting tool that waits for the
         // verified licence. runCore checks it only when this is passed — the website's
         // /api/v1/ai/runs always passed it; this door did not (review 2026-12-12).
-        verifiedProvider: async (userId, type) => verifiedProviderDecision(await readVerifiedProviderFacts(admin, userId, type)),
+        verifiedProvider: (userId, type) => aiToolLicence(admin, userId, type),
         // 2026-12-13: a free office's professional tools wait for a paid office plan.
         officeLocked: (userId) => readOfficeAiGate(admin, userId),
       },
@@ -88,6 +88,9 @@ export async function POST(request: NextRequest) {
         input,
         idempotencyKey: namespacedKey(caller.tokenId, idempotencyKey),
         ...(conversationId ? { conversationId } : {}),
+        // The price the quote gave: another one now is refused, uncharged (409 price_changed).
+        // An admin is quoted 0 and never charged, so there is nothing to hold his run to.
+        ...(expectedPrice !== undefined && userType !== "admin" ? { expectedPrice } : {}),
       },
     );
     const out = toExtStartReply(reply, rid);

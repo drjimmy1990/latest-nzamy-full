@@ -3,7 +3,9 @@ import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { ChatTeardrop, Check, X, MagnifyingGlass, Flag, UsersThree } from "@phosphor-icons/react";
 import { adminToast } from "@/components/admin/adminToast";
+import ReasonDialog from "@/components/admin/ReasonDialog";
 import { accountTypeLabelAr, baseAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
+import { uploadedDocsLineAr } from "@/lib/lawyerSignup/licencePhoto";
 import { useUser } from "@/hooks/useUser";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { verificationCountsFrom, type VerificationCounts } from "@/app/api/v1/admin/verifications/verificationCounts";
@@ -79,20 +81,22 @@ export default function CommunityTab() {
     fetchData();
   }, [search, filter]);
 
-  const handleAction = async (userId: string, action: "approve" | "reject") => {
-    const actionLabel = action === "approve" ? "قبول" : "رفض";
-    if (!confirm(`هل أنت متأكد من ${actionLabel} هذا الطلب؟`)) return;
+  // Owner v10 (19 Dec 2026): a rejection carries a written reason (ReasonDialog below).
+  const [rejecting, setRejecting] = useState<{ userId: string; name: string } | null>(null);
+  const handleAction = async (userId: string, action: "approve" | "reject", reason?: string): Promise<boolean> => {
+    if (action === "approve" && !confirm("هل أنت متأكد من قبول هذا الطلب؟")) return false;
     try {
       const res = await fetch(`/api/v1/admin/verifications/${userId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, reason }),
       });
       if (res.ok) {
         // release 30 (M7): the decision left money waiting for the super admin — say so
         const done = (await res.json().catch(() => null)) as { refundWaits?: boolean; message?: string } | null;
         if (done?.refundWaits && done.message) adminToast(done.message);
         fetchData();
+        return true;
       } else {
         const err = await res.json();
         adminToast(`خطأ: ${err.error || "فشل الإجراء"}`);
@@ -101,6 +105,7 @@ export default function CommunityTab() {
       console.error("Action error:", err);
       adminToast("حدث خطأ أثناء تنفيذ الإجراء");
     }
+    return false;
   };
 
   // F-13 / F-19: a KPI reads «—» while loading, after a failed read, or when
@@ -156,6 +161,22 @@ export default function CommunityTab() {
           </button>
         ))}
       </div>
+
+      {rejecting && (
+        <ReasonDialog
+          title="رفض طلب التحقق"
+          userLabel={rejecting.name}
+          note="يصل السبب إلى صاحب الطلب كما تكتبه، ويُحفظ في سجل الإدارة مع اسمك."
+          confirmLabel="ارفض الطلب"
+          danger
+          onClose={() => setRejecting(null)}
+          onSubmit={async (reason) => {
+            // a refusal is in the toast; the dialog stays open with what was written
+            if (!(await handleAction(rejecting.userId, "reject", reason))) throw new Error("لم يُرفض الطلب. راجع الرسالة ثم أعد المحاولة.");
+            setRejecting(null);
+          }}
+        />
+      )}
 
       {/* Table */}
       <div className={`${card} overflow-hidden`}>
@@ -220,14 +241,14 @@ export default function CommunityTab() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
-                      {e.docs && Array.isArray(e.docs) ? (
+                      {Array.isArray(e.docs) && e.docs.length > 0 ? (
                         e.docs.map((doc: string, idx: number) => (
                           <span key={idx} className="text-[9px] bg-zinc-800 text-zinc-400 px-1.5 py-0.5 rounded">
                             {doc}
                           </span>
                         ))
                       ) : (
-                        <span className="text-[10px] text-zinc-600">—</span>
+                        <span className="text-[10px] text-zinc-600">{Array.isArray(e.docs) ? uploadedDocsLineAr(e.docs) : "—"}</span>
                       )}
                     </div>
                   </td>
@@ -249,7 +270,7 @@ export default function CommunityTab() {
                           </button>
                           <button
                             title="رفض"
-                            onClick={() => handleAction(e.user_id, "reject")}
+                            onClick={() => setRejecting({ userId: e.user_id, name: e.name ?? "" })}
                             className="h-7 w-7 rounded-lg bg-red-500/10 flex items-center justify-center text-red-400 hover:bg-red-500/20 transition-colors"
                           >
                             <X size={12} />

@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import {
@@ -11,6 +11,7 @@ import {
   type ExpenseRow,
 } from "@/lib/financeLedger/financeLedgerRules";
 import { errorResponse, labelRows, resolveRowFirm, withExpenseKind } from "../_financeLedger/server";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/expenses — «المصروفات» (owner TODO F3/F4; public.lawyer_expenses,
@@ -23,8 +24,10 @@ import { errorResponse, labelRows, resolveRowFirm, withExpenseKind } from "../_f
  *        amountHalalas, billable?, rechargeKind? } → { data } (201)
  *
  * rechargeKind (owner v9, rule ح٢): a supplier's expense charged on, or money
- * paid in the client's own name. Left out, the expense waits for the firm's
- * accountant (PATCH), and no statement that carries it is issued.
+ * paid in the client's own name. Left out, a court fee is recorded as paid in
+ * the client's name (owner v10, 19 Dec 2026, R30 Q18: defaultRechargeKind); any
+ * other expense, or an explicit null, waits for the firm's accountant (PATCH),
+ * and no statement that carries it is issued.
  */
 
 export async function GET(request: NextRequest) {
@@ -71,9 +74,14 @@ export async function POST(request: NextRequest) {
     const parsed = parseExpenseCreate(await request.json().catch(() => null), riyadhDay(Date.now()));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     const input = parsed.value;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, input.caseRequestId);
+    if (readOnly) return readOnly;
 
     const firm = await resolveRowFirm(supabase, input.caseRequestId, input.lawyerClientId);
     if (!firm.ok) return firm.response;
+    // owner v10 (19 Dec 2026), R30 Q17: on a private case or card, his own plan; on the office's, the office's.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "finance", firm.firmId, input.caseRequestId);
+    if (closed) return closed;
 
     const { data, error } = await withExpenseKind((columns) => supabase
       .from("lawyer_expenses")

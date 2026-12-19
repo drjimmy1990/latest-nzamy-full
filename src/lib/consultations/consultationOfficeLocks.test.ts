@@ -17,6 +17,13 @@ test("convert: only a market consultation is open on the free side", () => {
   assert.equal(convertLocked(true, { ...market, firmId: "f" }, "L"), true, "a firm's");
   assert.equal(convertLocked(true, market, null), true);
   assert.equal(convertLocked(false, { ...market, requesterUserId: null }, "L"), false, "subscribed");
+  // R30 Q17: a firm's member with no plan of his own — his private ones alone
+  assert.equal(convertLocked(false, { ...market, requesterUserId: "L" }, "L", true), true, "his private walk-in");
+  assert.equal(convertLocked(false, market, "L", true), false, "a platform client's");
+  assert.equal(convertLocked(false, { ...market, requesterUserId: "L", firmId: "f" }, "L", true), false, "the office's");
+  for (const f of ["consultations/page.tsx", "_components/consultations/ConsultationDetail.tsx"]) {
+    assert.match(read(`../../app/dashboard/lawyer/${f}`), /convertLocked\(officeGate\.locked, [a-z]+, user\.userId, personalLock\.state === "locked"\)/, f);
+  }
 });
 
 test("the booking form never opens for a locked account; the button and the note say it first", () => {

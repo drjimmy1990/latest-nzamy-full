@@ -98,5 +98,14 @@ export function REVIEWER_REFUND_UNRECORDED_AR(orderIds: readonly string[]): stri
   return `ولم يُسجَّل الاسترداد المنتظر على ${orderIds.length > 1 ? "الطلبات" : "الطلب"} ${orderIds.join("، ")}؛ أبلغ المشرف الرئيسي برقم الطلب.`;
 }
 
+/**
+ * Owner v10 (19 Dec 2026, R30 Q21): the written reason of a refund a licence decision
+ * runs by itself. A rejection carries the words the reviewer typed.
+ */
+export function automaticRefundReasonAr(decision: "approve" | "reject", typed?: string | null): string {
+  if (decision === "approve") return "رد تلقائي: اعتُمد توثيق الرخصة وفُعّلت باقة أعلى، وبقيت هذه الباقة دون تفعيل";
+  return `رد تلقائي: رُفض توثيق الرخصة${typed?.trim() ? `. السبب المكتوب: ${typed.trim()}` : ""}`;
+}
+
 /** Review L-3: the line in the rejection notice when what he paid was not refunded at once. */
 export const REJECTION_MONEY_WAITS_AR = "وما دفعته لم يُفعَّل، والمبلغ بانتظار رده كاملاً إلى وسيلة الدفع نفسها.";

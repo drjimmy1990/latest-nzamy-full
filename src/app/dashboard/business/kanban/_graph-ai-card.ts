@@ -2,7 +2,9 @@
  * _graph-ai-card.ts — «اقترح سنداً نظامياً» on a case board (plan §5 L6, owner
  * ٢٩١: 10 points; manual cards stay free).
  *
- * The selected cards go to POST /api/v1/ai/runs (tool `canvas-card`). The server
+ * The selected cards are a run of tool `canvas-card` over the shared run client
+ * (src/lib/ai/aiRunClient.ts), which asks what happened to a run whose reply was
+ * lost before «حاول مرة أخرى» (owner CHAT-13, v10, 19 Dec 2026). The server
  * searches the library from their text, the model picks up to three of the
  * articles it was given, and the server keeps only picks that name a text it
  * sent (runCore.mapCitations). Each law card is built here from the server's
@@ -10,6 +12,7 @@
  * every AI law card resolves to a real library article.
  */
 import type { GraphNode } from "./_graph-model";
+import type { RunAsker } from "../../../../lib/ai/aiRunClient.ts";
 import { libraryToolRefusal } from "../../../../lib/ai/libraryToolRefusal.ts";
 
 // Same values as NODE_W / NODE_H in ./_graph-model (not imported: that module
@@ -43,11 +46,6 @@ export const CANVAS_CARD_TOPUP_HREF = "/pricing";
 
 const FALLBACK = "تعذّر الاتصال بالخادم — حاول مرة أخرى";
 
-function newKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") return crypto.randomUUID();
-  return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
-}
-
 /** The server's picks joined to its citations; a pick without a citation is dropped. */
 export function joinSuggestions(output: unknown, citations: unknown): CardSuggestion[] {
   const picks = (output as { cards?: unknown } | null)?.cards;
@@ -67,40 +65,25 @@ export function joinSuggestions(output: unknown, citations: unknown): CardSugges
   return out;
 }
 
+/** The answer, or null when the board stopped waiting for it (runs.stop()). */
 export async function askCanvasCard(
   cards: Array<Pick<GraphNode, "type" | "title" | "desc">>,
-  fetchImpl: typeof fetch = fetch,
+  runs: Pick<RunAsker, "ask">,
   /** profiles.user_type: whether the Pro wording may point to plans (libraryToolRefusal). */
   userType: string | null = null,
-): Promise<CanvasCardAnswer> {
-  let res: Response;
-  try {
-    res = await fetchImpl("/api/v1/ai/runs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        tool: "canvas-card",
-        input: { cards: cards.map((c) => ({ type: c.type, title: c.title, desc: c.desc })) },
-        idempotencyKey: newKey(),
-      }),
-    });
-  } catch {
-    return { ok: false, suggestions: [], error: FALLBACK };
-  }
-  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  const suggestions = res.ok ? joinSuggestions(json.output, json.citations) : [];
-  if (res.ok && suggestions.length > 0) {
-    return { ok: true, suggestions, chargedPoints: typeof json.chargedPoints === "number" ? json.chargedPoints : 0 };
-  }
+): Promise<CanvasCardAnswer | null> {
+  const run = await runs.ask("canvas-card", { cards: cards.map((c) => ({ type: c.type, title: c.title, desc: c.desc })) });
+  if (!run) return null;
+  const suggestions = run.phase === "done" ? joinSuggestions(run.output, run.citations) : [];
+  if (suggestions.length > 0) return { ok: true, suggestions, chargedPoints: run.chargedPoints };
   // l21 P-01: not enough points → the server's sentence and the top-up link.
-  if (res.status === 402 && json.code === "insufficient_points") {
-    const text = typeof json.error === "string" && json.error ? json.error : "رصيدك من النقاط لا يكفي لهذه الأداة";
-    return { ok: false, suggestions: [], error: text, topup: true };
+  if (run.code === "insufficient_points") {
+    return { ok: false, suggestions: [], error: run.error || FALLBACK, topup: true };
   }
   // The library gate's refusal in this button's name, not «المساعد الذكي للمكتبة».
-  const library = libraryToolRefusal(typeof json.code === "string" ? json.code : null, "اقترح سنداً نظامياً", userType);
+  const library = libraryToolRefusal(run.code, "اقترح سنداً نظامياً", userType);
   if (library) return { ok: false, suggestions: [], error: library.text };
-  return { ok: false, suggestions: [], error: typeof json.error === "string" && json.error ? json.error : FALLBACK };
+  return { ok: false, suggestions: [], error: run.error || FALLBACK };
 }
 
 /** The line a law card carries to its library text. */

@@ -10974,7 +10974,7 @@ select 'r29 top-ups: topup_bonus_pct is the owner''s table 0 / 20 / 40 / 50 / 50
        coalesce((select value = '{"topup-100": 0, "topup-250": 20, "topup-500": 40, "topup-1000": 50, "topup-2500": 50, "topup-5000": 50, "topup-10000": 50}'::jsonb
                    from public.platform_settings where key = 'topup_bonus_pct'), false) as ok;
 select 'r29 top-ups: annual_topup_discount_pct gives the yearly ind-ai subscriber 5 % on 100 and 15 % on 250 (run 20270117_10; another number means an admin set it)' as check,
-       coalesce((select value = '{"ind-ai": {"topup-100": 5, "topup-250": 15}}'::jsonb
+       coalesce((select value @> '{"ind-ai": {"topup-100": 5, "topup-250": 15}}'::jsonb
                    from public.platform_settings where key = 'annual_topup_discount_pct'), false) as ok;
 -- <<< verify:r29_smart_plan_yearly
 -- >>> verify:team_phone_gate (owner package v9, OWN16-02: a linked, enabled team member is not asked for a mobile code)
@@ -11090,7 +11090,6 @@ select 'team_two_step: linking marks the account nezamy_team, every linked accou
 
 -- ===== Release 30 (owner package v9, 17–18 Dec 2026) =====
 -- Run order: 20270119_10, _20 … _25, _30, _31, _40, _50, _51, _52, _54, _55, _60 before the deploy; _53 AFTER the deploy only.
--- 20270119_11 (lawyer founder ends 25 Jan) is optional and waits for the owner: its block stays f until it runs.
 -- >>> verify:20270119_10_client_business_founder_plans
 -- verify r30_founder_plans (20270119_10): read-only. Every line must be t.
 select '20270119_10 two campaigns, both configured' as check,
@@ -11139,11 +11138,6 @@ select '20270119_10 reminders table closed to sessions',
        and not has_table_privilege('anon', 'public.founder_plan_reminders', 'SELECT')
        and not has_table_privilege('authenticated', 'public.founder_plan_reminders', 'SELECT');
 -- <<< verify:20270119_10_client_business_founder_plans
--- >>> verify:20270119_11_lawyer_founder_ends_25_jan
--- verify r30_lawyer_founder_end (20270119_11, optional file): read-only. Must be t once it ran.
-select '20270119_11 the lawyer founder sale no longer ends on 31 Jan 2027' as check,
-       (select s.value ->> 'ends_on' is distinct from '2027-01-31' from public.platform_settings s where s.key = 'founder_campaign') as ok;
--- <<< verify:20270119_11_lawyer_founder_ends_25_jan
 -- >>> verify:20270119_20_consultations_private
 -- verify:consultations_private (owner v9, rule ح٦). Read-only. Before 20270119_20: f. After it: t.
 -- A later re-run of 20261206_12 or 20261017_41 puts the old bodies back: f again — run 20270119_20 again.
@@ -11441,3 +11435,159 @@ select 'manual_statement_paid_on_behalf: a manual statement keeps what was paid 
        and to_regprocedure('public.create_lawyer_invoice_v3(uuid,text,bigint,text,text,uuid,text,text,text,text,text,text)') is not null
        and to_regprocedure('public.create_lawyer_invoice_v4(uuid,text,bigint,text,text,uuid,text,text,text,text,text,text,uuid[])') is not null as ok;
 -- <<< verify:20270120_10_manual_statement_paid_on_behalf
+-- >>> verify:20270121_20_yearly_topup_discount_pros
+-- verify r32_yearly_topup_pros (20270121_20): read-only. Every row must be t. The percents are the admin's to change: only the plans are asked for, and an empty map means he switched the discount off.
+select '20270121_20 the yearly discount names the smart plan and the six professional holders, or is switched off' as check,
+       coalesce((select pg_catalog.jsonb_typeof(s.value) = 'object'
+                    and (s.value = '{}'::jsonb or s.value ?& array['ind-ai', 'lawyer-pro', 'firm-basic', 'lawyer-bundle', 'firm-enterprise', 'lib-annual', 'lawyer-founder-2026'])
+                   from public.platform_settings s where s.key = 'annual_topup_discount_pct'), false) as ok
+union all
+select '20270121_20 every yearly percent is a whole number from 0 to 50',
+       coalesce((select pg_catalog.bool_and(pg_catalog.jsonb_typeof(p.value) = 'number' and p.value::text ~ '^[0-9]+$' and p.value::text::numeric <= 50)
+                   from public.platform_settings s, pg_catalog.jsonb_each(s.value) plan, pg_catalog.jsonb_each(plan.value) p
+                  where s.key = 'annual_topup_discount_pct'), false)
+       or exists (select 1 from public.platform_settings s where s.key = 'annual_topup_discount_pct' and s.value = '{}'::jsonb);
+-- <<< verify:20270121_20_yearly_topup_discount_pros
+-- >>> verify:20270121_30_member_private_space
+-- verify:member_private_space (owner v10, 19 Dec 2026, R30 Q17). Read-only. Before 20270121_30: f. After it: t.
+-- A later re-run of 20261126_50 or 20261206_70 puts the old cap bodies back: f again — run 20270121_30 again.
+-- Docker: supabase/tests/rls/r32c_member_private_space.test.sql
+select 'member_private_space: the case and client limits read the stored scope, and a row on a case with no firm carries no firm (run 20270121_30)' as check,
+       (select count(*) = 2 from pg_catalog.pg_proc p
+         where p.oid in (to_regprocedure('public.solo_lawyer_case_cap()'), to_regprocedure('public.solo_lawyer_client_cap()'))
+           and p.prosecdef and pg_catalog.strpos(p.prosrc, 'office_scope_capped(v_user, v_firm)') > 0)
+       and coalesce(not has_function_privilege('authenticated', to_regprocedure('public.office_scope_capped(uuid,uuid)'), 'EXECUTE'), false)
+       and coalesce(not has_function_privilege('anon', to_regprocedure('public.office_plan_entitled_self(uuid)'), 'EXECUTE'), false)
+       and coalesce(not has_function_privilege('anon', to_regprocedure('public.office_plan_entitled_firm(uuid)'), 'EXECUTE'), false)
+       and (select count(distinct g.tgrelid) = 8 from pg_catalog.pg_trigger g
+             where g.tgname = 'trg_05_private_case_row' and not g.tgisinternal and g.tgenabled in ('O', 'A')
+               and g.tgfoid = to_regprocedure('public.private_case_row_no_firm()'))
+       -- a card that changes space meets that space's limit
+       and (select count(*) = 1 from pg_catalog.pg_trigger g
+             where g.tgrelid = to_regclass('public.lawyer_clients') and g.tgname = 'trg_solo_lawyer_client_cap' and g.tgenabled in ('O', 'A')
+               and pg_catalog.pg_get_triggerdef(g.oid) like '%owner_user_id, firm_id ON%')
+       -- an office row is not moved out of it; the firm account's own cases are the office's
+       and coalesce((select p.prosecdef and pg_catalog.strpos(p.prosrc, 'office_row_private_case') > 0 and pg_catalog.strpos(p.prosrc, 'firm_account_case(') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.private_case_row_no_firm()')), false)
+       and coalesce(not has_function_privilege('authenticated', to_regprocedure('public.firm_account_case(text,uuid)'), 'EXECUTE'), false)
+       -- a session asks about itself only
+       and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""'] and pg_catalog.strpos(p.prosrc, 'office_scope_capped(auth.uid(), p_firm)') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.my_office_scope_locked(uuid)')), false)
+       and coalesce(has_function_privilege('authenticated', to_regprocedure('public.my_office_scope_locked(uuid)'), 'EXECUTE'), false)
+       and coalesce(not has_function_privilege('anon', to_regprocedure('public.my_office_scope_locked(uuid)'), 'EXECUTE'), false)
+       -- a note on a private card is not shared with an office
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'c.firm_id = p_firm') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.client_note_scope_ok(uuid,text,uuid)')), false) as ok;
+-- <<< verify:20270121_30_member_private_space
+-- >>> verify:20270121_31_consultations_management_read
+-- verify:consultations_management_read (owner v10, 19 Dec 2026, R30 Q14). Read-only. Before 20270121_31: f. After it: t.
+-- A later re-run of one of the files its header names puts an old body back: f again — run 20270121_31 again.
+-- Docker: supabase/tests/rls/r32c_consultations_management_read.test.sql and r32c_consultation_children.test.sql
+select 'consultations_management_read: the firm account and the managing partner read the firm''s consultations, and only a consultation''s own people change it (run 20270121_31)' as check,
+       coalesce((select pg_catalog.strpos(p.prosrc, 'consultation_write_ok() holds the writes') > 0 and p.prosecdef
+                        and pg_catalog.strpos(p.prosrc, 'am.status = ''active''') > 0
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.case_visible(text)')), false)
+       and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.consultation_write_ok(text)')), false)
+       and coalesce(not has_function_privilege('anon', to_regprocedure('public.consultation_write_ok(text)'), 'EXECUTE'), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'sr.type <> ''consultation''') > 0 from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.can_manage_case_team(text)')), false)
+       and (select count(*) = 2 from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.can_restrict_case(text)'), to_regprocedure('public.can_supervise_case_records(text)'))
+               and p.prosecdef and pg_catalog.strpos(p.prosrc, 'sr.type <> ''consultation''') > 0)
+       and (select count(*) = 1 from pg_catalog.pg_policies
+             where schemaname = 'public' and tablename = 'consultations' and cmd = 'UPDATE' and permissive = 'RESTRICTIVE'
+               and qual like '%consultation_write_ok%' and with_check like '%consultation_write_ok%')
+       and (select count(*) = 14 from pg_catalog.pg_policies
+             where schemaname = 'public' and permissive = 'RESTRICTIVE' and with_check like '%consultation_write_ok%'
+               and policyname in ('firm consultation: its people write (insert)', 'firm consultation: its people write (update)')
+               and tablename in ('tasks', 'hearings', 'deadlines', 'case_stages', 'case_graphs', 'case_tracking_links', 'contracts'))
+       and (select count(*) = 2 from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.consultation_note_scope_ok(text,text)'), to_regprocedure('public.case_note_scope_ok(text,text,uuid)'))
+               and p.prosecdef and pg_catalog.strpos(p.prosrc, 'consultation_write_ok(') > 0)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'firm_account_case(p_request, p_firm)') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.case_note_scope_ok(text,text,uuid)')), false)
+       and (select count(*) = 1 from pg_catalog.pg_trigger g
+             where g.tgrelid = to_regclass('public.consultations') and g.tgname = 'trg_00_consultation_firm' and not g.tgisinternal
+               and g.tgenabled in ('O', 'A') and g.tgfoid = to_regprocedure('public.guard_consultation_firm()'))
+       and (select count(*) = 4 from pg_catalog.pg_policies
+             where schemaname = 'public' and tablename in ('canvas_boards', 'case_free_boards')
+               and cmd in ('INSERT', 'UPDATE') and permissive = 'PERMISSIVE' and with_check like '%consultation_write_ok%')
+       -- what hangs on it through a contract, a deadline or its money
+       and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.contract_write_ok(text)')), false)
+       and coalesce(not has_function_privilege('anon', to_regprocedure('public.contract_write_ok(text)'), 'EXECUTE'), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'contract_scope_visible(') > 0 and pg_catalog.strpos(p.prosrc, 'contract_write_ok(') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.can_manage_contract(text)')), false)
+       and (select count(*) = 3 from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.case_row_scope_ok(text,uuid)'), to_regprocedure('public.trust_target_ok(uuid,text,uuid)'),
+                             to_regprocedure('public.can_issue_tracking_link(text)'))
+               and p.prosecdef and pg_catalog.strpos(p.prosrc, 'consultation_write_ok(') > 0)
+       and (select count(*) = 3 from pg_catalog.pg_policies
+             where schemaname = 'public' and tablename in ('time_entries', 'lawyer_expenses', 'client_trust_ledger')
+               and cmd = 'UPDATE' and qual like '%consultation_write_ok%' and with_check like '%consultation_write_ok%')
+       and (select count(*) = 1 from pg_catalog.pg_policies
+             where schemaname = 'public' and tablename = 'activity_events' and cmd = 'INSERT' and with_check like '%consultation_write_ok%')
+       and (select count(*) = 2 from pg_catalog.pg_policies
+             where schemaname = 'public' and tablename = 'notification_outbox' and cmd in ('INSERT', 'UPDATE')
+               and with_check like '%consultation_write_ok%' and with_check like '%contract_write_ok%')
+       and (select count(*) = 2 from pg_catalog.pg_policies
+             where schemaname = 'public' and tablename = 'deadlines' and permissive = 'RESTRICTIVE' and with_check like '%contract_write_ok%')
+       and (select count(*) = 1 from pg_catalog.pg_policies
+             where schemaname = 'public' and tablename = 'deadlines' and policyname = 'firm deadline: no-case rows' and qual like '%contract_scope_visible%') as ok;
+-- <<< verify:20270121_31_consultations_management_read
+-- >>> verify:20270121_32_court_fees_paid_on_behalf
+-- verify:court_fees_paid_on_behalf (owner v10, R30 Q18). Read-only. Before 20270121_32: f. After it: t.
+-- Docker: supabase/tests/rls/r32c_court_fees_paid_on_behalf.test.sql
+select 'court_fees_paid_on_behalf: court fees are paid in the client''s name by default when the category changes to them, and the default leaves with the category (run 20270121_32)' as check,
+       exists (select 1 from pg_catalog.pg_trigger g
+                where g.tgrelid = 'public.lawyer_expenses'::regclass and g.tgname = 'trg_01_lawyer_expenses_recharge' and g.tgenabled = 'O')
+       and coalesce((select p.prosecdef and p.prosrc like '%R30 Q18%' and p.prosrc like '%expense_unclassified%' and p.prosrc like '%expense_classifier_only%'
+                            and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                            and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p
+                      where p.oid = to_regprocedure('public.lawyer_expense_recharge_guard()')), false) as ok;
+-- <<< verify:20270121_32_court_fees_paid_on_behalf
+-- >>> verify:20270121_40_team_member_names
+-- read-only check for 20270121_40_team_member_names.sql (label, ok)
+select 'r32 D1 (owner v10): no enabled member of the platform team is still named «مستخدم جديد» (run 20270121_40)' as check,
+       not exists (select 1
+                     from public.team_controls tc
+                     join public.profiles p on p.id = tc.user_id
+                    where tc.enabled and p.display_name = 'مستخدم جديد') as ok;
+-- <<< verify:20270121_40_team_member_names
+-- >>> verify:20270121_41_restore_phone_not_banned
+-- read-only check for 20270121_41_restore_phone_not_banned.sql (label, ok)
+select 'r32 D4 (owner v10): «فك الإيقاف وتوثيق الجوال معًا» refuses a permanently banned account; the team mark is still written; service role only, empty search_path (run 20270121_41)' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and pg_catalog.strpos(p.prosrc, 'public.account_bans') > 0
+                        and pg_catalog.strpos(p.prosrc, '{"nezamy_team":true}') > 0
+                        and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.team_control_change(uuid,uuid,text,jsonb)')), false) as ok;
+-- <<< verify:20270121_41_restore_phone_not_banned
+-- >>> verify:20270121_33_client_card_space
+-- verify:client_card_space (owner v10, 19 Dec 2026, R30 Q17). Read-only. Before 20270121_33: f. After it: t.
+-- Docker: supabase/tests/rls/r32c_client_card_space.test.sql
+select 'client_card_space: the firm and the lawyer of a client card are changed by the server only (run 20270121_33)' as check,
+       coalesce((select not p.prosecdef and p.proconfig @> array['search_path=""']
+                        and pg_catalog.strpos(p.prosrc, 'new.firm_id is distinct from old.firm_id') > 0
+                        and pg_catalog.strpos(p.prosrc, 'new.owner_user_id is distinct from old.owner_user_id') > 0
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.guard_client_card_space()')), false)
+       and (select count(*) = 1 from pg_catalog.pg_trigger g
+             where g.tgrelid = to_regclass('public.lawyer_clients') and g.tgname = 'trg_00_client_card_space' and not g.tgisinternal
+               and g.tgenabled in ('O', 'A') and g.tgfoid = to_regprocedure('public.guard_client_card_space()')
+               -- before, for each row, on update, of these two columns
+               and g.tgtype = 19
+               and (select pg_catalog.array_agg(a.attname::text order by a.attname) from pg_catalog.pg_attribute a
+                     where a.attrelid = g.tgrelid and a.attnum = any (g.tgattr::int2[])) = array['firm_id', 'owner_user_id'])
+       -- a removed firm clears the column as the table's owner
+       and coalesce((select pg_catalog.pg_get_userbyid(c.relowner) in ('postgres', 'supabase_admin')
+                       from pg_catalog.pg_class c where c.oid = to_regclass('public.lawyer_clients')), false)
+       -- the hand-over of a member who leaves writes as its owner; it records a refused move and goes on, so it is asked here
+       and coalesce((select p.prosecdef and pg_catalog.pg_get_userbyid(p.proowner) in ('postgres', 'supabase_admin')
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.transfer_firm_assets(uuid,uuid,text,boolean)')), false) as ok;
+-- <<< verify:20270121_33_client_card_space

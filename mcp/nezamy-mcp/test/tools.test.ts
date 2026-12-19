@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { NezamyClient } from "@nezamy/client";
-import { startMock, GOOD_TOKEN, type MockHandle } from "../../nezamy-client/test/mock-server.js";
+import { startMock, GOOD_TOKEN, STAFF_TOKEN, type MockHandle } from "../../nezamy-client/test/mock-server.js";
 import { MiniMcp } from "../src/mini-mcp.js";
 import { TOOLS } from "../src/tools.js";
 
@@ -202,4 +202,24 @@ test("every tool description tells Claude what NOT to do (no fabrication / charg
   assert.match(d.check_citations!, /Do not decide yourself/);
   assert.match(d.run_legal_drafter!, /confirm_charge=false/);
   assert.match(d.run_contract_drafter!, /explicit yes/);
+});
+
+test("the three paid tools hold the run to the quoted price: another price starts nothing", async () => {
+  const facts = "تعاقد الموكل مع المدعى عليه على توريد بضاعة ولم يسدد الثمن بعد التسليم.";
+  for (const [name, args] of [
+    ["run_legal_drafter", { phase: "issues", kind: "claim", client_role: "plaintiff", facts: `${facts} ١` }],
+    ["run_contract_drafter", { type: "rent", fields: [{ label: "المؤجر", value: "س" }, { label: "المستأجر", value: "ص ١" }] }],
+    ["run_sayegh", { stage: "draft", kind: "claim", client_role: "plaintiff", facts: `${facts} ٢` }],
+  ] as const) {
+    const c = new NezamyClient({ baseUrl: mock.url, token: name === "run_sayegh" ? STAFF_TOKEN : GOOD_TOKEN, allowInsecureHttp: true, sleep: async () => {} });
+    const q = await call(name, args, c);
+    const price = q.structuredContent.price_points as number;
+    assert.ok(q.content[0].text.includes(`quoted_price=${price}`), name);
+    const stale = await call(name, { ...args, confirm_charge: true, quoted_price: price + 1 }, c);
+    assert.equal(stale.isError, true, name);
+    assert.match(stale.content[0].text, /تغيّر سعر/);
+    const started = await call(name, { ...args, confirm_charge: true, quoted_price: price }, c);
+    assert.equal(started.isError, undefined, name);
+    assert.ok(started.structuredContent.run_id);
+  }
 });

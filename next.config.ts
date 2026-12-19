@@ -500,6 +500,8 @@ const nextConfig: NextConfig = {
       // never built; the service is ordered from the client services list,
       // the same target as the navbar's entry (navigation.navbar.ts).
       { source: "/services/individuals/case-study", destination: "/dashboard/client/services?cat=case-study", permanent: false },
+      // Owner v10 (19 Dec 2026, live note 6): an address admins type by hand; this one path only, no page lives there.
+      { source: "/dashboard/admin/payments", destination: "/dashboard/admin/subscriptions/payments", permanent: false },
       // ── Owner ٢٦٢ (batch l20) — merged blog articles ─────────────────────
       // Every other old address of a merged article is answered by
       // /blog/[slug] itself, and only once 20261215_80 has archived it

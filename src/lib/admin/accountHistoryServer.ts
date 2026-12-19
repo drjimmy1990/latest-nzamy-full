@@ -61,10 +61,10 @@ export async function readAccountHistory(db: SupabaseClient, userId: string, mon
     }),
   ]);
 
-  const others = [...orders.map((o) => o.id), ...subscriptions.map((s) => s.id)];
+  const others = [...orders.map((o) => o.id), ...links.map((l) => l.id), ...subscriptions.map((s) => s.id)];
   const grantIds = libraryGrants.map((g) => g.id);
   const [otherAudits, libraryNotes] = await Promise.all([
-    others.length ? read<AuditRow>("قرارات الإدارة", db.from("admin_audit_events").select(AUDIT).in("target_type", ["payment_order", "subscription"]).in("target_id", others).order("created_at", { ascending: false }).limit(1000)) : none,
+    others.length ? read<AuditRow>("قرارات الإدارة", db.from("admin_audit_events").select(AUDIT).in("target_type", ["payment_order", "subscription", "admin_payment_link"]).in("target_id", others).order("created_at", { ascending: false }).limit(1000)) : none,
     grantIds.length ? read<HistoryRows["libraryNotes"][number]>("أسباب منح المكتبة", db.from("library_access_grant_admin").select("grant_id, reason, revoke_reason, original_starts_at, original_ends_at, adjusted_at, adjusted_by, adjust_reason").in("grant_id", grantIds)) : none,
   ]);
 

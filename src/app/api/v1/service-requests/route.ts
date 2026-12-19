@@ -37,6 +37,7 @@ import { notifyLawyerOfProfileBooking } from "@/lib/services/profileBookingLawye
 import { loadEmailRecipients } from "@/lib/email/reminderDelivery";
 import { emailConfigured, sendEmail } from "@/lib/email/sendEmail";
 import { resolveServiceRequestEntityScope } from "@/lib/auth/serviceRequestEntityScope";
+import { cardSpaceRefusal } from "@/lib/auth/firmRecordScope";
 import {
   SERVICE_REQUEST_LIMIT_CODE,
   isServiceRequestLimitDbError,
@@ -56,6 +57,7 @@ import { callN8n } from "@/lib/ai/n8nClient";
 import { readAiModel } from "@/lib/ai/runCore";
 import { staffMfaGate } from "@/lib/auth/staffMfaServer";
 import { BUSINESS_REQUEST_ROLES } from "@/constants/entityRouteAccess";
+import { officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 
 async function resolveActiveEntityIds(supabase: SupabaseClient, userId: string) {
   const [firmResult, businessResult, ownedFirmResult, ownedBusinessResult] = await Promise.all([
@@ -664,7 +666,7 @@ export async function POST(request: NextRequest) {
     if (requestedLawyerClientId) {
       const { data: clientRow, error: clientLookupError } = await supabase
         .from("lawyer_clients")
-        .select("id")
+        .select("id, firm_id")
         .eq("id", requestedLawyerClientId)
         .maybeSingle();
       if (clientLookupError) {
@@ -680,6 +682,9 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         );
       }
+      // Owner v10 (19 Dec 2026), R30 Q17: the card and the record are in one space.
+      const otherSpace = cardSpaceRefusal(clientRow.firm_id, firmId, actorProfile?.user_type);
+      if (otherSpace) return NextResponse.json({ error: otherSpace.error }, { status: otherSpace.status });
       lawyerClientId = clientRow.id as string;
     }
 
@@ -816,7 +821,8 @@ export async function POST(request: NextRequest) {
       // S9 (20261126_50): a free solo lawyer's 6th active case — its own
       // sentence, a 403 and the upgrade link.
       const limit = limitRefusal(reqError);
-      if (limit) return NextResponse.json(limitRefusalBody(limit), { status: limit.status });
+      if (limit) return (await officeScopeRefusal(supabase, { id: user.id, userType: actorProfile?.user_type as string | null | undefined }, "cases", firmId))
+        ?? NextResponse.json(limitRefusalBody(limit), { status: limit.status });
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
 

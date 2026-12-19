@@ -81,6 +81,11 @@ export async function createServiceClient() { return state().service; }
 export async function cookies() { return { get: () => undefined, getAll: () => [], set: () => {}, delete: () => {}, has: () => false }; }
 export async function headers() { return new Headers(); }
 `,
+  "next/cache": `
+export function revalidatePath() {}
+export function revalidateTag() {}
+export function unstable_cache(fn) { return fn; }
+`,
   "server-only": "export {};",
 };
 

@@ -4,6 +4,7 @@ import { dispatchVerificationToN8n } from "@/lib/n8n/dispatch";
 import { recordNotification } from "@/lib/notify";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
+import { parseBanReason } from "@/lib/auth/accountBan";
 import { revalidateLawyerCityPages } from "@/lib/lawyers/cityPagesCache";
 import { stampProfileVerifiedAt } from "@/lib/auth/profileVerifiedStamp";
 import { settleFounderSeatAfterDecision } from "@/lib/membership/founderVerificationServer";
@@ -41,7 +42,8 @@ import {
  * PATCH /api/v1/admin/verifications/[id] — Approve or reject a verification
  *
  * URL param: id = the user_id of the provider/lawyer/firm owner
- * Body: { action: 'approve' | 'reject', reason?: string }
+ * Body: { action: 'approve' | 'reject', reason?: string } — a rejection needs its
+ *    reason, 10 to 300 characters (owner v10, 19 Dec 2026); an approval may have one
  *    or (l19 review, pay S1): { action: 'set_licence_expiry', holder: 'lawyer' | 'firm',
  *        licenseExpiry: 'YYYY-MM-DD' | null } — sets or clears the licence
  *        expiry date on the lawyer's file (lawyer_profiles) or the firm's
@@ -76,13 +78,21 @@ export async function PATCH(
     return setLicenceExpiry(body, userId, gate.userId);
   }
 
-  const { action, reason } = body;
+  const { action } = body;
 
   if (!action || !["approve", "reject"].includes(action)) {
     return NextResponse.json(
       { error: "الإجراء مطلوب: 'approve' أو 'reject'" },
       { status: 400 },
     );
+  }
+
+  // Owner v10: the reason is kept in the audit log and the applicant reads it.
+  let reason = typeof body.reason === "string" ? body.reason.trim() || undefined : undefined;
+  if (action === "reject") {
+    const read = parseBanReason(body.reason);
+    if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
+    reason = read.reason;
   }
 
   const newStatus = action === "approve" ? "verified" : "rejected";
@@ -290,14 +300,14 @@ export async function PATCH(
   // approve → activated; reject → the full refund. Never fails the decision.
   const founder =
     updatedType === "lawyer"
-      ? await settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", refundWaits)
+      ? await settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", refundWaits, reason ?? null)
       : null;
   // ── l18 (owner ٢٣٩): professional plans paid while the licence was pending ─
   // approve → activated from today; reject → the full refund. Lawyer AND firm.
   // Never fails the decision.
   const heldPlans =
     updatedType === "lawyer" || updatedType === "firm"
-      ? await settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", true, "own", refundWaits)
+      ? await settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", true, "own", refundWaits, reason ?? null)
       : null;
   // ── l19 (owner ٢٤٢): approving a FIRM also releases the held professional ──
   // plans of its active member lawyers (each keyed on that member); a member

@@ -38,6 +38,7 @@ import { adminToast } from "@/components/admin/adminToast";
 import { ADMIN_BAN_ACTION_AR } from "@/lib/auth/accountBan";
 import SuspendAccountDialog from "./SuspendAccountDialog";
 import DeleteAndBanDialog from "./DeleteAndBanDialog";
+import ReasonDialog from "@/components/admin/ReasonDialog";
 import AccountBansPanel from "./AccountBansPanel";
 import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
 import type { AccountFacts } from "@/lib/admin/accountFacts";
@@ -353,22 +354,20 @@ function UserRow({
   const RoleIcon = role.icon;
   const roleKnown = isDbUserType(user.user_type);
 
-  const handleVerify = async () => {
-    setActionLoading(true);
-    try {
-      const res = await fetch(`/api/v1/admin/users/${user.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ verified: true }),
-      });
-      // The API's own reason on a refusal («هذا الإجراء لقيادة المنصة فقط»…).
-      if (!res.ok) throw new Error(apiErrorText(res.status, await res.json().catch(() => null), "فشل التحقق من المستخدم"));
-      onUpdate();
-    } catch (err) {
-      adminToast(err instanceof Error ? err.message : "حدث خطأ");
-    } finally {
-      setActionLoading(false);
-    }
+  // Owner v10 (19 Dec 2026): verifying by hand and lifting a suspension need a written reason.
+  const [reasonFor, setReasonFor] = useState<"verify" | "lift" | null>(null);
+  const handleVerify = () => setReasonFor("verify");
+  const sendWithReason = async (reason: string) => {
+    const lift = reasonFor === "lift";
+    const res = await fetch(`/api/v1/admin/users/${user.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(lift ? { status: "active", reason } : { verified: true, reason }),
+    });
+    // The API's own reason on a refusal («هذا الإجراء لقيادة المنصة فقط»…).
+    if (!res.ok) throw new Error(apiErrorText(res.status, await res.json().catch(() => null), lift ? "فشل رفع الإيقاف" : "فشل التحقق من المستخدم"));
+    setReasonFor(null);
+    onUpdate();
   };
 
   // Owner س٢١٥: the suspension form (template or custom end + reason).
@@ -378,23 +377,7 @@ function UserRow({
   const [banOpen, setBanOpen] = useState(false);
 
   // TODO 3.5: «رفع الإيقاف» lifts the GoTrue ban (PATCH status "active").
-  const handleUnsuspend = async () => {
-    if (!confirm("رفع الإيقاف عن هذا الحساب؟ سيتمكن من الدخول من جديد، وتُمدَّد اشتراكاته ومنحه المجمّدة بقدر مدة الإيقاف.")) return;
-    setActionLoading(true);
-    try {
-      const res = await fetch(`/api/v1/admin/users/${user.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "active" }),
-      });
-      if (!res.ok) throw new Error(apiErrorText(res.status, await res.json().catch(() => null), "فشل رفع الإيقاف"));
-      onUpdate();
-    } catch (err) {
-      adminToast(err instanceof Error ? err.message : "حدث خطأ");
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  const handleUnsuspend = () => setReasonFor("lift");
 
   // D6 (owner ٢٩٨): «حذف» freezes the account for 60 days by default; the
   // daily purge job deletes it after that. «حذف نهائي الآن» is a super-admin
@@ -446,6 +429,18 @@ function UserRow({
           userLabel={user.display_name || user.email}
           onClose={() => setSuspendOpen(false)}
           onDone={() => { setSuspendOpen(false); onUpdate(); }}
+        />
+      )}
+      {reasonFor && (
+        <ReasonDialog
+          title={reasonFor === "lift" ? "رفع الإيقاف" : "توثيق الحساب يدويًا"}
+          userLabel={user.display_name || user.email}
+          note={reasonFor === "lift"
+            ? "سيتمكن من الدخول من جديد، وتُمدَّد اشتراكاته ومنحه المجمّدة بقدر مدة الإيقاف. يُحفظ السبب في سجل الإدارة مع اسمك."
+            : "يُعلَّم الحساب موثّقًا بقرارك. يُحفظ السبب في سجل الإدارة مع اسمك."}
+          confirmLabel={reasonFor === "lift" ? "ارفع الإيقاف" : "وثّق الحساب"}
+          onClose={() => setReasonFor(null)}
+          onSubmit={sendWithReason}
         />
       )}
       {banOpen && (
@@ -759,9 +754,12 @@ export default function AdminUsersPage() {
    * No batch endpoint exists, so this is `Promise.allSettled` over the exact
    * PATCH the per-row «تحقق» button already sends, one call per selected id.
    * `allSettled` rather than `all`: one account failing to verify must not
-   * abandon the rest mid-batch.
+   * abandon the rest mid-batch. The one reason written for the batch (owner
+   * v10) is kept on every account of it.
    */
-  const handleBulkVerify = useCallback(async () => {
+  const [bulkReasonOpen, setBulkReasonOpen] = useState(false);
+  const handleBulkVerify = useCallback(async (reason: string) => {
+    setBulkReasonOpen(false);
     const ids = Array.from(selected);
     if (ids.length === 0) return;
     setBulkLoading(true);
@@ -771,7 +769,7 @@ export default function AdminUsersPage() {
           fetch(`/api/v1/admin/users/${id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ verified: true }),
+            body: JSON.stringify({ verified: true, reason }),
           }).then(res => {
             if (!res.ok) throw new Error(id);
           }),
@@ -1066,13 +1064,24 @@ export default function AdminUsersPage() {
               className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border disabled:opacity-40 ${isDark ? "border-white/[0.06] text-zinc-400 hover:bg-zinc-800" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
               إلغاء التحديد
             </button>
-            <button onClick={handleBulkVerify} disabled={bulkLoading}
+            <button onClick={() => setBulkReasonOpen(true)} disabled={bulkLoading}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-500 text-[11px] font-bold border border-emerald-500/20 hover:bg-emerald-500/20 disabled:opacity-40">
               {bulkLoading ? <SpinnerGap size={12} className="animate-spin" /> : <Check size={12} weight="bold" />}
               تحقق جماعي ({countTileAr(selected.size)})
             </button>
           </div>
         </div>
+      )}
+
+      {bulkReasonOpen && (
+        <ReasonDialog
+          title="توثيق الحسابات المحدَّدة يدويًا"
+          userLabel={`${countTileAr(selected.size)} ${selected.size === 1 ? "حساب" : "حسابات"}`}
+          note="تُعلَّم الحسابات المحدَّدة موثّقة بقرارك. يُحفظ السبب في سجل الإدارة على كل حساب مع اسمك."
+          confirmLabel="وثّق الحسابات"
+          onClose={() => setBulkReasonOpen(false)}
+          onSubmit={handleBulkVerify}
+        />
       )}
 
       {/* Users list */}

@@ -15,6 +15,7 @@ import {
   toTrackingLinkDto,
   type TrackingLinkRow,
 } from "./_shared";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/cases/[id]/tracking-links — the lawyer's side of the client
@@ -90,6 +91,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
     const { id } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
     if (!id || id.length > 200) return NextResponse.json({ error: "معرّف القضية غير صالح." }, { status: 400, headers: NO_STORE });
 
     const body = (await request.json().catch(() => null)) as { lifetime?: unknown } | null;

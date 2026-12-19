@@ -14,6 +14,7 @@ import { itemsOf, listViewState } from "@/lib/services/listRead";
 import { type ClientFlag, type SortKey, FLAG_CONFIG } from "@/constants/lawyerClientsData";
 import { getLawyerClients, type LawyerClient } from "@/lib/services/lawyerClientsService";
 import AddClientModal from "@/components/dashboard/lawyer/AddClientModal";
+import { SpaceLockChip } from "@/components/limits/SpaceLockGate";
 import ClientDrawer from "@/components/dashboard/lawyer/ClientDrawer";
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -231,6 +232,7 @@ export default function ClientsPage() {
         <button type="button" onClick={() => setShowModal(true)}
           className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors self-start">
           <Plus size={15} weight="bold" aria-hidden="true" />إضافة موكّل
+          <SpaceLockChip space="personal" />
         </button>
         )}
       </motion.div>

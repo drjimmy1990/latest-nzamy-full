@@ -495,6 +495,8 @@ export function combineSearchOutcomes(
 
 export interface LawTitleCandidate {
   parentTitle?: string;
+  /** A file of its own found by the name its law's list gives it (separateDocuments.ts): its own title may differ. */
+  listedName?: true;
   slug: string;
   title: string;
   type?: string | null;
@@ -676,7 +678,7 @@ export function rankLawTitleCandidates(
   const bySlug = new Map<string, LawTitleCandidate>();
   for (const c of candidates) {
     if (!c?.slug || !c.title) continue;
-    const key = c.parentTitle ? c.slug + '\0' + dedupeTitleKey(c.title) : c.slug;
+    const key = c.parentTitle || c.listedName ? c.slug + '\0' + dedupeTitleKey(c.title) : c.slug;
     if (!bySlug.has(key)) bySlug.set(key, c);
   }
 
@@ -694,8 +696,10 @@ export function rankLawTitleCandidates(
   for (const { c } of scored) {
     const own = `${c.slug}\0${mergedTitleCore(c.title)}`;
     const key = c.parentTitle ? own : dedupeTitleKey(c.title);
-    if (seenTitles.has(key) || seenTitles.has(own)) continue;
-    seenTitles.add(key).add(own);
+    // One file found by two names (its own title and its law's list) is one hit.
+    const file = c.parentTitle ? own : `file\0${c.slug}`;
+    if (seenTitles.has(key) || seenTitles.has(own) || seenTitles.has(file)) continue;
+    seenTitles.add(key).add(own).add(file);
     out.push(c);
     if (out.length >= max) break;
   }

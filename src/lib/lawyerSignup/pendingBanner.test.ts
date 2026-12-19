@@ -20,6 +20,7 @@ import {
   bannerRefetchDue,
   heldBackSentence,
   pendingBanner,
+  internalTeamBanner,
   pendingBannerFromReply,
   pendingBannerStage,
   unreadableBanner,
@@ -116,6 +117,18 @@ test("the browser reads the answer defensively", () => {
   assert.equal(pendingBannerFromReply({ banner: { ...b, href: "https://evil.example" } }), null, "only our two links");
   assert.equal(pendingBannerFromReply({ banner: { ...b, stage: "other" } }), null);
   assert.equal(pendingBannerFromReply({ banner: { ...b, title: "" } }), null);
+});
+
+test("owner v10: a lawyer of the internal team sees «حساب من فريق نظامي», not «غير موثّق بعد»", () => {
+  const b = internalTeamBanner();
+  assert.equal(b.title, "حساب من فريق نظامي");
+  assert.doesNotMatch(`${b.title}${b.body}`, /غير موثّق|ارفع|أكمل التوثيق/);
+  assert.match(b.body ?? "", /العقود وبيانات الأتعاب والفواتير/, "what stays closed is said");
+  assert.equal(b.heldBack, null);
+  assert.deepEqual(pendingBannerFromReply(JSON.parse(JSON.stringify({ banner: b }))), b, "the browser accepts the new stage");
+  const r = read("src/app/api/v1/lawyer/signup-verification/status/route.ts");
+  assert.match(r, /if \(verificationStatus !== "suspended" && \(await readInternalTeam\(svc, user\.id\)\)\) \{\s*return NextResponse\.json\(\{ banner: internalTeamBanner\(\) \}/);
+  assert.ok(r.indexOf('if (verificationStatus === "verified") return NONE();') < r.indexOf("await readInternalTeam("), "a verified lawyer is not asked");
 });
 
 test("the status route is read-only: no decision, no approval, no write", () => {

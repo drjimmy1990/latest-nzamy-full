@@ -1,7 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
-import { mayOpenConsultation, type ConsultationParties } from "@/lib/firm/consultationPrivacy";
+import { consultationAccess, consultationWriteRefusal, type ConsultationParties } from "@/lib/firm/consultationPrivacy";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { ConsultationNote } from "@/lib/services/lawyerConsultationsService";
 
@@ -11,8 +11,9 @@ import type { ConsultationNote } from "@/lib/services/lawyerConsultationsService
  *
  * Mirrors /api/v1/lawyer/clients/[id]/notes exactly in shape and error
  * handling, on `public.consultation_notes` instead of `lawyer_client_notes`.
- * `visibility`: `private` = the author alone; `firm` = the colleagues this
- * consultation was shared with too (owner v9, 16 Dec 2026, rule ح٦), IF the
+ * `visibility`: `private` = the author alone; `firm` = whoever reads the
+ * consultation too: the colleagues it was shared with, and the firm account
+ * and its managing partners (owner v10, 19 Dec 2026, R30 Q14), IF the
  * consultation itself has a `firm_id` — the
  * table carries no `firm_id` of its own (unlike lawyer_client_notes), the
  * RLS select policy resolves it through the parent consultation row.
@@ -98,8 +99,8 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
 
     const { row: consultation, response } = await loadParties(supabase, id);
     if (response) return response;
-    // Owner v9, rule ح٦: the notes of a colleague's consultation follow it.
-    if (!(await mayOpenConsultation(supabase, user.id, consultation))) return notFound();
+    // Rule ح٦: the notes of a colleague's consultation follow it.
+    if ((await consultationAccess(supabase, user.id, consultation)) === "none") return notFound();
 
     const { data, error, count } = await supabase
       .from("consultation_notes")
@@ -158,8 +159,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // only answers with screen copy instead of a misleading 403.
     const { row: consultation, response } = await loadParties(supabase, id);
     if (response) return response;
-    // Owner v9, rule ح٦: nobody writes on a colleague's consultation that was not shared.
-    if (!(await mayOpenConsultation(supabase, user.id, consultation))) return notFound();
+    // Rule ح٦: nobody writes on a colleague's consultation that was not shared, the firm's management included.
+    const refused = consultationWriteRefusal(await consultationAccess(supabase, user.id, consultation));
+    if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status });
     if (visibility === "firm") {
       if (!consultation.firm_id) {
         return NextResponse.json(

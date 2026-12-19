@@ -76,7 +76,7 @@ import { isMissingFeatureColumn } from "../library/optionalColumn.ts";
 import { activeLaunchPrice, bookEntry, isFounderPlan, PRICE_BOOK, type BookEntry } from "../pricing/priceBook.ts";
 import { SUPERSEDE_WINDOW_MS } from "./checkoutRules.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
-import { readUpgrade, UPGRADE_FAILED_AR, UPGRADE_NO_COUPON_AR } from "./upgradeProration.ts";
+import { creditAtPrice, readUpgrade, UPGRADE_FAILED_AR, UPGRADE_NO_COUPON_AR } from "./upgradeProration.ts";
 import {
   bestDiscount,
   FOUNDER_DISCOUNT_FAILED_AR,
@@ -519,10 +519,10 @@ export async function validateCouponWith(deps: ValidateDeps, input: ValidateInpu
   // l6-pay (Q511): the same upgrade read as checkout, so the preview never
   // promises a coupon the charge would refuse
   if (q.item.kind === "plan" && q.item.tier && deps.ranks) {
-    const upgrade = await readUpgrade(admin, { userId: input.userId, tier: q.item.tier, now, ranks: deps.ranks });
+    const upgrade = await readUpgrade(admin, { userId: input.userId, tier: q.item.tier, itemId: q.item.id, now, ranks: deps.ranks });
     if (!upgrade) return { status: 503, body: { error: UPGRADE_FAILED_AR } };
     if (upgrade.kind === "refused") return { status: 400, body: { error: upgrade.error } };
-    if (upgrade.kind === "credit") return { status: 400, body: { error: UPGRADE_NO_COUPON_AR } };
+    if (upgrade.kind === "credit" && creditAtPrice(upgrade, q.netHalalas) !== "waits") return { status: 400, body: { error: UPGRADE_NO_COUPON_AR } };
   }
 
   const priced = await priceWithCoupon(admin, {

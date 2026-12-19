@@ -25,6 +25,9 @@
  *   - A firm bundle is recorded as its office plan (grantPurchase writes
  *     `grantsPlan`); the row's metadata.order_id names the order, whose
  *     item_id is the bundle (review M2): bundleOrderToRead / withBundleOrder.
+ *     The same order says whether the plain plan was paid (withPaidPlanOrder):
+ *     then its bundle starts the day it is paid, with the rest of the plan off
+ *     the price (owner v10, 19 Dec 2026, R30 Q10 — upgradeProration.ts).
  *   - Beside the plan: the library grants (a library-only member's
  *     «باقتك الحالية») and the plans paid and held for the licence
  *     («قيد التوثيق», heldPlanActivation.ts) — review L5.
@@ -54,6 +57,10 @@ export type MemberPlanRead =
       billing: string | null;
       /** The paid order that wrote the row (metadata.order_id), or null (a staff grant). */
       orderId: string | null;
+      /** The order is this very plan's, paid for real money (withPaidPlanOrder): the server credits its unused days to its bundle. */
+      paid?: true;
+      /** The row starts in the future: a plan renewed early, whose running period is an earlier row. */
+      startsLater?: true;
     };
 
 /** A library-only member's line: the covering pass's name and the end of the stacked chain. */
@@ -89,6 +96,7 @@ export function memberPlanFromRows(result: { data: unknown; error: unknown }, no
     endsAt: text(row.current_period_end),
     billing: text(row.billing_cycle),
     orderId: text(meta?.order_id),
+    ...(Date.parse(text(row.current_period_start) ?? "") > nowMs ? { startsLater: true as const } : {}),
   };
 }
 
@@ -103,6 +111,12 @@ export function withBundleOrder(read: MemberPlanRead, itemId: unknown): MemberPl
   if (read.kind !== "plan" || typeof itemId !== "string") return read;
   const entry = (FIRM_BUNDLE_IDS as readonly string[]).includes(itemId) ? bookEntry(itemId) : undefined;
   return entry && entry.grantsPlan === read.planId ? { ...read, planId: itemId } : read;
+}
+
+/** The plan marked as paid when its order (`bundleOrderToRead`) is a live paid one for this very plan — never a bundle, a test payment or a refunded one. */
+export function withPaidPlanOrder(read: MemberPlanRead, order: unknown): MemberPlanRead {
+  const o = (order ?? {}) as { item_id?: unknown; status?: unknown; live?: unknown };
+  return read.kind === "plan" && read.planId !== null && o.item_id === read.planId && o.status === "paid" && o.live === true ? { ...read, paid: true } : read;
 }
 
 /** The account's own library grants → the covering pass and the chain's end; "failed" when the read failed. */
@@ -200,11 +214,18 @@ export function memberCardMark(cardId: string, view: MemberView, seats: SeatSale
     mark.memberNote = endAr ? `باقتك الحالية، سارية حتى ${endAr}. إن جدّدتها الآن تبدأ المدة الجديدة بعد انتهائها${bundle ? "، ومعها مقعد المكتبة بالاسم" : ""}.` : "باقتك الحالية.";
     return mark;
   }
-  // grantPurchase / planWindow: a plan of the SAME level stacks after the running one;
-  // a firm bundle's named seats run for that period (grantBundleSeats) — owner question open (B ruling, question 4)
+  // owner v10 (19 Dec 2026, R30 Q10): a firm's bundle bought on its own PAID plain plan starts the day
+  // it is paid and the rest of that plan comes off the price (upgradeProration.ts). A plan nobody paid
+  // for credits nothing: the bundle stacks after it, its named seat with it (planWindow, grantBundleSeats)
   const own = read.planId ? bookEntry(read.planId) : undefined;
   if (bundle && endAr && entry && own && own.tier === entry.tier) {
-    mark.memberNote = `إن اشتريتها الآن تبدأ مدتها ومقعد المكتبة بالاسم بعد انتهاء باقتك الحالية في ${endAr}.`;
+    const creditable = read.paid === true && entry.grantsPlan === read.planId;
+    mark.memberNote = !creditable
+      ? `إن اشتريتها الآن تبدأ مدتها ومقعد المكتبة بالاسم بعد انتهاء باقتك الحالية في ${endAr}.`
+      : read.startsLater
+        ? `إن اشتريتها الآن يظهر في صفحة الدفع ما يُخصم من باقتك الحالية. إن وُجد الخصم بدأت الباقة ومقعد المكتبة بالاسم من يوم الدفع، وإلا بدآ بعد انتهاء باقتك الحالية في ${endAr}.`
+        // the price of the chosen period decides (creditAtPrice): a year left covers a quarter's whole price
+        : `إن اشتريتها الآن تبدأ مدتها ومقعد المكتبة بالاسم من يوم الدفع، ويُخصم المتبقي من باقتك الحالية من السعر. وإن غطّى المتبقي سعر المدة التي تختارها كاملًا فلا يُخصم شيء، وتبدأ بعد انتهاء باقتك الحالية في ${endAr}.`;
   }
   return mark;
 }

@@ -21,16 +21,25 @@
  *     associations, law firms); OWN16-15's notice on all but the firms.
  *   - The advocate offers (the founder lawyer, LAWYER30) are for a guest or an
  *     advocate: never a consultant (Article 18), never while the session loads.
+ *     Owner v10 (19 Dec 2026, live note 1): an admin sees them too, to check what
+ *     visitors see — display only, no buy action.
  *
  * Pure: relative imports only, so `node --test` loads it (pricingSections.test.ts).
  */
 import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
-import { BILLING_LABEL_AR, BILLING_LABEL_EN, bookEntry, bundleLibraryPart, offeredBillings, type BookEntry, type Cycle } from "../../lib/pricing/priceBook.ts";
+import { BILLING_LABEL_AR, BILLING_LABEL_EN, bookEntry, bundleLibraryPart, formatSarAmount, offeredBillings, type BookEntry, type Cycle } from "../../lib/pricing/priceBook.ts";
 import { audienceCycles, offeredCycles, shownCards, type CardPriceFields } from "../../lib/pricing/cardPrice.ts";
 import { LIBRARY_TRIAL_PLAN } from "../../lib/campaigns/libraryTrialOffer.ts";
 import { FOUNDER_PLAN_CARDS, founderPlanEndsLine, founderPlanSeatsLine, type FounderPlanOffer } from "../../lib/pricing/founderPlanCards.ts";
 import { FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId } from "../../lib/membership/founderCampaigns.ts";
-import { LIBRARY_SEATS_PAGE_BY_ENTITY } from "../../lib/pricing/librarySeats.ts";
+import {
+  LIBRARY_SEATS_PAGE_BY_ENTITY,
+  LIBRARY_SEAT_BUNDLE_FIRM_AR,
+  LIBRARY_SEAT_BUNDLE_FIRM_EN,
+  LIBRARY_SEAT_LADDER,
+  LIBRARY_SEAT_LADDER_AR,
+  LIBRARY_SEAT_ONLINE_MAX_POSITION,
+} from "../../lib/pricing/librarySeats.ts";
 import type { SeatSaleState } from "./memberPlans.ts";
 
 // ── the lawyers' tab (OWN15-06) ─────────────────────────────────────────────
@@ -173,7 +182,13 @@ export function founderPlanForAudience(audience: AudienceTab): FounderPlanCampai
 
 // ── the advocate offers: the founder lawyer and LAWYER30 ────────────────────
 
-/** A guest or an advocate (an unknown practice kind is a lawyer's account; checkout decides again). */
+/**
+ * A guest or an advocate (an unknown practice kind is a lawyer's account;
+ * checkout decides again). Owner v10, 19 Dec 2026: an admin as well, for
+ * display only — the lines are links, and the places they open refuse an
+ * account that is not a lawyer (founderCta «lawyers_only», lawsOfferAudience
+ * "ineligible").
+ */
 export function advocateOffersShown(s: {
   loading: boolean;
   isLoggedIn: boolean;
@@ -181,7 +196,7 @@ export function advocateOffersShown(s: {
   practiceKind: string | null | undefined;
 }): boolean {
   if (s.loading) return false;
-  if (!s.isLoggedIn) return true;
+  if (!s.isLoggedIn || s.userType === "admin") return true;
   return s.userType === "lawyer" && s.practiceKind !== "consultant";
 }
 
@@ -214,6 +229,31 @@ export function librarySeatsPageForAudience(audience: AudienceTab): string | nul
   return entity && Object.hasOwn(LIBRARY_SEATS_PAGE_BY_ENTITY, entity) ? LIBRARY_SEATS_PAGE_BY_ENTITY[entity] : null;
 }
 
+const SEAT_LADDER_EN: readonly string[] = Object.freeze([
+  ...LIBRARY_SEAT_LADDER.map(
+    (s) => `${s.from === s.to ? `Seat ${s.from}` : `Seats ${s.from}–${s.to}`}: SAR ${formatSarAmount(s.sar, "en")} per seat a year`,
+  ),
+  `More than ${LIBRARY_SEAT_ONLINE_MAX_POSITION} seats: a quote from sales`,
+]);
+
+/**
+ * The prices the seat card prints (owner v10, 19 Dec 2026 — rows 3.1 / 3.2).
+ * The firms tab: a firm the server says is on a running bundle reads its own
+ * price (1,990 a seat) and never the ladder; a guest or any other firm reads
+ * both facts. The other tabs read the ladder, as before.
+ */
+export function librarySeatPriceBlock(
+  audience: AudienceTab,
+  bundleFirm: boolean,
+  isAr: boolean,
+): { bundleLine: string | null; ladderTitle: string | null; ladder: readonly string[] } {
+  const ladder = isAr ? LIBRARY_SEAT_LADDER_AR : SEAT_LADDER_EN;
+  if (audience !== "firms") return { bundleLine: null, ladderTitle: null, ladder };
+  const bundleLine = isAr ? LIBRARY_SEAT_BUNDLE_FIRM_AR : LIBRARY_SEAT_BUNDLE_FIRM_EN;
+  if (bundleFirm) return { bundleLine, ladderTitle: null, ladder: [] };
+  return { bundleLine, ladderTitle: isAr ? "المكتب غير المشترك في هذه الباقة:" : "A law firm without this bundle:", ladder };
+}
+
 // ── review L2 / L3 (18 Dec 2026): requests while payment is paused; the seat sale ──
 
 /**
@@ -227,6 +267,11 @@ export function pausedRequestKind(planId: string, libraryMode: boolean): "plan" 
   const entry = bookEntry(planId);
   if (entry && ((entry.namedLibrarySeats ?? 0) > 0 || entry.kind === "seats")) return "none";
   return libraryMode || entry?.kind === "library" ? "library" : "plan";
+}
+
+/** GET /api/v1/library-seats (status, body) → true only when the server says the firm is on a running bundle. */
+export function bundleFirmFromReply(status: number | null, body: unknown): boolean {
+  return status === 200 && (body as { seatRate?: unknown } | null)?.seatRate === "firm_bundle";
 }
 
 /** GET /api/v1/library-seats (status, body) → the seat sale state; no answer → "unavailable". */

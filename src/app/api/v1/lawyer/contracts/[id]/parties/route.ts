@@ -5,6 +5,8 @@ import { isPartyRole, isPartyKind, isEntityType } from "@/lib/services/contractV
 import { normalizeCommercialRegister, isValidCommercialRegister } from "@/lib/services/clientIdentityRules";
 import { checkContactPair, phoneAllowsUnified } from "@/lib/services/contactFieldRules";
 import { PARTY_SELECT, toPartyDto, dbErrorResponse, type PartyRow } from "../../_shared";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
+import { cardSpaceRefusal } from "@/lib/auth/firmRecordScope";
 
 /**
  * POST /api/v1/lawyer/contracts/[id]/parties — Phase 3 (مدير العقود).
@@ -33,8 +35,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // Owner ق٢٦-٤ / ق٢٦-٥: «contracts» is «إدارة المكتب» — refused on the free side.
     const officeLocked = await officePlanRefusal(auth.supabase, "contracts", auth.userType);
     if (officeLocked) return officeLocked;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
     const { id } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { data: contract, error: contractError } = await supabase
       .from("contracts")
@@ -72,7 +76,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       }
       const { data: clientRow, error: clientError } = await supabase
         .from("lawyer_clients")
-        .select("id")
+        .select("id, firm_id")
         .eq("id", lawyerClientId)
         .maybeSingle();
       if (clientError) {
@@ -81,6 +85,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       if (!clientRow) {
         return NextResponse.json({ error: "بطاقة الموكّل غير موجودة" }, { status: 400 });
       }
+      // Owner v10 (19 Dec 2026), R30 Q17: a card of the contract's own space.
+      const otherSpace = cardSpaceRefusal(clientRow.firm_id, contract.firm_id, auth.userType);
+      if (otherSpace) return NextResponse.json({ error: otherSpace.error }, { status: otherSpace.status });
       resolvedLawyerClientId = lawyerClientId;
     }
 

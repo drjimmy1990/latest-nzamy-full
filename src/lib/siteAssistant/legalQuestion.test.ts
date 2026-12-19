@@ -63,7 +63,7 @@ test("the words: the owner's count line, an offer before anything is spent, the 
   // l28 (owner ٩): the quick question lives in «المستشار القانوني الذكي».
   assert.deepEqual(FLOATING_PAID_LINKS.map((l) => l.href), ["/ai/assistant?mode=quick", "/services"]);
   assert.equal(floatingRefusalText("free_questions_none"), FREE_QUESTION_COPY.floatingNone);
-  for (const code of ["no_sources", "ungrounded", "tool_failed", "timeout", "unavailable"]) {
+  for (const code of ["no_sources", "ungrounded", "tool_failed", "output_truncated", "timeout", "unavailable"]) {
     assert.match(floatingRefusalText(code) ?? "", /لم يُحسب عليك السؤال/, code);
   }
   assert.equal(floatingRefusalText("tool_off"), null, "the server's own message");

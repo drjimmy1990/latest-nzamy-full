@@ -8,9 +8,10 @@ import { FounderPlanJoin, FounderPlanPriceRows } from "./FounderPlanJoin";
  * The landing page shared by /founder/client and /founder/business (release
  * 30; owner v9, 16 Dec 2026, file 10 §2–4), in the look of /founder: its own
  * small header and footer, the dark hero, the white price card, then what the
- * year gives, how the status continues and the questions. Every word about the
- * offer and every price comes from FOUNDER_PLAN_CARDS; the seats, the last day
- * and the button from the server (FounderPlanJoin). Nothing time-dependent
+ * year gives (for the company also what works today, what the workshop
+ * delivers and what is coming), how the status continues and the questions.
+ * Every word about the offer and every price comes from FOUNDER_PLAN_CARDS; the
+ * seats, the last day and the button from the server (FounderPlanJoin). Nothing time-dependent
  * renders on the server. No video and no printed material: the owner has not
  * approved any yet (file 10 §4).
  */
@@ -92,6 +93,18 @@ export function FounderPlanLanding({
             {card.benefitsAr.map((line) => <li key={line} className={BENEFIT_LINE}>{line}</li>)}
             {extraBenefits}
           </ul>
+          {card.scopeAr.length > 0 ? (
+            <div className="mt-10 grid gap-4 lg:grid-cols-3">
+              {card.scopeAr.map((part) => (
+                <div key={part.titleAr} className={`${frame} p-5`}>
+                  <h3 className="font-brand text-lg font-bold text-[#0B3D2E] dark:text-[#E6CD8E]">{part.titleAr}</h3>
+                  <ul className="mt-3 list-disc space-y-2 ps-5 text-[15px] leading-relaxed text-[#4B6158] dark:text-zinc-300">
+                    {part.linesAr.map((line) => <li key={line}>{line}</li>)}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {messages.length > 0 ? (
             <div className="mt-10 grid gap-4 md:grid-cols-2">
               {messages.map((m) => (

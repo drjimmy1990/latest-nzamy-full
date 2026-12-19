@@ -43,7 +43,8 @@ interface PricingHeroProps {
   sections?: ReactNode;
 }
 
-const companySizePills: { id: CompanySize; labelAr: string; labelEn: string; icon: React.ElementType }[] = [
+/** Also /plans' company view (EntityPlans). */
+export const companySizePills: { id: CompanySize; labelAr: string; labelEn: string; icon: React.ElementType }[] = [
   { id: "small",  labelAr: "شركة صغيرة (٦-٤٩)",    labelEn: "Small (6-49)",    icon: Briefcase },
   { id: "medium", labelAr: "شركة متوسطة (٥٠-٢٤٩)", labelEn: "Medium (50-249)", icon: Buildings },
   { id: "large",  labelAr: "مؤسسة كبيرة (٢٥٠+)",    labelEn: "Large (250+)",    icon: ShieldCheck },

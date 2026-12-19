@@ -195,16 +195,19 @@ test("a tool without library retrieval never asks the library lock", async () =>
 // for a memo / claim / appeal is refused right after the input check: no
 // charge, no library search, no n8n call. The drafter is offered only to a
 // caller who may run «الصائغ القانوني».
-test("a drafting request is refused before the charge, with the drafter for a lawyer only", async () => {
-  const cases: Array<[string, string, boolean]> = [
-    ["lawyer", "advocate", true],
-    ["firm", "advocate", true],
-    ["admin", "advocate", true],
-    ["lawyer", "consultant", false],
-    ["individual", "advocate", false],
-    ["corporate", "advocate", false],
+// Owner v10 (19 Dec 2026), changed on purpose: a client is offered a lawyer, not text only.
+test("a drafting request is refused before the charge, with the drafter for a lawyer and a lawyer for a client", async () => {
+  const DRAFTER = { label: "افتح الصائغ القانوني", href: "/ai/draft" };
+  const LAWYER_FORM = { label: "اطلبها من محامٍ", href: "/dashboard/client/requests/new?type=general" };
+  const cases: Array<[string, string, { label: string; href: string } | undefined]> = [
+    ["lawyer", "advocate", DRAFTER],
+    ["firm", "advocate", DRAFTER],
+    ["admin", "advocate", DRAFTER],
+    ["lawyer", "consultant", undefined],
+    ["individual", "advocate", LAWYER_FORM],
+    ["corporate", "advocate", LAWYER_FORM],
   ];
-  for (const [userType, practiceKind, drafter] of cases) {
+  for (const [userType, practiceKind, action] of cases) {
     const calls: string[] = [];
     const pins: RetrievalPin[] = [];
     const { client, log } = db();
@@ -213,8 +216,7 @@ test("a drafting request is refused before the charge, with the drafter for a la
     assert.equal(r.status, 422, userType);
     assert.equal(r.body.code, "drafting_refused", userType);
     assert.match(String(r.body.error), /لا يكتب المذكرات/);
-    if (drafter) assert.deepEqual(r.body.action, { label: "افتح الصائغ القانوني", href: "/ai/draft" }, `${userType}/${practiceKind}`);
-    else assert.equal(r.body.action, undefined, `${userType}/${practiceKind}`);
+    assert.deepEqual(r.body.action, action, `${userType}/${practiceKind}`);
     assert.ok(!log.some((q) => q.op === "rpc"), "no ai_start_run: nothing was charged");
     assert.deepEqual(calls, [], "no n8n call");
     assert.deepEqual(pins, [], "no library search");

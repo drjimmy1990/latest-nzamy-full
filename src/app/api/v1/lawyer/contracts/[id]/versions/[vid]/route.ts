@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { storageObjectHeldByAnotherRow, storageObjectHeldByCaseDocument } from "@/lib/services/caseDocumentObject";
 import { isMissingFolderOwnerColumn, isRemovableWithRow } from "@/lib/storagePathOwnership";
 import { dbErrorResponse } from "../../../_shared";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/contracts/[id]/versions/[vid] — Phase 3 (مدير العقود).
@@ -19,8 +20,10 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
   try {
     const auth = await assertRole(["lawyer", "firm"]);
     if (!auth.ok) return auth.response;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
     const { id, vid } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     // Read the contract's current-version pointer BEFORE deleting. The FK
     // contracts.current_version_id → contract_versions(id) is declared

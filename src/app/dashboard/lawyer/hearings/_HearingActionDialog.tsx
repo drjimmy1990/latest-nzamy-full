@@ -40,6 +40,8 @@ export interface HearingForAction {
   caseName?: string;
   /** N01-18: the colleague who attends; "" / undefined = the owner. Edited by the owner only. */
   assigneeUserId?: string;
+  /** R30 Q17: false = in its owner's personal space: no colleague is offered while it is on no case. */
+  inFirm?: boolean;
 }
 
 const PROMPT_AR: Record<HearingAction, string> = {
@@ -81,9 +83,9 @@ export default function HearingActionDialog({
   useEffect(() => {
     if (action !== "edit") return;
     let live = true;
-    getHearingAssigneeOptions(caseId).then(options => { if (live) setAssigneeOptions(options); });
+    getHearingAssigneeOptions(caseId, hearing.inFirm === false ? "personal" : undefined).then(options => { if (live) setAssigneeOptions(options); });
     return () => { live = false; };
-  }, [action, caseId]);
+  }, [action, caseId, hearing.inFirm]);
 
   useEffect(() => {
     if (action !== "edit") return;

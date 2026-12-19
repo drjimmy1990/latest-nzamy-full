@@ -3,7 +3,7 @@ export type ErrorCode =
   | "rate_limited" | "quota_exceeded" | "library_locked" | "library_tier"
   | "insufficient_points" | "tool_off" | "role_refused" | "consultant_blocked"
   | "validation" | "not_found" | "upstream_unavailable" | "timeout" | "network"
-  | "bad_response" | "run_failed" | "kill_switch" | "device_limit" | "staff_only" | "unknown";
+  | "bad_response" | "run_failed" | "kill_switch" | "device_limit" | "staff_only" | "price_changed" | "unknown";
 
 /** Arabic, plain, safe to show to a lawyer. Never contains tokens or server internals. */
 const AR: Record<ErrorCode, string> = {
@@ -29,6 +29,7 @@ const AR: Record<ErrorCode, string> = {
   kill_switch: "وصول Claude إلى نظامي موقوف مؤقتًا من إدارة المنصة.",
   device_limit: "تجاوز الحساب حد الأجهزة أو التوكنات المسموح به.",
   staff_only: "هذه الأداة للمشرفين فقط في هذه المرحلة.",
+  price_changed: "تغيّر سعر هذه الأداة منذ عرضه، فلم يبدأ شيء ولم يُخصم شيء. اطلب السعر من جديد.",
   unknown: "حدث خطأ غير متوقع.",
 };
 
@@ -55,7 +56,7 @@ export function codeFromHttp(status: number, serverCode?: string): ErrorCode {
     token_expired: "token_expired", frozen_account: "frozen_account", rate_limited: "rate_limited",
     quota_exceeded: "quota_exceeded", library_closed: "library_locked", library_locked: "library_locked",
     library_tier: "library_tier", insufficient_points: "insufficient_points", tool_off: "tool_off",
-    role_refused: "role_refused", kill_switch: "kill_switch", device_limit: "device_limit", staff_only: "staff_only", consultant_blocked: "consultant_blocked", forbidden_scope: "forbidden_scope",
+    role_refused: "role_refused", kill_switch: "kill_switch", device_limit: "device_limit", staff_only: "staff_only", price_changed: "price_changed", consultant_blocked: "consultant_blocked", forbidden_scope: "forbidden_scope",
   };
   if (serverCode && known[serverCode]) return known[serverCode]!;
   if (status === 401) return "unauthorized";

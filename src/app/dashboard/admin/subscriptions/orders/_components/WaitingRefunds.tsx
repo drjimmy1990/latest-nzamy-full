@@ -1,7 +1,10 @@
 "use client";
+import { useState } from "react";
 import { WAITING_REFUND_REASON_AR, type WaitingRefundReason } from "@/lib/admin/refundWaiting";
 import { billingDateAr, billingItemAr } from "@/lib/payments/billingView";
 import { formatHalalas } from "@/lib/payments/catalog";
+import { MAX_OVERRIDE_REASON_CHARS, MIN_OVERRIDE_REASON_CHARS } from "@/lib/payments/refundEligibility";
+import { toArabicDigits } from "@/lib/services/arabicCount";
 
 export interface WaitingRefund {
   id: string;
@@ -15,10 +18,39 @@ export interface WaitingRefund {
   settling?: boolean;
 }
 
+function RefundWithReason({ row, busy, onRefund }: { row: WaitingRefund; busy: boolean; onRefund: (id: string, why: string) => void }) {
+  const [why, setWhy] = useState("");
+  return (
+    <div className="flex w-full flex-col gap-2 sm:max-w-xs">
+      <label className="text-xs font-semibold">
+        سبب الاسترداد ({toArabicDigits(MIN_OVERRIDE_REASON_CHARS)} أحرف على الأقل، يُسجَّل في سجل التدقيق)
+        <textarea
+          value={why}
+          onChange={(e) => setWhy(e.target.value)}
+          maxLength={MAX_OVERRIDE_REASON_CHARS}
+          rows={2}
+          disabled={busy}
+          className="mt-1 block w-full rounded-xl border border-amber-300 bg-white p-2 text-sm font-normal text-zinc-900 dark:border-amber-500/30 dark:bg-zinc-900 dark:text-zinc-100"
+        />
+      </label>
+      <button
+        type="button"
+        disabled={busy || why.trim().length < MIN_OVERRIDE_REASON_CHARS}
+        onClick={() => onRefund(row.id, why.trim())}
+        aria-label={`رد ${formatHalalas(row.total_halalas)} كاملاً للعملية ${row.receipt_number ?? row.id}`}
+        className="rounded-xl bg-red-700 px-4 py-2 font-bold text-white disabled:opacity-50"
+      >
+        {busy ? "جارٍ المعالجة…" : "رد المبلغ كاملاً"}
+      </button>
+    </div>
+  );
+}
+
 /**
  * Release 30 (owner v9 ح٢١): the refunds a licence decision by another member of
- * the team left for the super admin. One click executes the full refund; everybody
- * else who opens this page sees the same list and its state, without the button.
+ * the team left for the super admin. He writes why (owner v10, 19 Dec 2026) and one
+ * click executes the full refund; everybody else who opens this page sees the same
+ * list and its state, without the button.
  */
 export default function WaitingRefunds({
   rows,
@@ -30,7 +62,7 @@ export default function WaitingRefunds({
   rows: WaitingRefund[] | null;
   canRefund: boolean;
   busy: boolean;
-  onRefund: (id: string) => void;
+  onRefund: (id: string, why: string) => void;
 }) {
   if (rows !== null && rows.length === 0) return null;
   return (
@@ -42,7 +74,7 @@ export default function WaitingRefunds({
         <>
           <p className="mt-2 text-sm">
             {canRefund
-              ? "مبالغ مدفوعة لم يُفعَّل بها شيء ولم تُرد بعد. الزر يرد المبلغ كاملاً إلى وسيلة الدفع الأصلية فوراً ويُبلَّغ صاحبه."
+              ? "مبالغ مدفوعة لم يُفعَّل بها شيء ولم تُرد بعد. اكتب السبب، ثم يرد الزر المبلغ كاملاً إلى وسيلة الدفع الأصلية فوراً ويُبلَّغ صاحبه."
               : "مبالغ مدفوعة لم يُفعَّل بها شيء ولم تُرد بعد. تنفيذ الرد للمشرف الرئيسي وحده."}
           </p>
           <ul className="mt-3 space-y-3">
@@ -55,17 +87,7 @@ export default function WaitingRefunds({
                   {r.live === false ? <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">عملية تجريبية</p> : null}
                   {r.settling ? <p className="mt-1 font-bold text-amber-700 dark:text-amber-300">قيد التسوية: بدأ الرد ولم يؤكده مزوّد الدفع بعد. راجعه لدى المزوّد قبل أي محاولة جديدة.</p> : null}
                 </div>
-                {canRefund && !r.settling ? (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onRefund(r.id)}
-                    aria-label={`رد ${formatHalalas(r.total_halalas)} كاملاً للعملية ${r.receipt_number ?? r.id}`}
-                    className="shrink-0 rounded-xl bg-red-700 px-4 py-2 font-bold text-white disabled:opacity-50"
-                  >
-                    {busy ? "جارٍ المعالجة…" : "رد المبلغ كاملاً"}
-                  </button>
-                ) : null}
+                {canRefund && !r.settling ? <RefundWithReason row={r} busy={busy} onRefund={onRefund} /> : null}
               </li>
             ))}
           </ul>

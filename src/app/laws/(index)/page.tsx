@@ -85,6 +85,7 @@ import { FeqhTabContent } from "../components/FeqhTabContent";
 import { ISSUER_MAP } from "../components/ListItems";
 import { ResultsSkeleton } from "../components/ResultsSkeleton";
 import { HighlightProvider } from "@/components/search/MultiColorHighlight";
+import { readSeparateDocuments } from "@/lib/library/separateDocuments";
 import {
   type LawFacets,
   SECTION_30,
@@ -1005,6 +1006,8 @@ export default function LegalLibraryPage() {
         subLegislationTitles: Array.isArray(law.sub_legislation_titles)
           ? law.sub_legislation_titles.filter((n: unknown): n is string => typeof n === "string" && n.trim() !== "")
           : [],
+        // Owner v10 (R29 Q5): the names among these that are files of their own.
+        separateDocuments: readSeparateDocuments(law.separate_documents),
         childNameForm,
         sub_types: law.has_merged_regulation ? ["لائحة تنفيذية"] : [],
         // The row's own type: only 593 of 5,901 are «نظام» (LIB-03).

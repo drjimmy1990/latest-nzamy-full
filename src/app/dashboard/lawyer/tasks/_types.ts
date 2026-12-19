@@ -26,6 +26,8 @@ export interface Task {
   assigneeName?: string;
   /** tasks.owner_user_id (R1-1): who created the task. Another user = it was assigned to the viewer. */
   ownerUserId?: string | null;
+  /** R30 Q17: false = in its owner's personal space; with no case it is given to nobody in the office. */
+  inFirm?: boolean;
   ownerId?: string;   // undefined = mine; set to team member id = team task
   notes?: string;
   subtasks?: { id: string; title: string; done: boolean }[];

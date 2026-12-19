@@ -38,6 +38,7 @@ import LedgerEntryModal from "@/components/dashboard/ledger/LedgerEntryModal";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
 import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
+import type { WorkSpace } from "@/lib/nav/workSpace";
 import {
   QUICK_ADD_ARIA_SHORTCUT,
   QUICK_ADD_SHORTCUT_LABEL,
@@ -173,15 +174,17 @@ export function QuickAddProvider({ scope, firmRole, canAddCase, children }: Prov
     if (e.key === "Tab") { closeMenu(false); }
   };
 
+  // R30 Q17 (owner v10, 19 Dec 2026): what is added here goes to the space of the dashboard it was opened in.
+  const space: WorkSpace = scope === "firm" ? "firm" : "personal";
   const modalUser = { userId: user.userId, name: user.name, userType: user.userType, tier: user.tier };
   // A Record keyed by the id: adding an item to QUICK_ADD_ITEMS without its
   // modal here is a compile error, not a dead menu entry.
   const MODALS: Record<QuickAddItemId, () => ReactNode> = {
-    case: () => <AddCaseModal key="qa-case" onClose={closeModal} isDark={isDark} user={modalUser} />,
-    hearing: () => <AddHearingModal key="qa-hearing" onClose={closeModal} isDark={isDark} user={modalUser} />,
+    case: () => <AddCaseModal key="qa-case" space={space} onClose={closeModal} isDark={isDark} user={modalUser} />,
+    hearing: () => <AddHearingModal key="qa-hearing" space={space} onClose={closeModal} isDark={isDark} user={modalUser} />,
     // AddClientModal fires «nzamy-workflow-updated» and closes itself after a save.
-    client: () => <AddClientModal key="qa-client" isDark={isDark} onClose={closeModal} onCreated={() => {}} />,
-    task: () => <AddTaskModal key="qa-task" onClose={closeModal} isDark={isDark} />,
+    client: () => <AddClientModal key="qa-client" space={space} isDark={isDark} onClose={closeModal} onCreated={() => {}} />,
+    task: () => <AddTaskModal key="qa-task" space={space} onClose={closeModal} isDark={isDark} />,
     deadline: () => <AddDeadlineModal key="qa-deadline" onClose={closeModal} isDark={isDark} onCreated={() => refreshed()} />,
     // The note service fires its own event; the wall re-reads on it.
     note: () => <NoteEditorModal key="qa-note" isDark={isDark} onClose={closeModal} />,

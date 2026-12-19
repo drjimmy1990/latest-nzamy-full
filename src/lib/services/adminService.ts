@@ -12,7 +12,7 @@ import { listOk, listFailed, type ListRead } from "@/lib/services/listRead";
 import type { VerificationStatus } from "@/types/database";
 import type { RegistryMatch } from "@/lib/registry/registryMatch";
 import type { SignupVerificationView } from "@/lib/lawyerSignup/adminView";
-import { approveBlockedReason, LICENCE_NUMBER_ONLY_AR } from "@/lib/lawyerSignup/licencePhoto";
+import { approveBlockedReason, LICENCE_DOC_AR } from "@/lib/lawyerSignup/licencePhoto";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -93,32 +93,32 @@ export interface VerificationFilters {
 const MOCK_REQUESTS: VerificationRequest[] = [
   {
     id: "PV-042", user_id: "mock-042", name: "شركة السند للمحاماة والاستشارات", type: "firm", date: "منذ ساعة",
-    docs: ["سجل تجاري", "ترخيص شركة مهنية", "بيانات الشركاء", "تفويض الشريك المدير"], status: "pending",
+    docs: [], status: "pending",
   },
   {
     id: "PV-041", user_id: "mock-041", name: "أ. سلطان المطيري", type: "lawyer", date: "منذ ساعتين",
-    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية"], status: "pending", licencePhotoOnFile: true,
+    docs: [LICENCE_DOC_AR], status: "pending", licencePhotoOnFile: true,
   },
   {
     id: "PV-040", user_id: "mock-040", name: "عبدالرحمن الغامدي — موثّق", type: "notary", date: "منذ ٥ ساعات",
-    docs: ["تصريح وزاري", "بطاقة هوية"], status: "pending",
+    docs: [], status: "pending",
   },
   {
     id: "PV-039", user_id: "mock-039", name: "أ. فاطمة الحربي", type: "lawyer", date: "منذ يوم",
-    docs: ["رخصة محاماة", "بطاقة هوية", "شهادة جامعية", "خبرة عملية"], status: "verified", licencePhotoOnFile: true,
+    docs: [LICENCE_DOC_AR], status: "verified", licencePhotoOnFile: true,
   },
   {
     id: "PV-038", user_id: "mock-038", name: "محمد البلوي — محكّم", type: "arbitrator", date: "منذ ٣ أيام",
-    docs: ["شهادة تحكيم", "بطاقة هوية"], status: "rejected",
+    docs: [], status: "rejected",
   },
   {
     id: "PV-037", user_id: "mock-037", name: "خالد الشهري — مراجع حكومي", type: "bailiff", date: "منذ ٤ أيام",
-    docs: ["تصريح مراجع حكومي", "بطاقة هوية"], status: "verified",
+    docs: [], status: "verified",
   },
   {
     id: "PV-036", user_id: "mock-036", name: "أ. نوف العنزي", type: "lawyer", date: "منذ أسبوع",
-    // l27 (q٦٨): a licence number without a photo — no full licence badge
-    docs: [LICENCE_NUMBER_ONLY_AR, "بطاقة هوية"], status: "needs_docs", licencePhotoOnFile: false,
+    // l27 (q٦٨): a licence number without a photo — no document, the number is shown as typed
+    docs: [], status: "needs_docs", license_number: "45/00001", licencePhotoOnFile: false,
   },
 ];
 
@@ -235,11 +235,12 @@ export async function setLicenceExpiry(
 }
 
 /**
- * Rejects a verification request by user_id with a reason.
+ * Rejects a verification request by user_id with the reviewer's written reason
+ * (10 to 300 characters; the server refuses without it).
  */
 export async function rejectVerification(
   userId: string,
-  reason?: string,
+  reason: string,
 ): Promise<{ success: boolean; message: string }> {
   if (!isSupabaseMode) {
     const req = MOCK_REQUESTS.find((r) => r.user_id === userId || r.id === userId);

@@ -6,11 +6,14 @@ import { isContractStatus, isContractType, contractTransitionIssue, type Contrac
 import { ensureRenewalObligation } from "../_obligations";
 import {
   CONTRACT_SELECT, ISO_DATE_RE, dbErrorResponse, toContractDto, profileNames, contractListExtras, withUnreadableCounts,
-  loadContractDetail, resolveCaseLink, type ContractRow,
+  loadContractDetail, resolveCaseLink, CONTRACT_OFFICE_CASE_AR, CONTRACT_PRIVATE_CASE_AR, type ContractRow,
 } from "../_shared";
 import { parseRequestIdInput } from "@/lib/services/contractCaseLink";
 import { assertLinkableAccount } from "../../clients/_link";
 import { parseCounterpartyContact, mergeCounterpartyMetadata } from "@/lib/services/contractCounterparty";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
+import { readOwnFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { cardSpaceRefusal } from "@/lib/auth/firmRecordScope";
 
 /**
  * /api/v1/lawyer/contracts/[id] — Phase 3 (مدير العقود). See ../route.ts.
@@ -86,6 +89,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!currentData) return NextResponse.json({ error: "العقد غير موجود" }, { status: 404 });
     const current = currentData as unknown as ContractRow;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, current.request_id);
+    if (readOnly) return readOnly;
 
     const body = (await request.json()) as UpdateBody;
 
@@ -180,11 +185,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (body.lawyerClientId !== undefined) {
       if (body.lawyerClientId) {
         const { data: clientRow, error: clientErr } = await supabase
-          .from("lawyer_clients").select("id, client_user_id").eq("id", body.lawyerClientId).maybeSingle();
+          .from("lawyer_clients").select("id, client_user_id, firm_id").eq("id", body.lawyerClientId).maybeSingle();
         if (clientErr) {
           console.error("[lawyer/contracts PATCH] lawyer_clients lookup failed:", clientErr.message, clientErr.code);
         }
         if (!clientRow) return NextResponse.json({ error: "بطاقة الموكّل غير موجودة" }, { status: 400 });
+        // Owner v10 (19 Dec 2026), R30 Q17: a card of the contract's own space. The one it already has stays.
+        const otherSpace = clientRow.id === current.lawyer_client_id ? null : cardSpaceRefusal(clientRow.firm_id, current.firm_id, auth.userType);
+        if (otherSpace) return NextResponse.json({ error: otherSpace.error }, { status: otherSpace.status });
         lawyerClientId = clientRow.id as string;
         linkedClientUserId = (clientRow as { client_user_id: string | null }).client_user_id ?? null;
       } else {
@@ -235,6 +243,13 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       const effectiveClientId = lawyerClientId !== undefined ? lawyerClientId : current.lawyer_client_id;
       const caseLink = await resolveCaseLink(supabase, user.id, requestIdInput.requestId, effectiveClientId);
       if (!caseLink.ok) return NextResponse.json({ error: caseLink.error }, { status: caseLink.status });
+      if ((current.firm_id ?? null) !== caseLink.firmId) {
+        const own = await readOwnFirmId(supabase, user.id);
+        if ("error" in own) return NextResponse.json({ error: own.error }, { status: own.status });
+        if (own.firmId !== (current.firm_id ?? caseLink.firmId)) {
+          return NextResponse.json({ error: current.firm_id ? CONTRACT_PRIVATE_CASE_AR : CONTRACT_OFFICE_CASE_AR }, { status: 400 });
+        }
+      }
     }
 
     // status BECOMES active in this PATCH (not merely "is already active" —

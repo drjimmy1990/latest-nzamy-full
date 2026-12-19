@@ -5,6 +5,8 @@
  *     «٣٠٠ نقطة (منها ٥٠ نقطة مكافأة)» and the pill «+٥٠ نقطة مكافأة»;
  *   - the yearly subscriber's percent (annual_topup_discount_pct,
  *     annualTopupDiscount.ts): «خصم ١٥٪ لمشترك «الباقة الذكية» السنوية».
+ *     Owner v10 (19 Dec 2026): one short line under a pack, never a list of
+ *     every plan — the viewer's own discount (myTopupOffers.ts) when he has one.
  *
  * GET /api/v1/pricing/topup-offers answers both maps (useTopupOffers). Until
  * it answers, when it fails, or while a percent is 0, a pack shows the price
@@ -16,6 +18,7 @@
  */
 import { bookEntry, formatSarAmount, topupLabelAr, topupPointsText, type BookEntry } from "../pricing/priceBook.ts";
 import { annualTopupDiscountIssue, annualTopupPct, type AnnualTopupDiscountMap } from "./annualTopupDiscount.ts";
+import { myTopupOfferLine, type MyTopupOffers } from "./myTopupOffers.ts";
 import { bonusPctFor, bonusPoints, topupBonusIssue } from "./topupBonus.ts";
 
 export interface TopupOffers {
@@ -69,15 +72,23 @@ export function anyTopupBonus(offers: TopupOffers | null): boolean {
 /** The card names in English (the price book holds Arabic names only). */
 const PLAN_NAME_EN: Readonly<Record<string, string>> = Object.freeze({ "ind-ai": "Smart AI Self-Service" });
 
-/** One line per yearly plan that gets a percent off this pack. */
-export function annualOfferLines(id: string, offers: TopupOffers | null, lang: "ar" | "en"): string[] {
+/**
+ * The line under a pack (none or one): the viewer's own discount; else, for a
+ * guest or an account without one, who gets a percent — the plan by its name
+ * when it is the only one, «حتى ١٥٪» when several do. Nothing while his own
+ * answer is awaited ("loading").
+ */
+export function annualOfferLines(id: string, offers: TopupOffers | null, lang: "ar" | "en", mine: MyTopupOffers | null | "loading" = null): string[] {
+  if (mine === "loading") return [];
+  if (mine && Object.hasOwn(mine, id)) return [myTopupOfferLine(mine[id], lang)];
   if (!offers) return [];
-  return Object.keys(offers.annual).flatMap((planId) => {
-    const pct = annualTopupPct(offers.annual, planId, id);
-    const plan = bookEntry(planId);
-    if (pct <= 0 || !plan) return [];
+  const plans = Object.keys(offers.annual).filter((planId) => annualTopupPct(offers.annual, planId, id) > 0 && bookEntry(planId));
+  if (plans.length === 0) return [];
+  const pct = Math.max(...plans.map((planId) => annualTopupPct(offers.annual, planId, id)));
+  if (plans.length === 1) {
     return lang === "ar"
-      ? [`خصم ${formatSarAmount(pct, "ar")}٪ لمشترك «${plan.labelAr}» السنوية`]
-      : [`${pct}% off for yearly ${PLAN_NAME_EN[planId] ?? "plan"} subscribers`];
-  });
+      ? [`خصم ${formatSarAmount(pct, "ar")}٪ لمشترك «${bookEntry(plans[0])!.labelAr}» السنوية`]
+      : [`${pct}% off for yearly ${PLAN_NAME_EN[plans[0]] ?? "plan"} subscribers`];
+  }
+  return lang === "ar" ? [`خصم حتى ${formatSarAmount(pct, "ar")}٪ لأصحاب الاشتراكات السنوية`] : [`Up to ${pct}% off for yearly subscribers`];
 }

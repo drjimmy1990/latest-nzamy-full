@@ -39,6 +39,7 @@ import { copySelection, pasteClipboard, type BoardClipboard } from "@/app/dashbo
 import { removeNodes } from "@/app/dashboard/business/kanban/_graph-groups";
 import { candidatesToNodes, type ImportCandidate } from "@/app/dashboard/business/kanban/_graph-import";
 import { askCanvasCard, suggestionsToNodes } from "@/app/dashboard/business/kanban/_graph-ai-card";
+import { createRunAsker } from "@/lib/ai/aiRunClient";
 import CaseImportDrawer from "@/app/dashboard/business/kanban/CaseImportDrawer";
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import { toArabicDigits } from "@/lib/services/arabicCount";
@@ -459,6 +460,8 @@ function StrategicMapInner({ caseId, boardId, isDark, enableCaseImport }: { case
   const { userType } = useUser();
   const canSuggest = canImport && canSeeLawyerTools(userType);
   const [aiCard, setAiCard] = useState<{ busy: boolean; note: string | null; topup?: boolean }>({ busy: false, note: null });
+  const [lawCardRuns] = useState(() => createRunAsker());
+  useEffect(() => () => lawCardRuns.stop(), [lawCardRuns]);
   const suggestLawCards = async () => {
     if (aiCard.busy) return;
     const picked = new Set(selectedCardIds);
@@ -468,7 +471,8 @@ function StrategicMapInner({ caseId, boardId, isDark, enableCaseImport }: { case
       return;
     }
     setAiCard({ busy: true, note: null });
-    const answer = await askCanvasCard(chosen.slice(0, 8), fetch, userType);
+    const answer = await askCanvasCard(chosen.slice(0, 8), lawCardRuns, userType);
+    if (!answer) return; // the board was left
     if (!answer.ok) {
       setAiCard({ busy: false, note: answer.error ?? null, topup: answer.topup === true });
       return;

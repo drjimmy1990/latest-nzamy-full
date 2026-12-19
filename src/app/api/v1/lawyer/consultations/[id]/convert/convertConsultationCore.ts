@@ -134,6 +134,25 @@ export function isWalkInConsultation(row: { requesterUserId: string | null; lawy
   return !!row.requesterUserId && !!row.lawyerUserId && row.requesterUserId === row.lawyerUserId;
 }
 
+/** Why a converted case was born without a client card. `plan`: the sentence of the plan that closes the card. */
+export type CardMissing = { why: "plan"; sentence: string } | { why: "no_account" | "no_name" | "other_space" | "failed" };
+
+/**
+ * Owner v10 (19 Dec 2026), R30 Q17: the client's card is never lost in silence —
+ * the case is made, and the screen says the card was not, and why.
+ */
+export function cardMissingAr(missing: CardMissing): string {
+  const made = "أُنشئت القضية، ولم تُنشأ بطاقة للموكل";
+  switch (missing.why) {
+    case "plan": return `${made}. ${missing.sentence}`;
+    case "no_account": return `${made} لأن الاستشارة غير مرتبطة بحساب عميل على المنصة. أضف بطاقته من صفحة الموكلين.`;
+    case "no_name": return `${made} لأن حساب العميل لا يتضمن اسمه. أضف بطاقته من صفحة الموكلين.`;
+    // an older consultation may name a card of the other space (the office's, or his own)
+    case "other_space": return "أُنشئت القضية بلا بطاقة موكّل، لأن بطاقة هذه الاستشارة ليست من المساحة نفسها. أضف بطاقته من صفحة الموكلين.";
+    default: return `${made} لتعذّر حفظها الآن. أضفها من صفحة الموكلين.`;
+  }
+}
+
 /** What hydrateConsultations shows when it knows no name — never a card name. */
 export const GENERIC_CLIENT_NAME = "عميل نظامي";
 

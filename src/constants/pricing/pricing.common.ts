@@ -34,7 +34,7 @@ export const audienceTabs: { id: AudienceTab; labelAr: string; labelEn: string; 
 export const billingNotes: Record<AudienceTab, BillingNote> = {
   // q329 (owner package of 1 Nov 2026): individuals subscribe yearly only.
   individuals: { icon: "📅", textAr: "اشتراك سنوي — أو ادفع لكل خدمة دون اشتراك", textEn: "Yearly subscription — or pay per service with no subscription" },
-  micro:       { icon: "🛡", textAr: "اشتراك سنوي — ضامنك القانوني بـ~٢٠٨ ر.س/شهر", textEn: "Annual subscription — your legal shield at ~208 SAR/mo" },
+  micro:       { icon: "🛡", textAr: "ابدأ بحساب مجاني لمتابعة رخصتك واشتراطاتك", textEn: "Start with a free account to follow your licence and requirements" },
   companies:   { icon: "🏢", textAr: "اشتراك سنوي — حسب حجم شركتك وطبيعة فريقك القانوني", textEn: "Annual subscription — based on your company size and legal team" },
   ngo:         { icon: "💚", textAr: "اشتراك سنوي — أسعار مخفضة لدعم القطاع الثالث", textEn: "Annual subscription — discounted rates for the third sector" },
   government:  { icon: "🏛", textAr: "عقد سنوي — ترخيص مؤسسي رسمي", textEn: "Annual contract — official institutional license" },

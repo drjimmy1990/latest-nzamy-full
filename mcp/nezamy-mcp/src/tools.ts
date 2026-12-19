@@ -262,6 +262,9 @@ const judgmentShape = z.object({
   text: z.string().max(20000).default(""), reasons: z.string().max(20000).default(""),
 }).optional().describe("For replies and appeals: the judgment or memo being answered.");
 
+const quotedPrice = z.number().int().min(0).optional()
+  .describe("With confirm_charge=true: the price_points of the quote the lawyer agreed to. If the price changed since, nothing starts and nothing is charged.");
+
 const run_legal_drafter = tool({
   name: "run_legal_drafter",
   title: "الصائغ القانوني",
@@ -288,6 +291,7 @@ const run_legal_drafter = tool({
     defenses: z.array(z.object({ title: z.string().min(1).max(300), basis: z.string().max(4000).default("") })).max(30).optional(),
     requests: z.array(z.string().min(1).max(600)).max(20).optional(),
     confirm_charge: z.boolean().default(false).describe("false = quote only. true = the lawyer agreed to the price; start the run."),
+    quoted_price: quotedPrice,
     rerun_token: z.string().max(40).optional().describe("Only to deliberately re-run identical input (it is charged again)."),
   },
   run: async (a, { client }) => {
@@ -320,7 +324,7 @@ const run_legal_drafter = tool({
       const price = q.price_points === 0 ? "بلا رسوم إضافية" : `${q.price_points} نقطة`;
       return ok(
         `التكلفة: ${price}. الرصيد الحالي: ${q.balance} نقطة. ${q.can_afford ? "" : "الرصيد لا يكفي. "}${q.note ?? ""}\n` +
-          `لم يبدأ شيء ولم يُخصم شيء. اعرض السعر على المحامي، وإذا وافق صراحةً أعد الاستدعاء بنفس البيانات مع confirm_charge=true.`,
+          `لم يبدأ شيء ولم يُخصم شيء. اعرض السعر على المحامي، وإذا وافق صراحةً أعد الاستدعاء بنفس البيانات مع confirm_charge=true وquoted_price=${q.price_points}.`,
         { quoted: true, price_points: q.price_points, balance: q.balance, can_afford: q.can_afford },
       );
     }
@@ -328,6 +332,7 @@ const run_legal_drafter = tool({
       tool: "legal-drafter", input,
       idempotency_key: idempotencyKey("legal-drafter", input, conversationId, a.rerun_token),
       ...(conversationId ? { conversation_id: conversationId } : {}),
+      ...(a.quoted_price !== undefined ? { expected_price: a.quoted_price } : {}),
     });
     return ok(
       `بدأت ${a.phase === "issues" ? "مرحلة التحليل" : "مرحلة الصياغة"}. رقم التشغيل: ${started.run_id}. المخصوم: ${started.charged_points} نقطة.\n` +
@@ -354,6 +359,7 @@ const run_contract_drafter = tool({
     type: z.enum(CONTRACT_TYPES),
     fields: z.array(z.object({ label: z.string().min(1).max(80), value: z.string().min(1).max(2000) })).min(2).max(15),
     confirm_charge: z.boolean().default(false),
+    quoted_price: quotedPrice,
     rerun_token: z.string().max(40).optional(),
   },
   run: async (a, { client }) => {
@@ -362,11 +368,11 @@ const run_contract_drafter = tool({
       const q = await client.quoteRun({ tool: "contract-drafter", input });
       return ok(
         `التكلفة: ${q.price_points} نقطة. الرصيد الحالي: ${q.balance} نقطة. ${q.can_afford ? "" : "الرصيد لا يكفي. "}\n` +
-          `لم يبدأ شيء ولم يُخصم شيء. اعرض السعر على المحامي، وبعد موافقته الصريحة أعد الاستدعاء مع confirm_charge=true.`,
+          `لم يبدأ شيء ولم يُخصم شيء. اعرض السعر على المحامي، وبعد موافقته الصريحة أعد الاستدعاء مع confirm_charge=true وquoted_price=${q.price_points}.`,
         { quoted: true, price_points: q.price_points, balance: q.balance, can_afford: q.can_afford },
       );
     }
-    const started = await client.startRun({ tool: "contract-drafter", input, idempotency_key: idempotencyKey("contract-drafter", input, undefined, a.rerun_token) });
+    const started = await client.startRun({ tool: "contract-drafter", input, idempotency_key: idempotencyKey("contract-drafter", input, undefined, a.rerun_token), ...(a.quoted_price !== undefined ? { expected_price: a.quoted_price } : {}) });
     return ok(`بدأت صياغة العقد. رقم التشغيل: ${started.run_id}. المخصوم: ${started.charged_points} نقطة. استخدم get_run لمتابعته.`, { run_id: started.run_id, charged_points: started.charged_points, status: started.status });
   },
 });
@@ -543,6 +549,7 @@ const run_sayegh = tool({
     notes: z.string().max(4000).default(""),
     on_stage_error: z.enum(["fail", "skip"]).default("fail").describe("fail = a failing later stage fails the run and the whole price is refunded (default). skip = a later stage is skipped and listed in the lawyer report; the write stage is never skipped."),
     confirm_charge: z.boolean().default(false),
+    quoted_price: quotedPrice,
     rerun_token: z.string().max(40).optional(),
   },
   run: async (a, { client }) => {
@@ -557,11 +564,11 @@ const run_sayegh = tool({
       const price = q.price_points === 0 ? "بلا رسوم إضافية" : `${q.price_points} نقطة`;
       return ok(
         `${SAYEGH_STAGES_AR[a.stage]} — التكلفة: ${price}. الرصيد الحالي: ${q.balance} نقطة. ${q.can_afford ? "" : "الرصيد لا يكفي. "}${q.note ?? ""}\n` +
-          "لم يبدأ شيء ولم يُخصم شيء. اعرض السعر على المحامي، وإذا وافق صراحةً أعد الاستدعاء بنفس البيانات مع confirm_charge=true.",
+          `لم يبدأ شيء ولم يُخصم شيء. اعرض السعر على المحامي، وإذا وافق صراحةً أعد الاستدعاء بنفس البيانات مع confirm_charge=true وquoted_price=${q.price_points}.`,
         { quoted: true, stage: a.stage, price_points: q.price_points, balance: q.balance, can_afford: q.can_afford },
       );
     }
-    const started = await client.startRun({ tool: "sayegh-v2", input, idempotency_key: idempotencyKey("sayegh-v2", input, undefined, a.rerun_token) });
+    const started = await client.startRun({ tool: "sayegh-v2", input, idempotency_key: idempotencyKey("sayegh-v2", input, undefined, a.rerun_token), ...(a.quoted_price !== undefined ? { expected_price: a.quoted_price } : {}) });
     return ok(
       `بدأ ${SAYEGH_STAGES_AR[a.stage]}. رقم التشغيل: ${started.run_id}. المخصوم: ${started.charged_points} نقطة.\n` +
         "تابعه بـ get_run (قد يستغرق عدة دقائق). إن فشلت أي مرحلة تُرد النقاط تلقائيًا.",

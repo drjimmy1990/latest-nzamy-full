@@ -2,17 +2,21 @@
  * Release 30, track F (owner v9, 16 Dec 2026): the /pricing layout rules that
  * are not prices — the lawyers' three sections and their one duration switch
  * (OWN15-06), the client / company founder cards (file 10 §0, §4), the named
- * library-seat card (OWN16-15, OWN16-28) and who sees the advocate offers.
+ * library-seat card (OWN16-15, OWN16-28) and who sees the advocate offers
+ * (an admin too since owner v10, 19 Dec 2026, for display only).
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/components/pricing/pricingSections.test.ts
  */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
 import type { FounderPlanOffer } from "../../lib/pricing/founderPlanCards.ts";
 import { PRICE_BOOK } from "../../lib/pricing/priceBook.ts";
 import { LIBRARY_SEAT_ITEM_ID } from "../../lib/pricing/librarySeats.ts";
 import { checkoutCarry } from "../../lib/payments/checkoutCarry.ts";
+import { founderCta } from "../../lib/pricing/founderCard.ts";
+import { lawsOfferAudience } from "../../lib/campaigns/libraryTrialOffer.ts";
 import { FOUNDER_PLAN_CARDS, founderPlanCheckoutPath } from "../../lib/pricing/founderPlanCards.ts";
 import {
   LAWYER_SECTIONS,
@@ -31,10 +35,12 @@ import {
   libraryPassForCycle,
   librarySeatCardShown,
   librarySeatNoticeShown,
+  librarySeatPriceBlock,
   librarySeatsPageForAudience,
   plansHiddenByCycle,
   founderSaleEndMs,
   pausedRequestKind,
+  bundleFirmFromReply,
   seatSaleFromReply,
 } from "./pricingSections.ts";
 
@@ -117,13 +123,33 @@ test("the client founder lives on «أفراد», the company founder on «شر�
   }
 });
 
-test("advocate offers (founder lawyer, LAWYER30): a guest or an advocate; never a consultant, never while loading", () => {
+// Owner v10 (19 Dec 2026, live note 1 / A 6.1): an admin sees the strip too, to check it — it was "admin: no" before.
+// Display only: the strip's lines are links to the offers' own places, and each of those refuses an account that is
+// not a lawyer (the two tests below).
+test("advocate offers (founder lawyer, LAWYER30): a guest, an advocate or an admin; never a consultant, never while loading", () => {
   assert.equal(advocateOffersShown({ loading: true, isLoggedIn: false, userType: null, practiceKind: null }), false);
   assert.equal(advocateOffersShown({ loading: false, isLoggedIn: false, userType: null, practiceKind: null }), true);
   assert.equal(advocateOffersShown({ loading: false, isLoggedIn: true, userType: "lawyer", practiceKind: "advocate" }), true);
   assert.equal(advocateOffersShown({ loading: false, isLoggedIn: true, userType: "lawyer", practiceKind: "consultant" }), false);
   assert.equal(advocateOffersShown({ loading: false, isLoggedIn: true, userType: "lawyer", practiceKind: null }), true, "an unknown kind is an advocate's account (checkout decides)");
-  assert.equal(advocateOffersShown({ loading: false, isLoggedIn: true, userType: "admin", practiceKind: null }), false);
+  assert.equal(advocateOffersShown({ loading: false, isLoggedIn: true, userType: "admin", practiceKind: null }), true);
+  assert.equal(advocateOffersShown({ loading: true, isLoggedIn: true, userType: "admin", practiceKind: null }), false);
+  for (const userType of ["firm", "individual", "corporate", "micro", "ngo", "government", "provider", null]) {
+    assert.equal(advocateOffersShown({ loading: false, isLoggedIn: true, userType, practiceKind: null }), false, String(userType));
+  }
+});
+
+test("A 6.1: the admin's strip is for display — the founder card and the LAWYER30 page give him no buy action", () => {
+  const cta = founderCta({
+    sessionLoading: false, signedIn: true, userType: "admin", practiceKind: null, member: false,
+    verification: "unknown", gateway: { disabled: false, provider: "moyasar", loading: false },
+  });
+  assert.equal(cta.kind, "lawyers_only");
+  assert.ok(!("href" in cta), "no link to checkout");
+  assert.equal(lawsOfferAudience({ userLoading: false, isLoggedIn: true, userType: "admin", practiceKind: null, verification: "unknown" }), "ineligible");
+  // the strip draws links only: no button, no checkout address
+  const strip = readFileSync(new URL("./PricingOfferStrip.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(strip, /<button|checkout\?|checkoutHref/);
 });
 
 test("named library seats: companies, government, associations and law firms; the book's own buyers", () => {
@@ -212,6 +238,37 @@ test("review L2: while online payment is paused a library pass files a LIBRARY r
     assert.equal(pausedRequestKind(id, true), "none", id);
   }
   assert.equal(pausedRequestKind("biz-sm-pro", false), "plan", "a card outside the book: as before");
+});
+
+// Owner v10, 19 Dec 2026 (prices rows 3.1 and 3.2)
+test("the seat card's prices: a bundle firm reads 1,990 only; other firms and guests read both; companies read the ladder only", () => {
+  const firm = librarySeatPriceBlock("firms", true, true);
+  assert.match(firm.bundleLine ?? "", /١٬٩٩٠ ر\.س/);
+  assert.deepEqual(firm.ladder, [], "never the company ladder to a firm on its bundle");
+  assert.equal(firm.ladderTitle, null);
+  const guest = librarySeatPriceBlock("firms", false, true);
+  assert.equal(guest.bundleLine, firm.bundleLine);
+  assert.match(guest.ladderTitle ?? "", /غير المشترك/);
+  assert.equal(guest.ladder.length, 4);
+  assert.match(guest.ladder.join(" "), /٦٬٩٩٠.*٤٬٩٩٠.*٣٬٩٩٠/);
+  for (const audience of ["companies", "government", "ngo"] as const) {
+    for (const flag of [true, false]) {
+      const b = librarySeatPriceBlock(audience, flag, true);
+      assert.deepEqual([b.bundleLine, b.ladderTitle, b.ladder.length], [null, null, 4], audience);
+    }
+  }
+  const en = librarySeatPriceBlock("firms", false, false);
+  assert.match(en.bundleLine ?? "", /SAR 1,990/);
+  assert.match(en.ladder.join(" "), /SAR 6,990.*SAR 4,990.*SAR 3,990/);
+  // nothing is promised of the time after the bundle (an open question with the owner)
+  for (const b of [firm, guest]) assert.doesNotMatch(`${b.bundleLine} ${b.ladderTitle}`, /بعد انتهاء|دائم|مدى الحياة|عند التجديد/);
+});
+
+test("the seats API's answer → the 1,990 price only on the server's word; anything else shows both prices", () => {
+  assert.equal(bundleFirmFromReply(200, { overview: {}, canBuy: true, seatRate: "firm_bundle" }), true);
+  for (const [status, body] of [[200, { seatRate: "ladder" }], [200, { seatRate: null }], [200, {}], [503, { seatRate: "firm_bundle" }], [401, null], [null, null]] as const) {
+    assert.equal(bundleFirmFromReply(status, body), false, JSON.stringify([status, body]));
+  }
 });
 
 test("review L3: the seats API's answer → whether the seat cards may offer a purchase", () => {

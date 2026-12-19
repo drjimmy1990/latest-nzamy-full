@@ -17,6 +17,7 @@ import { LawyerDashboardSkeleton } from "@/components/ui";
 import { OnboardingBanner } from "@/components/OnboardingBanner";
 import OfficePlanNotice from "@/components/limits/OfficePlanNotice";
 import { OfficeLockChip, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { SpaceLockChip } from "@/components/limits/SpaceLockGate";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { officeLinkLocked } from "@/lib/auth/officeControls";
 import { caseLinkLocked, marketCaseOf } from "@/components/limits/caseLinkLock";
@@ -806,6 +807,7 @@ function LawyerDashboardContent() {
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors cursor-pointer ${isDark ? "border-white/10 text-zinc-300 hover:bg-white/5" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}
           >
             <Plus size={16} weight="bold" /> قضية جديدة
+            <SpaceLockChip space="personal" />
           </button>
         </div>
       </div>
@@ -1535,6 +1537,7 @@ function LawyerDashboardContent() {
             what made this look like the lawyer's mistake. */}
         {showAddCase && (
           <AddCaseModal
+            space="personal"
             onClose={() => setShowAddCase(false)}
             isDark={isDark}
             user={{ userId, name, userType, tier: userTier }}

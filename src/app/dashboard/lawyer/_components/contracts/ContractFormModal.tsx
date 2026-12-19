@@ -19,13 +19,16 @@ import { isSupabaseMode } from "@/lib/runtimeMode";
 import { apiGet } from "@/lib/services/api";
 import type { WorkflowRequest } from "@/lib/workflowStore";
 import { isLawyerCaseRow } from "../../cases/_caseListRules";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
+import SpaceLockGate from "@/components/limits/SpaceLockGate";
+import { cardInSpace } from "@/lib/nav/workSpace";
 import {
   clientOptionValue, clientOptionLabel, parseClientOptionValue, orderPickable,
   ensureClientCard, counterpartyFill,
 } from "@/lib/services/clientPickOptions";
 
 /** A case the contract can be linked to (N01-6) — the rows the case list shows. */
-interface CaseOption { id: string; title: string }
+interface CaseOption { id: string; title: string; firmId: string | null }
 
 /**
  * N01-6: the caller's cases, narrowed to one client card's when one is picked
@@ -43,7 +46,11 @@ async function loadCaseOptions(lawyerClientId: string): Promise<CaseOption[]> {
   return (rows.data ?? [])
     .filter(isLawyerCaseRow)
     .filter((r) => r.status !== "cancelled")
-    .map((r) => ({ id: r.id, title: r.title || "قضية بدون عنوان" }));
+    .map((r) => ({
+      id: r.id,
+      title: r.title || "قضية بدون عنوان",
+      firmId: (r as { firm_id?: string | null }).firm_id ?? null,
+    }));
 }
 
 /**
@@ -65,8 +72,21 @@ interface Props {
   onSaved: (c: Contract) => void;
 }
 
-export default function ContractFormModal({ isDark, onClose, initial, onSaved }: Props) {
+/** A new contract opens only in a space his plan reaches; one he has is edited as before. */
+export default function ContractFormModal(props: Props) {
+  if (props.initial) return <ContractForm {...props} />;
+  return (
+    <SpaceLockGate what="contract" isDark={props.isDark} onClose={props.onClose}>
+      <ContractForm {...props} />
+    </SpaceLockGate>
+  );
+}
+
+function ContractForm({ isDark, onClose, initial, onSaved }: Props) {
   const isEdit = !!initial;
+  // R30 Q17 (owner v10, 19 Dec 2026): a contract already filed keeps its space;
+  // a new one takes the dashboard's. Cards and cases are offered from it alone.
+  const { space, twoSpaces, spaceScope } = useWorkSpace(initial ? (initial.firmId ? "firm" : "personal") : undefined);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +108,8 @@ export default function ContractFormModal({ isDark, onClose, initial, onSaved }:
   // ── Client picker — N01-2 (owner 13-Nov): client cards AND platform
   // accounts with no card yet, each labelled; picking a platform account
   // files its card first (ensureClientCard). Free text stays the fallback. ──
-  const [clientCards, setClientCards] = useState<LawyerClient[]>([]);
+  const [allClients, setClientCards] = useState<LawyerClient[]>([]);
+  const clientCards = allClients.filter((c) => cardInSpace(c, space, twoSpaces));
   const [pickBusy, setPickBusy] = useState(false);
   const [pickError, setPickError] = useState<string | null>(null);
   const [clientsLoading, setClientsLoading] = useState(true);
@@ -111,6 +132,7 @@ export default function ContractFormModal({ isDark, onClose, initial, onSaved }:
     return () => { cancelled = true; };
   }, [selectedClientId]);
   const casesLoading = !caseRead || caseRead.key !== selectedClientId;
+  const caseItems = (caseRead?.items ?? []).filter((c) => cardInSpace(c, space, twoSpaces));
 
   // N01-4 (owner 13-Nov): a quick client card from inside the contract — the
   // same POST /api/v1/lawyer/clients AddCaseModal uses — selected on save.
@@ -131,6 +153,7 @@ export default function ContractFormModal({ isDark, onClose, initial, onSaved }:
         name,
         clientType: quickType,
         ...(quickPhone.trim() ? { phone: quickPhone.trim() } : {}),
+        ...spaceScope,
       });
       setClientCards((prev) => [card, ...prev.filter((c) => c.id !== card.id)]);
       setSelectedClientId(card.id);
@@ -181,7 +204,7 @@ export default function ContractFormModal({ isDark, onClose, initial, onSaved }:
     if (row.source === "profile") {
       setPickBusy(true);
       try {
-        picked = await ensureClientCard(row, (input) => createLawyerClient(input));
+        picked = await ensureClientCard(row, (input) => createLawyerClient({ ...input, ...spaceScope }));
         // the platform row becomes the card it now has
         setClientCards((prev) => prev.map((c) => (c.source === "profile" && c.id === row.id ? picked : c)));
       } catch (err) {
@@ -263,6 +286,7 @@ export default function ContractFormModal({ isDark, onClose, initial, onSaved }:
           renewalNoticeDays: noticeDays,
           signedOn: signedOn || null,
           notes: notes.trim(),
+          ...spaceScope,
         };
         saved = await createContract(input);
       } else {
@@ -456,12 +480,12 @@ export default function ContractFormModal({ isDark, onClose, initial, onSaved }:
                   {casesLoading ? "جارٍ تحميل القضايا..." : caseRead && !caseRead.ok ? "تعذّر تحميل القضايا" : "— بدون ربط —"}
                 </option>
                 {initial?.requestId && selectedRequestId === initial.requestId &&
-                  !(caseRead?.items ?? []).some((c) => c.id === initial.requestId) && (
+                  !caseItems.some((c) => c.id === initial.requestId) && (
                   <option value={initial.requestId}>القضية المرتبطة حالياً</option>
                 )}
-                {(casesLoading ? [] : caseRead?.items ?? []).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
+                {(casesLoading ? [] : caseItems).map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
               </select>
-              {!casesLoading && caseRead?.ok && caseRead.items.length === 0 && (
+              {!casesLoading && caseRead?.ok && caseItems.length === 0 && (
                 <p className={`mt-1.5 text-[10.5px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>
                   {selectedClientId ? "لا توجد قضايا مسجّلة لهذا الموكّل." : "لا توجد قضايا لربطها."}
                 </p>

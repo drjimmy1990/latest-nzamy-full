@@ -203,6 +203,7 @@ export default function LawyerTasksPage() {
         assigneeUserId: d.assigneeUserId || undefined,
         assigneeName: d.assigneeName || undefined,
         ownerUserId: d.ownerUserId ?? undefined,
+        inFirm: d.inFirm,
       }));
       confirmedRef.current = new Map(mapped.map(t => [t.id, t]));
       commitTasks(mapped);
@@ -452,7 +453,8 @@ export default function LawyerTasksPage() {
       onStatusChange={onStatusChange}
       onSubtaskToggle={onSubtaskToggle}
       onEditSave={onEditSave}
-      assigneeOptions={officeGate.locked || officeGate.pending ? null : assigneeOptions}
+      assigneeOptions={officeGate.locked || officeGate.pending ? null
+        : task.inFirm === false && !task.caseId ? assigneeOptions?.filter(o => o.isSelf) ?? null : assigneeOptions}
       timeTracking={timerOpenOn === task.id ? { running: pomodoro.running } : null}
       onTrackTime={onTrackTime}
       draggable={extra?.draggable}

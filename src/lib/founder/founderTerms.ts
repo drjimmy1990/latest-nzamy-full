@@ -72,11 +72,19 @@
  * (20261223_10). The version is NOT raised, as in l20 (owner ٢٦٤): the change
  * only gives the buyer more time and takes nothing from him.
  *
+ * Release 32 (owner v10, 19 Dec 2026, A 4.7), version 2026-12-19: items ٥ / ١٣
+ * — on a point pack the founder has 10 % with the pack's bonus points, or 15 %
+ * without them when the bonus is worth no more than that 15 % (payments/
+ * annualTopupDiscount.ts decideTopupTerms). It replaces l12's «the higher of
+ * the discount and the bonus» and is never worth less than it, so it holds for
+ * a member who accepted an older version too; his order keeps the version he
+ * accepted. /terms did not change: CURRENT_TERMS_VERSION stays.
+ *
  * FOUNDER_TERMS_VERSION names this text. The founder checkout requires the
  * buyer to accept exactly this version (founderConsent.ts) and stores it on
- * the order: change it whenever a word of the terms changes. It equals
- * CURRENT_TERMS_VERSION (src/lib/legal/termsVersion.ts): /terms gained the
- * same clauses 14, 14-أ and 15 in the same version.
+ * the order: change it whenever a word of the terms changes. From l9 to l23 it
+ * equalled CURRENT_TERMS_VERSION (src/lib/legal/termsVersion.ts): /terms gained
+ * the same clauses 14, 14-أ and 15 in the same version.
  *
  * `**…**` marks bold, rendered by the page. Pure: no imports.
  */
@@ -84,9 +92,9 @@
 export const FOUNDER_TERMS_PUBLISHED: boolean = true;
 
 /** The version of the text below, as recorded on each founder order (metadata.founder_terms_version). */
-export const FOUNDER_TERMS_VERSION = "2026-11-22";
+export const FOUNDER_TERMS_VERSION = "2026-12-19";
 /** FOUNDER_TERMS_VERSION as the page shows it (item ٩: the date of the last update). */
-export const FOUNDER_TERMS_UPDATED_AR = "22 نوفمبر 2026";
+export const FOUNDER_TERMS_UPDATED_AR = "19 ديسمبر 2026";
 
 export const FOUNDER_TERMS_TITLE = "شروط وأحكام باقة المحامي المؤسس";
 
@@ -172,7 +180,7 @@ export const FOUNDER_TERMS_ITEMS: readonly TermsItem[] = Object.freeze([
       "**6 أعمال قانونية** عبر الصائغ، من الأنواع السبعة المؤهلة، متنوعة أو مكررة، خلال سنة العضوية. جولة التنقيح الثانية داخل الجلسة لا تخصم عملاً.",
       "**المكتبة القانونية** مفتوحة طوال سنة العضوية **دون أي شرط على رصيد النقاط**. فتح المستند نفسه لا يخصم نقاطاً. و**الشحن لا يجدّد السنة**. ويصلك **100 نقطة تأسيسية** مع الباقة تُستعمل في مساعد المكتبة الذكي، والسؤال الواحد عليه يخصم **5 نقاط** من أول سؤال، ويقف المساعد إذا قلّ رصيدك عن كلفة السؤال، ويعود بعد **شحن النقاط**، وأقل شحنة للمحامي **500 نقطة**، و**النقطة = ريال سعودي واحد قبل ضريبة القيمة المضافة**. وكل استخدام للذكاء الاصطناعي مرتبط بالنقاط، وأعمال الصائغ الستة مشمولة في السعر.",
       "إدارة المكتب قريباً: مدتها ضمن سنة العضوية من التفعيل، ولا تبدأ سنة جديدة عند إتاحتها.",
-      "خصم المؤسس **15%** على شحنات النقاط وعلى أي باقة تشتريها من نظامي (**بما فيها تجديد اشتراكك السنوي**)، **ما دام اشتراكك السنوي ساريّاً**. وإذا انقطع الاشتراك فُقد الخصم نهائياً. ويُطبَّق **الأعلى خصم واحد فقط** دون جمعه مع كوبون أو عرض آخر، ولا يجتمع على الشحنة الواحدة مع النقاط الإضافية إن وُجدت بل يُطبَّق الأعلى منهما، ولا يشمل الرسوم الحكومية ولا مبالغ الأطراف الثالثة (التفصيل في البند 13).",
+      "خصم المؤسس **15%** على شحنات النقاط وعلى أي باقة تشتريها من نظامي (**بما فيها تجديد اشتراكك السنوي**)، **ما دام اشتراكك السنوي ساريّاً**. وإذا انقطع الاشتراك فُقد الخصم نهائياً. ويُطبَّق **الأعلى خصم واحد فقط** دون جمعه مع كوبون أو عرض آخر. وعلى شحنة النقاط: خصم **10%** مع نقاطها الإضافية أو **15%** دونها، ولا يشمل الرسوم الحكومية ولا مبالغ الأطراف الثالثة (التفصيل في البند 13).",
       "**3 دعوات** تتجدد شهرياً لمحامين مرخصين جدد لم يسبق لهم التسجيل، ولا تتراكم.",
     ],
   },
@@ -220,7 +228,8 @@ export const FOUNDER_TERMS_ITEMS: readonly TermsItem[] = Object.freeze([
     title: "١٣. قواعد الخصم",
     id: "discount",
     paragraphs: [
-      "خصم المؤسس 15% على الشحن وعلى أي باقة تشتريها، **بما فيها تجديد اشتراكك السنوي نفسه بسعر التجديد المعلن وقتها**، ما دام اشتراكك السنوي ساريّاً وقت الشراء، وإذا لم تجدّد فقدته نهائياً. يُطبَّق **أعلى خصم واحد فقط** من بين خصم المؤسس والكوبونات والعروض، ولا يجتمع خصمان. ولا يجتمع خصم المؤسس على شحنة النقاط مع النقاط الإضافية لتلك الشحنة إن وُجدت، بل يُطبَّق الأعلى قيمةً منهما (النقطة = ريال).",
+      "خصم المؤسس 15% على الشحن وعلى أي باقة تشتريها، **بما فيها تجديد اشتراكك السنوي نفسه بسعر التجديد المعلن وقتها**، ما دام اشتراكك السنوي ساريّاً وقت الشراء، وإذا لم تجدّد فقدته نهائياً. يُطبَّق **أعلى خصم واحد فقط** من بين خصم المؤسس والكوبونات والعروض، ولا يجتمع خصمان.",
+      "**ولشحنات النقاط** قاعدة خاصة، يُطبَّق فيها تلقائياً عند الشراء أحد أمرين لا يجتمعان: خصم **10%** من سعرها قبل الضريبة **مع** نقاطها الإضافية، أو خصم **15%** **دون** النقاط الإضافية. إذا زادت قيمة النقاط الإضافية (النقطة = ريال) على قيمة خصم 15% طُبِّق الأول، وإلا طُبِّق خصم 15% وحده، ويظهر لك ما طُبِّق قبل الدفع. وتسري هذه القاعدة على كل عضو مؤسس ما دام اشتراكه السنوي ساريّاً، ولو وافق على نسخة سابقة من هذه الشروط، ولا تنقص مما كان له شيئاً.",
     ],
   },
   {

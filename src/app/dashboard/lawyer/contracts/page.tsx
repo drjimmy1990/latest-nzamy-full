@@ -30,6 +30,7 @@ import {
 import { contractExpiryForStatus } from "@/lib/services/contractDates";
 import { formatGregorianAr } from "../_components/DeadlineCard";
 import ContractFormModal from "../_components/contracts/ContractFormModal";
+import { SpaceLockChip } from "@/components/limits/SpaceLockGate";
 
 function formatSarAr(amount: number): string {
   const grouped = amount.toLocaleString("en-US", { maximumFractionDigits: 2 }).replace(/,/g, "٬");
@@ -138,6 +139,7 @@ export default function LawyerContractsPage() {
             className="flex items-center gap-1.5 rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-[13px] font-bold text-[#C8A762] hover:bg-[#092e22] transition"
           >
             <Plus size={15} /> عقد جديد
+            <SpaceLockChip space="personal" />
           </button>
         </div>
       </div>

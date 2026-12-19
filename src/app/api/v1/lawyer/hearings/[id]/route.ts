@@ -1,14 +1,15 @@
 import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { dbWriteErrorJson } from "@/lib/api/dbError";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
-import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { readOwnFirmId, resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { appendHearingHistory, planHearingChange } from "@/lib/services/hearingChange";
 import { riyadhToday } from "@/lib/riyadhDay";
 import { recordNotification } from "@/lib/notify";
-import { HEARINGS_SELECT, hearingNamesFor, parseHearingAssignee, readCallerHearingFirmId, resolveOwnCase, toDto, type HearingRow } from "../_shared";
+import { HEARING_PRIVATE_CASE_AR, HEARINGS_SELECT, hearingNamesFor, parseHearingAssignee, resolveOwnCase, toDto, type HearingRow } from "../_shared";
 
 /**
  * N01-18: what the hearing's ASSIGNEE (a colleague the owner named) may do —
@@ -18,6 +19,7 @@ import { HEARINGS_SELECT, hearingNamesFor, parseHearingAssignee, readCallerHeari
 const ASSIGNEE_ACTIONS: ReadonlySet<string> = new Set(["complete", "postpone", "reopen"]);
 import { DEADLINE_HEARING_KIND, hearingDurationMinutes, hearingStartMs } from "@/lib/services/scheduleClash";
 import { hearingOverlapRefusal } from "@/app/api/v1/lawyer/consultations/_scheduleGuard";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH /api/v1/lawyer/hearings/[id] — CODE-F18.
@@ -78,6 +80,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!currentRow) return NextResponse.json({ error: "الموعد غير موجود." }, { status: 404 });
     const current = currentRow as HearingRow;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, current.case_request_id);
+    if (readOnly) return readOnly;
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» changes none of his firm's rows.
     const currentFirmId = current.firm_id ?? null;
     const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, currentFirmId);
@@ -109,22 +113,31 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     // R9-1 (A-39, edit half): moving a hearing to another case moves it to that
     // case's firm, by POST's rule — the case's firm while the caller is an
-    // active member of it, else his own row (null); unlinked, his own firm. It
-    // used to keep the old firm_id, so a hearing moved onto firm B's case stayed
-    // readable by firm A's colleagues and hidden from firm B's. planHearingChange
-    // sets caseRequestId only when the case really changes.
+    // active member of it, else his own row (null). It used to keep the old
+    // firm_id, so a hearing moved onto firm B's case stayed readable by firm A's
+    // colleagues and hidden from firm B's. planHearingChange sets caseRequestId
+    // only when the case really changes.
+    // Owner v10 (19 Dec 2026), R30 Q17: unlinked, it keeps the space it had; an
+    // office hearing is not moved onto a case outside the office (20270121_30).
+    // The firm account's own cases are the office's: there it stays the office's.
     let nextFirmId: string | null = current.firm_id ?? null;
     let linkedCaseTitle: string | null = null;
     if (change.caseRequestId !== undefined) {
       if (change.caseRequestId !== null) {
         const linked = await resolveOwnCase(supabase, user.id, change.caseRequestId);
         if (!linked.ok) return NextResponse.json({ error: linked.error }, { status: linked.status });
+        const linkedReadOnly = await refuseConsultationWrite(supabase, user.id, linked.id);
+        if (linkedReadOnly) return linkedReadOnly;
         linkedCaseTitle = linked.title;
         const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
         if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
-        nextFirmId = rowFirm.firmId;
-      } else {
-        nextFirmId = await readCallerHearingFirmId(supabase, user.id);
+        if (current.firm_id && !linked.firmId) {
+          const own = await readOwnFirmId(supabase, user.id);
+          if ("error" in own) return NextResponse.json({ error: own.error }, { status: own.status });
+          if (own.firmId !== current.firm_id) return NextResponse.json({ error: HEARING_PRIVATE_CASE_AR }, { status: 400 });
+        } else {
+          nextFirmId = rowFirm.firmId;
+        }
       }
     }
     const firmMoved = nextFirmId !== (current.firm_id ?? null);
@@ -207,8 +220,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       .select(HEARINGS_SELECT)
       .maybeSingle();
     if (updateError) {
-      console.error("[lawyer/hearings PATCH] update failed:", updateError.message, updateError.code);
-      return NextResponse.json({ error: "تعذّر حفظ التغيير." }, { status: 500 });
+      return dbWriteErrorJson("lawyer/hearings PATCH", updateError);
     }
     if (!updated) {
       return NextResponse.json({ error: "تغيّر هذا الموعد من مكان آخر — أعد تحميل الصفحة ثم حاول مرة أخرى." }, { status: 409 });

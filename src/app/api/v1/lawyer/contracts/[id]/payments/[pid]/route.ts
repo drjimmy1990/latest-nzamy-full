@@ -6,6 +6,7 @@ import { parseIsoDate } from "@/lib/services/deadlineEngine";
 import { isPaymentStage, isPaymentStatus } from "@/lib/services/contractVocabulary";
 import { PAYMENT_SELECT, ISO_DATE_RE, toPaymentDto, dbErrorResponse, type PaymentRow } from "../../../_shared";
 import { CONTRACT_FEES_FIRM_ONLY_AR, contractFeesAllowed } from "@/lib/contracts/contractFeeAccess";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH/DELETE /api/v1/lawyer/contracts/[id]/payments/[pid] — Phase 3.
@@ -45,6 +46,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
     const { id, pid } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { contract, error: contractError } = await resolveContract(supabase, id);
     if (contractError) {
@@ -163,6 +166,8 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
     const { id, pid } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { contract, error: contractError } = await resolveContract(supabase, id);
     if (contractError) {

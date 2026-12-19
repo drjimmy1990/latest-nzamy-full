@@ -24,7 +24,7 @@ const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 test("A-47: the drawer slides in from the side it sits on; forward arrows point left (RTL)", () => {
   assert.match(src, /initial=\{\{ x: "-100%" \}\} animate=\{\{ x: 0 \}\} exit=\{\{ x: "-100%" \}\}/);
   assert.ok(!src.includes("<ArrowRight"), "drawer links point left");
-  const consult = read("src/app/dashboard/lawyer/consultations/page.tsx");
+  const consult = read("src/app/dashboard/lawyer/_components/consultations/BookingModal.tsx");
   assert.match(consult, /التالي <ArrowLeft size=\{13\} \/>/);
   assert.match(consult, /<ArrowRight size=\{13\} \/> السابق/);
   const clients = read("src/app/dashboard/lawyer/clients/page.tsx");

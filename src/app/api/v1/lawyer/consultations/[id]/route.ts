@@ -1,7 +1,8 @@
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
-import { mayOpenConsultation } from "@/lib/firm/consultationPrivacy";
+import { cardSpaceRefusal } from "@/lib/auth/firmRecordScope";
+import { CONSULTATION_NOT_FOUND_AR, consultationAccess, consultationWriteRefusal } from "@/lib/firm/consultationPrivacy";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { recordNotification } from "@/lib/notify";
 import {
@@ -20,7 +21,9 @@ import { DEFAULT_CONSULTATION_MINUTES, checkInstantSlot, pastSlotMessageAr } fro
  * /api/v1/lawyer/consultations/[id] — Phase 3, lawyer/firm side.
  *
  * GET is participant-scoped by RLS ("consultations select" — owner or active
- * firm member). PATCH is lawyer/firm-only by RLS ("consultations update" —
+ * firm member, narrowed by case_visible) and says in `canEdit` whether the
+ * caller may change it: the firm account and the managing partner read every
+ * consultation of their firm and change none (owner v10, 19 Dec 2026, R30 Q14). PATCH is lawyer/firm-only by RLS ("consultations update" —
  * `can_access_case_row(lawyer_user_id, firm_id)`, no requester branch): a
  * client account can read a row here but never write it, which is why the
  * update below distinguishes "not found" (404, before the write) from
@@ -47,12 +50,13 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
     if (!data) return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
 
     const row = data as unknown as ConsultationRow;
-    // Owner v9, rule ح٦: a colleague's consultation, unless it was shared.
-    if (!(await mayOpenConsultation(supabase, user.id, row))) {
-      return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
+    // Rule ح٦: a colleague's consultation, unless it was shared or he manages the firm.
+    const access = await consultationAccess(supabase, user.id, row);
+    if (access === "none") {
+      return NextResponse.json({ error: CONSULTATION_NOT_FOUND_AR }, { status: 404 });
     }
     const extras = await withWalkInClients(supabase, [row], await hydrateConsultations(supabase, [row]));
-    return NextResponse.json({ data: toConsultationDto(row, extras.get(row.id)) });
+    return NextResponse.json({ data: { ...toConsultationDto(row, extras.get(row.id)), canEdit: access === "edit" } });
   } catch (err) {
     console.error("[lawyer/consultations/[id] GET] Unexpected error:", err);
     return NextResponse.json({ error: "خطأ غير متوقع" }, { status: 500 });
@@ -103,10 +107,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!existing) return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
     const row = existing as unknown as ConsultationRow;
-    // Owner v9, rule ح٦: a colleague's consultation, unless it was shared.
-    if (!(await mayOpenConsultation(supabase, user.id, row))) {
-      return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
-    }
+    // Rule ح٦: its own people change it; the firm's management reads it only.
+    const refused = consultationWriteRefusal(await consultationAccess(supabase, user.id, row));
+    if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status });
 
     const body = (await request.json()) as PatchBody;
     const patch: Record<string, unknown> = {};
@@ -230,7 +233,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       } else if (typeof body.lawyerClientId === "string" && body.lawyerClientId.trim()) {
         const { data: clientRow, error: clientError } = await supabase
           .from("lawyer_clients")
-          .select("id")
+          .select("id, firm_id")
           .eq("id", body.lawyerClientId.trim())
           .maybeSingle();
         if (clientError) {
@@ -239,6 +242,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         if (!clientRow) {
           return NextResponse.json({ error: "بطاقة الموكّل غير موجودة" }, { status: 400 });
         }
+        // Owner v10 (19 Dec 2026), R30 Q17: a card of the consultation's own space. The one it already has stays.
+        const otherSpace = clientRow.id === row.lawyer_client_id ? null : cardSpaceRefusal(clientRow.firm_id, row.firm_id, auth.userType);
+        if (otherSpace) return NextResponse.json({ error: otherSpace.error }, { status: otherSpace.status });
         patch.lawyer_client_id = clientRow.id;
       } else {
         return NextResponse.json({ error: "قيمة lawyerClientId غير صالحة." }, { status: 400 });

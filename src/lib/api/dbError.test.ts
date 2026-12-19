@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DB_ERROR_AR, dbErrorBody, describeDbError, logDbError } from "./dbErrorCore.ts";
+import { DB_ERROR_AR, WRITE_REFUSED_AR, dbErrorBody, describeDbError, isRefusedWrite, logDbError } from "./dbErrorCore.ts";
 
 const PG_ERROR = {
   message: 'duplicate key value violates unique constraint "example_table_key"',
@@ -94,6 +94,20 @@ const ALLOWED: { file: RegExp; text: string; why: string }[] = [
     why: "activationAnswer / outcomeFromFulfil (src/lib/membership/founderAdmin.ts) return fixed Arabic plus an app reason token",
   },
 ];
+
+test("a write the database refused to the caller is a 403 that says so, on the routes where it can happen", () => {
+  assert.equal(isRefusedWrite({ code: "42501", message: "new row violates row-level security policy" }), true);
+  assert.equal(isRefusedWrite(PG_ERROR), false);
+  assert.equal(isRefusedWrite(null), false);
+  assert.match(WRITE_REFUSED_AR, /لا تملك صلاحية/);
+  const wrapper = readFileSync(join(API_ROOT, "../../lib/api/dbError.ts"), "utf8").replace(/\r\n/g, "\n");
+  assert.match(wrapper, /isRefusedWrite\(err\) \? dbErrorJson\(tag, err, 403, \{ message: WRITE_REFUSED_AR \}\) : dbErrorJson\(tag, err\)/);
+  for (const r of ["tasks/route.ts", "hearings/route.ts", "hearings/[id]/route.ts", "case-stages/[caseId]/route.ts"]) {
+    const src = readFileSync(join(API_ROOT, "v1/lawyer", r), "utf8");
+    assert.match(src, /return dbWriteErrorJson\("lawyer\//, r);
+    assert.doesNotMatch(src, /return dbErrorJson\("lawyer\/[^"]*(POST|PATCH)", /, r);
+  }
+});
 
 test("no API route sends a database error's text or code to the client", () => {
   const offenders: string[] = [];

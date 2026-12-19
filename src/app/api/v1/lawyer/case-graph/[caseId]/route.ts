@@ -1,8 +1,10 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { resolveCaseFileFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { CASE_MAP_STORES, caseMapSideFor } from "@/lib/services/caseMapSide";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/case-graph/[caseId] — Phase 1, step 4 (خطة_البناء_الكاملة §5).
@@ -136,6 +138,8 @@ export async function PUT(
     const side = caseMapSideFor(auth.userType);
     const store = CASE_MAP_STORES[side];
     const { caseId } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
+    if (readOnly) return readOnly;
 
     if (!caseId) {
       return NextResponse.json({ error: "caseId required" }, { status: 400 });
@@ -210,23 +214,25 @@ export async function PUT(
       return NextResponse.json({ success: true, updatedAt: (inserted as { updated_at: string }).updated_at });
     }
 
-    // Solo lawyer → no firm row → firm_id stays null, same reasoning as
-    // hearings/tasks POST.
-    const { data: membership, error: membershipError } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) {
-      console.error("[lawyer/case-graph POST] firm_members lookup failed:", membershipError.message, membershipError.code);
+    // The map carries the CASE's firm, like its hearings and tasks: the map of
+    // a private case is its owner's alone (owner v10, 19 Dec 2026, R30 Q17).
+    // Read before the write; a failed read refuses it, no firm is guessed.
+    const { data: kase, error: caseError } = await supabase
+      .from("service_requests").select("firm_id").eq("id", caseId).maybeSingle();
+    if (caseError) {
+      console.error("[case-graph PUT] case firm lookup failed:", caseError.message, caseError.code);
+      return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
+    const rowFirm = await resolveCaseFileFirmId(supabase, user.id, (kase as { firm_id?: string | null } | null)?.firm_id ?? null);
+    if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+    // owner v10 (19 Dec 2026), R30 Q17: on a private case or card, his own plan; on the office's, the office's.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "cases", rowFirm.firmId, caseId);
+    if (closed) return closed;
 
     const row = {
       case_request_id: caseId,
       owner_user_id: user.id,
-      firm_id: membership?.firm_id ?? null,
+      firm_id: rowFirm.firmId,
       nodes,
       edges,
       viewport: vp,

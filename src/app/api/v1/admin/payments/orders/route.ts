@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { riyadhFilterIso } from "@/lib/payments/adminOrderFilters";
 import { waitingRefundRow } from "@/lib/admin/refundWaiting";
 import { rejectedHeldOrders } from "@/lib/admin/refundWaitingServer";
+import { readProviderRefundsWith } from "@/lib/payments/providerRefunds";
 
 export async function GET(request: Request) {
   const gate = await requireStaff("payments.read");
@@ -28,13 +29,15 @@ export async function GET(request: Request) {
       if (!iso) return NextResponse.json({ error: "التاريخ غير صالح" }, { status: 400 });
       query = op === "gt" ? query.gt("created_at",iso) : query.lt("created_at",iso);
     }
-    const [orders, orphanEvents, owed, held] = await Promise.all([
+    const [orders, orphanEvents, owed, held, providerRefunds] = await Promise.all([
       query,
       admin.from("payment_webhook_events").select("event_id,type,payment_id,live,received_at,outcome").eq("outcome","no_order").order("received_at",{ ascending: false }).limit(50),
       // release 30 (owner v9 ح٢١): what a licence decision left for the super admin, whatever the filters and the last 100 rows show
       admin.from("payment_orders").select("id,item_id,kind,status,total_halalas,receipt_number,paid_at,live,metadata").eq("status", "paid").eq("metadata->>already_entitled", "true").order("paid_at", { ascending: true }).limit(300),
       // review M-2: held orders whose licence was refused without the refund mark
       rejectedHeldOrders(admin),
+      // owner v10 (19 Dec 2026): refunds made on the provider's own dashboard, with or without their reason
+      readProviderRefundsWith(admin),
     ]);
     if (orders.error || orphanEvents.error) return NextResponse.json({ error: "قائمة المدفوعات غير متاحة مؤقتاً" }, { status: 503 });
     // l7: each reversed order's credit note; a failed read (the SQL not run yet) leaves every number null
@@ -57,6 +60,6 @@ export async function GET(request: Request) {
           }),
           ...held.map((o) => ({ id: o.id, item_id: o.item_id, total_halalas: o.total_halalas, receipt_number: o.receipt_number, paid_at: o.paid_at, live: o.live, reason: "held_rejected" as const, settling: false })),
         ];
-    return NextResponse.json({ orders: safeOrders, waitingRefunds, orphanEvents: orphanEvents.data ?? [], canRefund: gate.role === "super_admin" }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ orders: safeOrders, waitingRefunds, providerRefunds, orphanEvents: orphanEvents.data ?? [], canRefund: gate.role === "super_admin" }, { headers: { "Cache-Control": "private, no-store" } });
   } catch { return NextResponse.json({ error: "قائمة المدفوعات غير متاحة مؤقتاً" }, { status: 503 }); }
 }
