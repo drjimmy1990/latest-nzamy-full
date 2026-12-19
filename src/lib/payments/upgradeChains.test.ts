@@ -118,6 +118,8 @@ test("no chain credits more than was really paid for days not used, and none los
     [["firm-basic", 0, Q], ["firm-basic", 1, Q], ["firm-basic", 2, Q], ["firm-enterprise", 200]],
     [["firm-basic", 0], ["firm-bundle-5", 1], ["firm-bundle-5", 200], ["firm-bundle-15", 210]],
     [["firm-basic", 0], ["firm-enterprise", 1], ["firm-enterprise", 290], ["firm-bundle-15", 300]],
+    // a quarter of the bundle the plain year covered (it waits, no credit), then up: the year and the quarter's office part
+    [["firm-basic", 0], ["firm-bundle-5", 2, Q], ["firm-bundle-15", 10]],
   ];
   for (const steps of chains) {
     const { bought } = await story(steps);

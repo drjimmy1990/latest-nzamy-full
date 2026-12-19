@@ -33,7 +33,8 @@
  *         it replaced (metadata.replaced_ids): both are credited, each from its
  *         own payment. Anything that cannot be credited (a gift, a test
  *         payment, a bundle) → no credit and the bundle waits, so no day is
- *         lost and none is given twice.
+ *         lost and none is given twice. It waits too, at the full price, when
+ *         the credit covers the whole price (creditAtPrice, 19 Dec 2026).
  *       · The credited rows are named in metadata.proration (same_plan), and
  *         fulfilment starts the bundle today for exactly those rows
  *         (samePlanCreditedIds, grantPurchase.ts).
@@ -80,6 +81,7 @@
  *     what is left (the coupon rule's applyDiscount). If less than
  *     MIN_CHARGE_HALALAS would be left the checkout is refused: Moyasar
  *     cannot charge 0, and a credit larger than the new plan would be lost.
+ *     Only a bundle on its own plain plan is sold instead, to start after it.
  *   - A coupon is never combined with a credit (٢٧٩, one discount): the
  *     checkout and the preview both refuse the code when a credit applies.
  *
@@ -88,6 +90,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { planEndsAtMs, tierRank, type TierRankTable } from "../entitlementGrantRules.ts";
+import { billingDateAr } from "./billingView.ts";
 import { formatHalalas } from "./catalog.ts";
 import { bookEntry } from "../pricing/priceBook.ts";
 
@@ -112,6 +115,11 @@ export const upgradeCreditSeatNoteAr =
 /** «يُخصم المتبقي من باقتك الحالية: ١٬٢٣٤٫٥٦ ر.س» */
 export function upgradeCreditLineAr(creditHalalas: number): string {
   return `يُخصم المتبقي من باقتك الحالية: ${formatHalalas(creditHalalas)}`;
+}
+
+/** Before paying, when what is left of the plain plan covers the bundle's whole price: it waits, and nothing comes off (creditAtPrice «waits»). */
+export function upgradeWaitsLineAr(endsAt: string): string {
+  return `المتبقي من باقتك الحالية يغطي سعر هذه الباقة كاملًا، فلا يُخصم من السعر شيء، وتبدأ الباقة ومقعد المكتبة بالاسم بعد انتهاء باقتك الحالية في ${billingDateAr(endsAt)}`;
 }
 
 /** The database's backstop (20261126_60): one open / paid prorated order per (buyer, credited rows). */
@@ -179,7 +187,14 @@ export interface CreditPart {
 export type UpgradeDecision =
   | { kind: "none" }
   | { kind: "refused"; reason: "downgrade" | "already"; error: string }
-  | { kind: "credit"; creditHalalas: number; parts: CreditPart[]; key: string };
+  | {
+      kind: "credit";
+      creditHalalas: number;
+      parts: CreditPart[];
+      key: string;
+      /** Only when every part is the bundle's own plain plan: the day that plan ends, where the bundle starts if it waits (creditAtPrice). */
+      waitsUntil?: string;
+    };
 
 /**
  * The days and the credit of one held row: its worth × remainingDays /
@@ -412,16 +427,21 @@ export function upgradeDecision(input: {
     }
   }
   const plainId = bundlePlainPlanId(input.itemId);
+  let waitsUntil: string | undefined;
   if (plainId) {
     const rows = running.filter((r) => tierRank(r.tier, input.ranks) === rank);
     const same = samePlanParts({ userId: input.userId, plainId, nowMs, rows, earlier, orders: input.orders });
-    if (same.length > 0) for (const r of rows) keyed.add(r.id);
+    if (same.length > 0) {
+      for (const r of rows) keyed.add(r.id);
+      // a lower plan credited beside it would be cancelled by the grant: then the bundle cannot wait
+      if (parts.length === 0) waitsUntil = new Date(Math.max(...rows.map(planEndsAtMs))).toISOString();
+    }
     parts.push(...same);
   }
   if (parts.length === 0) return { kind: "none" };
   parts.sort((a, b) => (a.subscriptionId < b.subscriptionId ? -1 : a.subscriptionId > b.subscriptionId ? 1 : 0));
   const creditHalalas = parts.reduce((sum, p) => sum + p.creditHalalas, 0);
-  return { kind: "credit", creditHalalas, parts, key: [...keyed].sort().join(",") };
+  return { kind: "credit", creditHalalas, parts, key: [...keyed].sort().join(","), ...(waitsUntil ? { waitsUntil } : {}) };
 }
 
 /**
@@ -431,6 +451,19 @@ export function upgradeDecision(input: {
 export function netAfterCredit(netHalalas: number, creditHalalas: number): number | null {
   const left = netHalalas - Math.max(0, creditHalalas);
   return left >= MIN_CHARGE_HALALAS ? left : null;
+}
+
+/**
+ * What becomes of a credit at this net price — one answer for the checkout,
+ * its page and the code preview. "applies": it comes off. "waits" (19 Dec 2026):
+ * it covers the whole price of a bundle bought on its own plain plan, so there
+ * is nothing to charge — the bundle is sold at its full price with no credit
+ * and starts when that plan ends. "too_big": the same for a higher plan, which
+ * cannot wait (the grant cancels the lower one) → the checkout refuses.
+ */
+export function creditAtPrice(decision: Extract<UpgradeDecision, { kind: "credit" }>, netHalalas: number): "applies" | "waits" | "too_big" {
+  if (netAfterCredit(netHalalas, decision.creditHalalas) !== null) return "applies";
+  return decision.waitsUntil ? "waits" : "too_big";
 }
 
 /** payment_orders.metadata.proration — what the order stores (snake_case, like metadata.coupon). */

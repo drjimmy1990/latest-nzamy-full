@@ -78,7 +78,8 @@
  *       the founder discount (the lower price wins). A failed subscription
  *       read → 503. metadata.topup / .annual_discount; quote.annualDiscount.
  *   3d. The credit off the net before VAT (VAT recomputed); less than 1 SAR
- *       left → 409 UPGRADE_CREDIT_TOO_BIG_AR. metadata.proration;
+ *       left → 409 UPGRADE_CREDIT_TOO_BIG_AR (a firm's bundle on its own
+ *       plain plan: no credit, full price, it waits). metadata.proration;
  *       quote.prorationCredit. A second open / paid order crediting the same
  *       plans hits payment_orders_proration_once_key → 409 UPGRADE_PENDING_AR.
  *   3f. (batch l14) A coupon that leaves less than 1 SAR to pay (a full
@@ -198,7 +199,7 @@ import {
 import {
   earlierCreditedIds,
   isProrationOrderConflict,
-  netAfterCredit,
+  creditAtPrice,
   prorationMetadata,
   readHeldPlans,
   UPGRADE_CREDIT_TOO_BIG_AR,
@@ -861,7 +862,8 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     // invite granted (no order bought it), more than 7 days from its end
     const grantedHeld = grantedPlanHeld(heldPlans.rows, { id: grantedPlanId(q.item), tier: q.item.tier }, deps.ranks, now);
     if (grantedHeld) return alreadyEntitledReply(alreadyEntitledPlanAr(grantedHeld.endsAt));
-    if (held.kind === "credit") {
+    // a bundle whose own plain plan covers its whole price: no credit, full price, it starts after that plan
+    if (held.kind === "credit" && creditAtPrice(held, q.netHalalas) !== "waits") {
       if (input.couponCode) return fail(400, UPGRADE_NO_COUPON_AR);
       upgrade = held;
     }
@@ -973,11 +975,14 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
   }
 
   // 3d (l6-pay, Q511). the pro-rata credit off the net before VAT; less than
-  // 1 SAR left → refused (Moyasar charges no 0, and the credit would be lost)
+  // 1 SAR left → refused (Moyasar charges no 0, and the credit would be lost),
+  // or the bundle waits (3a) when a founder discount is what left too little
   let prorationMeta: Record<string, unknown> | null = null;
   let prorationQuote: { listNet: number; prorationCredit: number } | null = null;
+  const fit = upgrade ? creditAtPrice(upgrade, net) : null;
+  if (fit === "too_big") return fail(409, UPGRADE_CREDIT_TOO_BIG_AR);
+  if (fit === "waits") upgrade = null;
   if (upgrade) {
-    if (netAfterCredit(net, upgrade.creditHalalas) === null) return fail(409, UPGRADE_CREDIT_TOO_BIG_AR);
     const d = applyDiscount(net, upgrade.creditHalalas, vatPct);
     ({ netHalalas: net, vatHalalas: vat, totalHalalas: total } = d);
     prorationMeta = prorationMetadata(upgrade, q.netHalalas);

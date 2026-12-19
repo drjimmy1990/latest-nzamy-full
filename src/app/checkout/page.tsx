@@ -43,7 +43,7 @@ import { couponsAvailable } from "@/lib/payments/couponServer";
 import { normalizeCouponCode } from "@/lib/payments/couponRules";
 import { annualTopupDiscountLabelAr, readTopupTerms, type TopupTerms } from "@/lib/payments/annualTopupDiscount";
 import { bookEntry, isFounderPlan, topupLabelAr, topupPointsText } from "@/lib/pricing/priceBook";
-import { readUpgrade, upgradeCreditLineAr, upgradeCreditSeatNoteAr } from "@/lib/payments/upgradeProration";
+import { creditAtPrice, readUpgrade, UPGRADE_CREDIT_TOO_BIG_AR, upgradeCreditLineAr, upgradeCreditSeatNoteAr, upgradeWaitsLineAr, type UpgradeDecision } from "@/lib/payments/upgradeProration";
 import {
   founderDiscountApplies,
   founderDiscountBps,
@@ -376,6 +376,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   let creditSeatKept = false;
   // owner v10 (19 Dec 2026, R30 Q10): the firm's bundle on its own plain plan — it and its named seat start the day it is paid
   let creditStartsSeat = false;
+  // 19 Dec 2026: that plain plan covers the whole price — nothing comes off and the bundle starts on this day
+  let bundleWaitsUntil: string | null = null;
+  let upgradeCredit: Extract<UpgradeDecision, { kind: "credit" }> | null = null;
   let founderHalalas = 0;
   let founderBps: number | undefined;
   // Review m1: the refusal is shown INSIDE the section, never as a whole-page
@@ -387,11 +390,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
     try {
       const held = await readUpgrade(await createServiceClient(), { userId: user.id, tier: item.tier, itemId: item.id, now: new Date(), ranks: TIER_RANK });
       if (held?.kind === "refused") upgradeRefusal = held.error;
-      if (held?.kind === "credit") {
-        creditHalalas = held.creditHalalas;
-        creditSeatKept = held.parts.some((p) => p.seatKept === true);
-        creditStartsSeat = held.parts.some((p) => p.samePlan === true);
-      }
+      if (held?.kind === "credit") upgradeCredit = held;
     } catch {
       console.warn("[checkout] reading the held plans threw");
     }
@@ -414,6 +413,17 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       }
     } catch {
       console.warn("[checkout] reading the founder seat threw");
+    }
+  }
+  // the credit at the price the POST will charge, the founder discount taken off first (checkoutCore 3c, 3d)
+  if (priced.ok && upgradeCredit) {
+    const fit = creditAtPrice(upgradeCredit, founderHalalas > 0 && listed !== undefined ? listed - founderHalalas : priced.netHalalas);
+    if (fit === "too_big") upgradeRefusal = UPGRADE_CREDIT_TOO_BIG_AR;
+    if (fit === "waits") bundleWaitsUntil = upgradeCredit.waitsUntil ?? null;
+    if (fit === "applies") {
+      creditHalalas = upgradeCredit.creditHalalas;
+      creditSeatKept = upgradeCredit.parts.some((p) => p.seatKept === true);
+      creditStartsSeat = upgradeCredit.parts.some((p) => p.samePlan === true);
     }
   }
   // Owner v9 (16 Dec 2026, decision 12): a top-up's terms as the POST decides
@@ -521,6 +531,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
           <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
             {upgradeCreditLineAr(creditHalalas)} — بحسب الأيام المتبقية منها، {creditStartsSeat ? "وتبدأ الباقة ومقعد المكتبة بالاسم من يوم الدفع" : "وتبدأ الباقة الجديدة من اليوم"}
             {creditSeatKept ? <span className="mt-1 block text-xs font-medium">{upgradeCreditSeatNoteAr}</span> : null}
+          </p>
+        ) : null}
+        {bundleWaitsUntil ? (
+          <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
+            {upgradeWaitsLineAr(bundleWaitsUntil)}
           </p>
         ) : null}
         {founderHalalas > 0 ? (
