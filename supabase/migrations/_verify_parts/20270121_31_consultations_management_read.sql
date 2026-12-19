@@ -23,6 +23,11 @@ select 'consultations_management_read: the firm account and the managing partner
        and (select count(*) = 2 from pg_catalog.pg_proc p
              where p.oid in (to_regprocedure('public.consultation_note_scope_ok(text,text)'), to_regprocedure('public.case_note_scope_ok(text,text,uuid)'))
                and p.prosecdef and pg_catalog.strpos(p.prosrc, 'consultation_write_ok(') > 0)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'firm_account_case(p_request, p_firm)') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.case_note_scope_ok(text,text,uuid)')), false)
+       and (select count(*) = 1 from pg_catalog.pg_trigger g
+             where g.tgrelid = to_regclass('public.consultations') and g.tgname = 'trg_00_consultation_firm' and not g.tgisinternal
+               and g.tgenabled in ('O', 'A') and g.tgfoid = to_regprocedure('public.guard_consultation_firm()'))
        and (select count(*) = 4 from pg_catalog.pg_policies
              where schemaname = 'public' and tablename in ('canvas_boards', 'case_free_boards')
                and cmd in ('INSERT', 'UPDATE') and permissive = 'PERMISSIVE' and with_check like '%consultation_write_ok%')
