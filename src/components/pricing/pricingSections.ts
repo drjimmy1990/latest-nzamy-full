@@ -21,6 +21,8 @@
  *     associations, law firms); OWN16-15's notice on all but the firms.
  *   - The advocate offers (the founder lawyer, LAWYER30) are for a guest or an
  *     advocate: never a consultant (Article 18), never while the session loads.
+ *     Owner v10 (19 Dec 2026, live note 1): an admin sees them too, to check what
+ *     visitors see — display only, no buy action.
  *
  * Pure: relative imports only, so `node --test` loads it (pricingSections.test.ts).
  */
@@ -173,7 +175,13 @@ export function founderPlanForAudience(audience: AudienceTab): FounderPlanCampai
 
 // ── the advocate offers: the founder lawyer and LAWYER30 ────────────────────
 
-/** A guest or an advocate (an unknown practice kind is a lawyer's account; checkout decides again). */
+/**
+ * A guest or an advocate (an unknown practice kind is a lawyer's account;
+ * checkout decides again). Owner v10, 19 Dec 2026: an admin as well, for
+ * display only — the lines are links, and the places they open refuse an
+ * account that is not a lawyer (founderCta «lawyers_only», lawsOfferAudience
+ * "ineligible").
+ */
 export function advocateOffersShown(s: {
   loading: boolean;
   isLoggedIn: boolean;
@@ -181,7 +189,7 @@ export function advocateOffersShown(s: {
   practiceKind: string | null | undefined;
 }): boolean {
   if (s.loading) return false;
-  if (!s.isLoggedIn) return true;
+  if (!s.isLoggedIn || s.userType === "admin") return true;
   return s.userType === "lawyer" && s.practiceKind !== "consultant";
 }
 

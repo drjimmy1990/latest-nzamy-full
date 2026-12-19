@@ -6,7 +6,7 @@ import {
   Briefcase, Users, Star, ArrowRight, MagnifyingGlass,
   MapPin, Scales, Buildings, SealCheck,
   CashRegister, FileText, Gavel, PencilSimpleLine,
-  User, ClipboardText, CheckCircle
+  User, ClipboardText, CheckCircle, Translate
 } from "@phosphor-icons/react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
@@ -14,6 +14,9 @@ import { useTheme } from "@/components/ThemeProvider";
 import Link from "next/link";
 import ServiceRequestWizard from "@/components/services/ServiceRequestWizard";
 import { BETA_MONOPOLY_MODE } from "@/lib/betaConfig";
+import { PRICE_PENDING_AR, useClientPricingCatalog } from "@/hooks/useClientPricingCatalog";
+import { translationPriceText } from "@/lib/services/translationPrice";
+import { VatNoticeText } from "@/components/pricing/VatNoticeText";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 type UserRole = "individual" | "corporate" | "lawyer_client" | "lawyer_provider";
@@ -128,6 +131,16 @@ const ALL_SERVICES = [
     priceRef: "يبدأ من ٣٠٠ ر.س", priceRefEn: "Starts from 300 SAR",
     avgTime: "حسب الجلسة", avgTimeEn: "Per session", demand: "طلب مرتفع",
   },
+  {
+    // Owner v10 (19 Dec 2026, live note 5): for individuals and companies alike;
+    // the price is the client catalogue's (translationPrice.ts), never typed here.
+    id: "srv-9", cat: "individual" as ServiceCat, alsoIn: ["corporate"] as ServiceCat[], icon: Translate,
+    title: "ترجمة قانونية معتمدة", titleEn: "Certified Legal Translation",
+    desc: "ترجمة مستنداتك القانونية باعتماد رسمي، للأفراد والشركات.",
+    descEn: "Officially certified translation of your legal documents, for individuals and companies.",
+    fromCatalogue: true,
+    avgTime: "حسب عدد الصفحات", avgTimeEn: "By page count", demand: null,
+  },
 ];
 
 const FEATURED_LAWYERS = [
@@ -150,6 +163,8 @@ export default function ServicesMarketplacePage() {
   const [role, setRole] = useState<UserRole | null>(null);
   const [search, setSearch] = useState("");
   const [wizardService, setWizardService] = useState<{ id: string; title: string; titleEn: string } | null>(null);
+  const { catalog, loading: catalogLoading } = useClientPricingCatalog();
+  const translationPrice = translationPriceText(catalog, isRTL ? "ar" : "en");
 
   // Owner package 25-Nov (annex 09 GSC-02): no `mounted` gate — the server
   // renders the page (its <h1> and services); nothing here differs between
@@ -169,10 +184,13 @@ export default function ServicesMarketplacePage() {
     ? ["individual", "corporate", "lawyer"]
     : [];
 
+  // The one group a card is drawn in: the first of its categories this role sees.
+  const groupOf = (srv: (typeof ALL_SERVICES)[number]) => [srv.cat, ...(srv.alsoIn ?? [])].find(c => visibleCats.includes(c));
+
   const filteredServices = ALL_SERVICES.filter(srv => {
     const qMatch = (isRTL ? srv.title : srv.titleEn).toLowerCase().includes(search.toLowerCase());
-    const cMatch = visibleCats.includes(srv.cat);
-    return qMatch && cMatch;
+    const cMatch = groupOf(srv) !== undefined;
+    return qMatch && cMatch && !(srv.fromCatalogue && translationPrice === null);
   });
 
   const catLabel: Record<ServiceCat, string> = {
@@ -332,7 +350,7 @@ export default function ServicesMarketplacePage() {
 
                   {/* Group by category */}
                   {(["individual", "corporate", "lawyer"] as ServiceCat[]).filter(c => visibleCats.includes(c)).map(cat => {
-                    const catServices = filteredServices.filter(s => s.cat === cat);
+                    const catServices = filteredServices.filter(s => groupOf(s) === cat);
                     if (!catServices.length) return null;
                     return (
                       <div key={cat} className="mb-12">
@@ -374,7 +392,7 @@ export default function ServicesMarketplacePage() {
                                   <div className={`grid grid-cols-2 gap-2 p-3 rounded-xl border mb-4 ${isDark ? "bg-white/5 border-gray-800" : "bg-gray-50 border-gray-100"}`}>
                                     <div>
                                       <span className={`block text-[10px] ${muted}`}>{isRTL ? "مؤشر السعر" : "Est. Price"}</span>
-                                      <span className={`text-xs font-bold ${heading}`}>{isRTL ? srv.priceRef : srv.priceRefEn}</span>
+                                      <span className={`text-xs font-bold ${heading}`}>{srv.fromCatalogue ? (catalogLoading ? PRICE_PENDING_AR : translationPrice) : isRTL ? srv.priceRef : srv.priceRefEn}</span>
                                     </div>
                                     <div>
                                       <span className={`block text-[10px] ${muted}`}>{isRTL ? "مدة التنفيذ" : "Est. Time"}</span>
@@ -395,6 +413,9 @@ export default function ServicesMarketplacePage() {
                       </div>
                     );
                   })}
+                  {filteredServices.length > 0 && (
+                    <VatNoticeText lang={isRTL ? "ar" : "en"} className={`block text-center text-xs leading-relaxed ${muted}`} />
+                  )}
                 </>
               )}
 

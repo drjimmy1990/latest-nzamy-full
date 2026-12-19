@@ -30,6 +30,8 @@ import { PricingOfferStrip } from "@/components/pricing/PricingOfferStrip";
 import { FounderPlanOfferRow } from "@/components/pricing/FounderPlanOfferRow";
 import { MemberPlanBlock } from "@/components/pricing/MemberPlanBlock";
 import { LibrarySeatsCard } from "@/components/pricing/LibrarySeatsCard";
+import { ConsultantLibraryCard } from "@/components/pricing/ConsultantLibraryCard";
+import { consultantLibraryView } from "@/lib/pricing/consultantLibraryCard";
 import { LawyerSectionTabs } from "@/components/pricing/LawyerSectionTabs";
 import { useMemberPlan } from "@/components/pricing/useMemberPlan";
 import { memberCardMark, sectionCoveredLineAr, splitMemberPlans } from "@/components/pricing/memberPlans";
@@ -202,8 +204,8 @@ export default function PricingPage() {
   return (
     <>
       <Navbar />
-      {isLoggedIn && !userLoading && ["provider", "individual", "firm", "lawyer", "ngo", "government"].includes(userType ?? "") && (
-        <a className="block text-center pt-24 font-bold text-royal dark:text-gold" href="/plans">{isAr ? (userType === "ngo" || userType === "government" || userType === "provider" ? "قارن باقات حسابك" : "قارن باقات حسابك وعاين الكود") : "Compare your plans"}</a>
+      {isLoggedIn && !userLoading && ["provider", "individual", "firm", "lawyer", "ngo", "government", "corporate"].includes(userType ?? "") && (
+        <a className="block text-center pt-24 font-bold text-royal dark:text-gold" href="/plans">{isAr ? (userType === "ngo" || userType === "government" || userType === "provider" || userType === "corporate" ? "قارن باقات حسابك" : "قارن باقات حسابك وعاين الكود") : "Compare your plans"}</a>
       )}
       <div className="bg-surface dark:bg-dark-bg transition-colors duration-300">
 
@@ -300,6 +302,10 @@ export default function PricingPage() {
             ))}
           </div>
         )}
+
+        {/* Owner v10 (19 Dec 2026, live note 3): on «مقدمو الخدمات», the library
+            passes the independent legal consultant may buy, and who may. */}
+        <ConsultantLibraryCard isAr={isAr} view={consultantLibraryView({ audience, loading: userLoading, isLoggedIn, userType, libraryLocked: libraryLock.locked })} />
 
         {/* OWN16-15 / OWN16-08 / OWN16-28: the named library seats — companies,
             government bodies, associations (with the legal-department notice)

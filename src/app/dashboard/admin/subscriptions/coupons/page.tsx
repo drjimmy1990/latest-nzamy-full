@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   ArrowClockwise,
   CalendarBlank,
@@ -561,6 +562,14 @@ export default function AdminCouponsPage() {
             كوبون جديد
           </button>
         </div>
+
+        {/* Owner v10 (19 Dec 2026, live note 2): LAWYER30 is a campaign, not a row here. */}
+        <p data-note="lawyer30" className={`${card} px-4 py-3 text-xs leading-6 ${muted}`}>
+          <bdi className="font-mono font-bold">LAWYER30</bdi> عرض وليس كوبوناً، فلا يظهر في هذه القائمة ولا يُعدَّل منها.{" "}
+          <Link href="/dashboard/admin/offers#lawyer30-title" className={`font-bold underline underline-offset-4 ${isDark ? "text-amber-400" : "text-amber-700"}`}>
+            بطاقته في صفحة العروض
+          </Link>
+        </p>
 
         {countsKnown && coupons.some(c => c.couponType === "discount") && (
           <details className={`rounded-2xl border p-4 ${card}`}>

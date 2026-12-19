@@ -7,11 +7,13 @@ import { useTheme } from "@/components/ThemeProvider";
 import PlansStep, { PlansChoiceContinue } from "@/components/pricing/PlansStep";
 import PlanRequestCard from "@/components/pricing/PlanRequestCard";
 import { MemberPlanBlock } from "@/components/pricing/MemberPlanBlock";
+import { EntityPlans } from "@/components/pricing/EntityPlans";
 import { useMemberPlan } from "@/components/pricing/useMemberPlan";
 import { useLibrarySeatSale } from "@/components/pricing/useLibrarySeatSale";
 import { HELD_FOR_LICENCE_AR, memberCardMark, type MemberView, type SeatSaleState } from "@/components/pricing/memberPlans";
 import { parseCouponPreview } from "@/lib/payments/checkoutView";
 import { useLibraryAccountLocked } from "@/lib/library/useLibraryFullAccess";
+import { entityPlansKind } from "@/lib/pricing/entityPlans";
 import { choiceFromEntry, choiceName, isCodeOnly, nextForChoice, NO_PLANS_CHOICE, type PlansCategory, type PlansChoice } from "@/lib/pricing/plansStep";
 
 function Preview({ choice, code, ar }: { choice: PlansChoice; code: string; ar: boolean }) {
@@ -79,11 +81,14 @@ export default function PlansPage() {
   const category = userType === "lawyer" ? (practiceKind === "consultant" ? (firmMembership ? null : "consultant") : "lawyer")
     : userType === "firm" || userType === "individual" || userType === "provider" || userType === "ngo" || userType === "government" ? userType : null;
   const seatSale = useLibrarySeatSale(category === "firm");
+  // Owner v10 (19 Dec 2026, live note 8): a company, a small establishment and an admin.
+  const entity = entityPlansKind(userType);
   return <main dir={ar ? "rtl" : "ltr"} className="mx-auto max-w-3xl space-y-6 px-5 py-12 text-ink dark:text-white">
     <Link href="/pricing" className="text-royal dark:text-gold">{ar ? "جميع الأسعار" : "Pricing"}</Link>
     <h1 className="text-2xl font-bold">{ar ? "قارن باقات حسابك" : "Compare plans for your account"}</h1>
     {loading ? "…" : !isLoggedIn ? <Link href="/login?next=/plans">{ar ? "سجّل الدخول للمقارنة" : "Sign in to compare"}</Link>
       : category ? <><MemberPlanBlock view={memberView} isAr={ar} /><Compare key={userId + category} category={category} ar={ar} view={memberView} seatSale={seatSale} /></>
+      : entity ? <EntityPlans kind={entity} isAr={ar} view={memberView} />
       : <Link href="/pricing">{ar ? "اعرض خيارات حسابك في صفحة الأسعار" : "View pricing for this account"}</Link>}
   </main>;
 }

@@ -14,8 +14,9 @@ import { advocateOffersShown, founderPlanForAudience, founderPlanStripLine } fro
  * /pricing's gold offers strip (release 30, track F; owner v9, 16 Dec 2026,
  * OWN15-06 and file 10), right above the one duration switch:
  *
- *   - «محامون»: the founder lawyer membership and LAWYER30, for a guest or an
- *     advocate (never a consultant) — the same lines as the plans step
+ *   - «محامون»: the founder lawyer membership and LAWYER30, for a guest, an
+ *     advocate (never a consultant) and, since owner v10 (19 Dec 2026), an
+ *     admin, who only looks: no buy action — the same lines as the plans step
  *     (useAdvocateOffers), each linking to its own place: the founder card on
  *     this page, the LAWYER30 page;
  *   - «أفراد» / «شركات»: the client / company founder plan while its sale is
