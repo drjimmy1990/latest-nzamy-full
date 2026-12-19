@@ -2,6 +2,7 @@ import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/ass
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { BOARD_SELECT, boardWriteError, checkBoardName, toBoardDto, type BoardRow } from "./_boards";
 
 /**
@@ -12,7 +13,8 @@ import { BOARD_SELECT, boardWriteError, checkBoardName, toBoardDto, type BoardRo
  * Every query runs on the caller's RLS client: a board is read by its owner
  * and his active firm colleagues (can_access_case_row), hidden on a
  * restricted case from anyone off its team (case_visible), and written with
- * the caller's own firm only (can_write_firm_row). Same roles as the default
+ * the CASE's firm, the caller an active member of it (can_write_firm_row) —
+ * none on a private case (owner v10, 19 Dec 2026, R30 Q17). Same roles as the default
  * board (corporate included: /dashboard/business mounts the same map).
  *
  * GET  → { data: [{ id, name, updatedAt, createdAt, isOwn }] } oldest first.
@@ -64,28 +66,23 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
 
     // The caller must be able to read the case itself (RLS on service_requests).
-    const { data: kase, error: caseError } = await supabase.from("service_requests").select("id").eq("id", caseId).maybeSingle();
+    const { data: kase, error: caseError } = await supabase.from("service_requests").select("id, firm_id").eq("id", caseId).maybeSingle();
     if (caseError) {
       console.error("[case-graph boards POST] case read failed:", caseError.message, caseError.code);
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
     if (!kase) return NextResponse.json({ error: "القضية غير موجودة أو لا تملك الوصول إليها" }, { status: 404 });
 
-    // Same firm rule as the default board: the caller's active firm, or none.
-    const { data: membership } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
+    // Same firm rule as the default board: the case's firm, or none.
+    const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (kase as { firm_id?: string | null }).firm_id ?? null);
+    if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
 
     const { data, error } = await supabase
       .from("canvas_boards")
       .insert({
         case_request_id: caseId,
         owner_user_id: user.id,
-        firm_id: (membership as { firm_id?: string } | null)?.firm_id ?? null,
+        firm_id: rowFirm.firmId,
         name: checked.name,
         updated_by: user.id,
       })

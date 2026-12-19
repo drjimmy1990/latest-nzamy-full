@@ -2,6 +2,7 @@ import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/ass
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { CASE_MAP_STORES, caseMapSideFor } from "@/lib/services/caseMapSide";
 
 /**
@@ -210,23 +211,22 @@ export async function PUT(
       return NextResponse.json({ success: true, updatedAt: (inserted as { updated_at: string }).updated_at });
     }
 
-    // Solo lawyer → no firm row → firm_id stays null, same reasoning as
-    // hearings/tasks POST.
-    const { data: membership, error: membershipError } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) {
-      console.error("[lawyer/case-graph POST] firm_members lookup failed:", membershipError.message, membershipError.code);
+    // The map carries the CASE's firm, like its hearings and tasks: the map of
+    // a private case is its owner's alone (owner v10, 19 Dec 2026, R30 Q17).
+    // Read before the write; a failed read refuses it, no firm is guessed.
+    const { data: kase, error: caseError } = await supabase
+      .from("service_requests").select("firm_id").eq("id", caseId).maybeSingle();
+    if (caseError) {
+      console.error("[case-graph PUT] case firm lookup failed:", caseError.message, caseError.code);
+      return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
+    const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (kase as { firm_id?: string | null } | null)?.firm_id ?? null);
+    if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
 
     const row = {
       case_request_id: caseId,
       owner_user_id: user.id,
-      firm_id: membership?.firm_id ?? null,
+      firm_id: rowFirm.firmId,
       nodes,
       edges,
       viewport: vp,

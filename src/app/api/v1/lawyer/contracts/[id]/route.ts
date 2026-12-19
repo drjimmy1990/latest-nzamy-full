@@ -6,7 +6,7 @@ import { isContractStatus, isContractType, contractTransitionIssue, type Contrac
 import { ensureRenewalObligation } from "../_obligations";
 import {
   CONTRACT_SELECT, ISO_DATE_RE, dbErrorResponse, toContractDto, profileNames, contractListExtras, withUnreadableCounts,
-  loadContractDetail, resolveCaseLink, type ContractRow,
+  loadContractDetail, resolveCaseLink, CONTRACT_PRIVATE_CASE_AR, type ContractRow,
 } from "../_shared";
 import { parseRequestIdInput } from "@/lib/services/contractCaseLink";
 import { assertLinkableAccount } from "../../clients/_link";
@@ -235,6 +235,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       const effectiveClientId = lawyerClientId !== undefined ? lawyerClientId : current.lawyer_client_id;
       const caseLink = await resolveCaseLink(supabase, user.id, requestIdInput.requestId, effectiveClientId);
       if (!caseLink.ok) return NextResponse.json({ error: caseLink.error }, { status: caseLink.status });
+      if (current.firm_id && !caseLink.firmId) {
+        return NextResponse.json({ error: CONTRACT_PRIVATE_CASE_AR }, { status: 400 });
+      }
     }
 
     // status BECOMES active in this PATCH (not merely "is already active" —

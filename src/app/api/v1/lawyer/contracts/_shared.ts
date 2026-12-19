@@ -213,13 +213,16 @@ export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  * active firm (caseRelationshipFilter; RLS alone would also admit unassigned
  * marketplace requests) — and, when the contract names a client card, a case
  * of that same client (caseLinkIssue). RLS-scoped client only.
+ *
+ * `firmId` is the case's own firm (null on a private case): the contract
+ * follows it (owner v10, 19 Dec 2026, R30 Q17).
  */
 export async function resolveCaseLink(
   supabase: SupabaseClient,
   userId: string,
   requestId: string,
   contractLawyerClientId: string | null,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+): Promise<{ ok: true; firmId: string | null } | { ok: false; status: number; error: string }> {
   const { data: membership, error: membershipError } = await supabase
     .from("firm_members")
     .select("firm_id")
@@ -235,7 +238,7 @@ export async function resolveCaseLink(
 
   const { data: caseRow, error } = await supabase
     .from("service_requests")
-    .select("id, lawyer_client_id")
+    .select("id, lawyer_client_id, firm_id")
     .eq("id", requestId)
     .or(caseRelationshipFilter(userId, firmId))
     .maybeSingle();
@@ -247,8 +250,13 @@ export async function resolveCaseLink(
     caseRow ? { lawyer_client_id: (caseRow as { lawyer_client_id: string | null }).lawyer_client_id ?? null } : null,
     contractLawyerClientId,
   );
-  return issue ? { ok: false, status: 400, error: issue } : { ok: true };
+  return issue
+    ? { ok: false, status: 400, error: issue }
+    : { ok: true, firmId: (caseRow as { firm_id?: string | null } | null)?.firm_id ?? null };
 }
+
+/** An office contract is not tied to a case outside the office (R30 Q17): the colleagues who read it do not see that case. */
+export const CONTRACT_PRIVATE_CASE_AR = "هذا العقد من عقود المكتب، فلا يُربط بقضية من خارج قضايا المكتب.";
 
 /**
  * Display names for a set of user ids — through the service client, and ONLY

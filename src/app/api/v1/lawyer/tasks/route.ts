@@ -16,7 +16,9 @@ import {
   namesVisibleTo,
   type TaskSubtask,
 } from "@/lib/services/taskMetadata";
-import { readActiveFirmMemberIds, readCallerFirmId, readFirmMemberIdsAnyStatus, resolveDisplayNames } from "./_assignees";
+import {
+  readActiveFirmMemberIds, readCallerFirmId, readFirmMemberIdsAnyStatus, readTaskCase, resolveDisplayNames, TASK_PRIVATE_CASE_AR,
+} from "./_assignees";
 import { TASK_CHANGED_AR, taskEditDecision } from "./_editRights";
 import { closedCaseIdsOf } from "./_closedCases";
 
@@ -292,12 +294,18 @@ export async function POST(request: NextRequest) {
     // POST — the owner arm of can_access_case_row is what keeps a solo
     // lawyer's own tasks visible to them. The same read now also names the
     // firm whose roster bounds the assignee (./_assignees).
-    const firmId = await readCallerFirmId(supabase, user.id);
+    // Owner v10 (19 Dec 2026), R30 Q17: a task on a case carries the CASE's
+    // firm, never the caller's, so the office reads nothing of a private case.
+    const callerFirmId = await readCallerFirmId(supabase, user.id);
+    const taskCase = caseId ? await readTaskCase(supabase, user.id, caseId) : null;
+    if (taskCase && "error" in taskCase) return NextResponse.json({ error: taskCase.error }, { status: taskCase.status });
+    const firmId = taskCase ? taskCase.firmId : callerFirmId;
 
     // The roster is read only when the body names someone other than the
     // caller; null and "myself" need no lookup.
     const namesOther = typeof assigneeUserId === "string" && assigneeUserId.trim() !== user.id;
-    const activeMemberIds = namesOther ? await readActiveFirmMemberIds(supabase, firmId) : [];
+    if (namesOther && taskCase?.isPrivate) return NextResponse.json({ error: TASK_PRIVATE_CASE_AR }, { status: 400 });
+    const activeMemberIds = namesOther ? await readActiveFirmMemberIds(supabase, callerFirmId) : [];
     const parsedAssignee = validateTaskAssignee({
       assigneeId: assigneeUserId,
       callerId: user.id,
@@ -417,7 +425,7 @@ export async function PATCH(request: NextRequest) {
     // who can merely see it is refused — with a reason, before any write.
     const { data: taskRow, error: readError } = await supabase
       .from("tasks")
-      .select("owner_user_id, assignee_user_id")
+      .select("owner_user_id, assignee_user_id, case_request_id")
       .eq("id", taskId)
       .maybeSingle();
     if (readError) return dbErrorJson("lawyer/tasks PATCH read", readError);
@@ -477,6 +485,13 @@ export async function PATCH(request: NextRequest) {
 
     if (assigneeUserId !== undefined) {
       const namesOther = typeof assigneeUserId === "string" && assigneeUserId.trim() !== user.id;
+      // R30 Q17: the same refusal as on create, for a task on his private case.
+      const linkedCaseId = (taskRow as { case_request_id?: string | null } | null)?.case_request_id ?? null;
+      if (namesOther && linkedCaseId) {
+        const taskCase = await readTaskCase(supabase, user.id, linkedCaseId);
+        if ("error" in taskCase) return NextResponse.json({ error: taskCase.error }, { status: taskCase.status });
+        if (taskCase.isPrivate) return NextResponse.json({ error: TASK_PRIVATE_CASE_AR }, { status: 400 });
+      }
       const parsed = validateTaskAssignee({
         assigneeId: assigneeUserId,
         callerId: user.id,

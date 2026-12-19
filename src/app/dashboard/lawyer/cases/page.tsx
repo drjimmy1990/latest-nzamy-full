@@ -1185,7 +1185,7 @@ export default function CasesPage() {
         )}
       </motion.div>
       <AnimatePresence>
-        {showAddCase && <AddCaseModal onClose={() => setShowAddCase(false)} isDark={isDark} user={{ userId: user.userId, name: user.name, userType: user.userType, tier: user.tier }} />}
+        {showAddCase && <AddCaseModal space="personal" onClose={() => setShowAddCase(false)} isDark={isDark} user={{ userId: user.userId, name: user.name, userType: user.userType, tier: user.tier }} />}
       </AnimatePresence>
     </div>
   );

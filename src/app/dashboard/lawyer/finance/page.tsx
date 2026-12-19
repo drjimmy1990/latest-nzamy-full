@@ -18,6 +18,7 @@ import { usePaymentsStatus } from "@/hooks/usePaymentsStatus";
 import { AreaBarChart, DonutChart } from "@/components/dashboard/lawyer/FinanceCharts";
 import { groupInvoices, lastMonthsBuckets, remainderOf } from "./chartBuckets";
 import { createLawyerClient, type LawyerClient } from "@/lib/services/lawyerClientsService";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
 import {
   clientOptionValue, clientOptionLabel, parseClientOptionValue, orderPickable, ensureClientCard,
   type PickableClient,
@@ -144,6 +145,7 @@ export default function FinancePage() {
   // this page — the routes already serve lawyer and firm — so its own address
   // and the statement link follow the dashboard it is opened in.
   const firmView = usePathname()?.startsWith("/dashboard/firm/") === true;
+  const { spaceScope } = useWorkSpace();
   const invoicePage = firmView ? "/dashboard/firm/fees" : INVOICE_PAGE;
   const statementHref = firmView ? "/dashboard/firm/finance/statement" : `${INVOICE_PAGE}/statement`;
   const payments = usePaymentsStatus();
@@ -616,7 +618,7 @@ export default function FinancePage() {
     setClientPickBusy(true);
     try {
       const created = await ensureClientCard<PickableClient>(row, async (input) => {
-        const c: LawyerClient = await createLawyerClient(input);
+        const c: LawyerClient = await createLawyerClient({ ...input, ...spaceScope });
         return {
           id: c.id, source: "card", clientUserId: c.clientUserId, clientType: c.clientType, name: c.name,
           phone: c.phone, commercialRegisterNo: c.commercialRegisterNo, unifiedNumber700: c.unifiedNumber700,

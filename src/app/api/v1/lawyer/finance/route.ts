@@ -3,6 +3,7 @@ import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { createServiceClient } from "@/lib/supabase/server";
 import { assertRole } from "@/lib/auth/assertRole";
 import { requireVerifiedProvider } from "@/lib/auth/verifiedProviderServer";
+import { privateStatementRefusal } from "@/lib/auth/firmRecordScope";
 import {
   createInvoiceWith,
   PAYMENT_COLUMNS,
@@ -385,6 +386,8 @@ function respond(reply: FinanceReply) {
  * createServiceClient. A supplied `requestId` must be assigned to this lawyer
  * (CODE-F01) — otherwise 403 `{ error: "Forbidden" }`, the same for a request
  * that does not exist, and nothing is written. See createInvoiceWith().
+ * A firm member's statement that names a record of his personal space answers
+ * 409: it would be issued in the office's name (privateStatementRefusal).
  *
  * Body: { idempotencyKey, amountHalalas, clientId? | client + clientType, caseId?,
  *         caseTitle?, requestId?, contractId?, description?, feeType? }
@@ -404,6 +407,8 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const service = await createServiceClient();
+    const privateRecord = await privateStatementRefusal(service, user.id, auth.userType, body);
+    if (privateRecord) return NextResponse.json({ error: privateRecord.error }, { status: privateRecord.status });
     return respond(await createInvoiceWith({ admin: service }, { userId: user.id, body }));
   } catch (err) {
     console.error("[lawyer/finance POST] Unexpected error:", err);

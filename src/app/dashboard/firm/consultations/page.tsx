@@ -9,12 +9,12 @@
  * account can read: owner v9 (16 Dec 2026), rule ح٦ — its own consultations and
  * the ones a member shared with it, never every member's.
  *
- * ── WHAT WAS REMOVED ─────────────────────────────────────────────────────────
- * MOCK_CONSULTS — five invented rows (fictional clients, assignees, dates) —
- * and the «استشارة جديدة» button, which opened nothing. A firm books a
- * consultation from the lawyer's own consultations page, never here; this
- * screen is read + act only, which the note under the header now says
- * outright instead of dangling a dead "new" button.
+ * ── BOOKING ──────────────────────────────────────────────────────────────────
+ * «استشارة جديدة» opens the lawyer page's own booking form with the firm's
+ * space (owner v10, 19 Dec 2026, R30 Q17): a consultation booked here is the
+ * office's, one booked from /dashboard/lawyer/consultations is the member's own
+ * and the office never sees it. Offered to the two account types that book a
+ * walk-in client (lawyer, firm), behind the same office-plan gate.
  *
  * ── ROW QUICK ACTIONS ────────────────────────────────────────────────────────
  * Reuses ConsultationActionModal from the lawyer dashboard's own
@@ -29,11 +29,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  ChatDots, CaretLeft, Clock, Warning, Info,
+  ChatDots, CaretLeft, Clock, Warning, Info, Plus,
   CalendarCheck, CheckCircle, XCircle,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
+import { useUser } from "@/hooks/useUser";
+import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
+import { OfficeLockedAction, officeLockAudienceOf } from "@/components/limits/OfficeLockChip";
+import { officeControlState } from "@/lib/auth/officeControls";
+import { isOwnPrivateRow, worksInTwoSpaces } from "@/lib/nav/workSpace";
 import { getLawyerConsultations, type LawyerConsultation } from "@/lib/services/lawyerConsultationsService";
 import {
   CONSULTATION_STATUSES, CONSULTATION_STATUS_AR, CONSULTATION_MODE_AR,
@@ -44,6 +49,7 @@ import { toArabicDigits } from "@/lib/services/arabicCount";
 import { describeDateAr } from "@/lib/services/hijri";
 import { RIYADH_ZONE_LABEL_AR, formatClockAr, riyadhWallClock } from "@/lib/services/consultationSchedule";
 import EmptyState from "@/components/ui/EmptyState";
+import BookingModal from "../../lawyer/_components/consultations/BookingModal";
 import ConsultationActionModal, { type ConsultationAction } from "../../lawyer/_components/consultations/ConsultationActionModal";
 
 const LIST_LIMIT = 200;
@@ -107,6 +113,10 @@ const STATUS_TABS: (ConsultationStatus | "all")[] = ["all", ...CONSULTATION_STAT
 
 export default function FirmConsultationsPage() {
   const { isDark } = useTheme();
+  const user = useUser();
+  const canBook = user.userType === "lawyer" || user.userType === "firm";
+  const bookingControl = officeControlState(useOfficeGateFor("office"));
+  const [showBooking, setShowBooking] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [read, setRead] = useState<ListRead<LawyerConsultation> | null>(null);
@@ -123,9 +133,21 @@ export default function FirmConsultationsPage() {
     return () => { cancelled = true; };
   }, [reloadKey]);
 
-  const viewState = listViewState(loading, read);
-  const items = itemsOf(read);
+  // A member's own private consultation belongs to his personal page.
+  const twoSpaces = worksInTwoSpaces(user);
+  const officeRead = useMemo(
+    () => (read && read.ok ? { ...read, items: read.items.filter((c) => !isOwnPrivateRow(c, user.userId, twoSpaces)) } : read),
+    [read, user.userId, twoSpaces],
+  );
+  const viewState = listViewState(loading, officeRead);
+  const items = itemsOf(officeRead);
   const retryLoad = useCallback(() => setReloadKey((k) => k + 1), []);
+
+  // The booking form announces a saved consultation with this event.
+  useEffect(() => {
+    window.addEventListener("nzamy-workflow-updated", retryLoad);
+    return () => window.removeEventListener("nzamy-workflow-updated", retryLoad);
+  }, [retryLoad]);
 
   const counts = useMemo(() => {
     const c: Record<ConsultationStatus | "all", number> = {
@@ -170,12 +192,21 @@ export default function FirmConsultationsPage() {
                 : <>{toArabicDigits(counts.all)} استشارة · <span className="text-blue-500 font-semibold">{toArabicDigits(counts.scheduled)} مجدولة</span></>}
           </p>
         </div>
+        {canBook && (bookingControl === "locked" ? (
+          <OfficeLockedAction label="استشارة جديدة" plan={officeLockAudienceOf(user.userType)} />
+        ) : bookingControl === "open" ? (
+          <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
+            onClick={() => setShowBooking(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#0B3D2E] text-[#C8A762] hover:bg-[#0a3328] transition-colors">
+            <Plus size={15} weight="bold" /> استشارة جديدة
+          </motion.button>
+        ) : null)}
       </motion.div>
 
-      {/* Booking happens on the lawyer's own page — this list reads + acts only */}
+      {/* Whose consultations these are */}
       <div className={`flex items-start gap-2.5 rounded-2xl border p-3.5 text-[12px] leading-relaxed ${isDark ? "border-white/[0.08] bg-white/[0.02] text-zinc-400" : "border-slate-200 bg-slate-50 text-slate-500"}`}>
         <Info size={15} className="mt-0.5 shrink-0 text-royal" />
-        الحجز يتم من صفحة استشارات المحامي؛ وهنا استشاراتك وما شاركه معك أعضاء المكتب. استشارة الزميل خاصة به حتى يشاركها.
+        هنا استشاراتك في المكتب وما شاركه معك أعضاؤه. استشارة الزميل خاصة به حتى يشاركها، وما تحجزه من مساحتك الشخصية لا يظهر لمكتبك.
       </div>
 
       {/* Status tabs */}
@@ -288,6 +319,13 @@ export default function FirmConsultationsPage() {
           )}
         </>
       )}
+
+      <AnimatePresence>
+        {showBooking && bookingControl === "open" && (
+          <BookingModal space="firm" isDark={isDark} onClose={() => setShowBooking(false)}
+            lawyerUserId={user.userId} sessionLoading={user.loading} />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {quickAction && (

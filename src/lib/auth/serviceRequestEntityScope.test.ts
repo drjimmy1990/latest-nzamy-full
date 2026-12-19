@@ -15,14 +15,39 @@ test("a shared company intake chooses only the proven business", () => {
   );
 });
 
-test("a lawyer office request chooses only the proven firm", () => {
+// Owner v10 (19 Dec 2026), R30 Q17: what a firm member opens in his own space
+// is private. The firm is chosen by the firm's screens, never guessed.
+test("a lawyer's request with no scope is personal, even with a proven firm", () => {
+  for (const sourcePath of ["/dashboard/lawyer/cases", "/dashboard/firm/cases", "/ai/orders", "", undefined]) {
+    assert.deepEqual(
+      resolveServiceRequestEntityScope({ ...BOTH, userType: "lawyer", sourcePath }),
+      { firmId: null, businessId: null, error: null },
+      String(sourcePath),
+    );
+  }
+});
+
+test("the firm's screens name the firm, and a lawyer member gets the proven one", () => {
   assert.deepEqual(
-    resolveServiceRequestEntityScope({
-      ...BOTH,
-      userType: "lawyer",
-      sourcePath: "/dashboard/lawyer/cases",
-    }),
+    resolveServiceRequestEntityScope({ ...BOTH, userType: "lawyer", requestedScope: "firm", sourcePath: "" }),
     { firmId: "firm-1", businessId: null, error: null },
+  );
+});
+
+test("a personal scope carries no firm and no business, whoever sends it and from wherever", () => {
+  for (const userType of ["lawyer", "firm", "corporate", "individual", null]) {
+    for (const sourcePath of ["", "/dashboard/lawyer/cases", "/dashboard/business", "/dashboard/client/requests/new"]) {
+      assert.deepEqual(
+        resolveServiceRequestEntityScope({ ...BOTH, userType, sourcePath, requestedScope: "personal" }),
+        { firmId: null, businessId: null, error: null },
+        `${String(userType)} / ${sourcePath}`,
+      );
+    }
+  }
+  // It needs no membership: a solo lawyer sends it too.
+  assert.deepEqual(
+    resolveServiceRequestEntityScope({ firmId: null, businessId: null, userType: "lawyer", requestedScope: "personal" }),
+    { firmId: null, businessId: null, error: null },
   );
 });
 
@@ -70,7 +95,7 @@ test("unknown scope values are rejected and no result can contain both ids", () 
   }
 });
 
-// ── All six branches, one test each (WP-6 B-10) ─────────────────────────────
+// ── All branches, one test each (WP-6 B-10) ─────────────────────────────
 //
 // `resolveServiceRequestEntityScope` has exactly six exits. Until B-10 nothing
 // in the product sent an explicit scope, so branches 1-3 were dead code in
@@ -78,8 +103,8 @@ test("unknown scope values are rejected and no result can contain both ids", () 
 // `sourcePath` string match — rename a route and a corporate request silently
 // becomes a personal one (branch 6), invisible to the rest of the company.
 
-test("branch 1 — an explicit scope that is not 'firm' or 'business' is invalid_scope", () => {
-  for (const requestedScope of ["other", "corporate", "FIRM", 7, true, {}]) {
+test("branch 1 — an explicit scope that is not 'firm', 'business' or 'personal' is invalid_scope", () => {
+  for (const requestedScope of ["other", "corporate", "FIRM", "PERSONAL", "Personal ", 7, true, {}]) {
     assert.deepEqual(
       resolveServiceRequestEntityScope({ ...BOTH, requestedScope }),
       { firmId: null, businessId: null, error: "invalid_scope" },
@@ -171,8 +196,23 @@ test("branch 5 — a corporate account with a proven business attaches it from a
   );
 });
 
-test("branch 6 — a firm/lawyer path outside the shared intake attaches the firm", () => {
-  for (const userType of ["firm", "lawyer"]) {
+test("branch 6 — a FIRM account outside the shared intake attaches its firm; nobody else is given one", () => {
+  for (const sourcePath of ["/dashboard/lawyer/cases", "/dashboard/firm/cases", "", "/ai/orders"]) {
+    assert.deepEqual(
+      resolveServiceRequestEntityScope({ firmId: "firm-1", businessId: null, userType: "firm", sourcePath }),
+      { firmId: "firm-1", businessId: null, error: null },
+      sourcePath,
+    );
+  }
+  assert.deepEqual(
+    resolveServiceRequestEntityScope({
+      firmId: "firm-1", businessId: null, userType: "firm", sourcePath: "/dashboard/client/requests/new",
+    }),
+    { firmId: null, businessId: null, error: null },
+    "the shared client intake stays personal",
+  );
+  // A member (lawyer or individual), an admin and an unread type get no firm by default.
+  for (const userType of ["lawyer", "individual", "admin", "provider", null, undefined]) {
     assert.deepEqual(
       resolveServiceRequestEntityScope({
         firmId: "firm-1",
@@ -180,20 +220,10 @@ test("branch 6 — a firm/lawyer path outside the shared intake attaches the fir
         userType,
         sourcePath: "/dashboard/lawyer/cases",
       }),
-      { firmId: "firm-1", businessId: null, error: null },
-      userType,
+      { firmId: null, businessId: null, error: null },
+      String(userType),
     );
   }
-  // An individual is never given a firm, even with one proven.
-  assert.deepEqual(
-    resolveServiceRequestEntityScope({
-      firmId: "firm-1",
-      businessId: null,
-      userType: "individual",
-      sourcePath: "/dashboard/lawyer/cases",
-    }),
-    { firmId: null, businessId: null, error: null },
-  );
 });
 
 test("branch 7 (the fall-through) — nothing proven and nothing contextual is a PERSONAL request", () => {
@@ -209,7 +239,7 @@ test("branch 7 (the fall-through) — nothing proven and nothing contextual is a
 
 test("no result can ever carry both ids, on any branch", () => {
   const paths = ["/dashboard/client/requests/new", "/dashboard/business", "/dashboard/lawyer/cases", "/x", ""];
-  const scopes = [undefined, null, "", "firm", "business", "other"];
+  const scopes = [undefined, null, "", "firm", "business", "personal", "other"];
   const types = ["corporate", "firm", "lawyer", "individual", null];
   for (const sourcePath of paths) {
     for (const requestedScope of scopes) {

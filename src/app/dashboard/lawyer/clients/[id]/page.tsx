@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
 import { firmScopeUnavailableReason } from "@/components/dashboard/caseNotes/noteScopeRules";
 import { apiGet, isSupabaseMode } from "@/lib/services/api";
 import { itemsOf, listFailed, listOk, listViewState, type ListRead } from "@/lib/services/listRead";
@@ -136,6 +137,7 @@ export default function ClientDetailPage() {
   // /dashboard/firm/clients/[id] (the API already serves lawyer and firm, RLS
   // scopes the rows), so every link stays inside the dashboard the reader is in.
   const base = usePathname()?.startsWith("/dashboard/firm/") ? "/dashboard/firm" : "/dashboard/lawyer";
+  const { spaceScope } = useWorkSpace();
 
   // ── The client card itself ────────────────────────────────────────────────
   const [client, setClient] = useState<LawyerClient | null>(null);
@@ -253,6 +255,7 @@ export default function ClientDetailPage() {
         phone: client.phone ?? undefined,
         email: client.email ?? undefined,
         clientUserId: client.clientUserId ?? client.id,
+        ...spaceScope,
       });
       router.push(`${base}/clients/${created.id}`);
     } catch (e) {

@@ -28,6 +28,12 @@ const EMPTY_SCOPE: ServiceRequestEntityScope = {
  * A caller can choose only an entity for which the API already found an active
  * membership/ownership row. Contextual defaults never attach a personal
  * client request to an office merely because its owner also works there.
+ *
+ * Owner v10 (19 Dec 2026), R30 Q17: a case opened inside the firm's dashboard
+ * belongs to the firm; one opened in «مساحتي الشخصية» stays private. Each
+ * screen says which it is (src/lib/nav/workSpace.ts): "firm" needs the proven
+ * membership, "personal" needs nothing and stores neither id. A lawyer whose
+ * request names no scope is filed as personal — the firm is never guessed.
  */
 export function resolveServiceRequestEntityScope(
   input: ServiceRequestEntityScopeInput,
@@ -35,6 +41,7 @@ export function resolveServiceRequestEntityScope(
   const { requestedScope, firmId, businessId } = input;
 
   if (requestedScope !== undefined && requestedScope !== null && requestedScope !== "") {
+    if (requestedScope === "personal") return EMPTY_SCOPE;
     if (requestedScope !== "firm" && requestedScope !== "business") {
       return { ...EMPTY_SCOPE, error: "invalid_scope" };
     }
@@ -64,11 +71,8 @@ export function resolveServiceRequestEntityScope(
     return { firmId: null, businessId, error: null };
   }
 
-  if (
-    firmId &&
-    (input.userType === "firm" || input.userType === "lawyer") &&
-    !isSharedClientIntakePath(sourcePath)
-  ) {
+  // The firm's own account: everything it files outside the client intake is the firm's.
+  if (firmId && input.userType === "firm" && !isSharedClientIntakePath(sourcePath)) {
     return { firmId, businessId: null, error: null };
   }
 

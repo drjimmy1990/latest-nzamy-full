@@ -13,6 +13,8 @@ import {
 import { checkSaudiPhone, checkOptionalEmail, FORMAT_ONLY_NOTE } from "@/lib/services/contactFieldRules";
 import { FLAG_CONFIG } from "@/constants/lawyerClientsData";
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
+import type { WorkSpace } from "@/lib/nav/workSpace";
 import DualDatePicker from "@/components/ui/DualDatePicker";
 import {
   type LawyerClient, type CreateLawyerClientInput,
@@ -114,11 +116,14 @@ function step0Issue(
 // must never let a lawyer attach one to a new client.
 const OFFERABLE_FLAGS = CLIENT_FLAGS.filter(f => f !== "corporate");
 
-export default function AddClientModal({ isDark, onClose, onCreated }: {
+export default function AddClientModal({ isDark, onClose, onCreated, space }: {
+  /** The space the card is filed in; absent = the dashboard this page belongs to (useWorkSpace). */
+  space?: WorkSpace;
   isDark: boolean;
   onClose: () => void;
   onCreated: (client: LawyerClient) => void;
 }) {
+  const { spaceScope } = useWorkSpace(space);
   const [step, setStep] = useState(0); // 0=basic 1=fees 2=flags
   const [name,     setName]     = useState("");
   const [type,     setType]     = useState<ClientType>("individual");
@@ -242,7 +247,7 @@ export default function AddClientModal({ isDark, onClose, onCreated }: {
       // "demo", so an unset var on a real deploy made every save silently
       // fake. createLawyerClient is now the only path, matching what
       // lawyerClientsService itself already assumes.
-      const client = await createLawyerClient(input);
+      const client = await createLawyerClient({ ...input, ...spaceScope });
       onCreated(client);
       window.dispatchEvent(new CustomEvent("nzamy-workflow-updated"));
       setSubmitting(false);

@@ -747,6 +747,7 @@ export default function ContractDetail({ contractId, isDark, basePath }: Props) 
         {partyModal && (
           <PartyFormModal
             contractId={contractId}
+            space={detail.firmId ? "firm" : "personal"}
             isDark={isDark}
             initial={partyModal.mode === "edit" ? partyModal.party : undefined}
             parties={detail.parties}

@@ -1535,6 +1535,7 @@ function LawyerDashboardContent() {
             what made this look like the lawyer's mistake. */}
         {showAddCase && (
           <AddCaseModal
+            space="personal"
             onClose={() => setShowAddCase(false)}
             isDark={isDark}
             user={{ userId, name, userType, tier: userTier }}

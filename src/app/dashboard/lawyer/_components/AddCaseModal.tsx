@@ -9,10 +9,13 @@ import { apiMutate, isSupabaseMode } from "@/lib/services/api";
 import { createWorkflowId, type WorkflowRequest } from "@/lib/workflowStore";
 import { createLawyerClient, getLawyerClients, type ClientType, type LawyerClient } from "@/lib/services/lawyerClientsService";
 import type { UserType, UserTier } from "@/hooks/useUser";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
+import { cardInSpace, type WorkSpace } from "@/lib/nav/workSpace";
 import { courtClassOf, resolveCourt } from "./courtTypes";
 import CourtPicker from "./CourtPicker";
 import { caseSavedStatusLine, cardNamed, isAddCaseDirty } from "./addCaseForm";
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
+import SpaceNoteLine from "./SpaceNoteLine";
 
 interface Props {
   onClose: () => void;
@@ -31,11 +34,20 @@ interface Props {
    * session can still be resolving when the modal opens.
    */
   user: { userId?: string; name: string; userType: UserType; tier: UserTier };
+  /**
+   * Whose case this is (owner v10, 19 Dec 2026, R30 Q17): "firm" from the
+   * firm's dashboard, "personal" from the member's own. REQUIRED for the same
+   * reason as `user`: a screen that forgot it would file a private case where
+   * the whole office reads it, or an office case where nobody else does.
+   */
+  space: WorkSpace;
 }
 
 type Priority = "critical" | "high" | "normal";
 
-export default function AddCaseModal({ onClose, isDark, user }: Props) {
+export default function AddCaseModal({ onClose, isDark, user, space }: Props) {
+  // The case and the client card it creates go to the same space.
+  const { twoSpaces, spaceScope } = useWorkSpace(space);
   const [step, setStep] = useState<1 | 2>(1);
   const [done, setDone] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -74,7 +86,9 @@ export default function AddCaseModal({ onClose, isDark, user }: Props) {
   // column. Typing a name now MAKES a card (handleSave below), so a case
   // always names a موكل that exists. `clientType` is what the cards API
   // requires to create one (api/v1/lawyer/clients/route.ts:377-379).
-  const [clientCards, setClientCards] = useState<LawyerClient[]>([]);
+  const [allCards, setClientCards] = useState<LawyerClient[]>([]);
+  // A member's private case offers his own cards, an office case the office's.
+  const clientCards = allCards.filter((c) => cardInSpace(c, space, twoSpaces));
   const [clientsLoading, setClientsLoading] = useState(true);
   const [clientsUnreadable, setClientsUnreadable] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState("");
@@ -193,7 +207,7 @@ export default function AddCaseModal({ onClose, isDark, user }: Props) {
       let lawyerClientId = selectedClientId;
       if (!lawyerClientId && isSupabaseMode) {
         try {
-          const card = await createLawyerClient({ name: clientNameTrimmed, clientType });
+          const card = await createLawyerClient({ name: clientNameTrimmed, clientType, ...spaceScope });
           lawyerClientId = card.id;
           // Reflect it locally so going «رجوع» shows the card selected rather
           // than offering to create a second one with the same name.
@@ -236,6 +250,7 @@ export default function AddCaseModal({ onClose, isDark, user }: Props) {
         },
         payment: { amount: 0, status: "not_required" as const },
         sourcePath: "",
+        ...spaceScope,
         // CODE-F19: no `assignee` — the «فريق العمل» choice it carried was read
         // by nothing; the case is the current user's (`assignedTo` below).
         // CODE-F30: no court chosen = no court saved, not a guessed one.
@@ -294,6 +309,7 @@ export default function AddCaseModal({ onClose, isDark, user }: Props) {
           </div>
         ) : (
           <div className="space-y-4">
+            <SpaceNoteLine space={space} isDark={isDark} onNavigate={onClose} />
             {error && (
               <div role="alert" className={`rounded-xl px-3 py-2 text-[12px] font-semibold ${isDark ? "bg-red-500/10 text-red-400 border border-red-500/20" : "bg-red-50 text-red-600 border border-red-200"}`}>
                 {error}

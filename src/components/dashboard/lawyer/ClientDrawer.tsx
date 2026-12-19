@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { FLAG_CONFIG } from "@/constants/lawyerClientsData";
 import { apiGet } from "@/lib/services/api";
 import { createLawyerClient, type LawyerClient } from "@/lib/services/lawyerClientsService";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
 
 /** One real service_requests row linked to this client. */
 interface LinkedRequest {
@@ -60,6 +61,7 @@ function formatContactDate(iso: string | null): string {
 
 export default function ClientDrawer({ client, isDark, onClose }: { client: LawyerClient; isDark: boolean; onClose: () => void }) {
   const router = useRouter();
+  const { spaceScope } = useWorkSpace();
   const hasTotal = client.feeTotalSar !== null;
   const hasPaid = client.feePaidSar !== null;
   const outstanding = hasTotal && hasPaid ? (client.feeTotalSar as number) - (client.feePaidSar as number) : null;
@@ -82,6 +84,7 @@ export default function ClientDrawer({ client, isDark, onClose }: { client: Lawy
         phone: client.phone ?? undefined,
         email: client.email ?? undefined,
         clientUserId: client.clientUserId ?? client.id,
+        ...spaceScope,
       });
       router.push(`/dashboard/lawyer/clients/${created.id}`);
     } catch (e) {

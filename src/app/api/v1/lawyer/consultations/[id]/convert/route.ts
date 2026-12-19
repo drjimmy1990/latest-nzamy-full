@@ -72,10 +72,12 @@ async function resolveClientCard(
   if (plan.kind === "none") return { id: null, created: false };
 
   try {
-    const { data: found, error: findError } = await supabase
-      .from("lawyer_clients")
-      .select("id")
-      .eq("client_user_id", plan.clientUserId)
+    // Owner v10 (19 Dec 2026), R30 Q17: the card is the consultation's — the
+    // office's for an office consultation, his own for one in his personal
+    // space. A case and its card in two spaces would show the office a client
+    // it must not see, and refuse every expense on the case (finance_target_ok).
+    const cards = supabase.from("lawyer_clients").select("id").eq("client_user_id", plan.clientUserId);
+    const { data: found, error: findError } = await (row.firm_id ? cards.eq("firm_id", row.firm_id) : cards.is("firm_id", null))
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
@@ -88,19 +90,6 @@ async function resolveClientCard(
     const name = cardNameFrom(clientName);
     if (!name) return { id: null, created: false };
 
-    const { data: membership, error: membershipError } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", callerId)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) {
-      // Same choice as POST /api/v1/lawyer/clients: an unreadable membership
-      // files the card as personal rather than guessing a firm.
-      console.error("[lawyer/consultations/[id]/convert POST] membership lookup failed:", membershipError.message, membershipError.code);
-    }
-
     // A profile number in a shape the card rules refuse is dropped, not stored.
     const phone = checkSaudiPhone(clientPhone ?? null);
     const email = checkOptionalEmail(clientEmail ?? null);
@@ -109,7 +98,7 @@ async function resolveClientCard(
       .from("lawyer_clients")
       .insert({
         owner_user_id: callerId,
-        firm_id: (membership?.firm_id as string | undefined) ?? null,
+        firm_id: row.firm_id,
         client_user_id: plan.clientUserId,
         client_type: "individual",
         name,

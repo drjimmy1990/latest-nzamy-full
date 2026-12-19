@@ -187,8 +187,10 @@ test("N01-1 wiring: the card is resolved before the case insert, which carries i
   // the card is written on the caller's RLS client, never the service client
   assert.match(src, /await supabase\s*\.from\("lawyer_clients"\)\s*\.insert\(/);
   assert.doesNotMatch(src, /service\s*\.from\("lawyer_clients"\)/);
-  // its firm is the caller's own active membership
-  assert.match(src, /\.from\("firm_members"\)\s*\.select\("firm_id"\)\s*\.eq\("user_id", callerId\)\s*\.eq\("status", "active"\)/);
+  // its firm is the consultation's own (owner v10, 19 Dec 2026, R30 Q17), for
+  // the card it finds and for the card it makes; RLS proves the membership
+  assert.match(src, /row\.firm_id \? cards\.eq\("firm_id", row\.firm_id\) : cards\.is\("firm_id", null\)/);
+  assert.match(src, /firm_id: row\.firm_id,/);
 });
 
 // ── A-03 (profile audit 2026-12-10): a walk-in booking's requester is the lawyer ──
