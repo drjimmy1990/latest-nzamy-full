@@ -247,7 +247,7 @@ const WRITE_MARKERS = [
   "fanOutBroadcast(",
   "dispatchOrderNotice(",
   "adjustPointsWith(",
-  "refundOrderWith(",
+  "refundOrderWith(", "recordProviderRefundReasonWith(",
   "freezeAccountWith(",
   "cancelAccountFreezeWith(",
   "purgeAccountWith(",
@@ -288,6 +288,8 @@ function countOf(body: string, needle: string): number {
  */
 const GATES: Array<{ file: string; method: string; action: StaffAction | "per-field"; logs: number }> = [
   { file: "payments/orders/[id]/refund/route.ts", method: "POST", action: "payments.refund", logs: 0 },
+  // release 32 (owner v10): why a refund made at the provider was made; its library writes the audit row
+  { file: "payments/provider-refunds/[id]/route.ts", method: "POST", action: "payments.refund", logs: 0 },
   // l7: issues a missing credit note (idempotent; the audit row only for a new one)
   { file: "payments/orders/[id]/credit-note/route.ts", method: "POST", action: "payments.refund", logs: 1 },
   { file: "users/[id]/route.ts", method: "DELETE", action: "users.delete", logs: 1 },
@@ -295,7 +297,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // release 29 E5 (owner v9, decision 5): lifting a permanent ban. The database
   // function writes the audit row itself (account_ban_lift, 20270117_50).
   { file: "account-bans/[id]/lift/route.ts", method: "POST", action: "users.delete", logs: 0 },
-  { file: "team-controls/route.ts", method: "POST", action: "staff.manage", logs: 1 },
+  // release 32: preparing an account, and the lift that follows «فك الإيقاف وتوثيق الجوال معًا»
+  { file: "team-controls/route.ts", method: "POST", action: "staff.manage", logs: 2 },
   { file: "teams/route.ts", method: "POST", action: "staff.manage", logs: 1 },
   { file: "subscriptions/route.ts", method: "POST", action: "subscriptions.write", logs: 1 },
   { file: "subscriptions/[id]/route.ts", method: "PATCH", action: "subscriptions.write", logs: 1 },
@@ -683,7 +686,9 @@ test("nothing outside adminAudit.ts inserts into admin_audit_events (one row per
   // password reset by a WhatsApp code (actor_type "user", password_reset_whatsapp).
   // l20 (L20-09): payments/couponRedeemCore.ts again records a USER's own library-days /
   // bundle code redemption (actor_type "user", coupon_redeemed — auditAccountRedemption).
-  const ALLOWED = new Set(["lib/auth/adminAudit.ts", "app/api/v1/onboarding/account-type/route.ts", "lib/payments/refundCore.ts", "lib/payments/minTopup.ts", "lib/payments/freeActivationCore.ts", "lib/passwordReset/whatsappResetServer.ts", "lib/payments/couponRedeemCore.ts"]);
+  // payments/providerRefunds.ts (release 32, owner v10): the reason of a refund made at the
+  // provider IS the audit row, so a failed write must be told to the super admin.
+  const ALLOWED = new Set(["lib/auth/adminAudit.ts", "app/api/v1/onboarding/account-type/route.ts", "lib/payments/refundCore.ts", "lib/payments/providerRefunds.ts", "lib/payments/minTopup.ts", "lib/payments/freeActivationCore.ts", "lib/passwordReset/whatsappResetServer.ts", "lib/payments/couponRedeemCore.ts"]);
   const offenders: string[] = [];
   const walk = (dir: string) => {
     for (const name of readdirSync(dir)) {
@@ -887,6 +892,7 @@ test("l21 TC-17: partner_ops is refused (403) on every route the owner forbids",
     ["entitlements/grant/route.ts", "POST"], ["library-invitations/route.ts", "POST"], ["library-grants/[id]/route.ts", "PATCH"],
     ["credits/route.ts", "POST"],
     ["payments/orders/[id]/refund/route.ts", "POST"], ["payments/orders/[id]/credit-note/route.ts", "POST"],
+    ["payments/provider-refunds/[id]/route.ts", "POST"],
     ["team-controls/route.ts", "POST"], ["teams/route.ts", "POST"], ["teams/route.ts", "PATCH"], ["teams/permissions/route.ts", "PUT"],
     ["users/[id]/authenticator/route.ts", "POST"],
     ["settings/route.ts", "PATCH"], ["pricing-catalog/[serviceId]/route.ts", "PATCH"], ["offers/route.ts", "POST"],

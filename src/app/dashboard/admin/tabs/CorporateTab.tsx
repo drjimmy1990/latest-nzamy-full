@@ -1,9 +1,11 @@
 "use client";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { Buildings, ToggleRight, ToggleLeft, MagnifyingGlass, CheckCircle, Warning } from "@phosphor-icons/react";
 import { adminToast } from "@/components/admin/adminToast";
 import { useUser } from "@/hooks/useUser";
+import { companyStandingLinesAr, type CompanyStanding } from "@/lib/admin/companyStandings";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
 import { apiErrorText } from "@/lib/services/apiErrorText";
 
@@ -16,8 +18,9 @@ interface CompanyFeatures {
   hasGovernance: boolean;
 }
 
-interface Company {
+interface Company extends CompanyStanding {
   id: string;
+  ownerUserId: string;
   name: string;
   plan: string;
   mrr: number;
@@ -189,6 +192,11 @@ export default function CorporateTab() {
                       <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded-full border border-amber-400/20">{c.plan}</span>
                     </div>
                     <p className="text-[11px] text-zinc-500">{c.id} • {c.mrr} ر.س/شهر</p>
+                    {/* Owner v10 (19 Dec 2026): both are read in full on the owner's account page */}
+                    {companyStandingLinesAr(c).map((line) => <p key={line} className="text-[11px] text-zinc-300">{line}</p>)}
+                    <Link href={`/dashboard/admin/users/${encodeURIComponent(c.ownerUserId)}`} aria-label={`ملف حساب مالك ${c.name}`} className="mt-1 inline-block text-[11px] font-bold text-[#C8A762] hover:underline">
+                      ملف حساب المالك
+                    </Link>
                   </div>
                 </div>
               </div>

@@ -152,5 +152,5 @@ test("the wiring: the admin route settles the seat for a lawyer only; the instan
   assert.match(approve, /settleFounderSeatAfterDecision\(svc, userId, userId, "approve"\)/);
   const server = readFileSync(join(import.meta.dirname, "founderVerificationServer.ts"), "utf8");
   // owner v9 ح٢١ (release 30): the super admin's decision refunds; any other member's waits for him
-  assert.match(server, /if \(refundWaits\) return Promise\.resolve\(REFUND_WAITS_REPLY\);\s*return refundOrderWith\([\s\S]*orderId,\s*actorId,\s*true,?\s*\)/, "the full refund, confirmed, as the deciding admin");
+  assert.match(server, /if \(refundWaits\) return Promise\.resolve\(REFUND_WAITS_REPLY\);\s*return refundOrderWith\([\s\S]*orderId,\s*actorId,\s*true,\s*\{ reason: automaticRefundReasonAr\(decision, rejectionReason\) \},\s*\)/, "the full refund, confirmed, as the deciding admin, with its written reason (owner v10)");
 });

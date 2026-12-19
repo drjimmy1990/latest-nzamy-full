@@ -9,7 +9,7 @@
 import "server-only";
 import type { createServiceClient } from "@/lib/supabase/server";
 import { getMoyasarConfig } from "@/lib/access-control";
-import { REFUND_WAITS_REPLY } from "@/lib/admin/refundWaiting";
+import { automaticRefundReasonAr, REFUND_WAITS_REPLY } from "@/lib/admin/refundWaiting";
 import { createMoyasarClient } from "@/lib/payments/moyasarClient";
 import { REFUND_NOTICE_AR, refundOrderWith } from "@/lib/payments/refundCore";
 import { recordNotification } from "@/lib/notify";
@@ -30,6 +30,8 @@ export async function settleFounderSeatAfterDecision(
   decision: "approve" | "reject",
   /** Owner v9 ح٢١ (release 30): true when anyone but the super admin decided — nothing is refunded here, the order waits for him. */
   refundWaits = false,
+  /** Owner v10: what the reviewer wrote when rejecting; it becomes the refund's reason. */
+  rejectionReason: string | null = null,
 ): Promise<FounderVerificationResult> {
   return settleFounderSeatOnVerification(
     {
@@ -52,6 +54,7 @@ export async function settleFounderSeatAfterDecision(
           orderId,
           actorId,
           true,
+          { reason: automaticRefundReasonAr(decision, rejectionReason) },
         );
       },
       notify: (n) => recordNotification(n),

@@ -53,6 +53,7 @@ export function fakeDb(handler: FakeHandler) {
       eq(c: string, v: unknown) { q.filters.push(["eq", c, v]); return chain; },
       is(c: string, v: unknown) { q.filters.push(["is", c, v]); return chain; },
       in(c: string, v: unknown) { q.filters.push(["in", c, v]); return chain; },
+      contains(c: string, v: unknown) { q.filters.push(["contains", c, v]); return chain; },
       lt(c: string, v: unknown) { q.filters.push(["lt", c, v]); return chain; },
       gt(c: string, v: unknown) { q.filters.push(["gt", c, v]); return chain; },
       not(c: string, op: string, v: unknown) { q.filters.push(["not", `${c}.${op}`, v]); return chain; },

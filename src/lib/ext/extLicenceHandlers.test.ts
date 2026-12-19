@@ -37,6 +37,8 @@ interface Who {
   ownedFirms?: string[];
   /** the licence read fails */
   readFails?: boolean;
+  /** public.team_controls.enabled of the caller (undefined: not of the internal team) */
+  team?: boolean;
 }
 
 /** A charge or a dispatch: anything that spends or writes. */
@@ -53,6 +55,7 @@ function db(who: Who): FakeAnswer {
     }
     if (q.table === "firm_profiles") return { data: (who.ownedFirms ?? []).map((s) => ({ verification_status: s })) };
     if (q.table === "firm_members") return { data: [] };
+    if (q.table === "team_controls") return { data: who.team === undefined ? null : { enabled: who.team } };
     if (q.table === "platform_settings") return { data: null };
     if (q.table === "points_balance") return { data: 500 };
     if (q.table === "ai_start_run") return { data: { run_id: RUN, charged_points: 0, price_points: 0 } };
@@ -123,6 +126,21 @@ test("ext runs: a verified lawyer passes the licence step (the run goes on to th
   assert.equal(body.code, "tool_off");
 });
 
+// Release 32 (owner v10, 19 Dec 2026): the enabled lawyers of the internal team.
+test("ext runs and quote: an enabled lawyer of the internal team passes the licence step; one switched off does not", async () => {
+  for (const [path, body] of [["runs", BODY], ["runs/quote", { tool: "legal-drafter", input: { facts: "وقائع" } }]] as const) {
+    const route = await loadRoute(`app/api/v1/ext/ai/${path}/route.ts`);
+    fakeSupabase(null, db({ userType: "lawyer", lawyerStatus: "pending", team: true }));
+    const on = await callRoute(route, "POST", `${ORIGIN}/api/v1/ext/ai/${path}`, { headers: { authorization: TOKEN }, body });
+    assert.equal(on.status, 423, `${path}: on to the tool's mode`);
+    const { log } = fakeSupabase(null, db({ userType: "lawyer", lawyerStatus: "pending", team: false }));
+    const off = await callRoute(route, "POST", `${ORIGIN}/api/v1/ext/ai/${path}`, { headers: { authorization: TOKEN }, body });
+    assert.equal(off.status, 403, path);
+    assert.equal(off.body.code, UNVERIFIED_PROVIDER_CODE, path);
+    assert.equal(log.some(SPENDS), false, path);
+  }
+});
+
 test("ext quote: an unverified lawyer gets the licence refusal, not a price", async () => {
   const route = await loadRoute("app/api/v1/ext/ai/runs/quote/route.ts");
   const { log } = fakeSupabase(null, db({ userType: "lawyer", lawyerStatus: "pending" }));
@@ -178,7 +196,7 @@ test("every route that starts a run passes verifiedProvider to runCore", () => {
   for (const p of callers) {
     assert.match(
       readFileSync(p, "utf8"),
-      /verifiedProvider:\s*async \(userId, type\) => verifiedProviderDecision\(await readVerifiedProviderFacts\(/,
+      /verifiedProvider: \(userId, type\) => aiToolLicence\(admin, userId, type\),/,
       `${p} starts a run without the licence check`,
     );
   }

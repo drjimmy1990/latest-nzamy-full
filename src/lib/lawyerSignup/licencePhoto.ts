@@ -18,13 +18,20 @@
  *       Lawyer accounts only.
  * q٦٨: the «رخصة محاماة» badge only with the number AND the photo; a number
  *       without a photo reads «رقم رخصة فقط — بلا صورة».
+ * Owner v10 (19 Dec 2026): the queue names as documents only what was really
+ *       uploaded, otherwise «لا مستندات مرفوعة». The licence photo is the one
+ *       document an account can send; a typed number is shown as typed
+ *       (typedLicenceLineAr), never counted.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { countPhraseAr } from "../services/arabicCount.ts";
 
 export const LICENCE_DOC_AR = "رخصة محاماة";
 export const LICENCE_NUMBER_ONLY_AR = "رقم رخصة فقط — بلا صورة";
-/** The number is there; whether a photo is could not be read this time. */
-export const LICENCE_PHOTO_UNREAD_DOC_AR = "رقم رخصة — تعذّرت قراءة الصورة";
+/** Whether a photo was uploaded could not be read this time. */
+export const LICENCE_PHOTO_UNREAD_DOC_AR = "تعذّرت قراءة المستندات المرفوعة";
+/** A photo was uploaded, but no number was typed with it. */
+export const LICENCE_PHOTO_ONLY_AR = "صورة رخصة — بلا رقم";
 
 export const LICENCE_PHOTO_REQUIRED_AR =
   "لا يُعتمد المحامي قبل رفع صورة رخصته: اطلب منه رفع صورة الرخصة أولاً، ثم اعتمده.";
@@ -63,24 +70,29 @@ export function statusWithLicencePhoto<T extends string | null | undefined>(stat
   return status === "pending" && photoOnFile === false ? "none" : status;
 }
 
-/** The lawyer's document badges in the queue (moved from the GET route, l27). */
+/** What a lawyer really uploaded (owner v10, 19 Dec 2026): the licence photo, nothing typed. An unread photo says so. */
 export function buildLawyerDocs(lp: Record<string, unknown>, licencePhoto: boolean | null): string[] {
-  const docs: string[] = [];
-  if (lp.license_number) {
-    docs.push(licencePhoto === true ? LICENCE_DOC_AR : licencePhoto === false ? LICENCE_NUMBER_ONLY_AR : LICENCE_PHOTO_UNREAD_DOC_AR);
-  }
-  docs.push("بطاقة هوية"); // Always required
-  if (lp.bio_ar || lp.bio_en) docs.push("سيرة ذاتية");
-  if (lp.specialties && Array.isArray(lp.specialties) && (lp.specialties as string[]).length > 0) {
-    docs.push("شهادة تخصص");
-  }
-  if ((lp.years_experience as number) > 0) docs.push("خبرة عملية");
-  return docs.length > 0 ? docs : ["بطاقة هوية"];
+  if (licencePhoto === null) return [LICENCE_PHOTO_UNREAD_DOC_AR];
+  if (!licencePhoto) return [];
+  return [lp.license_number ? LICENCE_DOC_AR : LICENCE_PHOTO_ONLY_AR];
+}
+
+/** How many documents were uploaded, or that none was; null when that could not be read (the badge says so). */
+export function uploadedDocsLineAr(docs: string[]): string | null {
+  if (docs.includes(LICENCE_PHOTO_UNREAD_DOC_AR)) return null;
+  return countPhraseAr(docs.length, { zero: "لا مستندات مرفوعة", one: "مستند مرفوع واحد", two: "مستندان مرفوعان", few: "مستندات مرفوعة", many: "مستنداً مرفوعاً" });
+}
+
+/** The number the account holder typed, shown as typed data; null when none was typed. */
+export function typedLicenceLineAr(r: { type: string; license_number?: string | null; licencePhotoOnFile?: boolean | null }): string | null {
+  const typed = r.license_number?.trim();
+  if (!typed) return null;
+  return `${r.type === "lawyer" && r.licencePhotoOnFile === false ? LICENCE_NUMBER_ONLY_AR : "الرقم الذي كتبه صاحب الحساب"}: ${typed}`;
 }
 
 /** A licence badge that is not complete (drawn differently on the screen). */
 export function isIncompleteLicenceDoc(label: string): boolean {
-  return label === LICENCE_NUMBER_ONLY_AR || label === LICENCE_PHOTO_UNREAD_DOC_AR;
+  return label === LICENCE_PHOTO_ONLY_AR || label === LICENCE_PHOTO_UNREAD_DOC_AR;
 }
 
 /** Why «اعتماد» is disabled for this row, or null. Lawyers with no photo only. */

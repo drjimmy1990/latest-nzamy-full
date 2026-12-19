@@ -155,7 +155,7 @@ function drafts(rows: HistoryRows, codes = false): Draft[] {
     }
     const notes = rows.creditNotes.filter((n) => n.order_id === o.id);
     // who: the row every refund writes with the money (finish_payment_refund).
-    // why: the typed reason, which the refund asks for only in some cases.
+    // why: the written reason, on every refund since 19 Dec 2026 (owner v10).
     const asked = auditOf(o.id, "payment_refund_eligibility_override") ?? auditOf(o.id, "payment_refund_requested");
     const why = { ...whoWhy(auditOf(o.id, "payment_refunded") ?? asked), reasonAr: asked ? auditReason(asked) : null };
     const refund = (id: string, at: string, halalas: number, number: string | null) =>
@@ -168,7 +168,9 @@ function drafts(rows: HistoryRows, codes = false): Draft[] {
   for (const l of rows.links) {
     const test = l.mode === "test" && "دفعة تجريبية";
     if (l.paid_at) out.push({ id: `link:${l.id}`, at: l.paid_at, kind: "order", sign: "in", titleAr: `رابط دفع: ${l.title}`, detailAr: join([charged(l.total_halalas, l.vat_halalas), l.receipt_number && `إيصال ${l.receipt_number}`, test]), by: OWNER_AR, reasonAr: null });
-    if (l.refunded_at) out.push({ id: `link-refund:${l.id}`, at: l.refunded_at, kind: "refund", sign: "out", titleAr: `استرداد رابط دفع: ${l.title}`, detailAr: join([charged(l.total_halalas, l.vat_halalas), test]), by: null, reasonAr: null });
+    // owner v10: a link is refunded at the provider only; the super admin writes why on the payments page
+    const why = auditOf(l.id, "payment_refund_reason_recorded");
+    if (l.refunded_at) out.push({ id: `link-refund:${l.id}`, at: l.refunded_at, kind: "refund", sign: "out", titleAr: `استرداد رابط دفع: ${l.title}`, detailAr: join([charged(l.total_halalas, l.vat_halalas), test]), by: null, reasonAr: why ? auditReason(why) : "السبب غير مسجّل" });
   }
 
   // ── plans ──

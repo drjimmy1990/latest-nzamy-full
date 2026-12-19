@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { NO_STORE, signupGate } from "@/lib/lawyerSignup/routeGate";
-import { pendingBanner, unreadableBanner } from "@/lib/lawyerSignup/pendingBanner";
+import { internalTeamBanner, pendingBanner, unreadableBanner } from "@/lib/lawyerSignup/pendingBanner";
+import { readInternalTeam } from "@/lib/auth/aiToolLicence";
 import { readLicencePhotoOnFile } from "@/lib/lawyerSignup/licencePhoto";
 import { toPracticeKind } from "@/lib/auth/practiceKind";
 import { readLibraryTrialCampaign } from "@/lib/campaigns/libraryTrialCampaignServer";
@@ -39,6 +40,10 @@ export async function GET(request: NextRequest) {
     const profile = lp as { verification_status?: unknown; practice_kind?: unknown };
     const verificationStatus = typeof profile.verification_status === "string" ? profile.verification_status : "pending";
     if (verificationStatus === "verified") return NONE();
+    // owner v10 (19 Dec 2026): an enabled lawyer of the internal team, never a suspended licence
+    if (verificationStatus !== "suspended" && (await readInternalTeam(svc, user.id))) {
+      return NextResponse.json({ banner: internalTeamBanner() }, { headers: NO_STORE });
+    }
     const practiceKind = toPracticeKind(profile.practice_kind);
 
     const { data: row, error: rowError } = await svc

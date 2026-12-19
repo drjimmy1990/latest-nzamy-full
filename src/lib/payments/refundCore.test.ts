@@ -1,15 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { refundOrderWith, REFUND_NOT_HERE_AR, REFUND_NOTICE_AR, MONITORED_REASON_REQUIRED_AR, OVERRIDE_SUPER_ADMIN_ONLY_AR } from "./refundCore.ts";
+import { refundOrderWith, REFUND_NOT_HERE_AR, REFUND_REASON_REQUIRED_AR, REFUND_NOTICE_AR, MONITORED_REASON_REQUIRED_AR, OVERRIDE_SUPER_ADMIN_ONLY_AR } from "./refundCore.ts";
 import { fakeDb } from "./fakeDb.test-helper.ts";
 import type { MoyasarPayment, MoyasarClient } from "./moyasarClient.ts";
 const order = { id: "o", user_id: "u", merchant: "platform", kind: "topup", status: "paid", total_halalas: 11500, paid_at: "2026-10-22T10:00:00Z", fulfilled_at: "2026-10-22T10:00:01Z", moyasar_payment_id: "p", live: false, metadata: {} };
+/** Owner v10 (19 Dec 2026): every refund that starts carries a written reason. */
+const WHY = { reason: "طلب العميل بعد مراجعة الإدارة" };
 const job = { token: "claim", state: "processing", method: "refund", actor_id: "admin" };
 const payment: MoyasarPayment = { id: "p", status: "paid", amount: 11500, currency: "SAR", metadata: { order_id: "o" }, source: { type: "creditcard" }, invoice_id: null, refunded: 0, captured: 11500, createdAt: null };
 function setup(over: Partial<typeof order> = {}, gatewayFails = false, claimLost = false) {
   const events: string[] = [];
   const db = fakeDb(q => {
     events.push(q.table);
+    if (q.filters.some(([k]) => k === "contains")) return { data: [] }; // no later order credited this one
     if (q.table === "payment_orders") return { data: { ...order, ...over } };
     if (q.table === "points_lots") return { data: [{ id: "lot", points_total: 100, points_left: 80 }] };
     // the order lot's own use (20 points) — and the buyer's debits since payment, read by the evidence
@@ -30,23 +33,23 @@ test("preview warns about spent points without any claim or gateway action", asy
 });
 test("refund is claimed before money moves; atomic finish before tier and notice", async () => {
   const { deps, events } = setup();
-  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 200);
-  assert.deepEqual(events, ["payment_orders", "points_lots", "points_ledger", "ai_runs", "points_ledger", "claim_payment_refund", "gateway-refund", "finish_payment_refund", "issue_payment_credit_note", "notice"]);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 200);
+  assert.deepEqual(events, ["payment_orders", "points_lots", "points_ledger", "ai_runs", "points_ledger", "admin_audit_events", "claim_payment_refund", "gateway-refund", "finish_payment_refund", "issue_payment_credit_note", "notice"]);
 });
 test("gateway failure changes no grants and sends no success notification", async () => {
   const { deps, events } = setup({}, true);
-  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 502);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 502);
   assert.ok(!events.includes("finish_payment_refund") && !events.includes("notice"));
 });
 test("concurrent refund losing the claim never calls the refund endpoint", async () => {
   const { deps, events } = setup({}, false, true);
-  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 409);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 409);
   assert.ok(!events.includes("gateway-refund"));
 });
 test("wrong mode and an unfinished grant refuse before claiming", async () => {
   for (const change of [{ live: true }, { fulfilled_at: null }]) {
     const { deps, events } = setup(change as Partial<typeof order>);
-    assert.ok((await refundOrderWith(deps, "o", "admin", true)).status >= 400);
+    assert.ok((await refundOrderWith(deps, "o", "admin", true, WHY)).status >= 400);
     assert.ok(!events.includes("claim_payment_refund"));
   }
 });
@@ -62,7 +65,7 @@ test("ambiguous failure keeps the claim; a definitive validation failure release
     const { deps, events } = setup();
     const gateway = await deps.gateway();
     deps.gateway = async () => ({ ...gateway, refund: async () => ({ ok: false, status, type, message: "rejected" }) });
-    assert.equal((await refundOrderWith(deps,"o","admin",true)).status,502);
+    assert.equal((await refundOrderWith(deps,"o","admin",true, WHY)).status,502);
     assert.equal(events.includes("release_payment_refund"),released);
     assert.ok(!events.includes("finish_payment_refund"));
   }
@@ -72,23 +75,23 @@ test("refund response mismatches never reverse local grants", async () => {
     const { deps, events } = setup();
     const gateway = await deps.gateway();
     deps.gateway = async () => ({ ...gateway, refund: async () => ({ ok: true, data: { ...payment, status: "refunded", refunded: 11500, ...bad } }) });
-    assert.equal((await refundOrderWith(deps,"o","admin",true)).status,502);
+    assert.equal((await refundOrderWith(deps,"o","admin",true, WHY)).status,502);
     assert.ok(!events.includes("finish_payment_refund"));
   }
 });
 test("notification failure after atomic finish still reports a completed refund", async () => {
   const { deps } = setup();
   deps.notify = async () => { throw new Error("offline"); };
-  assert.equal((await refundOrderWith(deps,"o","admin",true)).status,200);
+  assert.equal((await refundOrderWith(deps,"o","admin",true, WHY)).status,200);
 });
 test("a retryable claim can be replaced only after checking the provider paid state", async () => {
   const { deps, events } = setup({ metadata: { refund_job: { ...job, state: "retryable" } } });
-  assert.equal((await refundOrderWith(deps,"o","admin",true)).status,200);
+  assert.equal((await refundOrderWith(deps,"o","admin",true, WHY)).status,200);
   assert.ok(events.includes("claim_payment_refund"));
 });
 test("a deleted account's plan order refunds without a null user filter (no_user)", async () => {
   const { deps, events, log } = setup({ user_id: null, kind: "plan", metadata: { no_user: true } } as unknown as Partial<typeof order>);
-  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 200);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 200);
   assert.ok(!log.some(q => q.filters.some(([, c, v]) => c === "user_id" && v === null)));
   assert.ok(!events.includes("subscriptions"));
   assert.ok(events.includes("finish_payment_refund"));
@@ -129,10 +132,10 @@ function setupMember(over: Record<string, unknown> = {}, revoke: { data?: unknow
 }
 test("membership refund: claimed, money back, founder_revoke(order, 'refund') BEFORE the atomic finish, then the credit note and the notice", async () => {
   const { deps, events, log } = setupMember();
-  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 200);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 200);
   // l7: a membership is no longer skipped — its lots and usage are read like any order's
   // l9: a membership includes the library, so its full-text reads are read too
-  assert.deepEqual(events, ["payment_orders", "points_lots", "founder_seats", "ai_runs", "points_ledger", "full_text_reads", "claim_payment_refund", "gateway-refund", "founder_revoke", "finish_payment_refund", "issue_payment_credit_note", "notice"]);
+  assert.deepEqual(events, ["payment_orders", "points_lots", "founder_seats", "ai_runs", "points_ledger", "full_text_reads", "admin_audit_events", "claim_payment_refund", "gateway-refund", "founder_revoke", "finish_payment_refund", "issue_payment_credit_note", "notice"]);
   assert.deepEqual(log.find(q => q.table === "founder_revoke")?.payload, { p_order: "o", p_reason: "refund" });
   assert.ok(!events.includes("revoke_lot"));
   assert.ok(!events.includes("tier"), "a membership is not a plan: no tier sync");
@@ -147,7 +150,7 @@ test("membership refund preview: the super_admin gets a review with the founder 
 });
 test("membership refund: a founder_revoke error answers 503 and never finishes; the retry revokes then finishes without refunding again", async () => {
   const { deps, events } = setupMember({}, { error: { code: "40001", message: "x" } });
-  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 503);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 503);
   assert.ok(!events.includes("finish_payment_refund"));
   const retry = setupMember({ metadata: { refund_job: job } }, { data: "none" });
   retry.deps.gateway = async () => ({ mode: "test", fetchPayment: async () => ({ ok: true, data: { ...payment, amount: 344540, status: "refunded", refunded: 344540 } }), refund: async () => { throw new Error("must not resend"); }, void: async () => { throw new Error("must not resend"); } });
@@ -157,12 +160,12 @@ test("membership refund: a founder_revoke error answers 503 and never finishes; 
 });
 test("membership refund: an order that never got a seat (seat_unavailable / already_member) — founder_revoke 'none' — still refunds", async () => {
   const { deps, events } = setupMember({ metadata: { founder: "seat_unavailable", already_entitled: true } }, { data: "none" });
-  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 200);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 200);
   assert.ok(events.includes("founder_revoke") && events.includes("finish_payment_refund"));
 });
 test("a top-up or plan refund never calls founder_revoke", async () => {
   const { deps, events } = setup();
-  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 200);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 200);
   assert.ok(!events.includes("founder_revoke"));
 });
 
@@ -204,7 +207,7 @@ test("l7: the review lists the evidence (credits, runs) and says «غير مؤه
 test("l7: the route refuses an ineligible founder refund without a reason — no audit, no claim, no money", async () => {
   for (const reason of [undefined, "", "قصير"]) {
     const { deps, events } = setupUsed();
-    const r = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, overrideReason: reason });
+    const r = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, reason: reason });
     assert.equal(r.status, 409);
     assert.ok((r.body as { eligibility?: unknown }).eligibility, "the fresh verdict comes back");
     for (const e of ["admin_audit_events", "claim_payment_refund", "gateway-refund"]) assert.ok(!events.includes(e), e);
@@ -212,7 +215,7 @@ test("l7: the route refuses an ineligible founder refund without a reason — no
 });
 test("l7: with a typed reason the override is audited BEFORE the claim, then the refund and its credit note", async () => {
   const { deps, events, log } = setupUsed();
-  const r = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, overrideReason: "  طلب العميل بعد خطأ تقني موثّق  " });
+  const r = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, reason: "  طلب العميل بعد خطأ تقني موثّق  " });
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { refunded: true, creditNote: "CN-2026-000001" });
   assert.ok(events.indexOf("admin_audit_events") < events.indexOf("claim_payment_refund"));
@@ -223,7 +226,7 @@ test("l7: with a typed reason the override is audited BEFORE the claim, then the
 });
 test("l7: a failed override audit write answers 503 and moves no money", async () => {
   const { deps, events } = setupUsed({}, t => t === "admin_audit_events" ? { error: { code: "42501", message: "x" } } : undefined);
-  const r = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, overrideReason: "سبب كافٍ للاستثناء هنا" });
+  const r = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, reason: "سبب كافٍ للاستثناء هنا" });
   assert.equal(r.status, 503);
   assert.ok(!events.includes("claim_payment_refund") && !events.includes("gateway-refund"));
 });
@@ -233,14 +236,15 @@ test("l7: a failed usage read is «تعذّر التحقق» and needs the reaso
   assert.equal((review.body as { eligibility: { state: string } }).eligibility.state, "unverified");
   assert.equal((await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true })).status, 409);
 });
-test("l7: the system path (l7-founder's automatic refund on a rejected licence: the old 4-argument call) is never blocked and still gets its credit note", async () => {
+test("l7, owner v10: the system path (the automatic refund on a rejected licence) is never blocked by the eligibility, carries its written reason and still gets its credit note", async () => {
   // an ineligible founder order, 40 days late: AI used and past the window
-  const { deps, events } = setupUsed();
+  const { deps, events, log } = setupUsed();
   deps.now = () => new Date("2026-12-01T13:00:00Z");
-  const r = await refundOrderWith(deps, "o", "admin", true);
+  const r = await refundOrderWith(deps, "o", "admin", true, { reason: "رُفض توثيق الرخصة: الترخيص منتهٍ" });
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { refunded: true, creditNote: "CN-2026-000001" });
-  assert.ok(!events.includes("admin_audit_events"));
+  const row = log.find(q => q.table === "admin_audit_events")?.payload as { action: string; metadata: { reason: string } };
+  assert.deepEqual([row.action, row.metadata.reason], ["payment_refund_requested", "رُفض توثيق الرخصة: الترخيص منتهٍ"]);
   assert.ok(events.indexOf("issue_payment_credit_note") > events.indexOf("finish_payment_refund"));
 });
 test("l8 (٦٤): a top-up past its window is ENFORCED — refused without a reason, refunded with an audited one", async () => {
@@ -252,11 +256,11 @@ test("l8 (٦٤): a top-up past its window is ENFORCED — refused without a reas
   const refused = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true });
   assert.equal(refused.status, 409);
   assert.ok(!events.includes("claim_payment_refund") && !events.includes("gateway-refund"));
-  const done = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, overrideReason: "خطأ في الشحن أكده الدعم" });
+  const done = await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, reason: "خطأ في الشحن أكده الدعم" });
   assert.equal(done.status, 200);
   assert.ok(events.indexOf("admin_audit_events") < events.indexOf("claim_payment_refund"));
 });
-test("l8 (٦٤): a library pass is judged on its own assistant — a drafter run paid elsewhere does not block it; the platform-owed order never needs a reason", async () => {
+test("l8 (٦٤): a library pass is judged on its own assistant — a drafter run paid elsewhere does not block it; the platform-owed order is eligible, and its reason is recorded like any other (owner v10)", async () => {
   const lib = setupUsed({ kind: "library" });
   const review = await refundOrderWith(lib.deps, "o", "admin", false);
   const v = (review.body as { eligibility: { state: string; enforced: boolean } }).eligibility;
@@ -267,12 +271,14 @@ test("l8 (٦٤): a library pass is judged on its own assistant — a drafter run
   assert.equal((await refundOrderWith(asked.deps, "o", "admin", true, { enforceEligibility: true })).status, 409);
   const owed = setupUsed({ metadata: { founder: "not_verified", already_entitled: true } });
   owed.deps.now = () => new Date("2026-12-01T13:00:00Z");
-  assert.equal((await refundOrderWith(owed.deps, "o", "admin", true, { enforceEligibility: true })).status, 200);
-  assert.ok(!owed.events.includes("admin_audit_events"));
+  assert.equal((await refundOrderWith(owed.deps, "o", "admin", true, { enforceEligibility: true })).status, 400);
+  assert.ok(!owed.events.includes("claim_payment_refund") && !owed.events.includes("gateway-refund"));
+  assert.equal((await refundOrderWith(owed.deps, "o", "admin", true, { enforceEligibility: true, ...WHY })).status, 200);
+  assert.deepEqual(owed.log.filter(q => q.table === "admin_audit_events").map(q => (q.payload as { action: string }).action), ["payment_refund_requested"]);
 });
 test("l7: a missing credit-note function (SQL not run) never fails the refund", async () => {
   const { deps } = setupUsed({}, t => t === "issue_payment_credit_note" ? { error: { code: "PGRST202", message: "missing" } } : undefined);
-  const r = await refundOrderWith(deps, "o", "admin", true);
+  const r = await refundOrderWith(deps, "o", "admin", true, WHY);
   assert.deepEqual(r.body, { refunded: true, creditNote: null });
 });
 
@@ -330,10 +336,10 @@ test("l21: the partner's review asks for a reason and writes nothing", async () 
   assert.equal(r.status, 200);
   assert.equal((r.body as { reasonRequired?: unknown }).reasonRequired, true);
   for (const e of ["admin_audit_events", "claim_payment_refund", "gateway-refund"]) assert.ok(!events.includes(e), e);
-  // a super admin's review is unchanged (no reasonRequired)
+  // owner v10 (19 Dec 2026): so does the super admin's
   const sa = setup();
   const plain = await refundOrderWith(sa.deps, "o", "admin", false);
-  assert.equal("reasonRequired" in plain.body, false);
+  assert.equal((plain.body as { reasonRequired?: unknown }).reasonRequired, true);
 });
 test("l21: a partner's refund without a written reason is a 400 — no audit, no claim, no money", async () => {
   for (const reason of [undefined, "", "قصير", 42]) {
@@ -367,7 +373,7 @@ test("l21: an ineligible refund stays the super admin's — the partner gets 403
   const { deps, events } = setupUsed();
   const r = await refundOrderWith(deps, "o", "partner", true, {
     enforceEligibility: true,
-    overrideReason: "سبب كافٍ للاستثناء هنا",
+    reason: "سبب كافٍ للاستثناء هنا",
     monitored: { ...PARTNER, reason: "سبب كافٍ للاستثناء هنا" },
   });
   assert.equal(r.status, 403);
@@ -376,7 +382,7 @@ test("l21: an ineligible refund stays the super admin's — the partner gets 403
   for (const e of ["admin_audit_events", "claim_payment_refund", "gateway-refund"]) assert.ok(!events.includes(e), e);
   // the super admin may still override it with a reason (unchanged)
   const sa = setupUsed();
-  assert.equal((await refundOrderWith(sa.deps, "o", "admin", true, { enforceEligibility: true, overrideReason: "سبب كافٍ للاستثناء هنا" })).status, 200);
+  assert.equal((await refundOrderWith(sa.deps, "o", "admin", true, { enforceEligibility: true, reason: "سبب كافٍ للاستثناء هنا" })).status, 200);
 });
 
 // l21 fixer (review M1): a licence rejection by partner_ops refunds on the
@@ -389,4 +395,34 @@ test("l21 fixer M1: the automatic «رفض توثيق الرخصة» reason pass
   const row = log.find(q => q.table === "admin_audit_events")?.payload as { metadata: { reason: string; staff_role: string } };
   assert.equal(row.metadata.reason, "رفض توثيق الرخصة");
   assert.equal(row.metadata.staff_role, "partner_ops");
+});
+
+// ── release 32 (owner v10, 19 Dec 2026, R30 Q21): a written reason on every refund that starts ──
+test("v10: an ELIGIBLE refund without a written reason is refused — no audit, no claim, no money", async () => {
+  for (const opts of [{}, { enforceEligibility: true }, { reason: "" }, { reason: "قصير" }, { reason: "          قصير          " }, { reason: 1234567890123 }]) {
+    const { deps, events } = setupMember();
+    const r = await refundOrderWith(deps, "o", "admin", true, opts);
+    assert.equal(r.status, 400, JSON.stringify(opts));
+    assert.equal((r.body as { error?: string }).error, REFUND_REASON_REQUIRED_AR);
+    assert.equal((r.body as { reasonRequired?: unknown }).reasonRequired, true);
+    for (const e of ["admin_audit_events", "claim_payment_refund", "gateway-refund", "gateway-void", "finish_payment_refund"]) assert.ok(!events.includes(e), `${JSON.stringify(opts)}: ${e}`);
+  }
+});
+test("v10: the reason is one audit row, written before the claim; a failed write moves no money", async () => {
+  const { deps, events, log } = setupMember();
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, { enforceEligibility: true, reason: "  طلب العميل   الإلغاء " + "كتابةً " })).status, 200);
+  const rows = log.filter(q => q.table === "admin_audit_events").map(q => q.payload as { actor_id: string; action: string; target_id: string; metadata: { reason: string; total_halalas: number } });
+  assert.deepEqual(rows.map(r => [r.actor_id, r.action, r.target_id, r.metadata.reason, r.metadata.total_halalas]), [["admin", "payment_refund_requested", "o", "طلب العميل الإلغاء كتابةً", 344540]]);
+  assert.ok(events.indexOf("admin_audit_events") < events.indexOf("claim_payment_refund"));
+  const failing = setupFailingAudit();
+  assert.equal((await refundOrderWith(failing.deps, "o", "admin", true, WHY)).status, 503);
+  assert.ok(!failing.live.includes("claim_payment_refund") && !failing.live.includes("gateway-refund"));
+});
+test("v10: finishing a refund already at the provider asks for nothing (it must not get stuck)", async () => {
+  const { deps, events } = setup({ metadata: { refund_job: job } });
+  deps.gateway = async () => ({ mode: "test", fetchPayment: async () => ({ ok: true, data: { ...payment, status: "refunded", refunded: 11500 } }), refund: async () => { throw new Error("must not resend"); }, void: async () => { throw new Error("must not resend"); } });
+  const review = await refundOrderWith(deps, "o", "admin", false);
+  assert.equal((review.body as { reasonRequired?: unknown }).reasonRequired, false);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 200);
+  assert.ok(!events.includes("admin_audit_events"));
 });

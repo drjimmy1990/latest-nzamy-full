@@ -216,7 +216,7 @@ export async function GET(request: NextRequest) {
         name: p.display_name || p.display_name_en,
         type: (pp.sub_role as string) as "notary" | "arbitrator" | "bailiff",
         date: formatRelativeDate(pp.created_at as string),
-        docs: buildProviderDocs(pp),
+        docs: [] as string[], // these accounts have no document to upload (owner v10, 19 Dec 2026)
         status: pp.verification_status as string,
         license_number: pp.license_number as string | null,
         email: p.email,
@@ -233,7 +233,7 @@ export async function GET(request: NextRequest) {
         name: (fp.name_ar as string) || (fp.name_en as string),
         type: "firm" as const,
         date: formatRelativeDate(fp.created_at as string),
-        docs: buildFirmDocs(fp),
+        docs: [] as string[], // nor has an office
         status: fp.verification_status as string,
         license_number: fp.license_number as string | null,
         email: p?.email ?? null,
@@ -369,21 +369,3 @@ function formatRelativeDate(isoDate: string): string {
 
 // buildLawyerDocs: src/lib/lawyerSignup/licencePhoto.ts (l27, q٦٨ — the
 // licence badge now depends on the photo too).
-
-function buildProviderDocs(pp: Record<string, unknown>): string[] {
-  const docs: string[] = [];
-  if (pp.license_number) docs.push("تصريح وزاري");
-  docs.push("بطاقة هوية");
-  return docs;
-}
-
-function buildFirmDocs(fp: Record<string, unknown>): string[] {
-  const docs: string[] = [];
-  if (fp.license_number) docs.push("سجل تجاري");
-  docs.push("ترخيص شركة مهنية");
-  if (fp.branches && Array.isArray(fp.branches) && (fp.branches as unknown[]).length > 0) {
-    docs.push("بيانات الفروع");
-  }
-  docs.push("بيانات الشركاء");
-  return docs;
-}

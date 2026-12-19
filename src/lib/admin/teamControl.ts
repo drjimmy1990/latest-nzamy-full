@@ -1,4 +1,6 @@
 export const members = { ashraf: "أشرف", rami: "رامي", fawzan: "فوزان", bassam: "بسام", majed: "ماجد" } as const;
+/** What handle_new_user() writes on a profile whose account came without `full_name`. */
+export const PLACEHOLDER_NAME_AR = "مستخدم جديد";
 export const tasks = {
   tickets: "عرض طلبات الدعم",
   resolve: "حل طلبات الدعم",

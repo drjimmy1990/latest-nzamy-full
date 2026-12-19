@@ -21,6 +21,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   LICENCE_DOC_AR,
   LICENCE_NUMBER_ONLY_AR,
+  LICENCE_PHOTO_ONLY_AR,
   LICENCE_PHOTO_UNREAD_DOC_AR,
   LICENCE_PHOTO_REQUIRED_AR,
   LICENCE_PHOTO_UNREAD_REFUSAL_AR,
@@ -47,30 +48,23 @@ test("the photo on file: the profile path, else the sign-up photo; unknown stays
   assert.equal(licencePhotoOnFile(null, null), null, "unread, not «no photo»");
 });
 
-test("q٦٨: «رخصة محاماة» only with the number AND the photo; a number alone says so", () => {
+test("q٦٨: «رخصة محاماة» only with the number AND the photo; owner v10 (19 Dec 2026): nothing typed is a document", () => {
   const lp = { license_number: "45/00001", bio_ar: "نبذة", specialties: ["تجاري"], years_experience: 3 };
 
-  const full = buildLawyerDocs(lp, true);
-  assert.equal(full[0], LICENCE_DOC_AR);
+  assert.deepEqual(buildLawyerDocs(lp, true), [LICENCE_DOC_AR], "no identity card, CV or certificate: nobody uploads one");
   assert.equal(LICENCE_DOC_AR, "رخصة محاماة");
-  assert.deepEqual(full.slice(1), ["بطاقة هوية", "سيرة ذاتية", "شهادة تخصص", "خبرة عملية"], "the other badges unchanged");
 
-  const numberOnly = buildLawyerDocs(lp, false);
-  assert.equal(numberOnly[0], LICENCE_NUMBER_ONLY_AR);
+  assert.deepEqual(buildLawyerDocs(lp, false), [], "a number alone is typed data, not a document");
   assert.equal(LICENCE_NUMBER_ONLY_AR, "رقم رخصة فقط — بلا صورة");
-  assert.ok(!numberOnly.includes(LICENCE_DOC_AR));
 
-  const unread = buildLawyerDocs(lp, null);
-  assert.equal(unread[0], LICENCE_PHOTO_UNREAD_DOC_AR);
-  assert.ok(!unread.includes(LICENCE_DOC_AR), "an unread photo is never shown as complete");
+  assert.deepEqual(buildLawyerDocs(lp, null), [LICENCE_PHOTO_UNREAD_DOC_AR], "an unread photo is neither complete nor absent");
 
   const noNumber = buildLawyerDocs({ license_number: "" }, true);
-  assert.deepEqual(noNumber, ["بطاقة هوية"], "a photo without a number is no licence badge either");
+  assert.deepEqual(noNumber, [LICENCE_PHOTO_ONLY_AR], "a photo without a number is no licence badge either");
 
-  assert.equal(isIncompleteLicenceDoc(LICENCE_NUMBER_ONLY_AR), true);
+  assert.equal(isIncompleteLicenceDoc(LICENCE_PHOTO_ONLY_AR), true);
   assert.equal(isIncompleteLicenceDoc(LICENCE_PHOTO_UNREAD_DOC_AR), true);
   assert.equal(isIncompleteLicenceDoc(LICENCE_DOC_AR), false);
-  assert.equal(isIncompleteLicenceDoc("بطاقة هوية"), false);
 });
 
 test("q٦٧: the approval is blocked for a lawyer with no photo — never for an unread one or another account type", () => {
@@ -176,9 +170,9 @@ test("the admin screen: «اعتماد» disabled with the reason in sight; inco
   // demo rows: no complete licence badge without a photo
   const mocks = svc.slice(svc.indexOf("const MOCK_REQUESTS"), svc.indexOf("// ─── Service functions"));
   for (const row of mocks.split(/\n  \{/).slice(1)) {
-    if (row.includes('"رخصة محاماة"')) assert.match(row, /licencePhotoOnFile: true/, row);
+    if (row.includes("LICENCE_DOC_AR")) assert.match(row, /licencePhotoOnFile: true/, row);
   }
-  assert.match(mocks, /LICENCE_NUMBER_ONLY_AR/);
+  assert.match(mocks, /docs: \[\], status: "needs_docs", license_number: /, "the demo row without a photo shows its typed number");
   assert.match(svc, /approveBlockedReason\(req\)/, "the demo approval refuses like the server");
 });
 

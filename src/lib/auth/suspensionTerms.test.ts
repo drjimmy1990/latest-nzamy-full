@@ -312,7 +312,9 @@ test("the automatic lift: cron secret first, then the SAME lift path, appeals en
 test("C09/C10/C12: the user page lifts with status active, reads the suspension from GoTrue, and the display name", () => {
   const page = code(read("app/dashboard/admin/users/[id]/page.tsx"));
   const reactivate = page.slice(page.indexOf("const handleReactivate"), page.indexOf("const handleRejectAppeal"));
-  assert.ok(reactivate.includes('JSON.stringify({ status: "active" })'));
+  // owner v10: the lift is sent with its written reason
+  assert.ok(reactivate.includes('setReasonFor("lift")'));
+  assert.ok(page.includes('JSON.stringify(lift ? { status: "active", reason } : { verified: true, reason })'));
   assert.equal(reactivate.includes("verified: true"), false);
   assert.ok(page.includes("mapStatus(activeSub?.status, U.verified_at, U.suspension?.suspended)"));
   assert.equal(page.includes("سيتم إلغاء أي اشتراك نشط"), false, "a suspension freezes, it cancels nothing (owner ٢٥)");

@@ -102,7 +102,7 @@ test("the route: signed in, per caller, no-store, and it answers nothing but the
   assert.match(route, /status: 400/);
   assert.match(route, /toolStatusWith\(supabase, admin, auth\.user\.id, spec, \{ licence, officeLocked \}\)/);
   // Owner س٢١٤ (l16): the licence check is the run path's own rule.
-  assert.match(route, /verifiedProviderDecision\(await readVerifiedProviderFacts\(admin, userId, userType\)\)/);
+  assert.match(route, /aiToolLicence\(admin, userId, userType\)/);
   assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)/);
   assert.doesNotMatch(route, /\b(price|dailyLimit|daily_limit|defaultMode|\.mode)\b/);
 });

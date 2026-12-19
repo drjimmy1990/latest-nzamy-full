@@ -8,8 +8,8 @@ import { readAiToolsSetting } from "@/lib/ai/runCore";
 import { sayeghV2StaffRefusedWith } from "@/lib/ai/sayeghV2Platform";
 import { pointsShort } from "@/lib/ai/pointsStanding";
 import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
-import { licenceRefusalBody, verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
-import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
+import { aiToolLicence } from "@/lib/auth/aiToolLicence";
+import { licenceRefusalBody } from "@/lib/auth/verifiedProvider";
 import { parseExtRunRequest } from "@/lib/ext/extRuns";
 import { extError, extJson, requireExtCaller } from "../../../_extAuth";
 
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     // Owner س٢١٤ (l16): the run refuses a drafting tool before the verified licence (runCore,
     // right after the role); the quote says the same instead of quoting a price (review 2026-12-12).
     if (!isAdmin && toolNeedsLicence(spec)) {
-      const licence = verifiedProviderDecision(await readVerifiedProviderFacts(admin, caller.userId, userType));
+      const licence = await aiToolLicence(admin, caller.userId, userType);
       if (!licence.ok) {
         if (licence.status !== 403) return extError(503, "unavailable", licence.error, rid);
         const refusal = licenceRefusalBody(userType);

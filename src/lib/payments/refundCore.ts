@@ -5,10 +5,11 @@ import { BILLING_ORDER_COLUMNS } from "./billingCore.ts";
 import { releaseCouponUsage } from "./couponServer.ts";
 import { cleanOverrideReason, needsOverride, OVERRIDE_REQUIRED_AR, refundEligibility } from "./refundEligibility.ts";
 import { readRefundEvidence } from "./refundEvidence.ts";
+import { readRefundCreditWith, refundCreditLineAr, REFUND_CREDIT_UNREAD_AR, REFUND_OPEN_UPGRADE_AR } from "./refundCredit.ts";
 import { buildAdminAuditRow } from "../auth/adminAuditRow.ts";
 import { isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 import { syncFounderContinuity } from "../membership/founderPlanContinuity.ts";
-interface RefundRow { id: string; user_id: string | null; merchant: string; kind: string; item_id?: string | null; status: string; total_halalas: number; paid_at: string | null; fulfilled_at: string | null; moyasar_payment_id: string | null; live: boolean | null; metadata: Record<string, unknown> }
+interface RefundRow { id: string; user_id: string | null; merchant: string; kind: string; item_id?: string | null; status: string; net_halalas: number; total_halalas: number; refunded_halalas?: number | null; paid_at: string | null; fulfilled_at: string | null; moyasar_payment_id: string | null; live: boolean | null; metadata: Record<string, unknown> }
 interface RefundJob { token: string; state: string; method: "void" | "refund"; actor_id: string }
 export interface RefundDeps {
   admin: SupabaseClient;
@@ -30,15 +31,19 @@ export const REFUND_NOTICE_AR = {
 /**
  * Batch l7 (decision 10). `enforceEligibility` is passed by the admin refund
  * route: a founder membership — and since batch l8 (owner ٦٤) a library pass
- * or a point top-up — that is not eligible (refundEligibility.ts) is
- * refused unless `overrideReason` holds a typed reason, which is written to
- * admin_audit_events BEFORE the claim (a failed write moves no money). Other
- * callers (none today) keep the old behaviour; a system refund (e.g. a
- * rejected licence) passes its own reason the same way.
+ * or a point top-up — that is not eligible (refundEligibility.ts) is an
+ * exception to the policy and is logged as one.
+ *
+ * Owner v10 (19 Dec 2026, R30 Q21): EVERY refund that starts carries a written
+ * reason, eligible or not, typed by the super admin or given by the system (a
+ * rejected licence: automaticRefundReasonAr). It is written to
+ * admin_audit_events BEFORE the claim; a failed write moves no money. Finishing
+ * a refund already claimed asks for nothing: the money may have moved.
  */
 export interface RefundOptions {
   enforceEligibility?: boolean;
-  overrideReason?: unknown;
+  /** 10 to 500 characters (cleanOverrideReason). */
+  reason?: unknown;
   /**
    * l21 (owner package v4.5, file 01 §2–§3): the actor is the executive
    * partner (partner_ops). A typed reason is required on the confirming call
@@ -49,6 +54,8 @@ export interface RefundOptions {
   monitored?: { role: string; reason: unknown };
 }
 
+/** Owner v10: no refund starts without a written reason. */
+export const REFUND_REASON_REQUIRED_AR = "اكتب سبب الاسترداد في ١٠ أحرف على الأقل؛ يُسجَّل في سجل التدقيق قبل رد المبلغ.";
 /** l21: the partner's refund needs a written reason. */
 export const MONITORED_REASON_REQUIRED_AR = "اكتب سبب الاسترداد (10 أحرف على الأقل)؛ يُسجَّل في سجل التدقيق ويُبلَّغ به المشرف الرئيسي.";
 /** l21: an ineligible refund (the policy exception) is the super admin's alone. */
@@ -63,6 +70,16 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     if (!order) return fail(404, "عملية الدفع غير موجودة");
     if (order.status !== "paid" || !order.fulfilled_at || !order.moyasar_payment_id) return fail(409, "هذه العملية غير متاحة للاسترداد؛ راجع حالة الدفع والتفعيل");
     if (order.merchant !== "platform" || typeof order.live !== "boolean") return fail(409, REFUND_NOT_HERE_AR);
+    // A claim already in flight (money may have moved) is finished, never re-judged.
+    const pending = order.metadata?.refund_job as RefundJob | undefined;
+    const fresh = !pending || pending.state === "retryable";
+    // Owner v10 (19 Dec 2026): days a later order took off its price are not paid back.
+    // Only a plan order is ever credited (upgradeProration.orderCreditable).
+    if (fresh && order.kind === "plan") {
+      const taken = await readRefundCreditWith(deps.admin, order, deps.now?.() ?? new Date());
+      if (!taken.ok) return taken.reason === "open_upgrade" ? fail(409, REFUND_OPEN_UPGRADE_AR) : fail(503, REFUND_CREDIT_UNREAD_AR);
+      if (taken.credit) return fail(409, refundCreditLineAr(taken.credit));
+    }
     // A deleted account (metadata.no_user) has no subscription to look up;
     // finish_payment_refund handles the null user.
     if (order.kind === "plan" && order.user_id && !order.metadata?.already_entitled) {
@@ -90,12 +107,9 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     }
     const decision = refundDecision(order, deps.now?.() ?? new Date(), { pointsUsedFromOrderLot: used, planPointsUsedPct: total ? used * 100 / total : 0 });
     if (!decision) return fail(409, "هذه العملية غير متاحة للاسترداد");
-    // A claim already in flight (money may have moved) is finished, never re-judged.
-    const pending = order.metadata?.refund_job as RefundJob | undefined;
-    const fresh = !pending || pending.state === "retryable";
     const now = deps.now?.() ?? new Date();
     const verdict = !confirm || fresh ? refundEligibility(order, now, await readRefundEvidence(deps.admin, order, { total, used, readFailed: lotsReadFailed })) : null;
-    if (!confirm) return { status: 200, body: { review: true, method: decision.method, warnings: decision.warnings, totalHalalas: order.total_halalas, eligibility: verdict, ...(opts.monitored ? { reasonRequired: true } : {}) } };
+    if (!confirm) return { status: 200, body: { review: true, method: decision.method, warnings: decision.warnings, totalHalalas: order.total_halalas, eligibility: verdict, reasonRequired: fresh || !!opts.monitored } };
     if (opts.monitored) {
       const reason = cleanOverrideReason(opts.monitored.reason);
       if (!reason) return { status: 400, body: { error: MONITORED_REASON_REQUIRED_AR, reasonRequired: true } };
@@ -111,14 +125,25 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
         if (audit.error) return unavailable();
       }
     }
-    if (fresh && opts.enforceEligibility && verdict && needsOverride(verdict)) {
-      const reason = cleanOverrideReason(opts.overrideReason);
-      if (!reason) return { status: 409, body: { error: OVERRIDE_REQUIRED_AR, eligibility: verdict } };
-      const audit = await deps.admin.from("admin_audit_events").insert(buildAdminAuditRow({
-        actorId, action: "payment_refund_eligibility_override", targetType: "payment_order", targetId: order.id,
-        before: { verdict: verdict.state, reasons: verdict.reasons },
-        metadata: { reason, kind: order.kind, days_since_payment: verdict.daysSincePayment, evidence: verdict.lines },
-      }, null));
+    if (fresh && !opts.monitored) {
+      const exception = opts.enforceEligibility && verdict && needsOverride(verdict) ? verdict : null;
+      const reason = cleanOverrideReason(opts.reason);
+      if (!reason) {
+        return exception
+          ? { status: 409, body: { error: OVERRIDE_REQUIRED_AR, eligibility: exception, reasonRequired: true } }
+          : { status: 400, body: { error: REFUND_REASON_REQUIRED_AR, eligibility: verdict, reasonRequired: true } };
+      }
+      const audit = await deps.admin.from("admin_audit_events").insert(buildAdminAuditRow(exception
+        ? {
+            actorId, action: "payment_refund_eligibility_override", targetType: "payment_order", targetId: order.id,
+            before: { verdict: exception.state, reasons: exception.reasons },
+            metadata: { reason, kind: order.kind, days_since_payment: exception.daysSincePayment, evidence: exception.lines },
+          }
+        : {
+            actorId, action: "payment_refund_requested", targetType: "payment_order", targetId: order.id,
+            before: { status: order.status },
+            metadata: { reason, kind: order.kind, total_halalas: order.total_halalas, method: decision.method },
+          }, null));
       if (audit.error) return unavailable();
     }
     const gateway = await deps.gateway();

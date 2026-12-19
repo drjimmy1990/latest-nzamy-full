@@ -9,6 +9,7 @@ import {
   SpinnerGap, ArrowClockwise,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import ReasonDialog from "@/components/admin/ReasonDialog";
 import {
   getVerificationRequests,
   approveVerification,
@@ -19,7 +20,7 @@ import type { VerificationRequest } from "@/lib/services/adminService";
 import { accountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
 import { describeRegistryMatch, type RegistryMatch, type Tone } from "@/lib/registry/registryMatch";
 import { describeSignupView, type SignupVerificationView } from "@/lib/lawyerSignup/adminView";
-import { approveBlockedReason, isIncompleteLicenceDoc } from "@/lib/lawyerSignup/licencePhoto";
+import { approveBlockedReason, isIncompleteLicenceDoc, typedLicenceLineAr, uploadedDocsLineAr } from "@/lib/lawyerSignup/licencePhoto";
 import {
   listOk,
   listFailed,
@@ -291,17 +292,13 @@ export default function ProviderVerificationPage() {
   };
 
   // ── Reject handler ─────────────────────────────────────────────────────────
-  const handleReject = async (r: VerificationRequest) => {
-    setActionLoading(r.id);
-    try {
-      const result = await rejectVerification(r.user_id, "مرفوض من قبل المسؤول");
-      setToast(result.message);
-      applyStatus(r.id, "rejected");
-    } catch (err) {
-      setToast(err instanceof Error ? err.message : "فشل في رفض الطلب");
-    } finally {
-      setActionLoading(null);
-    }
+  // Owner v10 (19 Dec 2026): a rejection carries the reason the reviewer writes.
+  const [rejecting, setRejecting] = useState<VerificationRequest | null>(null);
+  const handleReject = async (r: VerificationRequest, reason: string) => {
+    const result = await rejectVerification(r.user_id, reason);
+    setRejecting(null);
+    setToast(result.message);
+    applyStatus(r.id, "rejected");
   };
 
   // ── Derived state ──────────────────────────────────────────────────────────
@@ -520,6 +517,18 @@ export default function ProviderVerificationPage() {
         )}
       </div>
 
+      {rejecting && (
+        <ReasonDialog
+          title="رفض طلب التحقق"
+          userLabel={rejecting.name}
+          note="يصل السبب إلى صاحب الطلب كما تكتبه، ويُحفظ في سجل الإدارة مع اسمك."
+          confirmLabel="ارفض الطلب"
+          danger
+          onClose={() => setRejecting(null)}
+          onSubmit={(reason) => handleReject(rejecting, reason)}
+        />
+      )}
+
       {/* Loading state */}
       {state === "loading" && (
         <div className="flex items-center justify-center py-16">
@@ -573,6 +582,8 @@ export default function ProviderVerificationPage() {
             const isActioning = actionLoading === r.id;
             // l27 (q٦٧): a lawyer with no licence photo on file is not approved
             const blocked = approveBlockedReason(r);
+            const typedLicence = typedLicenceLineAr(r);
+            const docsLine = uploadedDocsLineAr(r.docs);
             return (
               <motion.div key={r.id} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{delay:i*0.05}}
                 className={`${card} p-5 flex items-start gap-4 group hover:border-[#C8A762]/20 transition-all`}>
@@ -590,16 +601,17 @@ export default function ProviderVerificationPage() {
                       : <span className={`text-[9px] font-bold ${tc.color}`}>{tc.label}</span>}
                     <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${sc.cls}`}>{sc.label}</span>
                   </div>
-                  <div className={`flex items-center gap-3 text-[10px] ${isDark?"text-zinc-600":"text-slate-400"}`}>
+                  <div className={`flex items-center gap-3 flex-wrap text-[10px] ${isDark?"text-zinc-600":"text-slate-400"}`}>
                     <span>{r.id}</span>
                     <span>{r.date}</span>
-                    <span>{r.docs.length} مستند مرفق</span>
+                    {docsLine && <span>{docsLine}</span>}
+                    {typedLicence && <span>{typedLicence}</span>}
                   </div>
                   {/* Docs Pills */}
                   <div className="flex gap-1.5 mt-2 flex-wrap">
                     {r.docs.map((d,j)=>(
                       <span key={j} className={`text-[9px] px-2 py-0.5 rounded-lg ${isIncompleteLicenceDoc(d)
-                        // l27 (q٦٨): a licence number without its photo is not a complete licence
+                        // l27 (q٦٨): a photo without its number, or one that could not be read
                         ? `font-bold border border-dashed ${isDark?"border-amber-500/30 bg-amber-500/10 text-amber-300":"border-amber-300 bg-amber-50 text-amber-800"}`
                         : isDark?"bg-white/[0.04] text-zinc-400":"bg-slate-50 text-slate-500"}`}>
                         {d}
@@ -665,7 +677,7 @@ export default function ProviderVerificationPage() {
                       </button>
                       <button
                         disabled={isActioning}
-                        onClick={() => handleReject(r)}
+                        onClick={() => setRejecting(r)}
                         className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50"
                       >
                         {isActioning ? <SpinnerGap size={11} className="animate-spin" /> : <X size={11} weight="bold"/>} رفض

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { dbErrorJson } from "@/lib/api/dbError";
 import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
+import { readTeamMembersWith } from "@/lib/admin/teamMembers";
 import { createServiceClient } from "@/lib/supabase/server";
 import { toStaffRole } from "@/lib/auth/staffRoles";
 import { inviteeMetadata, isExistingAccountError } from "@/lib/auth/existingAccount";
@@ -31,6 +32,9 @@ import { checkStaffRoleChange, readStaffRolesOf } from "@/lib/auth/platformStaff
  *           while the table does not exist yet) and `staffRolesError` (the
  *           roles could not be read now — requireStaff then fails closed to
  *           auditor, so a screen must not read it as "not migrated").
+ *           `linkedMembers` (owner v10, 19 Dec 2026): the team as
+ *           team_controls links it, its lawyers included, for the team page
+ *           only; null when it could not be read. `team` stays the admins.
  *   POST  — invite: creates (or promotes) the admin AND writes their role,
  *           `staffRole` in the body, default 'operations'. super_admin only.
  *   PATCH — `{ userId, staffRole }` sets a member's role; `{ id, status }`
@@ -92,6 +96,7 @@ export async function GET(request: NextRequest) {
       team,
       staffRolesReady: rolesRead.status !== "table_missing",
       staffRolesError: rolesRead.status === "failed",
+      linkedMembers: await readTeamMembersWith(adminClient, adminCheck.role === "super_admin"),
     });
 
   } catch (err: any) {

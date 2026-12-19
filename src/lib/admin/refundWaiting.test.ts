@@ -13,6 +13,7 @@ import {
   REFUND_WAITS_REPLY,
   REVIEWER_REFUND_UNRECORDED_AR,
   WAITING_REFUND_REASON_AR,
+  automaticRefundReasonAr,
   ordersUnmarked,
   ordersWaiting,
   refundWaitsForSuperAdmin,
@@ -77,8 +78,16 @@ test("review M-2: what a decision left behind — orders waiting, and orders who
   assert.match(REJECTION_MONEY_WAITS_AR, /بانتظار رده كاملاً/);
 });
 
+test("owner v10: a refund the system runs carries a written reason the refund accepts, with the reviewer's words when there are any", async () => {
+  const { cleanOverrideReason } = await import("../payments/refundEligibility.ts");
+  assert.equal(automaticRefundReasonAr("reject", " الترخيص منتهٍ منذ سنة "), "رد تلقائي: رُفض توثيق الرخصة. السبب المكتوب: الترخيص منتهٍ منذ سنة");
+  for (const text of [automaticRefundReasonAr("approve"), automaticRefundReasonAr("approve", "x"), automaticRefundReasonAr("reject"), automaticRefundReasonAr("reject", "  "), automaticRefundReasonAr("reject", "س".repeat(300))]) {
+    assert.equal(cleanOverrideReason(text), text, "kept whole");
+  }
+});
+
 test("the staff texts hold no role code or internal word", () => {
-  for (const text of [...Object.values(WAITING_REFUND_REASON_AR), REFUND_WAITS_REPLY.body.error, REJECTION_MONEY_WAITS_AR]) {
+  for (const text of [automaticRefundReasonAr("approve"), automaticRefundReasonAr("reject"), ...Object.values(WAITING_REFUND_REASON_AR), REFUND_WAITS_REPLY.body.error, REJECTION_MONEY_WAITS_AR]) {
     assert.doesNotMatch(text, /[a-z_]/i, text);
   }
 });
@@ -86,13 +95,15 @@ test("the staff texts hold no role code or internal word", () => {
 test("wiring: the licence decision hands its role to every settlement, and the settlement never reaches the gateway", () => {
   const route = src("app/api/v1/admin/verifications/[id]/route.ts");
   assert.ok(route.includes("const refundWaits = refundWaitsForSuperAdmin(gate.role);"));
-  assert.match(route, /settleFounderSeatAfterDecision\([^;]*, refundWaits\)/);
-  assert.match(route, /settleHeldPlansAfterDecision\([^;]*true, "own", refundWaits\)/);
+  // owner v10: with the reviewer's words, the written reason of the refund it runs
+  assert.match(route, /settleFounderSeatAfterDecision\([^;]*, refundWaits, reason \?\? null\)/);
+  assert.match(route, /settleHeldPlansAfterDecision\([^;]*true, "own", refundWaits, reason \?\? null\)/);
   assert.match(route, /settleFirmMembersHeldPlansAfterApproval\([^;]*, refundWaits\)/);
   for (const rel of ["lib/membership/founderVerificationServer.ts", "lib/payments/heldPlanActivationServer.ts"]) {
     const s = src(rel);
     const waits = s.indexOf("if (refundWaits) return Promise.resolve(REFUND_WAITS_REPLY);");
     assert.ok(waits > 0 && waits < s.indexOf("return refundOrderWith("), rel);
+    assert.ok(s.includes("{ reason: automaticRefundReasonAr(decision, rejectionReason) }"), rel);
   }
 });
 
@@ -127,8 +138,9 @@ test("the orders page: what waits is read on its own, oldest first, and executed
   assert.ok(waits.includes("waitingRefundRow(data)?.settling"), "one being settled is refused");
   const page = src("app/dashboard/admin/subscriptions/orders/page.tsx");
   assert.ok(page.includes("<WaitingRefunds"));
-  assert.ok(page.includes("onRefund={id => void refund(id, true, true)}"));
+  assert.ok(page.includes("onRefund={(id, why) => void refund(id, true, why)}"));
   const list = src("app/dashboard/admin/subscriptions/orders/_components/WaitingRefunds.tsx");
+  assert.match(list, /disabled=\{busy \|\| why\.trim\(\)\.length < MIN_OVERRIDE_REASON_CHARS\}/, "owner v10: not before its reason is written");
   assert.ok(list.includes("canRefund && !r.settling ?"), "the button is the super admin's only, and never on a refund being settled");
   assert.ok(list.includes("قيد التسوية"));
   assert.match(list, /بانتظار تنفيذ المشرف الرئيسي/);

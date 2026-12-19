@@ -51,6 +51,13 @@ test("an amount always says whether it holds VAT", () => {
   assert.match(out.find((e) => e.id === "link:l2")?.detailAr ?? "", /شاملة الضريبة/);
 });
 
+test("owner v10: a payment link refunded at the provider says why, or that no reason is recorded", () => {
+  const link = { id: "l1", title: "استشارة", status: "refunded", total_halalas: 20000, vat_halalas: 0, receipt_number: "PL-1", paid_at: "2026-12-02T09:00:00Z", refunded_at: "2026-12-03T09:00:00Z", mode: "live" };
+  const why = (audits: Parameters<typeof build>[0]["audits"]) => build({ links: [link], audits }).find((e) => e.id === "link-refund:l1")?.reasonAr;
+  assert.equal(why([]), "السبب غير مسجّل");
+  assert.equal(why([audit({ action: "payment_refund_reason_recorded", target_id: "l1", metadata: { reason: "بطلب العميل من المحاسب" } })]), "بطلب العميل من المحاسب");
+});
+
 test("a test payment is marked", () => {
   assert.match(build({ orders: [{ ...ORDER, live: false }] })[0].detailAr ?? "", /تجريبي/);
 });
