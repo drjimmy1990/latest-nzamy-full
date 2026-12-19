@@ -111,12 +111,13 @@ test("the activation button: the owner's words; no memo promised to a founder-se
 
 // ── §١ item ٣: the window to 31 Jan 2027 ────────────────────────────────────
 
-test("/founder-terms item ٢ «المدة»: the owner's sentence word for word; the version is kept", () => {
+test("/founder-terms item ٢ «المدة»: the owner's sentence word for word", () => {
   const duration = FOUNDER_TERMS_ITEMS.find((i) => i.title === "٢. المدة");
   assert.deepEqual(duration?.paragraphs, [
     "نافذة العرض من 18 نوفمبر 2026 حتى 31 يناير 2027 بتوقيت الرياض، أو اكتمال 1096 مقعداً أيهما أسبق.",
   ]);
-  assert.equal(FOUNDER_TERMS_VERSION, "2026-11-22", "an extension in the buyer's favour does not raise the version (as owner ٢٦٤)");
+  // l23 kept 2026-11-22 (an extension in the buyer's favour); owner v10 raised it for the point-pack rule (founderTerms.test.ts)
+  assert.equal(FOUNDER_TERMS_VERSION, "2026-12-19");
 });
 
 test("the fallback window ends with the DB's: 31 Jan 2027 included (exclusive 1 Feb 00:00 Riyadh)", () => {

@@ -13,7 +13,8 @@
  * ONE new terms version before payment goes live. /terms gains clauses 14
  * (anti-scraping), 14-أ (its one narrow exception) and 15 (the TDM
  * reservation), Arabic and English; /founder-terms gets the same version
- * (FOUNDER_TERMS_VERSION, which must equal this — founderTerms.test.ts).
+ * (FOUNDER_TERMS_VERSION; it has its own since release 32, 19 Dec 2026, when
+ * only the founder's point-pack rule changed — not a word of /terms).
  *
  * Batch l12 (owner answers of 20 Nov 2026): 2026-11-22 — the batch's ONE new
  * version. /terms section ٦ states the point's value («النقطة = ريال سعودي

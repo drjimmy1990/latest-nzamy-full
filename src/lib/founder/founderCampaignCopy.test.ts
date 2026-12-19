@@ -94,6 +94,8 @@ test("owner 17 Nov (١٢، ١٥، ١٧، ١٨) + l9 (register 14 items 16 / 48 /
     "باقة المحامي المؤسس في ٣ دقائق — اضغط للتشغيل",
     "نعم، خلال ١٤ يوماً من الشراء إن لم تستخدم أي ميزة ذكاء اصطناعي في الباقة ولم تقرأ أكثر من ٥ ملفات نصاً كاملاً في المكتبة، ولا يمنع الاسترداد تصفح المكتبة في هذه الحدود، ويُردّ المبلغ كاملاً شاملاً الضريبة، وفق",
     "خصم المؤسس ١٥٪ على شحنات النقاط وعلى أي باقة",
+    // owner v10 (19 Dec 2026, A 4.7): the card says the terms' rule for the packs
+    "ولشحنات النقاط: خصم ١٠٪ مع نقاطها الإضافية، أو خصم ١٥٪ دونها إذا لم تزد قيمتها عليه",
     "في ساعات لا في أيام",
   ]) {
     assert.ok(page.includes(s), s);
@@ -101,6 +103,7 @@ test("owner 17 Nov (١٢، ١٥، ١٧، ١٨) + l9 (register 14 items 16 / 48 /
   // l20 (L20-02): the 50-point gate on reading is gone from every line of the page.
   // Negative control: the base page fails here (h2, FAQ and join card all said it).
   assert.doesNotMatch(page, /ألا ينزل رصيدك عن|بلوغ رصيدك ٥٠|50 نقطة/);
+  assert.doesNotMatch(page, /أو نقاط إضافية/, "the bonus points do come with the 10 %");
   // the saving is computed, never typed: no hand-written 75 / 85 percent
   assert.doesNotMatch(page, /٧٥٪|٨٥٪/);
   // l9: the old «always open» and «top-ups only» lines are gone; R62: no «other tool» output on the page
