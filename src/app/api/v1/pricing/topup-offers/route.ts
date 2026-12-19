@@ -21,8 +21,8 @@ export async function GET() {
   try {
     const db = await createServiceClient();
     const [bonus, annual] = await Promise.all([readTopupBonusMap(db), readAnnualTopupDiscountMap(db)]);
-    // the percents unreadable: the packs say no percent (checkout refuses the purchase rather than guess)
-    offers = { bonus, annual: annual === "failed" ? {} : annual };
+    // a setting unreadable: the packs say nothing of it (checkout refuses the purchase rather than guess)
+    offers = { bonus: bonus === "failed" ? {} : bonus, annual: annual === "failed" ? {} : annual };
   } catch {
     // nothing extra shown
   }

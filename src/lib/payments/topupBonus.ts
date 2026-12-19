@@ -9,8 +9,10 @@
  *
  *   platform_settings 'topup_bonus_pct' = {"topup-500": 0, …}
  *     whole percent 0–100 per pack id; a pack the map does not name has
- *     no bonus. Default (absent row, malformed value, failed read): every
- *     pack 0 — never a bonus the owner did not set.
+ *     no bonus. Default (absent row, malformed value): every pack 0 — never
+ *     a bonus the owner did not set. A read that FAILS is not a default (19
+ *     Dec 2026): "failed", and the checkout refuses (503) rather than sell a
+ *     pack without the bonus its card promised. A screen shows no bonus.
  *
  * Read once at checkout (checkoutCore step 3e) and FROZEN in the order
  * (payment_orders.metadata.topup = {base_points, bonus_pct, bonus_points,
@@ -145,27 +147,35 @@ export function grantedTopupPoints(catalogPoints: number, metadata: unknown): nu
   return points;
 }
 
-async function readSetting(admin: SupabaseClient, key: string): Promise<unknown> {
+/** The setting's value (undefined = no row), or null when it cannot be read. */
+async function readSetting(admin: SupabaseClient, key: string): Promise<{ value: unknown } | null> {
   try {
     const { data, error } = await admin.from("platform_settings").select("value").eq("key", key).maybeSingle();
-    if (error) return undefined;
-    return (data as { value?: unknown } | null)?.value;
-  } catch {
-    return undefined;
+    if (error) {
+      console.error("[payments/topup-bonus] reading a setting failed:", key, error.code);
+      return null;
+    }
+    return { value: (data as { value?: unknown } | null)?.value };
+  } catch (err) {
+    console.error("[payments/topup-bonus] reading a setting threw:", key, err instanceof Error ? err.name : "error");
+    return null;
   }
 }
 
-/** Every pack's bonus percent from the setting; {} (no bonus) on any failure. Never throws. */
-export async function readTopupBonusMap(admin: SupabaseClient): Promise<Record<string, number>> {
-  return parseTopupBonus(await readSetting(admin, TOPUP_BONUS_KEY));
+/** Every pack's bonus percent from the setting ({} = no bonus set); "failed" when it cannot be read. Never throws. */
+export async function readTopupBonusMap(admin: SupabaseClient): Promise<Record<string, number> | "failed"> {
+  const read = await readSetting(admin, TOPUP_BONUS_KEY);
+  return read ? parseTopupBonus(read.value) : "failed";
 }
 
-/** The bonus percent of one pack from the setting; 0 on any failure. Never throws. */
-export async function readTopupBonusPct(admin: SupabaseClient, itemId: string): Promise<number> {
-  return bonusPctFor(await readTopupBonusMap(admin), itemId);
+/** The bonus percent of one pack from the setting (0 = none set); "failed" when it cannot be read. Never throws. */
+export async function readTopupBonusPct(admin: SupabaseClient, itemId: string): Promise<number | "failed"> {
+  const map = await readTopupBonusMap(admin);
+  return map === "failed" ? "failed" : bonusPctFor(map, itemId);
 }
 
-/** The founder rule from the setting; "higher_only" on any failure. Never throws. */
-export async function readFounderBonusMode(admin: SupabaseClient): Promise<FounderBonusMode> {
-  return parseFounderBonusMode(await readSetting(admin, FOUNDER_BONUS_RULE_KEY));
+/** The founder rule from the setting ("higher_only" when none is set); "failed" when it cannot be read. Never throws. */
+export async function readFounderBonusMode(admin: SupabaseClient): Promise<FounderBonusMode | "failed"> {
+  const read = await readSetting(admin, FOUNDER_BONUS_RULE_KEY);
+  return read ? parseFounderBonusMode(read.value) : "failed";
 }

@@ -87,7 +87,8 @@ export const MAX_ANNUAL_TOPUP_DISCOUNT_PCT = 50;
 
 /** Without the percent: the browser shows the server's amount, whatever the setting says. */
 export const ANNUAL_TOPUP_DISCOUNT_LABEL_AR = "خصم مشتركي الباقة السنوية";
-export const ANNUAL_TOPUP_DISCOUNT_FAILED_AR = "تعذّر التحقق من خصم اشتراكك السنوي، حاول مرة أخرى بعد قليل";
+/** 503 of a top-up whose terms — his yearly discount, the pack's bonus, the founder rule — cannot be read. */
+export const TOPUP_TERMS_FAILED_AR = "تعذّر التحقق من سعر هذه الباقة ونقاطها، حاول مرة أخرى بعد قليل";
 
 /** «خصم مشتركي الباقة السنوية (١٥٪)» */
 export function annualTopupDiscountLabelAr(pct: number): string {
@@ -299,7 +300,7 @@ export async function readFounderModeFor(admin: SupabaseClient, userId: string, 
  * yearly holdings — the ONE read both checkout (checkoutCore 3e) and the
  * /checkout page make, so what he is shown is what he is charged. `founderHalalas`
  * is his founder discount on this pack (0 = none). "failed": what he holds
- * could not be read.
+ * or one of the settings could not be read.
  */
 export async function readTopupTerms(
   admin: SupabaseClient,
@@ -309,10 +310,12 @@ export async function readTopupTerms(
   if (annual === "failed") return "failed";
   const founderMode = input.founderHalalas > 0 ? await readFounderModeFor(admin, input.userId, input.now) : DEFAULT_FOUNDER_BONUS_MODE;
   if (founderMode === "failed") return "failed";
+  const bonusPct = await readTopupBonusPct(admin, input.packId);
+  if (bonusPct === "failed") return "failed";
   return decideTopupTerms({
     netHalalas: input.netHalalas,
     points: input.points,
-    bonusPct: await readTopupBonusPct(admin, input.packId),
+    bonusPct,
     founderHalalas: input.founderHalalas,
     founderMode,
     annual,

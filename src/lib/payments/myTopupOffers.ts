@@ -47,7 +47,7 @@ export async function readMyTopupOffers(admin: SupabaseClient, userId: string, n
       founderDiscountDue(admin, userId, "topup", now),
       readTopupBonusMap(admin),
     ]);
-    if (held === "failed" || founder === null) return "failed";
+    if (held === "failed" || founder === null || bonus === "failed") return "failed";
     const bps = founder ? await founderDiscountBps(admin) : 0;
     const founderMode = bps > 0 ? await readFounderModeFor(admin, userId, now) : DEFAULT_FOUNDER_BONUS_MODE;
     if (founderMode === "failed") return "failed";

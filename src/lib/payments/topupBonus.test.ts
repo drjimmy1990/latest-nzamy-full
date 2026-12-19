@@ -19,6 +19,7 @@ import {
   parseFounderBonusMode,
   parseTopupBonus,
   readFounderBonusMode,
+  readTopupBonusMap,
   readTopupBonusPct,
   TOPUP_BONUS_PACK_IDS,
   topupBonusIssue,
@@ -91,10 +92,17 @@ test("the grant credits the frozen points only within [pack, 2 × pack]; else th
   assert.equal(grantedTopupPoints(500, undefined), 500);
 });
 
-test("the readers fall back on a read error: 0 % and higher_only", async () => {
+test("the readers: a read error is «failed», never a guess; a missing or malformed row is 0 % and higher_only", async () => {
   const broken = fakeDb(() => ({ error: { code: "XX000", message: "x" } }));
-  assert.equal(await readTopupBonusPct(broken.client, "topup-500"), 0);
-  assert.equal(await readFounderBonusMode(broken.client), "higher_only");
+  assert.equal(await readTopupBonusMap(broken.client), "failed");
+  assert.equal(await readTopupBonusPct(broken.client, "topup-500"), "failed");
+  assert.equal(await readFounderBonusMode(broken.client), "failed");
+  for (const data of [null, { value: "x" }]) {
+    const none = fakeDb(() => ({ data }));
+    assert.deepEqual(await readTopupBonusMap(none.client), {});
+    assert.equal(await readTopupBonusPct(none.client, "topup-500"), 0);
+    assert.equal(await readFounderBonusMode(none.client), "higher_only");
+  }
   const set = fakeDb(() => ({ data: { value: { "topup-500": 12 } } }));
   assert.equal(await readTopupBonusPct(set.client, "topup-500"), 12);
   assert.equal(set.log[0].table, "platform_settings");

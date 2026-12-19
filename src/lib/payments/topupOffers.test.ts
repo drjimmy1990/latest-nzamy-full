@@ -80,6 +80,8 @@ test("the server's answer is checked: anything malformed is no answer", () => {
   assert.match(route, /readTopupBonusMap\(db\), readAnnualTopupDiscountMap\(db\)/);
   // the percents unreadable: the bonus is still told, and no percent (fix round, M3)
   assert.match(route, /annual: annual === "failed" \? \{\} : annual/);
+  // and the bonus unreadable: the percent is still told, and no bonus
+  assert.match(route, /bonus: bonus === "failed" \? \{\} : bonus/);
   assert.deepEqual(annualOfferLines("topup-250", { bonus: OFFERS.bonus, annual: {} }, "ar"), []);
   assert.deepEqual(individualTopupButtons({ disabled: false, provider: "moyasar", loading: false }, true, { bonus: OFFERS.bonus, annual: {} }, true).map((b) => b.discountAr), [null, null]);
   assert.match(read("../../hooks/useTopupOffers.ts"), /useState<TopupOffers \| null>\(null\)/);

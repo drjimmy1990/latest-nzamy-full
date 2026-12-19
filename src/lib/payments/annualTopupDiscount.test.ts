@@ -22,7 +22,7 @@ import { createCouponAttemptBudget } from "./couponAttempts.ts";
 import { parseCheckoutResponse } from "./checkoutView.ts";
 import { orderDiscountFromMetadata, orderDiscountLabelAr } from "./orderDiscount.ts";
 import {
-  ANNUAL_TOPUP_DISCOUNT_FAILED_AR,
+  TOPUP_TERMS_FAILED_AR,
   ANNUAL_TOPUP_DISCOUNT_KEY,
   ANNUAL_TOPUP_DISCOUNT_LABEL_AR,
   annualTopupDiscountIssue,
@@ -384,7 +384,7 @@ test("checkout: not a yearly subscriber — the listed price and the bonus; the 
 test("checkout: the subscription cannot be read → 503 before any order, never the full price to a subscriber", async () => {
   const d = db("individual", { subs: "error" });
   const m = moyasar();
-  assert.deepEqual(await buy(d, "topup-250", m), { status: 503, body: { error: ANNUAL_TOPUP_DISCOUNT_FAILED_AR } });
+  assert.deepEqual(await buy(d, "topup-250", m), { status: 503, body: { error: TOPUP_TERMS_FAILED_AR } });
   assert.equal(orderOf(d.log), undefined);
   assert.deepEqual(m.intents, []);
 });
@@ -398,11 +398,40 @@ test("checkout: the percents cannot be read → 503 before any order: a holder i
         return { error: { code: "57014" } };
       });
       const m = moyasar();
-      assert.deepEqual(await buy(d, pack, m), { status: 503, body: { error: ANNUAL_TOPUP_DISCOUNT_FAILED_AR } }, `${pack} ${broken}`);
+      assert.deepEqual(await buy(d, pack, m), { status: 503, body: { error: TOPUP_TERMS_FAILED_AR } }, `${pack} ${broken}`);
       assert.equal(orderOf(d.log), undefined);
       assert.deepEqual(m.intents, []);
     }
   }
+});
+
+test("checkout: the bonus cannot be read → 503 before any order: nobody pays for a pack and loses its bonus points", async () => {
+  for (const [who, opts, pack] of [["lawyer", { subs: [] }, "topup-1000"], ["lawyer", { subs: [sub("lawyer-bundle")] }, "topup-1000"], ["individual", { subs: [] }, "topup-250"]] as const) {
+    for (const broken of ["answers an error", "throws"]) {
+      const d = db(who, { settings: LIVE, ...(opts as object) }, (q) => {
+        if (q.table !== "platform_settings" || settingKey(q) !== "topup_bonus_pct") return undefined;
+        if (broken === "throws") throw new Error("socket");
+        return { error: { code: "57014" } };
+      });
+      const m = moyasar();
+      assert.deepEqual(await buy(d, pack, m), { status: 503, body: { error: TOPUP_TERMS_FAILED_AR } }, `${pack} ${broken}`);
+      assert.equal(orderOf(d.log), undefined);
+      assert.deepEqual(m.intents, []);
+    }
+  }
+});
+
+test("checkout: a founder whose discount meets the bonus, the rule between them unreadable → 503 before any order", async () => {
+  const d = db("lawyer", { settings: LIVE, seats: [SEAT] }, (q) =>
+    q.table === "platform_settings" && settingKey(q) === "founder_bonus_rule" ? { error: { code: "57014" } } : undefined);
+  const m = moyasar();
+  assert.deepEqual(await buy(d, "topup-500", m), { status: 503, body: { error: TOPUP_TERMS_FAILED_AR } });
+  assert.equal(orderOf(d.log), undefined);
+  assert.deepEqual(m.intents, []);
+});
+
+test("the refusal names the pack, not a yearly subscription most buyers do not have", () => {
+  assert.equal(TOPUP_TERMS_FAILED_AR, "تعذّر التحقق من سعر هذه الباقة ونقاطها، حاول مرة أخرى بعد قليل");
 });
 
 test("checkout: no coupon on a top-up, subscriber or not — refused, nothing written", async () => {

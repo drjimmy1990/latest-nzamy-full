@@ -75,8 +75,8 @@
  *       2026, decision 12; annualTopupDiscount.ts): the pack's bonus
  *       (topup_bonus_pct) and, for a yearly subscriber of a plan the setting
  *       annual_topup_discount_pct lists, a percent off the net. Never beside
- *       the founder discount (the lower price wins). A failed subscription
- *       read → 503. metadata.topup / .annual_discount; quote.annualDiscount.
+ *       the founder discount (the lower price wins). A failed read of his
+ *       plans or of one of the settings → 503. metadata.topup / .annual_discount; quote.annualDiscount.
  *   3d. The credit off the net before VAT (VAT recomputed); less than 1 SAR
  *       left → 409 UPGRADE_CREDIT_TOO_BIG_AR (a firm's bundle on its own
  *       plain plan: no credit, full price, it waits). metadata.proration;
@@ -218,7 +218,7 @@ import {
   founderDiscountDue,
 } from "./founderDiscount.ts";
 import type { TopupGrantMeta } from "./topupBonus.ts";
-import { ANNUAL_TOPUP_DISCOUNT_FAILED_AR, annualTopupDiscountMetadata, readTopupTerms } from "./annualTopupDiscount.ts";
+import { TOPUP_TERMS_FAILED_AR, annualTopupDiscountMetadata, readTopupTerms } from "./annualTopupDiscount.ts";
 import type { TierRankTable } from "../entitlementGrantRules.ts";
 import { COUPON_ATTEMPTS, RATE_LIMITED_AR, type CouponAttemptBudget } from "./couponAttempts.ts";
 import { isFounderPlan, type BookEntry } from "../pricing/priceBook.ts";
@@ -959,7 +959,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
       founderHalalas: founderQuote?.founderDiscount ?? 0,
       now,
     });
-    if (terms === "failed") return fail(503, ANNUAL_TOPUP_DISCOUNT_FAILED_AR);
+    if (terms === "failed") return fail(503, TOPUP_TERMS_FAILED_AR);
     topupMeta = terms.grant;
     if (founderQuote && terms.founderHalalas === 0) {
       ({ netHalalas: net, vatHalalas: vat, totalHalalas: total } = q);
