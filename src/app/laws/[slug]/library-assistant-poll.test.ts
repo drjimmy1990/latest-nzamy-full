@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { EXTRACTION_REFUSAL_AR, LIBRARY_POLL_LIMIT_MS, askLibrary } from "./_library-assistant.ts";
 import { EXTRACTION_REFUSAL_TEXT } from "../../../lib/ai/extractionGuard.ts";
 import { FAST_DEADLINE_SECONDS } from "../../../lib/ai/tools.ts";
-import { JOB_POLL_MS } from "../../../lib/ai/aiRunClient.ts";
+import { JOB_POLL_MS, KEY_POLL_MS, LOST_POST_WATCH_MS } from "../../../lib/ai/aiRunClient.ts";
+import { runServer } from "../../../lib/ai/lostReply.test-helper.ts";
 import { RUN_ERROR_AR, RUN_NOT_FOUND_AR, RUN_SESSION_LOST_AR, RUN_STILL_RUNNING_AR } from "../../../lib/ai/runErrors.ts";
 import { FOUNDER_CREDIT_REFUNDED_FAILURE } from "../../../lib/membership/founderPlan.ts";
 
@@ -109,11 +110,12 @@ test("signed out or gone ends the wait; past the limit the page says it may stil
   assert.ok(LIBRARY_POLL_LIMIT_MS > FAST_DEADLINE_SECONDS * 1000 + 30_000, "followed well past the run's own end (its deadline), so only a run cut off by a restart is left to the page");
 });
 
-test("a 202 without a run id is an error, never a poll; a server answering in the request (200) reads as before", async () => {
+// CHAT-13 (19 Dec 2026), changed on purpose: a 202 that arrived cut is a lost reply, so the run is looked for by its key.
+test("a 202 without a run id is looked for by its key, never polled as a run; a server answering in the request (200) reads as before", async () => {
   const bad = server({ status: 202, body: { status: "running" } }, [done]);
   const a = await askLibrary({ message: "س" }, "/laws/a", bad.fetchImpl, undefined, clock().wait);
   assert.equal(a.refused, true);
-  assert.equal(bad.gets.length, 0);
+  assert.ok(bad.gets.every((u) => u.includes("/api/v1/ai/runs/progress?key=")), "no run id, no run read");
 
   const sync = server({ status: 200, body: { output: { reply: "فوري [S1]" }, citations: [{ sid: "S1" }], conversationId: CONV } }, []);
   const b = await askLibrary({ message: "س" }, "/laws/a", sync.fetchImpl, undefined, clock().wait);
@@ -132,4 +134,71 @@ test("l27 P1: the court principles the search found and the answer did not cite 
   assert.deepEqual(a.consulted, consulted);
   const direct = server({ status: 200, body: { output: { reply: "الجواب", consulted_sources: consulted }, citations: [] } }, []);
   assert.deepEqual((await askLibrary({ message: "س" }, "/laws/labor-law", direct.fetchImpl)).consulted, consulted);
+});
+
+// ── CHAT-13 (owner v10, 19 Dec 2026): a lost connection never charges twice ──
+
+const lostServer = () => runServer({ output: (run) => ({ reply: `جواب: ${String(run.input.message)}` }), price: () => 5 });
+
+test("CHAT-13: the reply to the question was lost — the run is found by its key and read, with the conversation of a first question", async () => {
+  for (const how of ["reply", "half"] as const) {
+    const s = lostServer();
+    s.lose(how);
+    const c = clock();
+    const keys: string[] = [];
+    const a = await askLibrary({ message: `س ${how}` }, "/laws/a", s.fetchImpl, (k) => keys.push(k), c.wait);
+    assert.deepEqual(a, { text: `جواب: س ${how}`, citations: [], conversationId: s.runs[0].conversationId }, how);
+    assert.equal(s.posts.length, 1, "asked once");
+    assert.equal(keys.length, 1, "and the page keeps following the same key");
+    assert.deepEqual(c.slept, [KEY_POLL_MS, JOB_POLL_MS]);
+  }
+});
+
+test("CHAT-13: a gateway's error page (502, no answer of ours) is a lost reply too; a refusal of ours is not", async () => {
+  const s = lostServer();
+  let cut = true;
+  const gateway = (async (url: string, init?: RequestInit) => {
+    const res = await s.fetchImpl(url, init);
+    if (init?.method !== "POST" || !cut) return res;
+    cut = false;
+    return new Response("<html>502 Bad Gateway</html>", { status: 502 });
+  }) as unknown as typeof fetch;
+  assert.equal((await askLibrary({ message: "س بوابة" }, "/laws/a", gateway, undefined, clock().wait)).text, "جواب: س بوابة");
+  const refused = server({ status: 502, body: { error: "تعذّر إكمال الطلب، وأُعيدت نقاطك", code: "tool_failed" } }, []);
+  await askLibrary({ message: "س" }, "/laws/a", refused.fetchImpl, undefined, clock().wait);
+  assert.equal(refused.gets.length, 0);
+});
+
+test("CHAT-13: offline past the minute — «حاول مرة أخرى», and the same question again is the same run, paid once", async () => {
+  const s = lostServer();
+  s.lose("reply");
+  const c = clock();
+  const down = (async (url: string, init?: RequestInit) => {
+    if (!init?.method) throw new TypeError("Failed to fetch");
+    return s.fetchImpl(url, init);
+  }) as unknown as typeof fetch;
+  const a = await askLibrary({ message: "س ثابت" }, "/laws/a", down, undefined, c.wait);
+  assert.equal(a.refused, true);
+  assert.match(a.text, /تعذّر الاتصال بالخادم/);
+  const waited = c.slept.reduce((n, ms) => n + ms, 0);
+  assert.ok(waited >= LOST_POST_WATCH_MS && waited <= LOST_POST_WATCH_MS + KEY_POLL_MS, `${waited} ms`);
+
+  const b = await askLibrary({ message: "س ثابت" }, "/laws/a", s.fetchImpl, undefined, clock().wait);
+  assert.equal(b.text, "جواب: س ثابت");
+  assert.equal(s.posts[0].idempotencyKey, s.posts[1].idempotencyKey);
+  assert.equal(s.paid(), 5);
+  // answered: the same words later are a new question; another law's page is another question too
+  await askLibrary({ message: "س ثابت" }, "/laws/a", s.fetchImpl, undefined, clock().wait);
+  assert.equal(s.paid(), 10);
+});
+
+test("CHAT-13: signed out meanwhile ends the minute at once", async () => {
+  const c = clock();
+  const out = (async (_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") throw new TypeError("Failed to fetch");
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+  }) as unknown as typeof fetch;
+  const a = await askLibrary({ message: "س خروج" }, "/laws/a", out, undefined, c.wait);
+  assert.equal(a.refused, true);
+  assert.equal(c.slept.length, 1);
 });

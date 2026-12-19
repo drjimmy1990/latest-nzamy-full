@@ -18,11 +18,16 @@
  * (GET /api/v1/ai/runs/<id>) until it ends — so no request waits for the
  * model, and nginx's 60 s never cuts one. A server that answers in the
  * request (200) is read as before.
+ *
+ * Owner CHAT-13 (v10, 19 Dec 2026), a lost connection never charges twice: when
+ * the reply to the question is lost, its key is asked about for one minute
+ * (findLostRun, the shared client's rule) before «حاول مرة أخرى»; and the same
+ * question sent again then carries the same key, so it is the same run.
  */
 import type { LibraryScope } from "@/lib/ai/tools";
 import { libraryAiRefusal, type LibraryAiAction } from "./_ai-reply.ts";
 import { LAWS_STATIC_SEGMENTS } from "../../../components/library/libraryGuardPaths.ts";
-import { JOB_POLL_MS } from "../../../lib/ai/aiRunClient.ts";
+import { JOB_POLL_MS, KEY_POLL_MS, LOST_POST_WATCH_MS, keepLostKey, takeLostKey } from "../../../lib/ai/aiRunClient.ts";
 import { RUN_NOT_FOUND_AR, RUN_SESSION_LOST_AR, RUN_STILL_RUNNING_AR, runFailureMessage } from "../../../lib/ai/runErrors.ts";
 import { LIBRARY_RESEARCH_ORIGIN } from "../../../lib/ai/libraryHistory.ts";
 import { cleanFollowups } from "../../../lib/ai/followups.ts";
@@ -139,8 +144,24 @@ export async function askLibrary(
   const conversationId =
     typeof input.conversationId === "string" && CONVERSATION_ID.test(input.conversationId) ? input.conversationId : null;
   const origin = researchOriginFromPath(currentPath);
+  let request = "";
+  let key = "";
   const send = (cid: string | null) => {
-    const key = newKey();
+    const question = {
+      tool: "library-assistant",
+      input: {
+        message: input.message,
+        article_id: input.articleId ?? null,
+        // Owner v9 (OWN15-07 ب): one merged regulation item under that article («اشرح لي» on its block).
+        ...(input.articleId && input.regulationId ? { regulation_id: input.regulationId } : {}),
+        law_slug: lawSlugFromPath(currentPath),
+        ...(input.scope ? { scope: input.scope } : {}),
+        ...(origin ? { origin } : {}),
+      },
+      ...(cid ? { conversationId: cid } : {}),
+    };
+    request = JSON.stringify(question);
+    key = takeLostKey(request) ?? newKey();
     try {
       onKey?.(key);
     } catch {
@@ -149,23 +170,17 @@ export async function askLibrary(
     return fetchImpl("/api/v1/ai/runs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        tool: "library-assistant",
-        input: {
-          message: input.message,
-          article_id: input.articleId ?? null,
-          // Owner v9 (OWN15-07 ب): one merged regulation item under that article («اشرح لي» on its block).
-          ...(input.articleId && input.regulationId ? { regulation_id: input.regulationId } : {}),
-          law_slug: lawSlugFromPath(currentPath),
-          ...(input.scope ? { scope: input.scope } : {}),
-          ...(origin ? { origin } : {}),
-        },
-        ...(cid ? { conversationId: cid } : {}),
-        idempotencyKey: key,
-        // l24: answered 202 at once; the run is read below until it ends.
-        poll: true,
-      }),
+      // l24: answered 202 at once (poll); the run is read below until it ends.
+      body: JSON.stringify({ ...question, idempotencyKey: key, poll: true }),
     });
+  };
+  const follow = (runId: string, started: Record<string, unknown>) =>
+    followRun(runId, started, fetchImpl, wait, () => keepLostKey(request, key));
+  const lost = async (): Promise<LibraryAnswer> => {
+    const runId = await findLostRun(key, fetchImpl, wait);
+    if (runId) return follow(runId, {});
+    keepLostKey(request, key);
+    return { text: FALLBACK, citations: [], refused: true };
   };
   let res: Response;
   let json: Record<string, unknown>;
@@ -179,13 +194,15 @@ export async function askLibrary(
       json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     }
   } catch {
-    return { text: FALLBACK, citations: [], refused: true };
+    return lost();
   }
-  // l24: charged and accepted; the answer is read off the run.
-  if (res.status === 202) {
-    const runId = typeof json.runId === "string" && CONVERSATION_ID.test(json.runId) ? json.runId : null;
-    return runId ? followRun(runId, json, fetchImpl, wait) : { text: FALLBACK, citations: [], refused: true };
-  }
+  const runId = typeof json.runId === "string" && CONVERSATION_ID.test(json.runId) ? json.runId : null;
+  // l24: charged and accepted; the answer is read off the run. The same for a question
+  // the server already has (a remembered key): its run, not a refusal.
+  if (runId && (res.status === 202 || (res.status === 409 && json.code === "duplicate"))) return follow(runId, json);
+  // Not this server's words: its reply was cut, or a gateway answered for it.
+  const ours = typeof json.error === "string" || typeof json.code === "string" || "output" in json;
+  if (res.status === 202 || (!ours && (res.ok || res.status >= 500))) return lost();
   const output = (json.output ?? null) as Record<string, unknown> | null;
 
   if (res.ok && typeof output?.reply === "string" && output.reply.trim()) {
@@ -241,6 +258,30 @@ export interface PollClock {
   now?: () => number;
 }
 
+const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * CHAT-13: the run of a question whose reply was lost, by its key, asked for
+ * LOST_POST_WATCH_MS; null when none was seen, or at once when signed out.
+ */
+async function findLostRun(key: string, fetchImpl: typeof fetch, wait: PollClock): Promise<string | null> {
+  const sleep = wait.sleep ?? realSleep;
+  const now = wait.now ?? (() => Date.now());
+  const since = now();
+  while (now() - since < LOST_POST_WATCH_MS) {
+    await sleep(KEY_POLL_MS);
+    try {
+      const res = await fetchImpl(`/api/v1/ai/runs/progress?key=${encodeURIComponent(key)}`, { cache: "no-store" });
+      if (res.status === 401 || res.status === 403) return null;
+      const body = res.ok ? ((await res.json().catch(() => null)) as { runId?: unknown } | null) : null;
+      if (typeof body?.runId === "string" && CONVERSATION_ID.test(body.runId)) return body.runId;
+    } catch {
+      // Still offline: asked again until the minute ends.
+    }
+  }
+  return null;
+}
+
 /**
  * l24: a polled question's run, read every JOB_POLL_MS until it ends: its
  * reply and citations, or the failure the server recorded (every failure
@@ -248,17 +289,18 @@ export interface PollClock {
  * was). A failed read (the network, a 5xx) is read again; signed out or gone
  * ends the wait; past LIBRARY_POLL_LIMIT_MS the page says the question may
  * still be running and where to follow it. Never a second POST: the question
- * is asked once.
+ * is asked once. `onSignedOut`: his answer may be ready behind the sign-in, so
+ * the same question again must be this run.
  */
 async function followRun(
   runId: string,
   started: Record<string, unknown>,
   fetchImpl: typeof fetch,
   wait: PollClock,
+  onSignedOut: () => void,
 ): Promise<LibraryAnswer> {
-  const sleep = wait.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep = wait.sleep ?? realSleep;
   const now = wait.now ?? (() => Date.now());
-  const cid = conversationOf(started);
   const creditUsed = started.creditUsed === true;
   const since = now();
   while (now() - since < LIBRARY_POLL_LIMIT_MS) {
@@ -271,11 +313,16 @@ async function followRun(
     } catch {
       continue;
     }
-    if (res.status === 401) return { text: RUN_SESSION_LOST_AR, citations: [], refused: true };
+    if (res.status === 401) {
+      onSignedOut();
+      return { text: RUN_SESSION_LOST_AR, citations: [], refused: true };
+    }
     if (res.status === 404) return { text: RUN_NOT_FOUND_AR, citations: [], refused: true };
     const run = res.ok && body.run && typeof body.run === "object" ? (body.run as Record<string, unknown>) : null;
     if (!run || run.status === "running") continue;
     if (run.status === "succeeded") {
+      // The run's own conversation when the reply that named it was lost.
+      const cid = conversationOf(started) ?? conversationOf({ conversationId: run.conversation_id });
       const output = (run.output ?? null) as Record<string, unknown> | null;
       if (typeof output?.reply === "string" && output.reply.trim()) {
         return { text: output.reply, citations: Array.isArray(run.citations) ? run.citations : [], ...consultedOf(output), ...followupsOf(output), ...(cid ? { conversationId: cid } : {}) };
