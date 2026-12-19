@@ -57,3 +57,17 @@ test("its button is the neighbours': one request wizard for every card, guest or
   assert.equal(page.split("onClick={() => setWizardService(").length - 1, 1);
   assert.doesNotMatch(card, /href|route/);
 });
+
+test("a search that finds no service says so, and offers the way back", () => {
+  assert.match(page, /\{filteredServices\.length === 0 && \(/);
+  assert.match(page, /لا توجد خدمة بهذا الاسم/);
+  assert.match(page, /onClick=\{\(\) => setSearch\(""\)\}/);
+});
+
+test("the small-business tab of /pricing does not advertise the hidden plan", () => {
+  const src = readFileSync(new URL("../../constants/pricing/pricing.common.ts", import.meta.url), "utf8");
+  const micro = /\n\s+micro:\s+\{ icon[^\n]+/.exec(src)?.[0] ?? "";
+  assert.ok(micro, "the note is there");
+  assert.doesNotMatch(micro, /ضامنك|٢٠٨/);
+  assert.doesNotMatch(micro, /208|legal shield/);
+});

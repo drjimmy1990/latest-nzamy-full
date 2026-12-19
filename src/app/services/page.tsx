@@ -413,6 +413,17 @@ export default function ServicesMarketplacePage() {
                       </div>
                     );
                   })}
+                  {filteredServices.length === 0 && (
+                    <div className={`rounded-3xl border p-8 text-center ${card}`}>
+                      <p className={`text-sm font-bold ${heading}`}>
+                        {isRTL ? "لا توجد خدمة بهذا الاسم. جرّب كلمة أخرى أو اعرض كل الخدمات." : "No service has this name. Try another word or show all services."}
+                      </p>
+                      <button type="button" onClick={() => setSearch("")}
+                        className={`mt-4 min-h-[44px] px-5 text-sm font-bold underline ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>
+                        {isRTL ? "عرض كل الخدمات" : "Show all services"}
+                      </button>
+                    </div>
+                  )}
                   {filteredServices.length > 0 && (
                     <VatNoticeText lang={isRTL ? "ar" : "en"} className={`block text-center text-xs leading-relaxed ${muted}`} />
                   )}
