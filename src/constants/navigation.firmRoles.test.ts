@@ -138,11 +138,6 @@ test("N06-32: the four lawyer-and-firm tools are firm rows, the court ones for l
 // Owner v9 (16 Dec 2026), rule ح١٠: «تعرض القائمة ما يحق للدور فتحه فعلاً بالخادم، ولا تمنح
 // القائمة صلاحية جديدة».
 const NOT_LISTED: Record<string, string> = {
-  // the page opens, but the server gives this role nothing on it
-  "office_admin /dashboard/firm/finance": "can_read_firm_finance: owner, managing partner, partner, finance manager",
-  "office_admin /dashboard/firm/finance/reports": "the same",
-  "office_admin /dashboard/firm/fees": "firm_fee_statement_reader: owner, managing partner, finance manager",
-  "office_admin /dashboard/firm/reviews": "the page lists the reader's own reviews; his role receives none",
   // pages not built yet that carry no «قريباً» badge
   "partner /dashboard/firm/governance?tab=matrix": "not built outside the demo",
   "senior_lawyer /dashboard/firm/governance?tab=matrix": "not built outside the demo",

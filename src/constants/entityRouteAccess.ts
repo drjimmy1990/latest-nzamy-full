@@ -110,7 +110,11 @@ export const FIRM_CASE_PAGE_ROLES = [...FIRM_CASE_VIEW_ROLES, "trainee"] as cons
 const FIRM_TEAM_ADMIN_ROLES = ["managing_partner", "office_admin", "hr_manager"] as const;
 /** Owner v9 (16 Dec 2026), rule ح٨: who opens the office log; what a line says is by role (src/lib/activity/firmActivityDetail.ts). Also the API's list. */
 export const FIRM_ACTIVITY_PAGE_ROLES = ["managing_partner", "partner", "senior_lawyer", "legal_secretary", "office_admin", "hr_manager", "compliance_manager"] as const;
-const FIRM_BILLING_ROLES = ["managing_partner", "partner", "finance_manager", "office_admin"] as const;
+// Owner v10 (19 Dec 2026), R30 Q15: the office's administrative manager «لا يرى
+// المالية ولا الأتعاب ولا التقييمات» — the finance, fees, wallet and reviews
+// pages are not his, by the menu or by their address. The database never gave
+// him the office's money (can_read_firm_finance).
+const FIRM_BILLING_ROLES = ["managing_partner", "partner", "finance_manager"] as const;
 
 export const FIRM_ROUTE_RULES: readonly Rule<AffiliationRole>[] = [
   { path: "/dashboard/firm", match: "exact", label: "لوحة المكتب", allowedRoles: ALL_FIRM_ROLES },
@@ -156,7 +160,7 @@ export const FIRM_ROUTE_RULES: readonly Rule<AffiliationRole>[] = [
   { path: "/dashboard/firm/shared-rooms", match: "prefix", label: "الغرف المشتركة", allowedRoles: [...FIRM_LEGAL_ROLES, "legal_secretary"] },
   { path: "/dashboard/firm/marketplace", match: "prefix", label: "سوق المكتب", allowedRoles: ["managing_partner", "partner", "senior_lawyer"] },
   { path: "/dashboard/firm/referrals", match: "prefix", label: "الإحالات", allowedRoles: ["managing_partner", "partner", "office_admin"] },
-  { path: "/dashboard/firm/reviews", match: "prefix", label: "التقييمات", allowedRoles: ["managing_partner", "partner", "office_admin"] },
+  { path: "/dashboard/firm/reviews", match: "prefix", label: "التقييمات", allowedRoles: ["managing_partner", "partner"] },
 ];
 
 function normalizePath(pathname: string): string {
