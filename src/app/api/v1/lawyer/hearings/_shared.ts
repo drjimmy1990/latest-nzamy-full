@@ -74,6 +74,8 @@ export function toDto(
     // N13 (batch l12): court / case number / client / circuit of the linked
     // case for the hearings table export; null when unlinked or unreadable.
     caseInfo: row.case_request_id ? caseInfos[row.case_request_id] ?? null : null,
+    // R30 Q17: the space it is in, so the edit form offers that space's colleagues.
+    inFirm: !!row.firm_id,
     isOwn: viewerId === undefined || row.owner_user_id === undefined || row.owner_user_id === viewerId,
     ownerName: viewerId !== undefined && row.owner_user_id && row.owner_user_id !== viewerId
       ? names[row.owner_user_id] ?? null
@@ -130,6 +132,9 @@ export async function resolveOwnCase(
 }
 
 // ─── N01-18: the hearing's assignee («المحامي المُكلَّف بالجلسة») ─────────────
+
+/** An office hearing is not tied to a case outside the office (R30 Q17): the colleagues who read it do not see that case. */
+export const HEARING_PRIVATE_CASE_AR = "هذا الموعد من مواعيد المكتب، فلا يُربط بقضية من خارج قضايا المكتب.";
 
 export const HEARING_ASSIGNEE_INVALID_AR = "المحامي المُكلَّف بالجلسة غير صالح — يُختار من محامي المكتب النشطين.";
 

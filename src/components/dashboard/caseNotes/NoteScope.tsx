@@ -6,7 +6,8 @@
  * it with «فريق القضية» or «كل المكتب». Three pieces, shared so both pages
  * say exactly the same thing:
  *
- *   NoteScopePicker  the three-way choice + «من يرى هذه الملاحظة»
+ *   NoteScopePicker  the three-way choice + «من يرى هذه الملاحظة» (a case with
+ *                    no firm offers «خاصة بي» alone — isPrivateParent)
  *   NoteScopeBadge   the scope on each saved note, with the same answer as a tooltip
  *   CaseTeamPanel    who is on the case team, and add/remove for whoever may manage it
  *
@@ -19,7 +20,7 @@ import { useState } from "react";
 import { Lock, UsersThree, Buildings, Plus, X, Spinner, ArrowClockwise } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
-import { firmScopeUnavailableReason } from "./noteScopeRules";
+import { firmScopeUnavailableReason, isPrivateParent } from "./noteScopeRules";
 import type { CaseNoteVisibility } from "@/lib/services/caseNotesService";
 import type { CaseTeamDto, CaseTeamPerson } from "@/lib/services/caseTeamService";
 
@@ -81,6 +82,7 @@ export function NoteScopePicker({
     membershipState: user.membershipState,
     hasFirmMembership: !!user.firmMembership,
   });
+  const privateCase = isPrivateParent(user.userType, team ? team.firmId : undefined);
   const options: { scope: CaseNoteVisibility; icon: React.ElementType; reason: string | null }[] = [
     { scope: "private", icon: Lock, reason: null },
     { scope: "case_team", icon: UsersThree, reason: teamReason },
@@ -88,7 +90,7 @@ export function NoteScopePicker({
   ];
   return (
     <div className="flex items-center gap-1 text-[10px]" role="radiogroup" aria-label="من يرى هذه الملاحظة">
-      {options.map(({ scope, icon: Icon, reason }) => {
+      {options.filter(({ scope }) => scope === "private" || !privateCase).map(({ scope, icon: Icon, reason }) => {
         const blocked = disabled || reason !== null;
         const active = value === scope;
         return (

@@ -97,7 +97,7 @@ function handler(src: string, method: string): string {
 test("L20-06: the case tools wrap the office gate with the market-case exemption, on the path's case id, before any write", () => {
   for (const [rel, methods] of EXEMPT) {
     const src = code(rel);
-    assert.match(src, /import \{ officePlanRefusal, officeRefusalUnlessMarketCase \} from "@\/lib\/auth\/assertOfficePlan";/, rel);
+    assert.match(src, /import \{ officePlanRefusal, officeRefusalUnlessMarketCase(, officeScopeRefusal)? \} from "@\/lib\/auth\/assertOfficePlan";/, rel);
     for (const m of methods) {
       const h = handler(src, m);
       assert.match(
@@ -160,7 +160,7 @@ test("rule ح٤: converting a market consultation is free — its own lawyer, no
   assert.match(h, /if \(officeLocked && officeLocked\.status !== 403\) return officeLocked;/);
   assert.match(
     h,
-    /const stillLocked = row\.lawyer_user_id === user\.id && !row\.firm_id\s*\? await officeRefusalUnlessMarketCase\(officeLocked, supabase, user\.id, \[row\.request_id\]\)\s*: officeLocked;\s*if \(stillLocked\) return stillLocked;/,
+    /const stillLocked = row\.lawyer_user_id === user\.id && !row\.firm_id\s*\? await officeRefusalUnlessMarketCase\(closed, supabase, user\.id, \[row\.request_id\]\)\s*: closed;\s*if \(stillLocked\) return stillLocked;/,
   );
   assert.ok(h.indexOf("if (stillLocked)") < h.search(/\.update\(|\.insert\(/), "decided before any write");
   assert.match(h, /if \(!row\.converted_case_request_id && !officeLocked\)/, "the free side gets no client card from it");

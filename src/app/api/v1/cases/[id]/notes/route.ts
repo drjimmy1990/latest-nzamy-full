@@ -11,6 +11,7 @@ import {
 } from "./_shared";
 import { resolveCaseTeamFirmId, resolveFirmVisibilityFirmId } from "./_resolveFirmVisibility";
 import { liveRowsOnly } from "@/lib/services/archivedRows";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/cases/[id]/notes — owner item 65 remainder ("the case file cannot
@@ -91,6 +92,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
     const { id } = await context.params;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     if (!id || typeof id !== "string") {
       return NextResponse.json({ error: "معرّف القضية غير صالح." }, { status: 400 });

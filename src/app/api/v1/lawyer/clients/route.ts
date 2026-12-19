@@ -13,6 +13,8 @@ import { assertLinkableAccount, propagateLink } from "./_link";
 import { canSeeClientFees, withCardFees, withFeesVisibleTo } from "@/lib/services/clientFeeVisibility";
 import { readCallerFirmRoles, readCardFees } from "./_feeVisibility";
 import { limitRefusal, limitRefusalBody } from "@/lib/api/dbErrorCore";
+import { firmForRecord } from "@/lib/auth/firmRecordScope";
+import { officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 
 /**
  * /api/v1/lawyer/clients — Phase 2 (خطة_البناء_الكاملة_٢٠٢٦-٠٩-٠٢.md §6).
@@ -383,12 +385,13 @@ export async function POST(request: NextRequest) {
     const {
       name, clientType, phone, email, city, nationalId,
       powerOfAttorneyNo, commercialRegisterNo, taxNumber, unifiedNumber700,
-      flags, rating, feeTotalSar, feePaidSar, firstEngagementOn, clientUserId,
+      flags, rating, feeTotalSar, feePaidSar, firstEngagementOn, clientUserId, entityScope,
     } = body as {
       name?: string; clientType?: string; phone?: string; email?: string; city?: string;
       nationalId?: string; powerOfAttorneyNo?: string; commercialRegisterNo?: string;
       taxNumber?: string; unifiedNumber700?: string; flags?: string[]; rating?: number;
       feeTotalSar?: number; feePaidSar?: number; firstEngagementOn?: string; clientUserId?: string;
+      entityScope?: unknown;
     };
 
     if (!name || !name.trim()) {
@@ -423,22 +426,16 @@ export async function POST(request: NextRequest) {
 
     const validFlags = Array.isArray(flags) ? flags.filter(isClientFlag) : [];
 
-    const { data: membership, error: membershipError } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) {
-      console.error("[lawyer/clients POST] membership lookup failed:", membershipError.message, membershipError.code);
-    }
+    // Owner v10 (19 Dec 2026), R30 Q17: the card is filed in the space the
+    // screen names; a private case's client is never the office's card.
+    const scope = await firmForRecord(supabase, user.id, { requestedScope: entityScope, userType: auth.userType });
+    if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
 
     const { data, error } = await supabase
       .from("lawyer_clients")
       .insert({
         owner_user_id: user.id,
-        firm_id: membership?.firm_id ?? null,
+        firm_id: scope.firmId,
         client_user_id: clientUserId || null,
         client_type: clientType,
         name: name.trim(),
@@ -462,7 +459,8 @@ export async function POST(request: NextRequest) {
     if (error || !data) {
       console.error("[lawyer/clients POST] insert error:", error?.message, error?.details, error?.code);
       const limit = limitRefusal(error);
-      if (limit) return NextResponse.json(limitRefusalBody(limit), { status: limit.status });
+      if (limit) return (await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "clients", scope.firmId))
+        ?? NextResponse.json(limitRefusalBody(limit), { status: limit.status });
       const { status, message } = dbErrorResponse(error);
       return NextResponse.json({ error: message }, { status });
     }
@@ -475,7 +473,7 @@ export async function POST(request: NextRequest) {
       fee_total_sar: feeTotalSar ?? null,
       fee_paid_sar: feePaidSar ?? null,
     }]]))[0];
-    const linked = clientUserId ? await propagateLink(supabase, createdCard.id, clientUserId) : null;
+    const linked = clientUserId ? await propagateLink(supabase, createdCard, clientUserId, auth.userType) : null;
     return NextResponse.json({ data: cardToDto(createdCard, zeroStats()), linked }, { status: 201 });
   } catch (err) {
     console.error("[lawyer/clients POST] Unexpected error:", err);

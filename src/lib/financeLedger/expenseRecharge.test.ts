@@ -3,13 +3,16 @@
  * المدفوع باسم العميل، بمراجعة محاسب لكل مستند غير مصنّف». The tax is never
  * guessed: an expense nobody classified blocks the statement, and 15% is
  * counted on the fees and the supplier expenses only.
+ *
+ * Owner v10 (19 Dec 2026), R30 Q18: one category has a default. A court fee is
+ * «مدفوع باسم الموكّل» unless somebody says otherwise.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  buildFeeStatement, parseExpenseCreate, parseExpensePatch, statementIssueBlock, toExpenseDto, withoutExpenses,
-  EXPENSES_NOT_CLASSIFIED_AR, EXPENSES_SPLIT_NOT_ACTIVE_AR, type ExpenseRow,
+  buildFeeStatement, defaultRechargeKind, parseExpenseCreate, parseExpensePatch, statementIssueBlock, toExpenseDto, withoutExpenses,
+  COURT_RECEIPT_NOTE_AR, EXPENSE_CATEGORIES, EXPENSES_NOT_CLASSIFIED_AR, EXPENSES_SPLIT_NOT_ACTIVE_AR, type ExpenseRow,
 } from "./financeLedgerRules.ts";
 import { statementConvertPreview } from "../finance/statementVatPreview.ts";
 import { readInvoiceVat } from "../finance/invoiceVat.ts";
@@ -38,7 +41,7 @@ test("the classification is read from the row; an unknown or missing value is «
 });
 
 test("recording: the writer may state the kind, and may leave it to the accountant", () => {
-  const body = { lawyerClientId: "00000000-0000-4000-8000-000000000001", category: "court_fees", description: "رسوم", amountHalalas: 100 };
+  const body = { lawyerClientId: "00000000-0000-4000-8000-000000000001", category: "travel", description: "سفر", amountHalalas: 100 };
   const left = parseExpenseCreate(body, "2026-12-17");
   assert.ok(left.ok && left.value.rechargeKind === null);
   const said = parseExpenseCreate({ ...body, rechargeKind: "supplier_recharge" }, "2026-12-17");
@@ -47,6 +50,30 @@ test("recording: the writer may state the kind, and may leave it to the accounta
   const patch = parseExpensePatch({ rechargeKind: "paid_on_behalf" }, "2026-12-17");
   assert.ok(patch.ok && patch.value.kind === "edit" && patch.value.row.recharge_kind === "paid_on_behalf");
   assert.equal(parseExpensePatch({ rechargeKind: null }, "2026-12-17").ok, false, "a classification is changed, not removed");
+});
+
+test("R30 Q18: a court fee nobody classified is recorded as paid in the client's name; every other category still waits", () => {
+  const body = (category: string, extra: object = {}) => ({ lawyerClientId: "00000000-0000-4000-8000-000000000001", category, description: "رسوم", amountHalalas: 100, ...extra });
+  const kind = (raw: object) => { const p = parseExpenseCreate(raw, "2026-12-19"); assert.ok(p.ok); return p.value.rechargeKind; };
+  assert.equal(kind(body("court_fees")), "paid_on_behalf");
+  for (const c of EXPENSE_CATEGORIES.filter((c) => c !== "court_fees")) {
+    assert.equal(kind(body(c)), null, c);
+    assert.equal(defaultRechargeKind(c), null, c);
+  }
+  // Somebody chose: the receipt is in the office's name, or it is left to the accountant.
+  assert.equal(kind(body("court_fees", { rechargeKind: "supplier_recharge" })), "supplier_recharge");
+  assert.equal(kind(body("court_fees", { rechargeKind: null })), null, "left to the accountant on purpose");
+});
+
+test("R30 Q18: the form opens on the same default, says when to choose the other class, and the change of category is the database's", () => {
+  const panel = read("../../components/dashboard/financeLedger/ExpensesPanel.tsx");
+  assert.match(panel, /const kind: RechargeKind \| "" = fKind \?\? defaultRechargeKind\(fCategory\) \?\? "";/, "one rule for the form and the server");
+  assert.match(panel, /rechargeKind: fBillable \? kind \|\| null : undefined,/, "«غير محدد» is sent as a choice, not left out");
+  assert.match(panel, /setFKind\(null\);/, "the next expense starts from the default again");
+  assert.match(panel, /fCategory === "court_fees" && <p [^>]*>\{COURT_RECEIPT_NOTE_AR\}<\/p>/);
+  assert.ok(COURT_RECEIPT_NOTE_AR.includes("باسم المكتب") && COURT_RECEIPT_NOTE_AR.includes("مصروف مورّد مُعاد تحميله"));
+  const sql = read("../../../supabase/migrations/20270121_32_court_fees_paid_on_behalf.sql");
+  assert.match(sql, /create or replace function public\.lawyer_expense_recharge_guard\(\)/);
 });
 
 test("the statement adds each part apart and counts what waits for the accountant", () => {

@@ -56,6 +56,7 @@ import { callN8n } from "@/lib/ai/n8nClient";
 import { readAiModel } from "@/lib/ai/runCore";
 import { staffMfaGate } from "@/lib/auth/staffMfaServer";
 import { BUSINESS_REQUEST_ROLES } from "@/constants/entityRouteAccess";
+import { officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 
 async function resolveActiveEntityIds(supabase: SupabaseClient, userId: string) {
   const [firmResult, businessResult, ownedFirmResult, ownedBusinessResult] = await Promise.all([
@@ -816,7 +817,8 @@ export async function POST(request: NextRequest) {
       // S9 (20261126_50): a free solo lawyer's 6th active case — its own
       // sentence, a 403 and the upgrade link.
       const limit = limitRefusal(reqError);
-      if (limit) return NextResponse.json(limitRefusalBody(limit), { status: limit.status });
+      if (limit) return (await officeScopeRefusal(supabase, { id: user.id, userType: actorProfile?.user_type as string | null | undefined }, "cases", firmId))
+        ?? NextResponse.json(limitRefusalBody(limit), { status: limit.status });
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
 

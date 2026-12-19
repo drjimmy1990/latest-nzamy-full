@@ -5,6 +5,7 @@ import { isPartyRole, isPartyKind, isEntityType } from "@/lib/services/contractV
 import { normalizeCommercialRegister, isValidCommercialRegister } from "@/lib/services/clientIdentityRules";
 import { checkContactPair, phoneAllowsUnified } from "@/lib/services/contactFieldRules";
 import { PARTY_SELECT, toPartyDto, dbErrorResponse, type PartyRow } from "../../_shared";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * POST /api/v1/lawyer/contracts/[id]/parties — Phase 3 (مدير العقود).
@@ -33,8 +34,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // Owner ق٢٦-٤ / ق٢٦-٥: «contracts» is «إدارة المكتب» — refused on the free side.
     const officeLocked = await officePlanRefusal(auth.supabase, "contracts", auth.userType);
     if (officeLocked) return officeLocked;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
     const { id } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { data: contract, error: contractError } = await supabase
       .from("contracts")

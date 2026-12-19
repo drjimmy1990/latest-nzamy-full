@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
-  buildConsultationLinkPatch, convertConsultation, planClientCard, cardNameFrom, GENERIC_CLIENT_NAME,
+  buildConsultationLinkPatch, cardMissingAr, convertConsultation, planClientCard, cardNameFrom, GENERIC_CLIENT_NAME,
   type ConvertDeps,
 } from "./convertConsultationCore.ts";
 
@@ -187,8 +188,11 @@ test("N01-1 wiring: the card is resolved before the case insert, which carries i
   // the card is written on the caller's RLS client, never the service client
   assert.match(src, /await supabase\s*\.from\("lawyer_clients"\)\s*\.insert\(/);
   assert.doesNotMatch(src, /service\s*\.from\("lawyer_clients"\)/);
-  // its firm is the caller's own active membership
-  assert.match(src, /\.from\("firm_members"\)\s*\.select\("firm_id"\)\s*\.eq\("user_id", callerId\)\s*\.eq\("status", "active"\)/);
+  // its firm is the consultation's own (owner v10, 19 Dec 2026, R30 Q17), for
+  // the card it finds and for the card it makes; RLS proves the membership
+  // — and what the firm account holds is the office's, with or without a firm on it
+  assert.match(src, /row\.firm_id \? cards\.eq\("firm_id", row\.firm_id\)\s*: own\.firmId \? cards\.or\(`firm_id\.eq\.\$\{own\.firmId\},firm_id\.is\.null`\)\s*: cards\.is\("firm_id", null\)/);
+  assert.match(src, /firm_id: cardFirmId,/);
 });
 
 // ── A-03 (profile audit 2026-12-10): a walk-in booking's requester is the lawyer ──
@@ -217,4 +221,30 @@ test("A-03: the convert route passes the consultation's lawyer to planClientCard
   const { join } = await import("node:path");
   const src = readFileSync(join(import.meta.dirname, "route.ts"), "utf8");
   assert.match(src, /lawyerUserId: row\.lawyer_user_id,/);
+});
+
+// Owner v10 (19 Dec 2026), R30 Q17: a conversion never loses the client's card in silence.
+test("cardMissingAr: the case is made, the card is not, and the reason is said", () => {
+  const texts = [
+    cardMissingAr({ why: "plan", sentence: "إضافة الموكلين وإدارتهم متاحة في باقة «إدارة المكتب»." }),
+    cardMissingAr({ why: "no_account" }), cardMissingAr({ why: "no_name" }), cardMissingAr({ why: "failed" }),
+  ];
+  for (const t of texts) assert.ok(t.startsWith("أُنشئت القضية، ولم تُنشأ بطاقة للموكل"), t);
+  assert.ok(texts[0].endsWith("متاحة في باقة «إدارة المكتب»."));
+  assert.equal(new Set(texts).size, 4);
+});
+
+test("the route answers with it on every way the card can be missing, and the screen shows it", () => {
+  const src = readFileSync(new URL("./route.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const card = src.slice(src.indexOf("async function resolveClientCard("), src.indexOf("export async function POST"));
+  assert.doesNotMatch(card, /return \{ id: null, created: false \};/, "no silent way out");
+  assert.equal(card.match(/id: null, created: false, missing/g)?.length, 6);
+  assert.match(card, /limitRefusal\(insertError\)\s*\? \{ why: "plan", sentence: officeScopeMessageAr\("clients", cardFirmId \? "firm" : "personal", userType\) \}/);
+  assert.match(src, /officeLocked \? \{ why: "plan", sentence: officePlanMessageAr\("clients", officeAudienceFor\(auth\.userType\)\) \}/);
+  assert.match(src, /\.\.\.\(cardMissing && !cardId \? \{ clientCardNote: cardMissingAr\(cardMissing\) \} : \{\}\),/);
+  // the case asks the plan of its own space (the consultation's), a platform client's stays free
+  assert.match(src, /const closed = officeLocked \?\? await officeScopeRefusal\(supabase, \{ id: user\.id, userType: auth\.userType \}, "cases", row\.firm_id\);/);
+  const modal = readFileSync(join(process.cwd(), "src/app/dashboard/lawyer/_components/consultations/ConsultationActionModal.tsx"), "utf8");
+  assert.match(modal, /if \(clientCardNote\) \{/);
+  assert.match(modal, /\{converted\.note\}/);
 });

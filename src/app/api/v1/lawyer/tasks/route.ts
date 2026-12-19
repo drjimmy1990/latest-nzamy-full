@@ -1,8 +1,9 @@
 import { NextResponse, NextRequest } from "next/server";
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { taskNeedsOfficePlan } from "@/lib/auth/officePages";
-import { dbErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
+import { dbErrorJson, dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { firmForRecord } from "@/lib/auth/firmRecordScope";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import {
   readSubtasks,
@@ -16,9 +17,12 @@ import {
   namesVisibleTo,
   type TaskSubtask,
 } from "@/lib/services/taskMetadata";
-import { readActiveFirmMemberIds, readCallerFirmId, readFirmMemberIdsAnyStatus, resolveDisplayNames } from "./_assignees";
+import {
+  readActiveFirmMemberIds, readCallerFirmId, readFirmMemberIdsAnyStatus, readTaskCase, resolveDisplayNames, TASK_PERSONAL_AR, TASK_PRIVATE_CASE_AR,
+} from "./_assignees";
 import { TASK_CHANGED_AR, taskEditDecision } from "./_editRights";
 import { closedCaseIdsOf } from "./_closedCases";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/tasks — Phase 1, step 2 (خطة_البناء_الكاملة §5).
@@ -49,6 +53,7 @@ interface TaskRow {
   id: string;
   /** A-09: a case page lists colleagues' tasks too, named by their owner. */
   owner_user_id: string | null;
+  firm_id: string | null;
   case_request_id: string | null;
   title: string;
   description: string;
@@ -93,6 +98,8 @@ function toDto(
     assigneeUserId: row.assignee_user_id ?? null,
     assigneeName: row.assignee_user_id ? assigneeName : null,
     ownerUserId: row.owner_user_id ?? null,
+    // R30 Q17: a task on no case in his personal space is given to nobody in the office.
+    inFirm: !!row.firm_id,
     // A-09: a colleague's task on a case page shows whose it is.
     ownerName: row.owner_user_id && row.owner_user_id !== viewerId ? ownerName : null,
     createdAt: row.created_at,
@@ -102,7 +109,7 @@ function toDto(
 }
 
 const TASK_SELECT =
-  "id, owner_user_id, case_request_id, title, description, status, priority, category, due_date, completed_at, assignee_user_id, metadata, created_at, updated_at";
+  "id, owner_user_id, case_request_id, title, description, status, priority, category, due_date, completed_at, assignee_user_id, firm_id, metadata, created_at, updated_at";
 
 /**
  * GET /api/v1/lawyer/tasks
@@ -238,7 +245,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/v1/lawyer/tasks
- * Body: { title, category?, priority?, dueDate?, caseId?, caseRef?, notes?, subtasks?, assigneeUserId? }
+ * Body: { title, category?, priority?, dueDate?, caseId?, caseRef?, notes?, subtasks?, assigneeUserId?, entityScope? }
  *
  * `assigneeUserId` («المحامي المُكلَّف», owner item 59): null/absent, the
  * caller, or an active member of the caller's firm — checked here against the
@@ -251,7 +258,7 @@ export async function POST(request: NextRequest) {
     if (!auth.ok) return auth.response;
     const { user, supabase } = auth;
     const body = await request.json();
-    const { title, category, priority, dueDate, caseId, caseRef, notes, subtasks, assigneeUserId } = body as {
+    const { title, category, priority, dueDate, caseId, caseRef, notes, subtasks, assigneeUserId, entityScope } = body as {
       title?: string;
       category?: string;
       priority?: string;
@@ -261,6 +268,7 @@ export async function POST(request: NextRequest) {
       notes?: string;
       subtasks?: unknown;
       assigneeUserId?: unknown;
+      entityScope?: unknown;
     };
     // Owner ق٢٦-٤ (newer than س٢١٢): «مهامي/البومودورو (بلا قضايا)» is free —
     // only a task linked to a case or given to a colleague is «إدارة المكتب».
@@ -288,16 +296,32 @@ export async function POST(request: NextRequest) {
       initialSubtasks = parsed.value;
     }
 
-    // Solo lawyer → no firm row → firm_id stays null, matching hearings'
-    // POST — the owner arm of can_access_case_row is what keeps a solo
-    // lawyer's own tasks visible to them. The same read now also names the
-    // firm whose roster bounds the assignee (./_assignees).
-    const firmId = await readCallerFirmId(supabase, user.id);
+    // Owner v10 (19 Dec 2026), R30 Q17: a task on a case carries the CASE's
+    // firm, never the caller's, so the office reads nothing of a private case;
+    // a task on no case is filed in the space the screen names, and one that
+    // names none is the lawyer's own (firmForRecord). The owner arm of
+    // can_access_case_row keeps a row with no firm visible to its writer.
+    const callerFirmId = await readCallerFirmId(supabase, user.id);
+    const taskCase = caseId ? await readTaskCase(supabase, user.id, caseId) : null;
+    if (taskCase && "error" in taskCase) return NextResponse.json({ error: taskCase.error }, { status: taskCase.status });
+    const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
+    if (readOnly) return readOnly;
+    const scope = taskCase
+      ? { ok: true as const, firmId: taskCase.firmId }
+      : await firmForRecord(supabase, user.id, { requestedScope: entityScope, userType: auth.userType });
+    if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
+    const firmId = scope.firmId;
+    const closed = taskNeedsOfficePlan({ caseId, assigneeUserId, callerId: user.id })
+      ? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "tasks", firmId, caseId) : null;
+    if (closed) return closed;
 
     // The roster is read only when the body names someone other than the
     // caller; null and "myself" need no lookup.
     const namesOther = typeof assigneeUserId === "string" && assigneeUserId.trim() !== user.id;
-    const activeMemberIds = namesOther ? await readActiveFirmMemberIds(supabase, firmId) : [];
+    if (namesOther && (taskCase ? taskCase.isPrivate : !firmId && !!callerFirmId)) return NextResponse.json(
+      { error: taskCase ? TASK_PRIVATE_CASE_AR : TASK_PERSONAL_AR }, { status: 400 },
+    );
+    const activeMemberIds = namesOther ? await readActiveFirmMemberIds(supabase, callerFirmId) : [];
     const parsedAssignee = validateTaskAssignee({
       assigneeId: assigneeUserId,
       callerId: user.id,
@@ -327,7 +351,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error || !data) {
-      return dbErrorJson("lawyer/tasks POST", error);
+      return dbWriteErrorJson("lawyer/tasks POST", error);
     }
 
     let steps: TaskSubtask[] = [];
@@ -417,7 +441,7 @@ export async function PATCH(request: NextRequest) {
     // who can merely see it is refused — with a reason, before any write.
     const { data: taskRow, error: readError } = await supabase
       .from("tasks")
-      .select("owner_user_id, assignee_user_id")
+      .select("owner_user_id, assignee_user_id, case_request_id, firm_id")
       .eq("id", taskId)
       .maybeSingle();
     if (readError) return dbErrorJson("lawyer/tasks PATCH read", readError);
@@ -477,10 +501,21 @@ export async function PATCH(request: NextRequest) {
 
     if (assigneeUserId !== undefined) {
       const namesOther = typeof assigneeUserId === "string" && assigneeUserId.trim() !== user.id;
+      // R30 Q17: the same refusal as on create, for a task on his private case.
+      const linkedCaseId = (taskRow as { case_request_id?: string | null } | null)?.case_request_id ?? null;
+      if (namesOther && linkedCaseId) {
+        const taskCase = await readTaskCase(supabase, user.id, linkedCaseId);
+        if ("error" in taskCase) return NextResponse.json({ error: taskCase.error }, { status: taskCase.status });
+        if (taskCase.isPrivate) return NextResponse.json({ error: TASK_PRIVATE_CASE_AR }, { status: 400 });
+      }
+      const callerFirmId = namesOther ? await readCallerFirmId(supabase, user.id) : null;
+      if (namesOther && !linkedCaseId && callerFirmId && !(taskRow as { firm_id?: string | null } | null)?.firm_id) {
+        return NextResponse.json({ error: TASK_PERSONAL_AR }, { status: 400 });
+      }
       const parsed = validateTaskAssignee({
         assigneeId: assigneeUserId,
         callerId: user.id,
-        firmMemberIds: namesOther ? await readActiveFirmMemberIds(supabase, await readCallerFirmId(supabase, user.id)) : [],
+        firmMemberIds: namesOther ? await readActiveFirmMemberIds(supabase, callerFirmId) : [],
       });
       if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
       update.assignee_user_id = parsed.value;
@@ -516,7 +551,7 @@ export async function PATCH(request: NextRequest) {
         .maybeSingle();
 
       if (error) {
-        return dbErrorJson("lawyer/tasks PATCH", error);
+        return dbWriteErrorJson("lawyer/tasks PATCH", error);
       }
       // 0 rows: the task was reassigned or deleted between the read and the
       // write. Say so — the old route answered success here (A-01).

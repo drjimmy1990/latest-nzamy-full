@@ -2,6 +2,7 @@ import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { liveRowsOnly, isMissingColumnError } from "@/lib/services/archivedRows";
+import { PRIVATE_CARD_NOTE_AR, readOwnFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { NOTE_SELECT, NOTE_SELECT_WITH_ARCHIVE, toNoteDto, type NoteRow } from "./_shared";
 
 /**
@@ -119,6 +120,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // same rule case notes follow (`_resolveFirmVisibility.ts`), and since
     // 20261017_41 the RLS rule `client_note_scope_ok` too. An unordered
     // `.limit(1)` membership pick could file a firm-A card's note under firm B.
+    // A card with no firm is its owner's own: its notes are not shared with an
+    // office, the firm account's aside (owner v10, 19 Dec 2026, R30 Q17).
     // A private note carries no firm at all (it used to be stamped anyway).
     let firmId: string | null = null;
     if (visibility === "firm") {
@@ -137,27 +140,31 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         );
       }
       const cardFirmId = (cardRow as { firm_id: string | null }).firm_id;
-      let membershipQuery = supabase
-        .from("firm_members")
-        .select("firm_id")
-        .eq("user_id", user.id)
-        .eq("status", "active");
-      if (cardFirmId) membershipQuery = membershipQuery.eq("firm_id", cardFirmId);
-      const { data: membership, error: membershipError } = await membershipQuery.limit(1).maybeSingle();
-      if (membershipError) {
-        console.error("[lawyer/clients/notes POST] firm_members lookup failed:", membershipError.message, membershipError.code);
+      if (!cardFirmId) {
+        const own = await readOwnFirmId(supabase, user.id);
+        if ("error" in own) return NextResponse.json({ error: own.error }, { status: own.status });
+        if (!own.firmId) return NextResponse.json({ error: PRIVATE_CARD_NOTE_AR }, { status: 400 });
+        firmId = own.firmId;
+      } else {
+        const { data: membership, error: membershipError } = await supabase
+          .from("firm_members")
+          .select("firm_id")
+          .eq("user_id", user.id)
+          .eq("status", "active")
+          .eq("firm_id", cardFirmId)
+          .limit(1)
+          .maybeSingle();
+        if (membershipError) {
+          console.error("[lawyer/clients/notes POST] firm_members lookup failed:", membershipError.message, membershipError.code);
+        }
+        if (!membership?.firm_id) {
+          return NextResponse.json(
+            { error: "لا يمكن مشاركة الملاحظة مع المكتب لأنك لست عضوًا نشطًا في مكتب هذا الموكّل." },
+            { status: 400 },
+          );
+        }
+        firmId = membership.firm_id as string;
       }
-      if (!membership?.firm_id) {
-        return NextResponse.json(
-          {
-            error: cardFirmId
-              ? "لا يمكن مشاركة الملاحظة مع المكتب لأنك لست عضوًا نشطًا في مكتب هذا الموكّل."
-              : "لا يمكن مشاركة الملاحظة مع المكتب لأنك غير مرتبط بمكتب نشط.",
-          },
-          { status: 400 },
-        );
-      }
-      firmId = membership.firm_id as string;
     }
 
     const { data, error } = await supabase

@@ -160,6 +160,8 @@ export async function GET(request: NextRequest) {
     const caseIds = [...new Set(rows.map((r) => r.case_request_id).filter((v): v is string => !!v))];
     const readable = new Set<string>();
     const closed = new Set<string>();
+    // A consultation is no case file: its line names it without a link to one.
+    const consultations = new Set<string>();
     if (caseIds.length > 0) {
       const [mine, all] = await Promise.all([
         supabase.from("service_requests").select("id").in("id", caseIds),
@@ -174,6 +176,7 @@ export async function GET(request: NextRequest) {
       const known = new Map(((all.data ?? []) as Array<{ id: string; is_restricted: boolean | null; type: string | null }>).map((c) => [c.id, c]));
       for (const id of caseIds) {
         const c = known.get(id);
+        if (c?.type === "consultation") consultations.add(id);
         if (!readable.has(id) && (!c || c.is_restricted || c.type === "consultation")) closed.add(id);
       }
     }
@@ -185,7 +188,7 @@ export async function GET(request: NextRequest) {
       .map((row) => {
         const detail = seesActivityDetail(reader, row);
         const described = describeActivityEvent({ kind: row.kind, payload: row.payload });
-        const caseHref = detail && opensCases && row.case_request_id && readable.has(row.case_request_id)
+        const caseHref = detail && opensCases && row.case_request_id && readable.has(row.case_request_id) && !consultations.has(row.case_request_id)
           ? `/dashboard/firm/cases/${row.case_request_id}`
           : null;
         return {

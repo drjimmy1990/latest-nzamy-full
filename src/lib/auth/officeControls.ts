@@ -19,13 +19,15 @@ export function officeControlState(gate: { locked: boolean; pending: boolean }):
   return "open";
 }
 
-export function marketLinkableCases<T extends { assignedTo?: string | null; requesterUserId?: string | null }>(
+export function marketLinkableCases<T extends { assignedTo?: string | null; requesterUserId?: string | null; firmId?: string | null }>(
   cases: readonly T[],
   userId: string | null | undefined,
   limited: boolean,
+  /** Owner v10 (19 Dec 2026), R30 Q17: only his personal space is closed — the office's cases stay. */
+  withOfficeCases = false,
 ): T[] {
   if (!limited) return [...cases];
-  return cases.filter((c) => isMarketClaimedCase({ assigned_to: c.assignedTo, requester_user_id: c.requesterUserId }, userId));
+  return cases.filter((c) => (withOfficeCases && !!c.firmId) || isMarketClaimedCase({ assigned_to: c.assignedTo, requester_user_id: c.requesterUserId }, userId));
 }
 
 /**

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { DB_ERROR_AR, dbErrorBody, demoRefusal, limitRefusal, limitRefusalBody, logDbError } from "@/lib/api/dbErrorCore";
+import {
+  DB_ERROR_AR, WRITE_REFUSED_AR, dbErrorBody, demoRefusal, isRefusedWrite, limitRefusal, limitRefusalBody, logDbError,
+} from "@/lib/api/dbErrorCore";
 
 export { DB_ERROR_AR, logDbError } from "@/lib/api/dbErrorCore";
 
@@ -47,4 +49,9 @@ export function dbErrorJson(
     status,
     ...(opts.headers ? { headers: opts.headers } : {}),
   });
+}
+
+/** dbErrorJson for a write: one the database refused to this caller is a 403 that says so, not a failure. */
+export function dbWriteErrorJson(tag: string, err: unknown): NextResponse {
+  return isRefusedWrite(err) ? dbErrorJson(tag, err, 403, { message: WRITE_REFUSED_AR }) : dbErrorJson(tag, err);
 }

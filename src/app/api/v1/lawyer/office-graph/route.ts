@@ -186,6 +186,8 @@ export async function GET() {
     const feesVisible = (owner: string | null, firmId: string | null) => !!owner && canSeeClientFees(uid, { owner_user_id: owner, firm_id: firmId }, firmRoles);
 
     const sharedConsultations = await sharedConsultationRequestIds(supabase, uid);
+    // Owner v10 (R30 Q14): the firm account and the managing partner read the firm's consultations.
+    const managedFirmIds = [...ownedIds, ...memberRows.filter((r) => r.role === "managing_partner").map((r) => r.firm_id).filter((v): v is string => !!v)];
     const [casesRes, clientsRes, contractsRes, consultationsRes] = await Promise.all([
       supabase
         .from("service_requests")
@@ -214,8 +216,8 @@ export async function GET() {
       supabase
         .from("consultations")
         .select("id, requester_user_id, lawyer_user_id, firm_id, lawyer_client_id, mode, specialty, scheduled_at, status, converted_case_request_id, fee_sar, fee_paid", { count: "exact" })
-        // Owner v9, rule ح٦: his own consultations and the ones shared with him.
-        .or(consultationsOrFilter(uid, sharedConsultations, true))
+        // Rule ح٦: his own consultations, the ones shared with him, and the firm's when he manages it.
+        .or(consultationsOrFilter(uid, sharedConsultations, true, managedFirmIds))
         .neq("status", "cancelled")
         .order("created_at", { ascending: false })
         .limit(CONSULTATION_CAP),

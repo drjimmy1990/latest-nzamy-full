@@ -221,3 +221,22 @@ test("l26 T5 regression pin: a real firm member (lawyer) gets 403 from /api/v1/f
   // …and the page the preview now refuses is the page the member's API refuses.
   assert.equal(getFirmRouteDecision("/dashboard/firm/fees", "lawyer").allowed, false);
 });
+
+// Owner v10 (19 Dec 2026), R30 Q15: «لا يرى المالية ولا الأتعاب ولا التقييمات».
+test("R30 Q15: the office's administrative manager opens no finance, fees, wallet or reviews page by its address", () => {
+  const closed = [
+    "/dashboard/firm/finance", "/dashboard/firm/finance/", "/dashboard/firm/finance?tab=expenses", "/dashboard/firm/finance/reports",
+    "/dashboard/firm/finance/statement", "/dashboard/firm/fees", "/dashboard/firm/wallet", "/dashboard/firm/reviews",
+  ];
+  for (const path of closed) assert.equal(getFirmRouteDecision(path, "office_admin").allowed, false, path);
+  // Nobody else loses or gains a page.
+  for (const path of closed.slice(0, 7)) {
+    for (const role of ["managing_partner", "partner", "finance_manager"] as const) assert.equal(getFirmRouteDecision(path, role).allowed, true, `${role} ${path}`);
+    for (const role of ["senior_lawyer", "lawyer", "hr_manager", "legal_secretary", "trainee"] as const) assert.equal(getFirmRouteDecision(path, role).allowed, false, `${role} ${path}`);
+  }
+  for (const role of ["managing_partner", "partner"] as const) assert.equal(getFirmRouteDecision("/dashboard/firm/reviews", role).allowed, true, role);
+  // His own pages stay.
+  for (const path of ["/dashboard/firm/clients", "/dashboard/firm/consultations", "/dashboard/firm/team", "/dashboard/firm/client-portal", "/dashboard/firm/branding", "/dashboard/firm/activity"]) {
+    assert.equal(getFirmRouteDecision(path, "office_admin").allowed, true, path);
+  }
+});

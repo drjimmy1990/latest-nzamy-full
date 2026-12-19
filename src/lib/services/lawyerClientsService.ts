@@ -78,6 +78,8 @@ export interface CreateLawyerClientInput {
   firstEngagementOn?: string;
   /** Link the card to a platform account (turns a "profile" row into a "card"). */
   clientUserId?: string;
+  /** The space the card is filed in (src/lib/nav/workSpace.ts); the server proves the firm. Create only. */
+  entityScope?: "firm" | "personal";
 }
 
 /**
@@ -88,7 +90,7 @@ export interface CreateLawyerClientInput {
  * omitted key (still valid — every other patch) leaves it untouched.
  */
 export type UpdateLawyerClientInput =
-  Omit<Partial<CreateLawyerClientInput>, "clientUserId"> & { status?: ClientStatus; clientUserId?: string | null };
+  Omit<Partial<CreateLawyerClientInput>, "clientUserId" | "entityScope"> & { status?: ClientStatus; clientUserId?: string | null };
 
 /**
  * Contracts/requests/consultations the server re-attributed to a card the

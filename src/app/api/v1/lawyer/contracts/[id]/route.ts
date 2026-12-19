@@ -6,11 +6,13 @@ import { isContractStatus, isContractType, contractTransitionIssue, type Contrac
 import { ensureRenewalObligation } from "../_obligations";
 import {
   CONTRACT_SELECT, ISO_DATE_RE, dbErrorResponse, toContractDto, profileNames, contractListExtras, withUnreadableCounts,
-  loadContractDetail, resolveCaseLink, type ContractRow,
+  loadContractDetail, resolveCaseLink, CONTRACT_PRIVATE_CASE_AR, type ContractRow,
 } from "../_shared";
 import { parseRequestIdInput } from "@/lib/services/contractCaseLink";
 import { assertLinkableAccount } from "../../clients/_link";
 import { parseCounterpartyContact, mergeCounterpartyMetadata } from "@/lib/services/contractCounterparty";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
+import { readOwnFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 
 /**
  * /api/v1/lawyer/contracts/[id] — Phase 3 (مدير العقود). See ../route.ts.
@@ -86,6 +88,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     }
     if (!currentData) return NextResponse.json({ error: "العقد غير موجود" }, { status: 404 });
     const current = currentData as unknown as ContractRow;
+    const readOnly = await refuseConsultationWrite(supabase, user.id, current.request_id);
+    if (readOnly) return readOnly;
 
     const body = (await request.json()) as UpdateBody;
 
@@ -235,6 +239,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       const effectiveClientId = lawyerClientId !== undefined ? lawyerClientId : current.lawyer_client_id;
       const caseLink = await resolveCaseLink(supabase, user.id, requestIdInput.requestId, effectiveClientId);
       if (!caseLink.ok) return NextResponse.json({ error: caseLink.error }, { status: caseLink.status });
+      if (current.firm_id && !caseLink.firmId) {
+        const own = await readOwnFirmId(supabase, user.id);
+        if ("error" in own) return NextResponse.json({ error: own.error }, { status: own.status });
+        if (own.firmId !== current.firm_id) return NextResponse.json({ error: CONTRACT_PRIVATE_CASE_AR }, { status: 400 });
+      }
     }
 
     // status BECOMES active in this PATCH (not merely "is already active" —

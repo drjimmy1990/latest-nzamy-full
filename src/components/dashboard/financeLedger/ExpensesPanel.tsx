@@ -10,13 +10,15 @@
  * a supplier's, charged on, or money paid in the client's own name. The writer
  * may say which when he records it; left open, it waits here for the firm's
  * accountant (the server says who: `canClassify`), and no statement bills it.
+ * Owner v10 (19 Dec 2026), R30 Q18: a court fee starts as paid in the client's
+ * name; the note beside the choice says when to change it.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRiyadhToday } from "@/hooks/useRiyadhToday";
 import { Receipt, Plus, ArrowClockwise, Paperclip, Eye } from "@phosphor-icons/react";
 import {
-  EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL_AR, RECHARGE_KIND_HINT_AR, RECHARGE_KIND_LABEL_AR, sarToHalalas,
+  COURT_RECEIPT_NOTE_AR, EXPENSE_CATEGORIES, EXPENSE_CATEGORY_LABEL_AR, RECHARGE_KIND_HINT_AR, RECHARGE_KIND_LABEL_AR, defaultRechargeKind, sarToHalalas,
   type ExpenseCategory, type ExpenseDto, type RechargeKind,
 } from "@/lib/financeLedger/financeLedgerRules";
 import { LICENCE_ACCEPT } from "@/lib/services/licenceUpload";
@@ -28,6 +30,8 @@ import { latinAmountInput } from "@/lib/forms/latinDigits";
 const KINDS: RechargeKind[] = ["supplier_recharge", "paid_on_behalf"];
 /** Charged to the client, still open, and nobody has said which kind it is. */
 const needsKind = (r: ExpenseDto) => r.billable && !r.voided && !r.billed && r.rechargeKind === null;
+/** A court fee the reader may still move to the other class (R30 Q18). */
+const courtFeeOpen = (r: ExpenseDto) => r.canClassify && r.category === "court_fees" && r.rechargeKind === "paid_on_behalf" && r.billable && !r.voided && !r.billed;
 
 export default function ExpensesPanel({ isDark, caseId, compact = false, readOnly = false }: { isDark: boolean; caseId?: string; compact?: boolean; /** Free side (A-11): the rows stay readable; adding, voiding and receipts are refused by the server, so they are not offered. */ readOnly?: boolean }) {
   const t = themeCls(isDark);
@@ -66,7 +70,9 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
   const [fDesc, setFDesc] = useState("");
   const [fAmount, setFAmount] = useState("");
   const [fBillable, setFBillable] = useState(true);
-  const [fKind, setFKind] = useState<RechargeKind | "">("");
+  /** null = the writer has not touched the choice: it follows the category. */
+  const [fKind, setFKind] = useState<RechargeKind | "" | null>(null);
+  const kind: RechargeKind | "" = fKind ?? defaultRechargeKind(fCategory) ?? "";
   const [fFile, setFFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -88,7 +94,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
         description: fDesc,
         amountHalalas: amount,
         billable: fBillable,
-        rechargeKind: fBillable && fKind ? fKind : undefined,
+        rechargeKind: fBillable ? kind || null : undefined,
       });
       if (fFile) {
         try {
@@ -99,7 +105,8 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
         }
       }
       setRows((prev) => [row, ...(prev ?? [])]);
-      setFDesc(""); setFAmount(""); setFFile(null); setFKind("");
+      setFDesc(""); setFAmount(""); setFFile(null);
+      setFKind(null);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "تعذّر حفظ المصروف.");
     } finally {
@@ -218,11 +225,12 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
           {fBillable && (
             <div className="sm:col-span-2">
               <label className={t.label} htmlFor="expense-kind">كيف يُحمَّل على الموكّل؟</label>
-              <select id="expense-kind" className={t.input} value={fKind} onChange={(e) => setFKind(e.target.value as RechargeKind | "")}>
+              <select id="expense-kind" className={t.input} value={kind} onChange={(e) => setFKind(e.target.value as RechargeKind | "")}>
                 <option value="">غير محدد — يراجعه محاسب المكتب</option>
                 {KINDS.map((k) => <option key={k} value={k}>{RECHARGE_KIND_LABEL_AR[k]}</option>)}
               </select>
               <p className={`mt-1 text-[11px] ${t.muted}`}>{RECHARGE_KIND_HINT_AR}</p>
+              {fCategory === "court_fees" && <p className={`mt-1 text-[11px] ${t.muted}`}>{COURT_RECEIPT_NOTE_AR}</p>}
             </div>
           )}
           <div className="sm:col-span-2">
@@ -241,6 +249,7 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
       {/* A-55: the note names a way that exists — the case page lists that case's expenses. */}
       {truncated && <p className={`mt-3 ${t.warn}`}>{caseId ? "تُعرض أحدث ٥٠٠ مصروف لهذه القضية فقط." : "تُعرض أحدث ٥٠٠ مصروف فقط — مصروفات قضية بعينها في قسم «الوقت والمصروفات» في صفحة القضية."}</p>}
 
+      {!readOnly && rows?.slice(0, compact ? 8 : rows.length).some(courtFeeOpen) && <p className={`mt-3 text-[11px] ${t.muted}`}>{COURT_RECEIPT_NOTE_AR}</p>}
       {rows && rows.length > 0 && (
         <ul className="mt-3">
           {rows.slice(0, compact ? 8 : rows.length).map((r) => (

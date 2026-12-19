@@ -14,6 +14,7 @@ import {
   PARTY_ID_LOG_FAILED_AR,
   PARTY_ID_UNAVAILABLE_AR,
 } from "@/lib/services/contractPartyId";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/contracts/[id]/party-id — N01-5 (owner ٢٤): the other
@@ -138,6 +139,8 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     const gate = await authorGate(id);
     if ("response" in gate) return gate.response;
     if (gate.refused) return forbidden();
+    const readOnly = await refuseContractWrite(gate.supabase, gate.uid, id);
+    if (readOnly) return readOnly;
     // Owner ق٢٦-٤: «contracts» is «إدارة المكتب» — refused on the free side.
     const officeLocked = await officePlanRefusal(gate.supabase, "contracts", gate.userType);
     if (officeLocked) return officeLocked;
@@ -174,6 +177,8 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
     const gate = await authorGate(id);
     if ("response" in gate) return gate.response;
     if (gate.refused) return forbidden();
+    const readOnly = await refuseContractWrite(gate.supabase, gate.uid, id);
+    if (readOnly) return readOnly;
 
     const { error } = await gate.service.from("contract_party_national_ids").delete().eq("contract_id", id);
     if (error) {

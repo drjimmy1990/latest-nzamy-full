@@ -6,6 +6,7 @@ import { parseIsoDate } from "@/lib/services/deadlineEngine";
 import { isObligationKind, isObligationStatus } from "@/lib/services/contractVocabulary";
 import { OBLIGATION_SELECT, ISO_DATE_RE, toObligationDto, dbErrorResponse, type ObligationRow } from "../../../_shared";
 import { syncObligationDeadline, cancelObligationDeadline } from "../../../_obligations";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * PATCH/DELETE /api/v1/lawyer/contracts/[id]/obligations/[oid] — Phase 3.
@@ -42,6 +43,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (officeLocked) return officeLocked;
     const { supabase, user } = auth;
     const { id, oid } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { contract, error: contractError } = await resolveContract(supabase, id);
     if (contractError) {
@@ -162,8 +165,10 @@ export async function DELETE(_request: NextRequest, context: { params: Promise<{
   try {
     const auth = await assertCaseWorker();
     if (!auth.ok) return auth.response;
-    const { supabase } = auth;
+    const { user, supabase } = auth;
     const { id, oid } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { contract, error: contractError } = await resolveContract(supabase, id);
     if (contractError) {

@@ -1,5 +1,5 @@
 import { NextResponse, NextRequest } from "next/server";
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
@@ -14,6 +14,7 @@ import {
 } from "@/lib/services/deadlineEngine";
 import { enqueueDeadlineReminders } from "@/lib/deadlineReminders";
 import { DEADLINE_INPUTS_UNAVAILABLE_AR, ruleDeadlineInputs } from "@/lib/services/deadlineRuleRead";
+import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * /api/v1/lawyer/deadlines — Phase 5 (رادار المهل).
@@ -312,19 +313,24 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "القضية غير موجودة أو لا يمكن الوصول إليها." }, { status: 400 });
       }
       caseFirmId = (caseRow as { firm_id: string | null }).firm_id;
+      const readOnly = await refuseConsultationWrite(supabase, user.id, caseRequestId);
+      if (readOnly) return readOnly;
     }
 
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» adds none of these rows
-    // to a case of his firm, nor one on no case (it is the firm's row).
-    const workFirmId = caseRequestId ? caseFirmId : undefined;
-    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, workFirmId);
+    // to a case of his firm. One on no case is stored with no firm: it is his
+    // own, like a hearing in his personal space (owner v10, 19 Dec 2026, R30 Q17).
+    const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, caseFirmId);
     if (firmRoleRefusal) return firmRoleRefusal;
 
     // A-39: a deadline on a case follows the case's own firm; one with no
-    // case keeps the caller's own (resolveCaseRowFirmId).
+    // case carries none (resolveCaseRowFirmId).
     const rowFirm = await resolveCaseRowFirmId(supabase, user.id, caseFirmId);
     if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
     const firmId = rowFirm.firmId;
+    const closed = caseRequestId
+      ? await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "deadlines", firmId, caseRequestId) : null;
+    if (closed) return closed;
 
     let insertRow: Record<string, unknown>;
     let computation: {

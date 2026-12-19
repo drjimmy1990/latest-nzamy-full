@@ -1,7 +1,9 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
+import { firmForRecord } from "@/lib/auth/firmRecordScope";
+import { resolveCaseFileFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { requireVerifiedProvider } from "@/lib/auth/verifiedProviderServer";
 import { parseIsoDate } from "@/lib/services/deadlineEngine";
 import {
@@ -129,6 +131,8 @@ interface CreateBody {
   signedOn?: string | null;
   notes?: string;
   parties?: CreatePartyBody[];
+  /** The space of the screen: "firm" or "personal" (src/lib/nav/workSpace.ts). */
+  entityScope?: unknown;
 }
 
 function isIsoOrNull(value: string | null | undefined): boolean {
@@ -343,25 +347,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "معرّف القضية غير صالح." }, { status: 400 });
     }
     const requestId = requestIdInput.kind === "set" ? requestIdInput.requestId : null;
+    // firm_id — ALWAYS resolved server-side, never trusted from the body; sent
+    // only when non-null. Owner v10 (19 Dec 2026), R30 Q17: a contract on a
+    // case carries the CASE's firm (the rule hearings, stages and deadlines
+    // follow), so a private case's contract is private too; with no case it is
+    // filed in the space the screen names, its firm proven by the membership.
+    let firmId: string | null;
     if (requestId) {
       const caseLink = await resolveCaseLink(supabase, user.id, requestId, lawyerClientId);
       if (!caseLink.ok) return NextResponse.json({ error: caseLink.error }, { status: caseLink.status });
+      const rowFirm = await resolveCaseFileFirmId(supabase, user.id, caseLink.firmId);
+      if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
+      firmId = rowFirm.firmId;
+    } else {
+      const scope = await firmForRecord(supabase, user.id, { requestedScope: body.entityScope, userType: auth.userType });
+      if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
+      firmId = scope.firmId;
     }
-
-    // firm_id — ALWAYS resolved server-side from the creator's own active
-    // firm_members row (same lookup as service-requests POST), never trusted
-    // from the body; sent only when non-null.
-    const { data: membership, error: membershipError } = await supabase
-      .from("firm_members")
-      .select("firm_id")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .limit(1)
-      .maybeSingle();
-    if (membershipError) {
-      console.error("[lawyer/contracts POST] firm_members lookup failed:", membershipError.message, membershipError.code);
-    }
-    const firmId = membership?.firm_id ?? null;
+    // No exemption for a platform client's case: the contracts are the plan's, as for a lawyer in no firm.
+    const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "contracts", firmId);
+    if (closed) return closed;
 
     const { data, error } = await supabase
       .from("contracts")

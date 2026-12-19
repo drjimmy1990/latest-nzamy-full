@@ -23,9 +23,11 @@
  * "قضايا المكتب" = the firm account's own rows (requester or assignee) PLUS
  * every `service_requests` row carrying the firm's `firm_id`, which the
  * "firm members read firm service requests" policy admits to active members.
- * `firm_id` is stamped server-side at creation from the creator's active
- * `firm_members` row (POST /api/v1/service-requests), so only cases created
- * AFTER a lawyer joined the firm carry it — older rows stay personal. The firm
+ * `firm_id` is stamped server-side at creation, after the creator's active
+ * `firm_members` row is proven, on a case opened HERE (owner v10, 19 Dec 2026,
+ * R30 Q17: the case a member opens in his personal space carries no firm, the
+ * office never reads it, and his own copy of it is not listed on this page);
+ * rows from before he joined stay personal too. The firm
  * owner is an automatic managing_partner member; colleagues are added from
  * /dashboard/firm/team. Nothing on this page changed for that: RLS returns
  * the wider set through the same fetch.
@@ -78,6 +80,7 @@ import { updateWorkflowRequestById } from "@/lib/services/workflowService";
 import AddCaseModal from "@/app/dashboard/lawyer/_components/AddCaseModal";
 import { useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OFFICE_MARKET_CASES_NOTE_AR, isMarketClaimedCase } from "@/lib/auth/officePages";
+import { isOwnPrivateRow, worksInTwoSpaces } from "@/lib/nav/workSpace";
 import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
 import EmptyState from "@/components/ui/EmptyState";
 import { toArabicDigits } from "@/lib/services/arabicCount";
@@ -137,7 +140,8 @@ export default function FirmCasesPage() {
   const isTrainee = firmRole === "trainee";
   const marketOnly = officeGate.locked || officeGate.pending;
   // who filed / works each listed row, for the market-only view (read with the list)
-  const [rowParties, setRowParties] = useState<Record<string, { requester_user_id?: unknown; assigned_to?: unknown }>>({});
+  const [rowParties, setRowParties] = useState<Record<string, { requester_user_id?: unknown; assigned_to?: unknown; firm_id?: unknown }>>({});
+  const twoSpaces = worksInTwoSpaces(user);
 
   const [search, setSearch] = useState("");
   // T10-F5 (batch l11): the search runs on the server (debounced), so a case
@@ -187,8 +191,8 @@ export default function FirmCasesPage() {
         // server-side count of cases alone.
         setTruncated((response.total ?? rawRows.length) > rawRows.length);
         setRowParties(Object.fromEntries(rawRows.map((r) => {
-          const raw = r as { requester_user_id?: unknown; assigned_to?: unknown };
-          return [r.id, { requester_user_id: raw.requester_user_id, assigned_to: raw.assigned_to }];
+          const raw = r as { requester_user_id?: unknown; assigned_to?: unknown; firm_id?: unknown };
+          return [r.id, { requester_user_id: raw.requester_user_id, assigned_to: raw.assigned_to, firm_id: raw.firm_id }];
         })));
         setRead(listFromApi({ data: rawRows.filter(isCaseRow).map(workflowToCase) }));
       } catch {
@@ -211,7 +215,10 @@ export default function FirmCasesPage() {
 
   const viewState = listViewState(loading, read);
   const allCases = itemsOf(read);
-  const cases = marketOnly ? allCases.filter((c) => isMarketClaimedCase(rowParties[c.id], user.userId)) : allCases;
+  const officeCases = allCases.filter((c) => !isOwnPrivateRow({
+    firmId: rowParties[c.id]?.firm_id, requesterUserId: rowParties[c.id]?.requester_user_id,
+  }, user.userId, twoSpaces));
+  const cases = marketOnly ? officeCases.filter((c) => isMarketClaimedCase(rowParties[c.id], user.userId)) : officeCases;
 
   // «📝 ملاحظة مشتركة» (owner decision ١٦٩): shared notes the caller can read
   // on each listed case — counted by case_notes RLS, so a team-only note the
@@ -534,6 +541,7 @@ export default function FirmCasesPage() {
       <AnimatePresence>
         {showAddCase && (
           <AddCaseModal
+            space="firm"
             onClose={() => setShowAddCase(false)}
             isDark={isDark}
             user={{ userId: user.userId, name: user.name, userType: user.userType, tier: user.tier }}

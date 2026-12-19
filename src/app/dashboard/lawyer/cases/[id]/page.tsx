@@ -2570,6 +2570,7 @@ export default function CaseDetailPage() {
             location: hearingAction.row.location, notes: hearingAction.row.notes,
             caseId: hearingAction.row.caseRequestId ?? undefined, caseName: hearingAction.row.caseName,
             assigneeUserId: hearingAction.row.assigneeUserId ?? undefined,
+            inFirm: hearingAction.row.inFirm,
           }}
           action={hearingAction.action}
           isDark={isDark}

@@ -6,6 +6,7 @@ import {
   officeGateDecision,
   officeAudienceFor,
   officePlanRefusalBody,
+  officeScopeRefusalBody,
   type OfficeFeature,
 } from "@/lib/auth/officePlan";
 
@@ -62,6 +63,44 @@ export async function officePlanRefusal(
   }
   console.error("[officePlan] check failed:", read.error?.code ?? "no-data");
   return NextResponse.json({ error: OFFICE_PLAN_UNAVAILABLE_AR }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+}
+
+/**
+ * officeScopeRefusal — owner v10 (19 Dec 2026), R30 Q17: what a firm's member
+ * files in his personal space «تتبع باقته الشخصية». officePlanRefusal asks one
+ * question of the person (his plan OR his firm's); this one is asked of the row,
+ * once its firm is known (`firmId`, null = his own), and before it is written —
+ * the same public.office_scope_capped() the case and client limits ask.
+ *
+ *   const closed = await officeScopeRefusal(supabase, user, "contracts", firmId, caseId);
+ *   if (closed) return closed;
+ *
+ * A row on a platform client's case assigned to him is let through, as before
+ * (`caseId`, officeRefusalUnlessMarketCase). 403 names the ways out; 503 when the
+ * question failed; null to go on — also before 20270121_30 is applied, when
+ * officePlanRefusal alone decides, as it did.
+ */
+export async function officeScopeRefusal(
+  supabase: SupabaseClient,
+  user: { id: string; userType?: string | null },
+  feature: OfficeFeature,
+  firmId: string | null,
+  caseId?: string | null,
+): Promise<NextResponse | null> {
+  const decision = officeGateDecision(await supabase.rpc("my_office_scope_locked", { p_firm: firmId }));
+  if (decision === "allow" || decision === "not_installed") return null;
+  const headers = { "Cache-Control": "private, no-store" };
+  if (decision === "unavailable") {
+    console.error("[officePlan] scope check failed");
+    return NextResponse.json({ error: OFFICE_PLAN_UNAVAILABLE_AR }, { status: 503, headers });
+  }
+  // No plan reaches him at all: the sentence of officePlanRefusal.
+  const person = officeGateDecision(await supabase.rpc("my_office_features_locked"));
+  const body = person === "locked"
+    ? officePlanRefusalBody(feature, officeAudienceFor(user.userType))
+    : officeScopeRefusalBody(feature, firmId ? "firm" : "personal", user.userType);
+  const locked = NextResponse.json(body, { status: 403, headers });
+  return caseId ? officeRefusalUnlessMarketCase(locked, supabase, user.id, [caseId]) : locked;
 }
 
 /**

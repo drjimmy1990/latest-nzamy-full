@@ -18,6 +18,27 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export const FIRM_CHECK_FAILED_AR = "تعذّر التحقق من عضويتك في المكتب الآن — لم يُحفظ شيء. أعد المحاولة.";
 export type FirmRefusal = { error: string; status?: 500 };
 
+/** Owner v10 (19 Dec 2026), R30 Q17: the office is told nothing of a case, or a card, that is not its own. */
+export const PRIVATE_CASE_NOTE_AR = "هذه القضية ليست من قضايا المكتب، فلا تُشارك ملاحظتها معه. اجعل الملاحظة خاصة بك.";
+export const PRIVATE_CARD_NOTE_AR = "بطاقة هذا الموكّل ليست من بطاقات المكتب، فلا تُشارك ملاحظتها معه. اجعل الملاحظة خاصة بك.";
+
+/**
+ * The firm the caller OWNS (null: he owns none). The firm account has one
+ * space: a platform client's case sent to it carries no firm_id and is the
+ * office's all the same (public.firm_account_case, 20270121_30).
+ */
+export async function readOwnFirmId(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<{ firmId: string | null } | { error: string; status: 500 }> {
+  const { data, error } = await supabase.from("firm_profiles").select("id").eq("owner_user_id", userId).limit(1).maybeSingle();
+  if (error) {
+    console.error("[case rows] firm_profiles lookup failed:", error.message, error.code);
+    return { error: FIRM_CHECK_FAILED_AR, status: 500 };
+  }
+  return { firmId: (data as { id?: string } | null)?.id ?? null };
+}
+
 /**
  * Resolves the `firm_id` a `visibility: "firm"` note should carry.
  *
@@ -29,10 +50,10 @@ export type FirmRefusal = { error: string; status?: 500 };
  * first — that would leak the note to firm B's colleagues (who have no
  * relationship to this case) while hiding it from firm A's colleagues (who
  * should see it). So: when the case itself has a firm, the caller must be an
- * ACTIVE member of THAT firm — never a different one. Only a solo case (no
- * `service_requests.firm_id`) falls back to the caller's own first active
- * membership, exactly as the template (`lawyer_client_notes`, which has no
- * independent case anchor to check against) always did.
+ * ACTIVE member of THAT firm — never a different one. A case with no firm is
+ * nobody's but its people's, so a note on it is not shared with an office
+ * (owner v10, 19 Dec 2026, R30 Q17; it used to take the writer's own firm) —
+ * unless the caller is the firm account, whose cases are the office's.
  *
  * A case that cannot be confirmed right now — the lookup errored, or RLS hid
  * the row — must ALSO refuse rather than fall back to the unfiltered pick:
@@ -65,27 +86,27 @@ export async function resolveFirmVisibilityFirmId(
   }
 
   const caseFirmId = (caseRow as { firm_id: string | null }).firm_id;
+  if (!caseFirmId) {
+    const own = await readOwnFirmId(supabase, userId);
+    if ("error" in own) return own;
+    return own.firmId ? { firmId: own.firmId } : { error: PRIVATE_CASE_NOTE_AR };
+  }
 
-  let membershipQuery = supabase
+  const { data: membership, error: membershipError } = await supabase
     .from("firm_members")
     .select("firm_id")
     .eq("user_id", userId)
-    .eq("status", "active");
-  if (caseFirmId) {
-    membershipQuery = membershipQuery.eq("firm_id", caseFirmId);
-  }
-  const { data: membership, error: membershipError } = await membershipQuery.limit(1).maybeSingle();
+    .eq("status", "active")
+    .eq("firm_id", caseFirmId)
+    .limit(1)
+    .maybeSingle();
   if (membershipError) {
     console.error("[cases/notes] firm_members lookup failed:", membershipError.message, membershipError.code);
     return { error: FIRM_CHECK_FAILED_AR, status: 500 };
   }
 
   if (!membership?.firm_id) {
-    return {
-      error: caseFirmId
-        ? "لا يمكن مشاركة الملاحظة مع المكتب لأنك لست عضوًا نشطًا في مكتب هذه القضية."
-        : "لا يمكن مشاركة الملاحظة مع المكتب لأنك غير مرتبط بمكتب نشط.",
-    };
+    return { error: "لا يمكن مشاركة الملاحظة مع المكتب لأنك لست عضوًا نشطًا في مكتب هذه القضية." };
   }
   return { firmId: membership.firm_id };
 }
@@ -122,7 +143,7 @@ export async function resolveCaseTeamFirmId(
 
   const caseFirmId = (caseRow as { firm_id: string | null }).firm_id;
   if (!caseFirmId) {
-    return { error: "هذه القضية ليست ضمن مكتب، فلا فريق لها. اجعل الملاحظة خاصة بك أو شاركها مع مكتبك." };
+    return { error: "هذه القضية ليست ضمن مكتب، فلا فريق لها. اجعل الملاحظة خاصة بك." };
   }
 
   const { data: membership, error: membershipError } = await supabase
@@ -172,4 +193,18 @@ export async function resolveCaseRowFirmId(
   }
   const firmId = (data as { firm_id?: string | null } | null)?.firm_id ?? null;
   return { firmId: firmId || null };
+}
+
+/**
+ * The firm a task, a contract or a map on a case carries: the case's
+ * (resolveCaseRowFirmId). On a case with no firm, none — except the firm
+ * account's own, which are the office's as they always were (owner v10, 19 Dec
+ * 2026, R30 Q17; the database agrees, public.firm_account_case).
+ */
+export async function resolveCaseFileFirmId(
+  supabase: SupabaseClient,
+  userId: string,
+  caseFirmId: string | null,
+): Promise<{ firmId: string | null } | { error: string; status: 500 }> {
+  return caseFirmId ? resolveCaseRowFirmId(supabase, userId, caseFirmId) : readOwnFirmId(supabase, userId);
 }

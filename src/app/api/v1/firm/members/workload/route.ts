@@ -92,7 +92,8 @@ export async function GET(_request: NextRequest) {
     const [tasksRes, hearingsRes, requestsRes] = await Promise.all([
       supabase.from("tasks").select("owner_user_id, status").eq("firm_id", firm.id).limit(ROW_LIMIT),
       supabase.from("hearings").select("owner_user_id, status, hearing_date").eq("firm_id", firm.id).limit(ROW_LIMIT),
-      supabase.from("service_requests").select("assigned_to").eq("firm_id", firm.id).not("assigned_to", "is", null).limit(ROW_LIMIT),
+      // «القضايا المسندة»: a consultation the caller may read (R30 Q14) is not one.
+      supabase.from("service_requests").select("assigned_to").eq("firm_id", firm.id).neq("type", "consultation").not("assigned_to", "is", null).limit(ROW_LIMIT),
     ]);
 
     if (tasksRes.error) {

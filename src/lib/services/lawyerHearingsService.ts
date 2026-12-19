@@ -53,6 +53,8 @@ export interface HearingDto {
   assigneeUserId?: string | null;
   /** His display name, when the server could show it (the caller's firm only). */
   assigneeName?: string | null;
+  /** R30 Q17: false = in its owner's personal space; its form names no colleague. */
+  inFirm?: boolean;
   /** False for a hearing a colleague assigned to the caller: outcome actions only. */
   isOwn?: boolean;
   /** For a hearing assigned to the caller: who scheduled it. */
@@ -99,6 +101,8 @@ export interface CreateHearingInput {
   confirmOverlap?: boolean;
   /** N01-18: a colleague (active firm member) who attends; absent/null = the caller. */
   assigneeUserId?: string | null;
+  /** R30 Q17: the space of the screen, for a hearing on no case (useWorkSpace().spaceScope). */
+  entityScope?: "personal" | "firm";
 }
 
 /**
@@ -171,11 +175,13 @@ export interface HearingAssigneeOption {
  * The picker's options: the caller first, then the active pleading members of
  * his firm. `null` for a solo lawyer (no firm — nobody else to name) and on a
  * failed read, so the form hides the picker and the hearing stays the caller's.
+ * `space` speaks for a hearing on no case: "personal" names nobody else (R30 Q17).
  */
-export async function getHearingAssigneeOptions(caseId?: string): Promise<HearingAssigneeOption[] | null> {
+export async function getHearingAssigneeOptions(caseId?: string, space?: "personal" | "firm"): Promise<HearingAssigneeOption[] | null> {
   if (isDemoMode) return null;
   try {
-    const res = await apiGet<{ data?: HearingAssigneeOption[]; firm?: boolean }>("/api/v1/lawyer/hearings/assignees" + (caseId ? "?caseId=" + encodeURIComponent(caseId) : ""));
+    const query = caseId ? "?caseId=" + encodeURIComponent(caseId) : space ? "?entityScope=" + space : "";
+    const res = await apiGet<{ data?: HearingAssigneeOption[]; firm?: boolean }>("/api/v1/lawyer/hearings/assignees" + query);
     const options = Array.isArray(res.data) ? res.data : [];
     return res.firm === true && options.length > 1 ? options : null;
   } catch {

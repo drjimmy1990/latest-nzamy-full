@@ -62,7 +62,9 @@ test("the schedule modal converts Riyadh wall clock, not the browser's zone", ()
 });
 
 test("the lawyer consultations page shows Riyadh time and names the zone; the button says what will happen", () => {
-  const src = read("../../../../dashboard/lawyer/consultations/page.tsx");
+  // the booking form moved to its own component (owner v10, R30 Q17): both files are checked
+  const src = read("../../../../dashboard/lawyer/consultations/page.tsx")
+    + read("../../../../dashboard/lawyer/_components/consultations/BookingModal.tsx");
   assert.doesNotMatch(src, /toLocaleTimeString/);
   assert.match(src, /RIYADH_ZONE_LABEL_AR/);
   assert.match(src, /hasSlot \? "تأكيد الجدولة" : "حفظ كطلب غير مجدول"/);

@@ -5,6 +5,7 @@ import { parseIsoDate } from "@/lib/services/deadlineEngine";
 import { isObligationKind, isObligationStatus } from "@/lib/services/contractVocabulary";
 import { OBLIGATION_SELECT, ISO_DATE_RE, toObligationDto, dbErrorResponse, type ObligationRow } from "../../_shared";
 import { createDeadlineForObligation } from "../../_obligations";
+import { refuseContractWrite } from "@/lib/firm/consultationGuard";
 
 /**
  * POST /api/v1/lawyer/contracts/[id]/obligations — Phase 3 (مدير العقود).
@@ -34,6 +35,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (officeLocked) return officeLocked;
     const { supabase, user } = auth;
     const { id } = await context.params;
+    const readOnly = await refuseContractWrite(supabase, user.id, id);
+    if (readOnly) return readOnly;
 
     const { data: contract, error: contractError } = await supabase
       .from("contracts")

@@ -1,6 +1,6 @@
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
-import { mayOpenConsultation } from "@/lib/firm/consultationPrivacy";
+import { consultationAccess, consultationWriteRefusal } from "@/lib/firm/consultationPrivacy";
 import { recordEvent, RequestEvent } from "@/lib/events";
 import { recordNotification } from "@/lib/notify";
 import { consultationTransitionIssue, type ConsultationStatus } from "@/lib/services/consultationVocabulary";
@@ -40,10 +40,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     }
     if (!existing) return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
     const row = existing as unknown as ConsultationRow;
-    // Owner v9, rule ح٦: a colleague's consultation, unless it was shared.
-    if (!(await mayOpenConsultation(supabase, user.id, row))) {
-      return NextResponse.json({ error: "الاستشارة غير موجودة" }, { status: 404 });
-    }
+    // Rule ح٦: its own people deliver the opinion; the firm's management reads it only.
+    const refused = consultationWriteRefusal(await consultationAccess(supabase, user.id, row));
+    if (refused) return NextResponse.json({ error: refused.error }, { status: refused.status });
 
     if (row.status === "cancelled") {
       return NextResponse.json({ error: "الاستشارة ملغاة" }, { status: 400 });

@@ -122,12 +122,30 @@ export interface LinkPropagationCounts {
  * update (see the migrations' update policies) — this fills in a link, it
  * never bypasses one. A failed leg is logged and counted as 0; it never
  * fails the request — the card itself is already saved by the time this runs.
+ *
+ * Owner v10 (19 Dec 2026), R30 Q17: a case takes a card of its own space only.
+ * A private card on an office case is one the office cannot read, and every
+ * expense naming both is refused (finance_target_ok). The firm account's own
+ * cases on the platform carry no firm and are the office's.
  */
 export async function propagateLink(
   supabase: SupabaseClient,
-  cardId: string,
+  card: { id: string; firm_id: string | null },
   clientUserId: string,
+  userType: string | null | undefined,
 ): Promise<LinkPropagationCounts> {
+  const cardId = card.id;
+  const caseUpdate = (table: "service_requests" | "consultations") => {
+    const q = supabase
+      .from(table)
+      .update({ lawyer_client_id: cardId })
+      .eq("requester_user_id", clientUserId)
+      .is("lawyer_client_id", null);
+    const own = !card.firm_id ? q.is("firm_id", null)
+      : userType === "firm" ? q.or(`firm_id.eq.${card.firm_id},firm_id.is.null`)
+        : q.eq("firm_id", card.firm_id);
+    return own.select("id");
+  };
   const [contracts, serviceRequests, consultations] = await Promise.all([
     supabase
       .from("contracts")
@@ -135,18 +153,8 @@ export async function propagateLink(
       .eq("lawyer_client_id", cardId)
       .is("client_user_id", null)
       .select("id"),
-    supabase
-      .from("service_requests")
-      .update({ lawyer_client_id: cardId })
-      .eq("requester_user_id", clientUserId)
-      .is("lawyer_client_id", null)
-      .select("id"),
-    supabase
-      .from("consultations")
-      .update({ lawyer_client_id: cardId })
-      .eq("requester_user_id", clientUserId)
-      .is("lawyer_client_id", null)
-      .select("id"),
+    caseUpdate("service_requests"),
+    caseUpdate("consultations"),
   ]);
 
   if (contracts.error) {
