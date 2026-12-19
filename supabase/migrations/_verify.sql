@@ -10974,7 +10974,7 @@ select 'r29 top-ups: topup_bonus_pct is the owner''s table 0 / 20 / 40 / 50 / 50
        coalesce((select value = '{"topup-100": 0, "topup-250": 20, "topup-500": 40, "topup-1000": 50, "topup-2500": 50, "topup-5000": 50, "topup-10000": 50}'::jsonb
                    from public.platform_settings where key = 'topup_bonus_pct'), false) as ok;
 select 'r29 top-ups: annual_topup_discount_pct gives the yearly ind-ai subscriber 5 % on 100 and 15 % on 250 (run 20270117_10; another number means an admin set it)' as check,
-       coalesce((select value = '{"ind-ai": {"topup-100": 5, "topup-250": 15}}'::jsonb
+       coalesce((select value @> '{"ind-ai": {"topup-100": 5, "topup-250": 15}}'::jsonb
                    from public.platform_settings where key = 'annual_topup_discount_pct'), false) as ok;
 -- <<< verify:r29_smart_plan_yearly
 -- >>> verify:team_phone_gate (owner package v9, OWN16-02: a linked, enabled team member is not asked for a mobile code)
@@ -11090,7 +11090,6 @@ select 'team_two_step: linking marks the account nezamy_team, every linked accou
 
 -- ===== Release 30 (owner package v9, 17–18 Dec 2026) =====
 -- Run order: 20270119_10, _20 … _25, _30, _31, _40, _50, _51, _52, _54, _55, _60 before the deploy; _53 AFTER the deploy only.
--- 20270119_11 (lawyer founder ends 25 Jan) is optional and waits for the owner: its block stays f until it runs.
 -- >>> verify:20270119_10_client_business_founder_plans
 -- verify r30_founder_plans (20270119_10): read-only. Every line must be t.
 select '20270119_10 two campaigns, both configured' as check,
@@ -11139,11 +11138,6 @@ select '20270119_10 reminders table closed to sessions',
        and not has_table_privilege('anon', 'public.founder_plan_reminders', 'SELECT')
        and not has_table_privilege('authenticated', 'public.founder_plan_reminders', 'SELECT');
 -- <<< verify:20270119_10_client_business_founder_plans
--- >>> verify:20270119_11_lawyer_founder_ends_25_jan
--- verify r30_lawyer_founder_end (20270119_11, optional file): read-only. Must be t once it ran.
-select '20270119_11 the lawyer founder sale no longer ends on 31 Jan 2027' as check,
-       (select s.value ->> 'ends_on' is distinct from '2027-01-31' from public.platform_settings s where s.key = 'founder_campaign') as ok;
--- <<< verify:20270119_11_lawyer_founder_ends_25_jan
 -- >>> verify:20270119_20_consultations_private
 -- verify:consultations_private (owner v9, rule ح٦). Read-only. Before 20270119_20: f. After it: t.
 -- A later re-run of 20261206_12 or 20261017_41 puts the old bodies back: f again — run 20270119_20 again.

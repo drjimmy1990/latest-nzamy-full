@@ -346,6 +346,7 @@ export function PaymentRulesCard() {
             قرار المالك (١٦ و١٩ ديسمبر ٢٠٢٦): يأخذ صاحب الاشتراك السنوي الساري هذه النسبة مع نقاط المكافأة. لا يُجمع خصمان: إن كان له أكثر من اشتراك أو خصم مؤسس
             طُبِّق الأكبر، ولا يُقبل كود خصم على الشحن. النسبة لحساب صاحب الباقة وحده، ولا تشمل حسابات أعضاء المكتب.
             الحقول الفارغة لباقة تعني: لم تُحدَّد لها نسبة بعد، ولا خصم لها.
+            نسبة المحامي المؤسس (١٠٪) مكتوبة في شروط عضوية المؤسسين: إن غيّرتها هنا فلا بد من تعديل الشروط معها.
           </p>
           <div className="mt-3 space-y-4">
             {annualAdminRows(annualStored).map((row) => (
@@ -418,6 +419,7 @@ export function PaymentRulesCard() {
 
         <section className={`border-t pt-6 ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
           <p className={label}>نسبة خصم العضو المؤسس على شحن النقاط وعلى أي باقة أو اشتراك مكتبة (٪){notStored(FOUNDER_DISCOUNT_SETTING_KEY)}</p>
+          <p className={`mt-1 ${hint}`}>نسبة الشحن (١٥٪) مكتوبة في شروط عضوية المؤسسين: إن غيّرتها هنا فلا بد من تعديل الشروط معها.</p>
           <div className="mt-3 flex items-center gap-3">
             <input className={input} inputMode="decimal" value={bpsPct} onChange={(e) => setBpsPct(e.target.value)} aria-label="نسبة خصم المؤسس" />
             {saveButton(FOUNDER_DISCOUNT_SETTING_KEY, saveRate)}
