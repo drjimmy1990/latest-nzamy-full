@@ -3,8 +3,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireApiUser } from "@/lib/auth/apiAuth";
 import { getAiTool } from "@/lib/ai/tools";
 import { toolStatusWith } from "@/lib/ai/toolStatus";
-import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
-import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
+import { aiToolLicence } from "@/lib/auth/aiToolLicence";
 import { readOfficeAiGate } from "@/lib/ai/officeAiGate";
 
 /**
@@ -40,8 +39,7 @@ export async function GET(request: NextRequest) {
     }
     const admin = await createServiceClient();
     // Owner س٢١٤ (batch l16): the run path's licence check, so the screen agrees with it.
-    const licence = async (userId: string, userType: string) =>
-      verifiedProviderDecision(await readVerifiedProviderFacts(admin, userId, userType));
+    const licence = (userId: string, userType: string) => aiToolLicence(admin, userId, userType);
     // 2026-12-13: the run path's office check (a free office's professional tools).
     const officeLocked = (userId: string) => readOfficeAiGate(admin, userId);
     return NextResponse.json(await toolStatusWith(supabase, admin, auth.user.id, spec, { licence, officeLocked }), { headers: NO_STORE });

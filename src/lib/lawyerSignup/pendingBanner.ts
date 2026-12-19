@@ -32,7 +32,7 @@
 
 import { LICENCE_STILL_NEEDED_AR, LICENCE_VERIFY_PATH, REVIEW_BODY_AR, REVIEW_BODY_UPLOADED_AR, REVIEW_TITLE_AR } from "./afterVerify.ts";
 
-export type PendingStage = "upload" | "steps" | "review" | "rejected" | "suspended" | "unreadable";
+export type PendingStage = "upload" | "steps" | "review" | "rejected" | "suspended" | "unreadable" | "internal_team";
 
 export interface PendingBannerInput {
   /** lawyer_profiles.verification_status; null when the row could not be read (→ «unreadable»). */
@@ -56,10 +56,30 @@ export interface PendingBanner {
   heldBack: string | null;
   href: string;
   hrefLabel: string;
-  tone: "amber" | "rose";
+  tone: "amber" | "rose" | "emerald";
 }
 
 export const CONTACT_HREF = "/contact";
+
+/** The AI tools, where the internal team's strip leads. */
+export const AI_TOOLS_HREF = "/ai";
+
+/**
+ * Release 32 (owner v10, 19 Dec 2026): a lawyer of the platform's own team is not
+ * asked for the steps of an outside account, so the strip names the account instead.
+ * What stays closed without a licence (contracts, fee statements, invoices) is said.
+ */
+export function internalTeamBanner(): PendingBanner {
+  return {
+    stage: "internal_team",
+    title: "حساب من فريق نظامي",
+    body: "أدوات الذكاء القانوني متاحة لك بصفتك من فريق المنصة. العقود وبيانات الأتعاب والفواتير تبقى لمن اعتُمد ترخيصه.",
+    heldBack: null,
+    href: AI_TOOLS_HREF,
+    hrefLabel: "أدوات الذكاء القانوني",
+    tone: "emerald",
+  };
+}
 
 /**
  * B-08 (owner package 12-11): the browser reads the strip again on focus /
@@ -157,8 +177,8 @@ export function pendingBanner(i: PendingBannerInput): PendingBanner | null {
   };
 }
 
-const STAGES: ReadonlySet<string> = new Set(["upload", "steps", "review", "rejected", "suspended", "unreadable"]);
-const HREFS: ReadonlySet<string> = new Set([LICENCE_VERIFY_PATH, CONTACT_HREF]);
+const STAGES: ReadonlySet<string> = new Set(["upload", "steps", "review", "rejected", "suspended", "unreadable", "internal_team"]);
+const HREFS: ReadonlySet<string> = new Set([LICENCE_VERIFY_PATH, CONTACT_HREF, AI_TOOLS_HREF]);
 
 /** The status route's answer, read defensively in the browser: anything odd → nothing. */
 export function pendingBannerFromReply(body: unknown): PendingBanner | null {
@@ -178,6 +198,6 @@ export function pendingBannerFromReply(body: unknown): PendingBanner | null {
     heldBack: str(r.heldBack),
     href,
     hrefLabel,
-    tone: r.tone === "rose" ? "rose" : "amber",
+    tone: r.tone === "rose" || r.tone === "emerald" ? r.tone : "amber",
   };
 }

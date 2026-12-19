@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HourglassMedium, WarningCircle } from "@phosphor-icons/react";
+import { HourglassMedium, ShieldCheck, WarningCircle } from "@phosphor-icons/react";
 import { useUser } from "@/hooks/useUser";
 import { isSupabaseMode } from "@/lib/services/api";
 import { bannerRefetchDue, pendingBannerFromReply, type PendingBanner } from "@/lib/lawyerSignup/pendingBanner";
@@ -70,14 +70,17 @@ export default function LicencePendingBanner({ className = "" }: { className?: s
 
   if (!banner || userType !== "lawyer") return null;
   const rose = banner.tone === "rose";
+  const emerald = banner.tone === "emerald";
   const tone = rose
     ? "border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-200"
+    : emerald
+    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200"
     : "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200";
-  const Icon = rose ? WarningCircle : HourglassMedium;
+  const Icon = rose ? WarningCircle : emerald ? ShieldCheck : HourglassMedium;
   const action = "inline-block text-[12px] font-bold underline underline-offset-4";
   return (
     <div role="status" dir="rtl" className={`mb-4 flex items-start gap-3 rounded-2xl border px-4 py-3 ${tone} ${className}`}>
-      <Icon size={22} weight="fill" className={`mt-0.5 shrink-0 ${rose ? "text-rose-500" : "text-amber-500"}`} />
+      <Icon size={22} weight="fill" className={`mt-0.5 shrink-0 ${rose ? "text-rose-500" : emerald ? "text-emerald-500" : "text-amber-500"}`} />
       <div className="space-y-1">
         <p className="text-[13px] font-bold">{banner.title}</p>
         {banner.body && <p className="text-[12px] leading-6">{banner.body}</p>}

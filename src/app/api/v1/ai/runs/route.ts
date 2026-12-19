@@ -27,8 +27,7 @@ import { isLibraryAiTool } from "@/lib/library/readQuota";
 import { recordLibraryActivity } from "@/lib/library/activityMeterServer";
 import { assistantGuardState } from "@/lib/ai/assistantGuard";
 import { loadAssistantCase, type CaseReader } from "@/lib/ai/assistantCase";
-import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
-import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
+import { aiToolLicence } from "@/lib/auth/aiToolLicence";
 import { readOfficeAiGate } from "@/lib/ai/officeAiGate";
 import { enforceLibraryDevice } from "@/lib/library/deviceLimitServer";
 import { presentationForViewer, presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
@@ -304,8 +303,9 @@ export async function POST(request: NextRequest) {
         promptGuard: assistantGuardState,
         // Owner س٢١٤ (batch l16): a drafting tool runs only for a verified
         // licence — the contracts / invoices rule (verifiedProvider.ts), read
-        // with the service client for the id requireApiUser verified.
-        verifiedProvider: async (userId, type) => verifiedProviderDecision(await readVerifiedProviderFacts(admin, userId, type)),
+        // with the service client for the id requireApiUser verified — or for an
+        // enabled lawyer of the internal team (owner v10, aiToolLicence.ts).
+        verifiedProvider: (userId, type) => aiToolLicence(admin, userId, type),
         // 2026-12-13: a free office's professional tools wait for a paid office plan.
         officeLocked: (userId) => readOfficeAiGate(admin, userId),
       },

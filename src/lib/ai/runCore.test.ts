@@ -1713,7 +1713,7 @@ test("س٢١٤: which tools wait for the licence — the drafting tools and the 
 
 test("س٢١٤: the run route wires the licence check (the contracts / invoices rule, service client)", () => {
   const route = readFileSync(join(process.cwd(), "src/app/api/v1/ai/runs/route.ts"), "utf8");
-  assert.match(route, /verifiedProvider: async \(userId, type\) => verifiedProviderDecision\(await readVerifiedProviderFacts\(admin, userId, type\)\)/);
+  assert.match(route, /verifiedProvider: \(userId, type\) => aiToolLicence\(admin, userId, type\)/);
 });
 
 // ── batch l16: owner س٢١٩ (the model in the settings) and the 422 / 502 / 0-token paths ──

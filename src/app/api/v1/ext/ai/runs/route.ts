@@ -9,8 +9,7 @@ import { withGraphCallLog } from "@/lib/ai/graphCallLog";
 import { startRunWith, type RunActor } from "@/lib/ai/runCore";
 import { presentationForViewer } from "@/lib/ai/answerPresentation";
 import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
-import { verifiedProviderDecision } from "@/lib/auth/verifiedProvider";
-import { readVerifiedProviderFacts } from "@/lib/auth/verifiedProviderRead";
+import { aiToolLicence } from "@/lib/auth/aiToolLicence";
 import { readOfficeAiGate } from "@/lib/ai/officeAiGate";
 import { progressSink } from "@/lib/ai/progressEvents";
 import { namespacedKey, parseExtRunRequest, toExtStartReply } from "@/lib/ext/extRuns";
@@ -78,7 +77,7 @@ export async function POST(request: NextRequest) {
         // Owner س٢١٤ (l16): every tool this door runs is a drafting tool that waits for the
         // verified licence. runCore checks it only when this is passed — the website's
         // /api/v1/ai/runs always passed it; this door did not (review 2026-12-12).
-        verifiedProvider: async (userId, type) => verifiedProviderDecision(await readVerifiedProviderFacts(admin, userId, type)),
+        verifiedProvider: (userId, type) => aiToolLicence(admin, userId, type),
         // 2026-12-13: a free office's professional tools wait for a paid office plan.
         officeLocked: (userId) => readOfficeAiGate(admin, userId),
       },
