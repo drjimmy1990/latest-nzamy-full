@@ -13,7 +13,7 @@ function recorder() {
   const seen: Record<string, string[]> = {};
   const db = {
     from(table: string) {
-      const log = (seen[table] = []);
+      const log: string[] = (seen[table] = []);
       const q: Record<string, unknown> = {};
       for (const m of ["update", "eq", "is", "or"]) {
         q[m] = (...a: unknown[]) => { if (m !== "update") log.push(`${m}:${a.join("=")}`); return q; };
