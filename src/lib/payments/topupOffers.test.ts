@@ -65,7 +65,7 @@ test("no setting, a zero, or no answer yet: the base points and not one word abo
 test("the yearly subscriber's discount names the plan it belongs to", () => {
   assert.deepEqual(annualOfferLines("topup-100", OFFERS, "ar"), ["خصم ٥٪ لمشترك «الباقة الذكية» السنوية"]);
   assert.deepEqual(annualOfferLines("topup-250", OFFERS, "en"), ["15% off for yearly Smart AI Self-Service subscribers"]);
-  assert.deepEqual(annualOfferLines("topup-500", OFFERS, "ar"), [], "the owner named no percent for lawyers or firms");
+  assert.deepEqual(annualOfferLines("topup-500", OFFERS, "ar"), [], "no plan of this map gets a percent off it");
 });
 
 test("the server's answer is checked: anything malformed is no answer", () => {
