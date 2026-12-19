@@ -101,7 +101,8 @@ const ALLOWED_SETTINGS_KEYS = [
   "topup_bonus_pct",
   "founder_bonus_rule",
   // Owner v9 (16 Dec 2026, decision 12; 20270117_10): {"<plan id>": {"<pack id>":
-  // percent}} — a yearly subscriber's discount on a point pack (ind-ai: 5 / 15);
+  // percent}} — a yearly subscriber's discount on a point pack (ind-ai: 5 / 15;
+  // owner v10, 20270121_20: the lawyer, firm, library and founder holders too);
   // read by src/lib/payments/annualTopupDiscount.ts.
   "annual_topup_discount_pct",
   "ai_draft_prices",
