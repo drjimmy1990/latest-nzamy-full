@@ -535,8 +535,8 @@ async function finish(
     console.warn("[payments] fulfillOrder: paid but already entitled — awaiting an admin refund review:", order.id);
   }
   // release 30 (track B): extra named library seats have their own notice (count, seat page, OWN16-15)
-  const seatsOrder = (order.metadata?.library_seats ?? null) as { count?: unknown; entity_kind?: unknown } | null;
-  const notice = item.kind === "seats" ? librarySeatsPaidNoticeAr({ count: seatsOrder?.count, receiptNumber, entityKind: seatsOrder?.entity_kind }) : withBundleSeatSentence(fulfilmentNoticeAr({
+  const seatsOrder = (order.metadata?.library_seats ?? null) as { count?: unknown; entity_kind?: unknown; renews_seat_id?: unknown } | null;
+  const notice = item.kind === "seats" ? librarySeatsPaidNoticeAr({ count: seatsOrder?.count, receiptNumber, entityKind: seatsOrder?.entity_kind, renewal: !!seatsOrder?.renews_seat_id, refundReview: granted.alreadyEntitled }) : withBundleSeatSentence(fulfilmentNoticeAr({
     kind: item.kind,
     // owner v9 (16 Dec 2026, decision 12): a top-up names the points credited, bonus included
     labelAr: (item.points && orderLabelWithPointsAr(item.id, grantedTopupPoints(item.points, order.metadata))) || item.labelAr,

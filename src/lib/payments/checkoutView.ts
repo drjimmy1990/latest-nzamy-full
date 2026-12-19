@@ -864,12 +864,15 @@ export function checkoutRequestBody(
   founderTermsVersion: string | null,
   turnstileToken: string | null = null,
   seatCount: number | null = null,
+  renewSeatId: string | null = null,
 ): Record<string, unknown> {
   return {
     itemId,
     billing,
     // release 30 (track B): the count of extra named library seats; the server prices them
     ...(seatCount ? { seatCount } : {}),
+    // release 33: the extra seat this order renews
+    ...(renewSeatId ? { renewSeatId } : {}),
     ...(couponCode ? { couponCode } : {}),
     ...(founderTermsVersion ? { acceptFounderTerms: true, founderTermsVersion } : {}),
     ...(turnstileToken ? { turnstileToken } : {}),

@@ -105,3 +105,14 @@ test("what cannot be read is said without a figure, and the review still answers
   }
   assert.doesNotMatch(REFUND_BUNDLE_SEATS_UNREAD_AR, /[0-9٠-٩]/);
 });
+
+// Release 33 (owner v10, R30 Q9): a seat renewed while the bundle ran
+test("a renewal counts only what this bundle took off it; one that kept its own price is not the bundle's", async () => {
+  const renewal = (sar: number, extra: Record<string, unknown>) => ({
+    id: "renewal", live: true, net_halalas: sar * 100,
+    metadata: { library_seats: { entity_kind: "firm", entity_id: "f", count: 1, first_position: 1, last_position: 1, lines: [{ position: 1, sar }], renews_seat_id: "s", ...extra } },
+  });
+  const lowered = await review({ seatOrders: [renewal(1990, { rate: "firm_bundle", kept_sar: 4990 })] });
+  assert.match(lowered.warnings[0], /وعددها ١،.*ثمنها ١٬٩٩٠ ر\.س، وسعرها بلا هذه الباقة ٤٬٩٩٠ ر\.س، فهو أقل بمبلغ ٣٬٠٠٠ ر\.س/);
+  assert.deepEqual((await review({ seatOrders: [renewal(1990, {})] })).warnings, []);
+});

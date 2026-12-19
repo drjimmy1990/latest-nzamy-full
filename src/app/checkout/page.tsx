@@ -68,6 +68,8 @@ import {
   readSeatEntity,
   readSeatsHeld,
 } from "@/lib/payments/librarySeatCheckout";
+import { SEATS_PAGE_LABEL_AR, SEAT_RENEWAL_BAD_LINK_AR, SEAT_RENEWAL_UNAVAILABLE_AR, parseRenewSeatQuery, quoteSeatRenewal, readSeatRenewals } from "@/lib/payments/librarySeatRenewal";
+import { librarySeatsPageFor } from "@/lib/pricing/librarySeats";
 import { librarySeatAboveMaxAr } from "@/lib/pricing/librarySeats";
 import { activeLibraryGrantPlanRefs, hasActiveFounderInviteTrial } from "@/lib/libraryAccessServer";
 import { libraryStacksAfterAr, readFreeLibraryHolds } from "@/lib/payments/alreadyEntitled";
@@ -181,7 +183,10 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // release 30 (track B): extra named library seats — the count from the link; the price is the server's (below)
   const seatCount = item.kind === "seats" ? parseSeatCountQuery(sp.seats) : null;
   if (item.kind === "seats" && seatCount === null) return <Notice title={LIBRARY_SEATS_BAD_COUNT_AR} />;
-  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${seatCount ? `&seats=${seatCount}` : ""}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}${carry.query}`;
+  // release 33 (owner v10, R30 Q9): the extra seat this checkout renews, one at a time
+  const renewSeatId = item.kind === "seats" ? parseRenewSeatQuery(sp.renew) : null;
+  if (renewSeatId === "bad" || (renewSeatId && seatCount !== 1)) return <Notice title={SEAT_RENEWAL_BAD_LINK_AR} />;
+  const selfHref = `/checkout?item=${encodeURIComponent(parsed.itemId)}&billing=${parsed.billing}${seatCount ? `&seats=${seatCount}` : ""}${renewSeatId ? `&renew=${renewSeatId}` : ""}${initialCoupon ? `&coupon=${encodeURIComponent(initialCoupon)}` : ""}${carry.query}`;
 
   const supabase = await createClient();
   const {
@@ -243,13 +248,26 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   // (owner v10, 19 Dec 2026). A failed read shows a notice, never a figure.
   let seatEntityKind: string | null = null;
   let seatPriced: Extract<ReturnType<typeof quoteLibrarySeatsOrder>, { ok: true }> | null = null;
+  let seatRenewal: { endsAt: string; lowered: boolean } | null = null;
   if (itemMakesSeats(item)) {
     const seatSvc = await createServiceClient();
     const entity = await readSeatEntity(seatSvc, user.id);
     if (!entity.ok) return <Notice title={entity.missing ? LIBRARY_SEATS_UNAVAILABLE_AR : LIBRARY_SEATS_READ_FAILED_AR} />;
     if (!entity.entity || (item.kind !== "seats" && entity.entity.kind !== "firm")) return <Notice title={LIBRARY_SEATS_NO_ENTITY_AR} />;
     seatEntityKind = entity.entity.kind;
-    if (item.kind === "seats") {
+    if (item.kind === "seats" && renewSeatId) {
+      // the price the POST will charge (checkoutCore 2s): what the seat was bought at; not due → why, and the way to its page
+      const seatsPage = { href: librarySeatsPageFor(seatEntityKind), label: SEATS_PAGE_LABEL_AR };
+      const renewals = await readSeatRenewals(seatSvc, entity.entity);
+      if (!renewals.ok) return <Notice title={renewals.missing ? SEAT_RENEWAL_UNAVAILABLE_AR : LIBRARY_SEATS_READ_FAILED_AR} action={seatsPage} />;
+      const onBundle = await readFirmOnRunningBundle(seatSvc, entity.entity, { testMode: gatewayTest });
+      if (onBundle === null) return <Notice title={LIBRARY_SEATS_READ_FAILED_AR} action={seatsPage} />;
+      const vatNow = await readVatRegistered(seatSvc).catch(() => null);
+      const renewalQuote = quoteSeatRenewal(renewals.seats, renewSeatId, { onBundle, vatPercent: vatPercentFor(vatNow === true) });
+      if (!renewalQuote.ok) return <Notice title={renewalQuote.error} action={seatsPage} />;
+      seatPriced = renewalQuote;
+      seatRenewal = renewalQuote;
+    } else if (item.kind === "seats") {
       const held = await readSeatsHeld(seatSvc, entity.entity);
       const onBundle = await readFirmOnRunningBundle(seatSvc, entity.entity, { testMode: gatewayTest });
       if (held === null || onBundle === null) return <Notice title={LIBRARY_SEATS_READ_FAILED_AR} />;
@@ -361,7 +379,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
       billing: parsed.billing,
     }),
     // release 30 (track B): positions and prices, the seat's period, OWN16-15's notice before paying
-    ...librarySeatCheckoutNotes(item, { billing: parsed.billing, entityKind: seatEntityKind, lines: seatPriced?.lines }),
+    ...librarySeatCheckoutNotes(item, { billing: parsed.billing, entityKind: seatEntityKind, lines: seatPriced?.lines, renewal: seatRenewal }),
   ];
   // l18 (٢٣٩): a pending licence — the plan activates after the approval
   const notes = licenceHeldNote ? [licenceHeldNote, ...itemNotes] : itemNotes;
@@ -573,7 +591,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
           {/* v3 §8 (12-11): keyed on the item and billing only — the form writes its own
               code to `coupon=`, and a new code from a link is a new prop it previews */}
           <MoyasarCheckout
-            key={`${parsed.itemId}|${parsed.billing}|${seatCount ?? ""}`}
+            key={`${parsed.itemId}|${parsed.billing}|${seatCount ?? ""}|${renewSeatId ?? ""}`}
             itemId={parsed.itemId}
             billing={parsed.billing}
             couponsEnabled={couponFieldShown(item, couponsReady)}
@@ -583,6 +601,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
             refusedAr={upgradeRefusal}
             freeActivationNotes={{ trial: trialNote, code: freeCodeNote }}
             seatCount={seatCount}
+            renewSeatId={renewSeatId}
           />
         </div>
 

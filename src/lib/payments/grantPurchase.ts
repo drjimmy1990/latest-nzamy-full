@@ -489,6 +489,8 @@ async function fulfilSeats(
   });
   if (error) return failure("library_seat_fulfil", error);
   if (data === "created" || data === "already") return { ok: true, alreadyEntitled: false };
+  // release 33 (20270122_11): another paid order renewed this seat first — nothing was made, the money goes to the refund review
+  if (data === "renewed") return { ok: true, alreadyEntitled: true };
   return { ok: false, error: `library_seat_fulfil answered ${String(data).slice(0, 40)}` };
 }
 
@@ -512,7 +514,7 @@ async function grantBundleSeats(deps: GrantPurchaseDeps, order: PurchaseOrder, i
   return await fulfilSeats(deps.admin, order, { seats: item.namedLibrarySeats, planRef: part.planRef, starts, ends });
 }
 
-/** Extra seats: the count the checkout priced (metadata.library_seats), 12 months from now. */
+/** Extra seats: the count the checkout priced (metadata.library_seats), 12 months from now — a renewal from the day its seat ends (the database's dates, 20270122_11). */
 async function grantExtraSeats(deps: GrantPurchaseDeps, order: PurchaseOrder, item: PayableItem, now: Date): Promise<GrantPurchaseResult> {
   const frozen = (order.metadata?.library_seats ?? null) as { count?: unknown } | null;
   const count = frozen?.count;

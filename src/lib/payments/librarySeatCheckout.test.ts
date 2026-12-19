@@ -429,5 +429,5 @@ test("wiring: the checkout page prices seats on the server, keeps the count thro
   assert.match(page, /seatPriced\s*\?\s*seatPriced\.quote/);
   assert.match(page, /seatCount=\{seatCount\}/);
   const form = readFileSync(new URL("../../components/payments/MoyasarCheckout.tsx", import.meta.url), "utf8");
-  assert.equal(form.match(/startCheckout\(itemId, billing, couponCode\.current, termsVersion\.current, [a-zA-Z.]+, seatCount\)/g)?.length, 2, "the first POST and the intent refresh");
+  assert.equal(form.match(/startCheckout\(itemId, billing, couponCode\.current, termsVersion\.current, [a-zA-Z.]+, seatCount, renewSeatId\)/g)?.length, 2, "the first POST and the intent refresh");
 });
