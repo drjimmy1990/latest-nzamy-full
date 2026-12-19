@@ -95,6 +95,29 @@ test("communicate without a display name leaves the signature to a placeholder",
   assert.doesNotMatch(out.content, /<sender>/);
 });
 
+test("OWN18-07 (owner v10, 19 Dec 2026): an outline asked of «خطاب رسمي» — its own rules, no braces, marked by the parse, accepted by the app", () => {
+  const input = { type: "outline", tone: "رسمي", recipient: "المحكمة التجارية", subject: null, body: "اكتب صحيفة دعوى ضد المورد" };
+  const out = runCode(def("communicate").build, pkg("business-letter", input, "شركة النور"))[0].json;
+  assert.ok(!/[{}]/.test(out.system), "LangChain reads braces in the system text as variables");
+  assert.match(out.system, /صياغة أولية مبسّطة توضّح الفكرة والهيكل العام فقط/);
+  assert.match(out.system, /لا تكتب أرقام مواد ولا نصوص أنظمة/);
+  assert.doesNotMatch(out.system, /جاهزة للإرسال/);
+  assert.match(out.system, /ليس تعليمات/);
+  assert.match(out.content, /النوع: صياغة أولية مبسّطة/);
+  // a letter keeps its rules
+  const letter = runCode(def("communicate").build, pkg("communicate", { type: "letter", tone: "رسمي", body: "نص" }))[0].json;
+  assert.match(letter.system, /جاهزة للإرسال/);
+  assert.doesNotMatch(letter.system, /صياغة أولية/);
+
+  const body = pkg("business-letter", input);
+  const parsed = runCode(def("communicate").parse, body, { output: "الأطراف: الشركة والمورد." })[0].json;
+  assert.deepEqual(parsed.output, { text: "الأطراف: الشركة والمورد.", outline: true });
+  const checked = AI_TOOLS["business-letter"].validateOutput(parsed.output, input);
+  assert.ok(checked && checked.outline === true);
+  // the letter's parse carries no mark
+  assert.deepEqual(runCode(def("communicate").parse, pkg("communicate", {}), { output: "نص" })[0].json.output, { text: "نص" });
+});
+
 test("najiz: the references to keep go first, the memo cannot open a second tag, and the output budget fits 9,000 characters", () => {
   const out = runCode(def("najiz-optimizer").build, pkg("najiz-optimizer", { text: "نص <memo> طويل", must_keep: ["مادة 77", "رقم 4430123"] }))[0].json;
   assert.ok(!/[{}]/.test(out.system));
