@@ -18,7 +18,25 @@
  *     waiting for an admin refund). Refusing before any order is the safe
  *     choice; scheduling a downgrade needs the renewal machinery (B2).
  *   - A running row of the SAME rank with an end is a renewal: fulfilment
- *     stacks the new period after it, nothing is lost, no credit.
+ *     stacks the new period after it, nothing is lost, no credit — with one
+ *     exception (owner v10, 19 Dec 2026 — R30 Q10, row 5.11; it replaces «a
+ *     bundle bought on the same office plan waits for that plan's end»): a
+ *     firm on a PLAIN office plan that buys the bundle of that same plan
+ *     (firm-basic → firm-bundle-5, firm-enterprise → firm-bundle-15) upgrades.
+ *     The bundle and its named seat start the day it is paid and the unused
+ *     days of the plain plan come off the price. The order behind the row
+ *     tells a plain plan from a bundle (the row says firm-basic for both);
+ *     bundle → the same bundle and bundle → plain still wait.
+ *       · All or nothing: every period of that plan the firm still holds must
+ *         be a live paid order of the plain plan. A plan renewed early is one
+ *         row that starts in the future, and the period running now is the row
+ *         it replaced (metadata.replaced_ids): both are credited, each from its
+ *         own payment. Anything that cannot be credited (a gift, a test
+ *         payment, a bundle) → no credit and the bundle waits, so no day is
+ *         lost and none is given twice.
+ *       · The credited rows are named in metadata.proration (same_plan), and
+ *         fulfilment starts the bundle today for exactly those rows
+ *         (samePlanCreditedIds, grantPurchase.ts).
  *   - Every running row of a LOWER rank is cancelled by the grant
  *     (grant_plan_subscription cancels every active row), so each one is
  *     credited — but only from what was actually PAID for it: its
@@ -101,6 +119,17 @@ export interface HeldPlanRow {
   [key: string]: unknown;
 }
 
+const HELD_PLAN_COLUMNS = "id, plan_id, tier, status, started_at, current_period_start, current_period_end, metadata";
+
+/** What readUpgrade is asked: `itemId` is the item being bought (owner v10: a firm bundle on its own plain plan). */
+export interface HeldPlansInput {
+  userId: string;
+  tier: string;
+  itemId?: string | null;
+  now: Date;
+  ranks: TierRankTable;
+}
+
 /** The columns of the payment_orders row a held plan was paid by. */
 export interface SourceOrderRow {
   id: string;
@@ -123,6 +152,8 @@ export interface CreditPart {
   creditableNetHalalas?: number;
   /** A firm bundle only: its named library seat keeps running and is not credited. */
   seatKept?: true;
+  /** Owner v10: the plain plan of the very bundle being bought — the bundle replaces it today. */
+  samePlan?: true;
   periodDays: number;
   remainingDays: number;
   creditHalalas: number;
@@ -203,16 +234,88 @@ export function rowOrderId(row: HeldPlanRow): string | null {
   return typeof id === "string" && id ? id : null;
 }
 
+/** The plain office plan a firm bundle contains (firm-bundle-5 → firm-basic); null for every other item. */
+export function bundlePlainPlanId(itemId: string | null | undefined): string | null {
+  const entry = itemId ? bookEntry(itemId) : undefined;
+  return entry?.kind === "plan" && entry.namedLibrarySeats && entry.grantsPlan ? entry.grantsPlan : null;
+}
+
+/** The rows a stacked row replaced when it was granted (grant_plan_subscription writes metadata.replaced_ids). */
+function replacedIds(row: HeldPlanRow): string[] {
+  const ids = row.metadata?.replaced_ids;
+  return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && id !== "") : [];
+}
+
+const rowStartMs = (row: HeldPlanRow): number => parseMs(row.current_period_start ?? row.started_at);
+
+/** How many early renewals in a row are followed back; more than that → the bundle waits. */
+const MAX_EARLIER_PERIODS = 5;
+
+/**
+ * A running row's periods still ahead: the row and, when it starts in the
+ * future, the period it was stacked after (the row it replaced, whose end is
+ * its start), and so on back to the one running now. null when that period
+ * cannot be found.
+ */
+function periodsAhead(row: HeldPlanRow, earlier: ReadonlyMap<string, HeldPlanRow>, nowMs: number, ranks: TierRankTable): HeldPlanRow[] | null {
+  const out = [row];
+  let first = row;
+  while (rowStartMs(first) > nowMs) {
+    if (out.length > MAX_EARLIER_PERIODS) return null;
+    const startMs = rowStartMs(first);
+    const before = replacedIds(first)
+      .map((id) => earlier.get(id))
+      .filter((r): r is HeldPlanRow => !!r && !out.includes(r) && tierRank(r.tier, ranks) === tierRank(row.tier, ranks))
+      .filter((r) => planEndsAtMs(r) > nowMs && planEndsAtMs(r) <= startMs)
+      .sort((a, b) => planEndsAtMs(b) - planEndsAtMs(a))[0];
+    if (!before) return null;
+    out.push(before);
+    first = before;
+  }
+  return out;
+}
+
+/** Owner v10: the credit of the plain plan whose bundle is bought — every period of it, or none at all. */
+function samePlanParts(input: {
+  userId: string;
+  plainId: string;
+  nowMs: number;
+  ranks: TierRankTable;
+  rows: readonly HeldPlanRow[];
+  earlier: ReadonlyMap<string, HeldPlanRow>;
+  orders: ReadonlyMap<string, SourceOrderRow>;
+}): CreditPart[] {
+  const parts: CreditPart[] = [];
+  for (const r of input.rows) {
+    const periods = periodsAhead(r, input.earlier, input.nowMs, input.ranks);
+    if (!periods) return [];
+    for (const p of periods) {
+      const orderId = rowOrderId(p);
+      const order = orderId ? input.orders.get(orderId) : undefined;
+      if (!orderCreditable(order, input.userId) || order.item_id !== input.plainId) return [];
+      const c = rowCredit(order.net_halalas, rowStartMs(p), parseMs(p.current_period_end), input.nowMs);
+      if (c.creditHalalas <= 0 || parts.some((x) => x.orderId === order.id)) return [];
+      parts.push({ subscriptionId: p.id, orderId: order.id, paidNetHalalas: order.net_halalas, samePlan: true, ...c });
+    }
+  }
+  return parts;
+}
+
 /**
  * The decision for buying a plan of `tier` now, from the user's active rows
- * and the orders that paid for them (keyed by id).
+ * and the orders that paid for them (keyed by id). `itemId` is the item being
+ * bought and `earlier` the rows a stacked row replaced (owner v10: only a firm
+ * bundle on its own plain plan reads them); without them a same-rank row is a
+ * renewal.
  */
 export function upgradeDecision(input: {
   userId: string;
   tier: string;
+  itemId?: string | null;
   now: Date;
   ranks: TierRankTable;
   rows: readonly HeldPlanRow[] | null | undefined;
+  earlier?: ReadonlyMap<string, HeldPlanRow>;
   orders: ReadonlyMap<string, SourceOrderRow>;
 }): UpgradeDecision {
   const nowMs = input.now.getTime();
@@ -251,10 +354,25 @@ export function upgradeDecision(input: {
       creditHalalas: c.creditHalalas,
     });
   }
+  const plainId = bundlePlainPlanId(input.itemId);
+  if (plainId) {
+    parts.push(...samePlanParts({
+      userId: input.userId,
+      plainId,
+      nowMs,
+      ranks: input.ranks,
+      rows: running.filter((r) => tierRank(r.tier, input.ranks) === rank),
+      earlier: input.earlier ?? new Map(),
+      orders: input.orders,
+    }));
+  }
   if (parts.length === 0) return { kind: "none" };
   parts.sort((a, b) => (a.subscriptionId < b.subscriptionId ? -1 : a.subscriptionId > b.subscriptionId ? 1 : 0));
   const creditHalalas = parts.reduce((sum, p) => sum + p.creditHalalas, 0);
-  return { kind: "credit", creditHalalas, parts, key: parts.map((p) => p.subscriptionId).join(",") };
+  // the running rows only (a period behind a renewed plan is named in `from`):
+  // every upgrade from the same running rows shares one key, so the index lets one credit them
+  const runningIds = new Set(running.map((r) => r.id));
+  return { kind: "credit", creditHalalas, parts, key: parts.map((p) => p.subscriptionId).filter((id) => runningIds.has(id)).join(",") };
 }
 
 /**
@@ -277,11 +395,33 @@ export function prorationMetadata(decision: Extract<UpgradeDecision, { kind: "cr
       order_id: p.orderId,
       paid_net_halalas: p.paidNetHalalas,
       ...(p.seatKept ? { creditable_net_halalas: p.creditableNetHalalas, seat_kept: true } : {}),
+      ...(p.samePlan ? { same_plan: true } : {}),
       period_days: p.periodDays,
       remaining_days: p.remainingDays,
       credit_halalas: p.creditHalalas,
     })),
   };
+}
+
+/** Owner v10: the credited periods behind a renewed plan (not in the key: they run no longer as rows of their own). */
+export function earlierCreditedIds(decision: Extract<UpgradeDecision, { kind: "credit" }>): string[] {
+  const keyed = new Set(decision.key.split(","));
+  return decision.parts.map((p) => p.subscriptionId).filter((id) => !keyed.has(id));
+}
+
+/**
+ * Owner v10: the subscriptions rows an order's checkout credited because the
+ * order is the bundle of that same plan (metadata.proration, server-written).
+ * Fulfilment starts the bundle today for these rows and for no other.
+ */
+export function samePlanCreditedIds(metadata: Record<string, unknown> | null | undefined): ReadonlySet<string> {
+  const from = (metadata?.proration as { from?: unknown } | null | undefined)?.from;
+  if (!Array.isArray(from)) return new Set();
+  return new Set(
+    (from as Array<{ subscription_id?: unknown; same_plan?: unknown } | null>)
+      .filter((p) => p?.same_plan === true && typeof p.subscription_id === "string" && p.subscription_id !== "")
+      .map((p) => (p as { subscription_id: string }).subscription_id),
+  );
 }
 
 /**
@@ -291,7 +431,7 @@ export function prorationMetadata(decision: Extract<UpgradeDecision, { kind: "cr
  */
 export async function readUpgrade(
   admin: SupabaseClient,
-  input: { userId: string; tier: string; now: Date; ranks: TierRankTable },
+  input: HeldPlansInput,
 ): Promise<UpgradeDecision | null> {
   const held = await readHeldPlans(admin, input);
   return held ? held.decision : null;
@@ -316,14 +456,42 @@ export function otherPaidPlanRunning(rows: readonly HeldPlanRow[] | null | undef
   );
 }
 
+/**
+ * Owner v10: for the active rows that start in the future, the rows they were
+ * stacked after (this user's own, whatever their status), followed back to the
+ * one running now. null = a read failed.
+ */
+async function readEarlierPeriods(
+  admin: SupabaseClient,
+  userId: string,
+  rows: readonly HeldPlanRow[],
+  nowMs: number,
+): Promise<Map<string, HeldPlanRow> | null> {
+  const earlier = new Map<string, HeldPlanRow>();
+  let stacked = rows.filter((r) => rowStartMs(r) > nowMs);
+  for (let i = 0; i < MAX_EARLIER_PERIODS; i++) {
+    const ids = [...new Set(stacked.flatMap(replacedIds))].filter((id) => !earlier.has(id));
+    if (ids.length === 0) break;
+    const { data, error } = await admin.from("subscriptions").select(HELD_PLAN_COLUMNS).eq("user_id", userId).in("id", ids).limit(ids.length);
+    if (error) {
+      console.error("[payments/upgrade] reading the period behind a renewed plan failed:", error.code);
+      return null;
+    }
+    const found = Array.isArray(data) ? (data as HeldPlanRow[]) : [];
+    for (const r of found) earlier.set(r.id, r);
+    stacked = found.filter((r) => rowStartMs(r) > nowMs);
+  }
+  return earlier;
+}
+
 /** readUpgrade's decision together with the active rows it was made from (one read). */
 export async function readHeldPlans(
   admin: SupabaseClient,
-  input: { userId: string; tier: string; now: Date; ranks: TierRankTable },
+  input: HeldPlansInput,
 ): Promise<{ decision: UpgradeDecision; rows: HeldPlanRow[] } | null> {
   const { data, error } = await admin
     .from("subscriptions")
-    .select("id, plan_id, tier, status, started_at, current_period_start, current_period_end, metadata")
+    .select(HELD_PLAN_COLUMNS)
     .eq("user_id", input.userId)
     .eq("status", "active")
     .limit(20);
@@ -332,7 +500,12 @@ export async function readHeldPlans(
     return null;
   }
   const rows = Array.isArray(data) ? (data as HeldPlanRow[]) : [];
-  const orderIds = [...new Set(rows.map(rowOrderId).filter((id): id is string => !!id))];
+  const plainId = bundlePlainPlanId(input.itemId);
+  const earlier = plainId
+    ? await readEarlierPeriods(admin, input.userId, rows.filter((r) => r.plan_id === plainId), input.now.getTime())
+    : new Map<string, HeldPlanRow>();
+  if (!earlier) return null;
+  const orderIds = [...new Set([...rows, ...earlier.values()].map(rowOrderId).filter((id): id is string => !!id))];
   const orders = new Map<string, SourceOrderRow>();
   if (orderIds.length > 0) {
     const { data: paid, error: ordersErr } = await admin
@@ -347,5 +520,8 @@ export async function readHeldPlans(
     }
     for (const o of Array.isArray(paid) ? (paid as SourceOrderRow[]) : []) orders.set(o.id, o);
   }
-  return { decision: upgradeDecision({ userId: input.userId, tier: input.tier, now: input.now, ranks: input.ranks, rows, orders }), rows };
+  return {
+    decision: upgradeDecision({ userId: input.userId, tier: input.tier, itemId: input.itemId, now: input.now, ranks: input.ranks, rows, earlier, orders }),
+    rows,
+  };
 }

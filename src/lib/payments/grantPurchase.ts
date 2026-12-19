@@ -16,7 +16,14 @@
  *             user_metadata.tier is stamped.
  *             The window (planWindow, ./fulfillDecision.ts): one month or one
  *             year from now; on the SAME rank it starts at the end of the
- *             running row, so the remaining days carry over. Lapsed rows (period
+ *             running row, so the remaining days carry over — except a firm's
+ *             bundle bought on its own plain plan (owner v10, 19 Dec 2026, R30
+ *             Q10): the checkout took that plan's unused days off the price
+ *             (metadata.proration, same_plan), so the bundle and its named
+ *             seat start today and replace it. Should the firm hold another
+ *             period of the plan by then, which the order did not credit,
+ *             nothing is granted and the order waits for a refund review: a
+ *             day is never given and credited both. Lapsed rows (period
  *             ended, status still 'active') never block. planGrantDecision
  *             guards the rest: a higher-ranked running plan (or an open-ended
  *             one of the same rank) is never replaced — the result is
@@ -90,10 +97,11 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { planGrantDecision, type ActivePlanRow, type TierRankTable } from "../entitlementGrantRules.ts";
+import { planGrantDecision, tierRank, type ActivePlanRow, type TierRankTable } from "../entitlementGrantRules.ts";
 import type { LibraryGrantSource, LibraryPlanRef } from "../libraryAccess.ts";
 import { grantedPlanId, resolveItem, type Billing, type PayableItem } from "./catalog.ts";
 import { addMonthsUtc, isMissingPaymentsObject, planWindow } from "./fulfillDecision.ts";
+import { samePlanCreditedIds } from "./upgradeProration.ts";
 import { readLibraryPlanPoints } from "../points/pointsSettings.ts";
 import { grantedTopupPoints } from "./topupBonus.ts";
 import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
@@ -324,18 +332,26 @@ async function grantPlan(
     // Fail closed: what the user holds must be known before anything is cancelled.
     if (activeErr) return failure("active subscriptions read", activeErr);
 
+    // owner v10: the plain plan this bundle's checkout credited is replaced today
+    const credited = samePlanCreditedIds(order.metadata);
     const window = planWindow({
       now,
       billing: order.billing,
       tier,
       activeRows: (activeRows as ActivePlanRow[] | null) ?? [],
       ranks: deps.ranks,
+      creditedIds: credited,
     });
     if (!window) return { ok: false, error: `plan order with billing ${order.billing}` };
+    const notCredited = window.running.filter((row) => !(row.id && credited.has(row.id)));
+    if (credited.size > 0 && notCredited.some((row) => tierRank(row.tier, deps.ranks) === tierRank(tier, deps.ranks))) {
+      console.warn("[payments] a bundle credited a plan that was renewed or replaced since; nothing granted:", order.id);
+      return { ok: true, alreadyEntitled: true };
+    }
 
     // Only the rows still running are protected; a lapsed row is cancelled below.
     const decision = planGrantDecision({
-      activeRows: window.running,
+      activeRows: notCredited,
       tier,
       newPeriodEnd: window.end,
       ranks: deps.ranks,

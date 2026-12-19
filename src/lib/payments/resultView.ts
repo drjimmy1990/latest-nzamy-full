@@ -28,7 +28,7 @@ import { founderPlanStatusAr } from "../membership/founderCampaigns.ts";
 import { FOUNDER_BENEFITS } from "../pricing/founderCard.ts";
 import { gatewayErrorAr } from "./gatewayErrorAr.ts";
 import { LAWS_OFFER_ITEM_ID } from "../campaigns/lawsOfferStage.ts";
-import { librarySeatsPaidNoticeAr, withBundleSeatSentence } from "../pricing/librarySeats.ts";
+import { isFirmBundle, librarySeatsPaidNoticeAr, withBundleSeatSentence } from "../pricing/librarySeats.ts";
 
 export interface ResultOrder {
   id: string;
@@ -135,6 +135,7 @@ export function paymentResultView(result: ResultInput, order: ResultOrder): Resu
         alreadyEntitled,
         lawsOfferClaimed: alreadyEntitled && order.item_id === LAWS_OFFER_ITEM_ID,
         founderStatusAr: founderPlanStatusAr(order.item_id),
+        firmBundle: isFirmBundle(order.item_id),
       }),
       order.item_id,
       alreadyEntitled,

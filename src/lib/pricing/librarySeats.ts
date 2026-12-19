@@ -37,6 +37,7 @@ export const LIBRARY_SEAT_ITEM_ID = "library-seats";
 
 /** The firm bundles, in card order. */
 export const FIRM_BUNDLE_IDS: readonly string[] = Object.freeze(["firm-bundle-5", "firm-bundle-15"]);
+export const isFirmBundle = (itemId: string): boolean => FIRM_BUNDLE_IDS.includes(itemId);
 
 export interface LibrarySeatStep {
   readonly from: number;
@@ -274,6 +275,6 @@ export const FIRM_BUNDLE_SEAT_SENTENCE_AR = "مقعد المكتبة بالاس�
 
 /** A paid firm bundle's notice with the seat line added (any other order, or one granted nothing: unchanged). */
 export function withBundleSeatSentence<T extends { body: string }>(notice: T, itemId: string, alreadyEntitled: boolean): T {
-  if (alreadyEntitled || !FIRM_BUNDLE_IDS.includes(itemId)) return notice;
+  if (alreadyEntitled || !isFirmBundle(itemId)) return notice;
   return { ...notice, body: `${notice.body} ${FIRM_BUNDLE_SEAT_SENTENCE_AR}` };
 }

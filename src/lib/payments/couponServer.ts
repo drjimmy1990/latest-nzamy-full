@@ -519,7 +519,7 @@ export async function validateCouponWith(deps: ValidateDeps, input: ValidateInpu
   // l6-pay (Q511): the same upgrade read as checkout, so the preview never
   // promises a coupon the charge would refuse
   if (q.item.kind === "plan" && q.item.tier && deps.ranks) {
-    const upgrade = await readUpgrade(admin, { userId: input.userId, tier: q.item.tier, now, ranks: deps.ranks });
+    const upgrade = await readUpgrade(admin, { userId: input.userId, tier: q.item.tier, itemId: q.item.id, now, ranks: deps.ranks });
     if (!upgrade) return { status: 503, body: { error: UPGRADE_FAILED_AR } };
     if (upgrade.kind === "refused") return { status: 400, body: { error: upgrade.error } };
     if (upgrade.kind === "credit") return { status: 400, body: { error: UPGRADE_NO_COUPON_AR } };

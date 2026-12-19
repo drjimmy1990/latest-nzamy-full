@@ -10,6 +10,7 @@ import {
   memberLibraryFromRows,
   memberPlanFromRows,
   withBundleOrder,
+  withPaidPlanOrder,
   type MemberPlanRead,
   type MemberView,
 } from "./memberPlans";
@@ -34,7 +35,9 @@ const view = (plan: MemberPlanRead): MemberView => ({ plan, library: null, held:
  *
  *   - its active `subscriptions` rows → the plan (memberPlanFromRows); a row a
  *     firm bundle wrote (firm-basic / firm-enterprise with an order) is named
- *     after that order's item (review M2: payment_orders.item_id, own row);
+ *     after that order's item (review M2: payment_orders.item_id, own row); its
+ *     status and live flag say the plain plan was paid (owner v10: its bundle
+ *     then starts the day it is paid — the server decides it at checkout);
  *   - its `library_access_grants` → a library-only member's line (review L5);
  *   - my_licence_held_orders() → the plans paid and held for the licence
  *     (review L5; 20261208_32, the caller's own orders only).
@@ -62,7 +65,7 @@ export function useMemberPlan(): MemberView {
     void (async () => {
       try {
         const [subs, grants, held] = await Promise.all([
-          db.from("subscriptions").select("plan_id, tier, status, current_period_end, billing_cycle, metadata").eq("user_id", userId).eq("status", "active"),
+          db.from("subscriptions").select("plan_id, tier, status, current_period_start, current_period_end, billing_cycle, metadata").eq("user_id", userId).eq("status", "active"),
           db.from("library_access_grants").select("id, plan_ref, source, starts_at, ends_at, revoked_at").eq("user_id", userId),
           db.rpc("my_licence_held_orders"),
         ]);
@@ -73,9 +76,9 @@ export function useMemberPlan(): MemberView {
         let plan = memberPlanFromRows(subs, now);
         const orderId = bundleOrderToRead(plan);
         if (orderId) {
-          const order = await db.from("payment_orders").select("item_id").eq("id", orderId).eq("user_id", userId).maybeSingle();
+          const order = await db.from("payment_orders").select("item_id, status, live").eq("id", orderId).eq("user_id", userId).maybeSingle();
           warnOnce("bundle order", order.error);
-          plan = order.error ? { kind: "failed" } : withBundleOrder(plan, (order.data as { item_id?: unknown } | null)?.item_id);
+          plan = order.error ? { kind: "failed" } : withPaidPlanOrder(withBundleOrder(plan, (order.data as { item_id?: unknown } | null)?.item_id), order.data);
         }
         const library = memberLibraryFromRows(grants, now);
         settle({ plan, library: library === "failed" ? null : library, held: heldPlansFromRows(held) });

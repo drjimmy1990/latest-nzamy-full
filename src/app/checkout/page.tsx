@@ -374,6 +374,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   let creditHalalas = 0;
   // release 30 review M2: the credit of a firm bundle is its office part; its seat keeps running
   let creditSeatKept = false;
+  // owner v10 (19 Dec 2026, R30 Q10): the firm's bundle on its own plain plan — it and its named seat start the day it is paid
+  let creditStartsSeat = false;
   let founderHalalas = 0;
   let founderBps: number | undefined;
   // Review m1: the refusal is shown INSIDE the section, never as a whole-page
@@ -383,11 +385,12 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
   let upgradeRefusal: string | null = null;
   if (priced.ok && item.kind === "plan" && item.tier) {
     try {
-      const held = await readUpgrade(await createServiceClient(), { userId: user.id, tier: item.tier, now: new Date(), ranks: TIER_RANK });
+      const held = await readUpgrade(await createServiceClient(), { userId: user.id, tier: item.tier, itemId: item.id, now: new Date(), ranks: TIER_RANK });
       if (held?.kind === "refused") upgradeRefusal = held.error;
       if (held?.kind === "credit") {
         creditHalalas = held.creditHalalas;
         creditSeatKept = held.parts.some((p) => p.seatKept === true);
+        creditStartsSeat = held.parts.some((p) => p.samePlan === true);
       }
     } catch {
       console.warn("[checkout] reading the held plans threw");
@@ -516,7 +519,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Sea
         ) : null}
         {creditHalalas > 0 ? (
           <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-            {upgradeCreditLineAr(creditHalalas)} — بحسب الأيام المتبقية منها، وتبدأ الباقة الجديدة من اليوم
+            {upgradeCreditLineAr(creditHalalas)} — بحسب الأيام المتبقية منها، {creditStartsSeat ? "وتبدأ الباقة ومقعد المكتبة بالاسم من يوم الدفع" : "وتبدأ الباقة الجديدة من اليوم"}
             {creditSeatKept ? <span className="mt-1 block text-xs font-medium">{upgradeCreditSeatNoteAr}</span> : null}
           </p>
         ) : null}
