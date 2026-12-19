@@ -326,13 +326,6 @@ export default function ProviderVerificationPage() {
    */
   const countsKnown = state === "empty" || state === "ready";
 
-  // Chart data — weekly applications
-  const weeklyData = [
-    { week:"الأسبوع ١", val:8 },{ week:"الأسبوع ٢", val:12 },
-    { week:"الأسبوع ٣", val:6 },{ week:"الأسبوع ٤", val:14 },
-  ];
-  const maxWeekly = Math.max(...weeklyData.map(d=>d.val));
-
   return (
     <div className="max-w-6xl mx-auto space-y-5" dir="rtl">
 
@@ -343,7 +336,7 @@ export default function ProviderVerificationPage() {
             تحقق المزودين (KYC)
           </h1>
           <p className={`text-[12px] ${isDark?"text-zinc-500":"text-slate-400"}`}>
-            مراجعة طلبات انضمام المحامين ومقدمي الخدمات وشركات المحاماة — مدعوم بتقييم AI تلقائي
+            مراجعة طلبات انضمام المحامين ومقدمي الخدمات وشركات المحاماة
           </p>
         </div>
       </motion.div>
@@ -404,95 +397,57 @@ export default function ProviderVerificationPage() {
         ))}
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-3 gap-4">
-        {/* Donut — Status Distribution */}
-        <div className={`${card} p-5`}>
-          <p className={`text-[12px] font-bold mb-4 ${isDark?"text-white":"text-slate-800"}`}>توزيع الحالات</p>
-          <div className="flex items-center justify-center mb-4">
-            <svg viewBox="0 0 120 120" className="w-24 h-24">
-              {(() => {
-                const total = requests.length || 1;
-                const segments = [
-                  { count:stats.pending, color:"#f59e0b" },
-                  { count:stats.approved, color:"#10b981" },
-                  { count:stats.rejected, color:"#ef4444" },
-                  { count:stats.needsDocs, color:"#3b82f6" },
-                ];
-                let offset = 0;
-                return segments.map((s,i) => {
-                  const pct = (s.count/total)*100;
-                  const circumference = 2*Math.PI*45;
-                  const dash = (pct/100)*circumference;
-                  const el = <circle key={i} cx="60" cy="60" r="45" fill="none" stroke={s.color} strokeWidth="12"
-                    strokeDasharray={`${dash} ${circumference-dash}`}
-                    strokeDashoffset={-(offset/100)*circumference} strokeLinecap="butt"
-                    className="transition-all duration-700"/>;
-                  offset += pct;
-                  return el;
-                });
-              })()}
-              <text x="60" y="60" textAnchor="middle" dominantBaseline="central"
-                className={`text-[22px] font-bold ${isDark?"fill-white":"fill-slate-800"}`}>
-                {countsKnown ? requests.length : "—"}
-              </text>
-            </svg>
-          </div>
-          <div className="space-y-1.5">
-            {[
-              { label:"قيد المراجعة", val:stats.pending, c:"bg-amber-500" },
-              { label:"معتمد", val:stats.approved, c:"bg-emerald-500" },
-              { label:"مرفوض", val:stats.rejected, c:"bg-red-500" },
-              { label:"يحتاج مستندات", val:stats.needsDocs, c:"bg-blue-500" },
-            ].map((s,i)=>(
-              <div key={i} className="flex items-center gap-2">
-                <div className={`h-2 w-2 rounded-full ${s.c}`}/>
-                <span className={`text-[10px] flex-1 ${isDark?"text-zinc-400":"text-slate-500"}`}>{s.label}</span>
-                {/* This legend was ungated entirely and printed a bare 0 per row
-                    on a failed read — four separate false statements. */}
-                <span className={`text-[10px] font-bold ${isDark?"text-zinc-300":"text-slate-600"}`}>
-                  {countsKnown ? s.val : "—"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Bar — Weekly Applications */}
-        <div className={`${card} p-5`}>
-          <p className={`text-[12px] font-bold mb-4 ${isDark?"text-white":"text-slate-800"}`}>طلبات أسبوعية</p>
-          <div className="flex items-end gap-3 h-28">
-            {weeklyData.map((d,i)=>(
-              <div key={i} className="flex-1 flex flex-col items-center gap-1">
-                <span className={`text-[9px] font-bold ${isDark?"text-zinc-400":"text-slate-500"}`}>{d.val}</span>
-                <motion.div initial={{height:0}} animate={{height:`${(d.val/maxWeekly)*100}%`}}
-                  transition={{delay:i*0.1,duration:0.6,type:"spring",stiffness:100,damping:20}}
-                  className="w-full rounded-t-lg bg-gradient-to-t from-[#C8A762] to-amber-400" style={{minHeight:4}}/>
-                <span className={`text-[8px] ${isDark?"text-zinc-600":"text-slate-400"}`}>{d.week.replace("الأسبوع ","س")}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Line — Approval Rate */}
-        <div className={`${card} p-5`}>
-          <p className={`text-[12px] font-bold mb-2 ${isDark?"text-white":"text-slate-800"}`}>معدل الموافقة الشهري</p>
-          <p className={`text-[28px] font-bold text-emerald-400 mb-1`}>٧٨.٤%</p>
-          <p className={`text-[10px] mb-3 ${isDark?"text-zinc-500":"text-slate-400"}`}>+٥.٢% عن الشهر الماضي</p>
-          <svg viewBox="0 0 200 60" className="w-full h-14" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="approval-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#10b981" stopOpacity="0.2"/>
-                <stop offset="100%" stopColor="#10b981" stopOpacity="0"/>
-              </linearGradient>
-            </defs>
-            <path d="M0,45 L33,38 L66,42 L100,30 L133,25 L166,20 L200,12 L200,60 L0,60 Z" fill="url(#approval-fill)"/>
-            {/* N07-68: a non-scaling stroke keeps the line's thickness in this stretched SVG. */}
-            <path d="M0,45 L33,38 L66,42 L100,30 L133,25 L166,20 L200,12" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>
+      {/* Donut — Status Distribution, counted from the requests below */}
+      <div className={`${card} p-5`}>
+        <p className={`text-[12px] font-bold mb-4 ${isDark?"text-white":"text-slate-800"}`}>توزيع الحالات</p>
+        <div className="flex items-center justify-center mb-4">
+          <svg viewBox="0 0 120 120" className="w-24 h-24">
+            {(() => {
+              const total = requests.length || 1;
+              const segments = [
+                { count:stats.pending, color:"#f59e0b" },
+                { count:stats.approved, color:"#10b981" },
+                { count:stats.rejected, color:"#ef4444" },
+                { count:stats.needsDocs, color:"#3b82f6" },
+              ];
+              let offset = 0;
+              return segments.map((s,i) => {
+                const pct = (s.count/total)*100;
+                const circumference = 2*Math.PI*45;
+                const dash = (pct/100)*circumference;
+                const el = <circle key={i} cx="60" cy="60" r="45" fill="none" stroke={s.color} strokeWidth="12"
+                  strokeDasharray={`${dash} ${circumference-dash}`}
+                  strokeDashoffset={-(offset/100)*circumference} strokeLinecap="butt"
+                  className="transition-all duration-700"/>;
+                offset += pct;
+                return el;
+              });
+            })()}
+            <text x="60" y="60" textAnchor="middle" dominantBaseline="central"
+              className={`text-[22px] font-bold ${isDark?"fill-white":"fill-slate-800"}`}>
+              {countsKnown ? requests.length : "—"}
+            </text>
           </svg>
         </div>
+        <div className="space-y-1.5">
+          {[
+            { label:"قيد المراجعة", val:stats.pending, c:"bg-amber-500" },
+            { label:"معتمد", val:stats.approved, c:"bg-emerald-500" },
+            { label:"مرفوض", val:stats.rejected, c:"bg-red-500" },
+            { label:"يحتاج مستندات", val:stats.needsDocs, c:"bg-blue-500" },
+          ].map((s,i)=>(
+            <div key={i} className="flex items-center gap-2">
+              <div className={`h-2 w-2 rounded-full ${s.c}`}/>
+              <span className={`text-[10px] flex-1 ${isDark?"text-zinc-400":"text-slate-500"}`}>{s.label}</span>
+              {/* This legend was ungated entirely and printed a bare 0 per row
+                  on a failed read — four separate false statements. */}
+              <span className={`text-[10px] font-bold ${isDark?"text-zinc-300":"text-slate-600"}`}>
+                {countsKnown ? s.val : "—"}
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
-
       {/* Filters */}
       <div className={`${card} p-4 flex items-center gap-3 flex-wrap`}>
         <div className={`flex items-center gap-2 flex-1 min-w-[180px] rounded-xl border px-3 py-2 ${isDark?"border-white/[0.08] bg-white/[0.03]":"border-slate-200 bg-white"}`}>

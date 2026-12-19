@@ -321,7 +321,7 @@ export default function ConsultationsPage() {
       </AnimatePresence>
 
       {/* Header */}
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex items-center justify-between gap-4">
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <div className={`flex h-10 w-10 items-center justify-center rounded-2xl flex-shrink-0 ${isDark ? "bg-[#C8A762]/10 text-[#C8A762]" : "bg-[#0B3D2E]/10 text-[#0B3D2E]"}`}>
             <ChatDots size={20} weight="duotone" />
@@ -333,7 +333,7 @@ export default function ConsultationsPage() {
             <p className={`text-[12px] ${isDark ? "text-zinc-500" : "text-slate-500"}`}>حجوزاتك واستشارات العملاء المُسندة إليك</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* ب8: the clients' messages — the lawyer's side of the request chat rooms (not a sidebar row: the owner keeps the menu as it is). */}
           <Link href="/dashboard/lawyer/messages"
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${isDark ? "border-white/10 text-zinc-200 hover:bg-white/[0.05]" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
