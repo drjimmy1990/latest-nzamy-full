@@ -37,6 +37,7 @@ import { notifyLawyerOfProfileBooking } from "@/lib/services/profileBookingLawye
 import { loadEmailRecipients } from "@/lib/email/reminderDelivery";
 import { emailConfigured, sendEmail } from "@/lib/email/sendEmail";
 import { resolveServiceRequestEntityScope } from "@/lib/auth/serviceRequestEntityScope";
+import { cardSpaceRefusal } from "@/lib/auth/firmRecordScope";
 import {
   SERVICE_REQUEST_LIMIT_CODE,
   isServiceRequestLimitDbError,
@@ -665,7 +666,7 @@ export async function POST(request: NextRequest) {
     if (requestedLawyerClientId) {
       const { data: clientRow, error: clientLookupError } = await supabase
         .from("lawyer_clients")
-        .select("id")
+        .select("id, firm_id")
         .eq("id", requestedLawyerClientId)
         .maybeSingle();
       if (clientLookupError) {
@@ -681,6 +682,9 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         );
       }
+      // Owner v10 (19 Dec 2026), R30 Q17: the card and the record are in one space.
+      const otherSpace = cardSpaceRefusal(clientRow.firm_id, firmId, actorProfile?.user_type);
+      if (otherSpace) return NextResponse.json({ error: otherSpace.error }, { status: otherSpace.status });
       lawyerClientId = clientRow.id as string;
     }
 

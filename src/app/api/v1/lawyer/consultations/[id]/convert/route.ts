@@ -17,6 +17,7 @@ import {
 } from "./convertConsultationCore";
 import { propagateLink } from "../../../clients/_link";
 import { readOwnFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { cardSpaceRefusal } from "@/lib/auth/firmRecordScope";
 import { checkSaudiPhone, checkOptionalEmail } from "@/lib/services/contactFieldRules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { limitRefusal, limitRefusalBody, type LimitRefusal } from "@/lib/api/dbErrorCore";
@@ -137,6 +138,27 @@ async function resolveClientCard(
   }
 }
 
+/**
+ * The card the consultation names, for the case made from it. Owner v10 (19 Dec
+ * 2026), R30 Q17: only a card of the same space goes along. An older
+ * consultation may name one of the other space, or one this caller cannot open:
+ * the case is then made as if it named none. A failed read stops the
+ * conversion (nothing is written yet), so a good card is never lost to it.
+ */
+async function storedCard(
+  supabase: SupabaseClient,
+  row: ConsultationRow,
+  userType: string | null | undefined,
+): Promise<{ id: string | null } | { error: string }> {
+  if (!row.lawyer_client_id) return { id: null };
+  const { data, error } = await supabase.from("lawyer_clients").select("firm_id").eq("id", row.lawyer_client_id).maybeSingle();
+  if (error) {
+    console.error("[lawyer/consultations/[id]/convert POST] stored card lookup failed:", error.message, error.code);
+    return { error: "تعذّر التحقق من بطاقة الموكّل. أعد المحاولة." };
+  }
+  return { id: data && !cardSpaceRefusal(data.firm_id, row.firm_id, userType) ? row.lawyer_client_id : null };
+}
+
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const auth = await assertCaseWorker();
@@ -202,17 +224,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     // N01-1: find or create the client's card before the case is born. Skipped
     // for a consultation that already names its case (the 409 below), and on the
     // free side (rule ح٤: the case only — the client directory is a paid tool).
-    let cardId: string | null = row.lawyer_client_id;
+    const stored = row.converted_case_request_id ? { id: row.lawyer_client_id } : await storedCard(supabase, row, auth.userType);
+    if ("error" in stored) return NextResponse.json({ error: stored.error }, { status: 500 });
+    let cardId: string | null = stored.id;
     let cardCreated = false;
     let cardMissing: CardMissing | null = officeLocked ? { why: "plan", sentence: officePlanMessageAr("clients", officeAudienceFor(auth.userType)) } : null;
     if (!row.converted_case_request_id && !officeLocked) {
       const hydrated = (await hydrateConsultations(supabase, [row])).get(row.id);
       const resolved = await resolveClientCard(
-        supabase, user.id, auth.userType, row, hydrated?.clientName, hydrated?.clientPhone, hydrated?.clientEmail,
+        supabase, user.id, auth.userType, { ...row, lawyer_client_id: stored.id }, hydrated?.clientName, hydrated?.clientPhone, hydrated?.clientEmail,
       );
       cardId = resolved.id;
       cardCreated = resolved.created;
-      cardMissing = resolved.missing ?? null;
+      cardMissing = resolved.missing?.why === "no_account" && stored.id !== row.lawyer_client_id ? { why: "other_space" } : resolved.missing ?? null;
     }
 
     const newId = crypto.randomUUID();

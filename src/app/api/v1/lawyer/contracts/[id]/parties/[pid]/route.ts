@@ -7,6 +7,7 @@ import { normalizeCommercialRegister, isValidCommercialRegister } from "@/lib/se
 import { checkSaudiPhone, checkOptionalEmail, phoneAllowsUnified } from "@/lib/services/contactFieldRules";
 import { PARTY_SELECT, toPartyDto, dbErrorResponse, type PartyRow } from "../../../_shared";
 import { refuseContractWrite } from "@/lib/firm/consultationGuard";
+import { cardSpaceRefusal } from "@/lib/auth/firmRecordScope";
 
 /**
  * PATCH/DELETE /api/v1/lawyer/contracts/[id]/parties/[pid] — Phase 3.
@@ -92,7 +93,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         }
         const { data: clientRow, error: clientError } = await supabase
           .from("lawyer_clients")
-          .select("id")
+          .select("id, firm_id")
           .eq("id", body.lawyerClientId)
           .maybeSingle();
         if (clientError) {
@@ -100,6 +101,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         }
         if (!clientRow) {
           return NextResponse.json({ error: "بطاقة الموكّل غير موجودة" }, { status: 400 });
+        }
+        // Owner v10 (19 Dec 2026), R30 Q17: a card of the contract's own space.
+        // The form sends every field, so the card the party already has stays.
+        const otherSpace = cardSpaceRefusal(clientRow.firm_id, contract.firm_id, auth.userType);
+        if (otherSpace) {
+          const { data: party, error: partyError } = await supabase
+            .from("contract_parties").select("lawyer_client_id").eq("id", pid).eq("contract_id", id).maybeSingle();
+          if (partyError) console.error("[contracts/parties PATCH] party lookup failed:", partyError.message, partyError.code);
+          if (party?.lawyer_client_id !== clientRow.id) {
+            return NextResponse.json({ error: otherSpace.error }, { status: otherSpace.status });
+          }
         }
         patch.lawyer_client_id = body.lawyerClientId;
       }

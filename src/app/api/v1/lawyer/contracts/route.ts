@@ -2,7 +2,7 @@ import { officePlanRefusal, officeScopeRefusal } from "@/lib/auth/assertOfficePl
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
-import { firmForRecord } from "@/lib/auth/firmRecordScope";
+import { cardSpaceRefusal, firmForRecord } from "@/lib/auth/firmRecordScope";
 import { resolveCaseFileFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { requireVerifiedProvider } from "@/lib/auth/verifiedProviderServer";
 import { parseIsoDate } from "@/lib/services/deadlineEngine";
@@ -153,12 +153,16 @@ function isIsoOrNull(value: string | null | undefined): boolean {
  * lawyer could tag a party with a card id belonging to a different lawyer or
  * firm. Mirrors the same-file POST /[id]/parties route's existing check —
  * lawyer_clients SELECT is RLS-scoped, so a maybeSingle() that resolves
- * proves the caller can actually see that card.
+ * proves the caller can actually see that card. A card of the other space
+ * (the office's on a private contract, or the reverse) is dropped the same way
+ * (owner v10, 19 Dec 2026, R30 Q17); no screen sends parties with a new contract.
  */
 async function insertParties(
   supabase: SupabaseClient,
   contractId: string,
   parties: CreatePartyBody[],
+  firmId: string | null,
+  userType: string | null | undefined,
 ): Promise<void> {
   try {
     const requestedClientIds = Array.from(
@@ -167,11 +171,13 @@ async function insertParties(
     let visibleClientIds = new Set<string>();
     if (requestedClientIds.length > 0) {
       const { data: visibleRows, error: visibleErr } = await supabase
-        .from("lawyer_clients").select("id").in("id", requestedClientIds);
+        .from("lawyer_clients").select("id, firm_id").in("id", requestedClientIds);
       if (visibleErr) {
         console.error("[lawyer/contracts POST] lawyer_clients visibility check failed:", visibleErr.message, visibleErr.code);
       }
-      visibleClientIds = new Set((visibleRows ?? []).map((r) => (r as { id: string }).id));
+      visibleClientIds = new Set(((visibleRows ?? []) as { id: string; firm_id: string | null }[])
+        .filter((r) => !cardSpaceRefusal(r.firm_id, firmId, userType))
+        .map((r) => r.id));
     }
 
     const rows: Record<string, unknown>[] = [];
@@ -299,15 +305,17 @@ export async function POST(request: NextRequest) {
     // still reach that client's «عقودي» even when the caller never passes
     // clientUserId explicitly (the create form only knows the client card).
     let linkedClientUserId: string | null = null;
+    let cardFirmId: string | null = null;
     if (body.lawyerClientId) {
       const { data: clientRow, error: clientErr } = await supabase
-        .from("lawyer_clients").select("id, client_user_id").eq("id", body.lawyerClientId).maybeSingle();
+        .from("lawyer_clients").select("id, client_user_id, firm_id").eq("id", body.lawyerClientId).maybeSingle();
       if (clientErr) {
         console.error("[lawyer/contracts POST] lawyer_clients lookup failed:", clientErr.message, clientErr.code);
       }
       if (!clientRow) return NextResponse.json({ error: "بطاقة الموكّل غير موجودة" }, { status: 400 });
       lawyerClientId = clientRow.id as string;
       linkedClientUserId = (clientRow as { client_user_id: string | null }).client_user_id ?? null;
+      cardFirmId = (clientRow as { firm_id: string | null }).firm_id ?? null;
     }
 
     // clientUserId — an explicit body value (a string, or an explicit
@@ -364,6 +372,9 @@ export async function POST(request: NextRequest) {
       if (!scope.ok) return NextResponse.json({ error: scope.error }, { status: scope.status });
       firmId = scope.firmId;
     }
+    // … and its client's card is of that same space.
+    const otherSpace = lawyerClientId ? cardSpaceRefusal(cardFirmId, firmId, auth.userType) : null;
+    if (otherSpace) return NextResponse.json({ error: otherSpace.error }, { status: otherSpace.status });
     // No exemption for a platform client's case: the contracts are the plan's, as for a lawyer in no firm.
     const closed = await officeScopeRefusal(supabase, { id: user.id, userType: auth.userType }, "contracts", firmId);
     if (closed) return closed;
@@ -406,7 +417,7 @@ export async function POST(request: NextRequest) {
     const row = data as unknown as ContractRow;
 
     if (Array.isArray(body.parties) && body.parties.length > 0) {
-      await insertParties(supabase, row.id, body.parties);
+      await insertParties(supabase, row.id, body.parties, firmId, auth.userType);
     }
 
     await ensureRenewalObligation({

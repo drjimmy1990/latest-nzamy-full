@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  CARD_NOT_OFFICE_AR, CARD_NOT_PRIVATE_AR, cardSpaceRefusal,
   firmForRecord, MEMBERSHIP_UNREAD_AR, privateStatementRefusal, PRIVATE_STATEMENT_AR, SCOPE_UNAUTHORIZED_AR,
 } from "./firmRecordScope.ts";
 
@@ -132,6 +133,73 @@ test("a fee statement of a private record is not issued in the office's name", a
   assert.ok(route.indexOf("privateStatementRefusal(service,") < route.indexOf("await createInvoiceWith("), "before anything is written");
 });
 
+test("a record and the client card it names are in one space", () => {
+  const office = { status: 409, error: CARD_NOT_OFFICE_AR }, own = { status: 409, error: CARD_NOT_PRIVATE_AR };
+  // a member's private card on the office's record, and the reverse
+  assert.deepEqual(cardSpaceRefusal(null, "firm-1", "lawyer"), office);
+  assert.deepEqual(cardSpaceRefusal("firm-1", null, "lawyer"), own);
+  assert.deepEqual(cardSpaceRefusal("firm-2", "firm-1", "lawyer"), office);
+  for (const t of ["individual", "admin", null, undefined]) assert.deepEqual(cardSpaceRefusal(null, "firm-1", t), office, String(t));
+  // the same space; a column the row does not carry is no firm
+  assert.equal(cardSpaceRefusal("firm-1", "firm-1", "lawyer"), null);
+  // a lawyer outside any office has this pair and no other
+  assert.equal(cardSpaceRefusal(null, null, "lawyer"), null);
+  assert.equal(cardSpaceRefusal(undefined, null, "lawyer"), null);
+  // the firm account has one space: its older cards and its platform cases carry no firm
+  for (const [card, row] of [[null, "firm-1"], ["firm-1", null], [null, null], ["firm-1", "firm-1"]]) {
+    assert.equal(cardSpaceRefusal(card, row, "firm"), null);
+  }
+  // each says what to do next, in his words
+  assert.match(CARD_NOT_OFFICE_AR, /اختر بطاقة من موكلي المكتب، أو أضف الموكّل من لوحة المكتب/);
+  assert.match(CARD_NOT_PRIVATE_AR, /اختر بطاقة من موكليك، أو أضف الموكّل في مساحتك الشخصية/);
+});
+
+test("wiring: every route that links a card to a record asks before it writes", () => {
+  const base = "app/api/v1/lawyer";
+  const inOrder = (src: string, f: string, ...parts: string[]) => {
+    let at = -1;
+    for (const p of parts) {
+      const next = src.indexOf(p, at + 1);
+      assert.ok(next > at, `${f}: «${p}» in its place`);
+      at = next;
+    }
+  };
+  // a new case, and a booking
+  inOrder(read("app/api/v1/service-requests/route.ts"), "service-requests POST",
+    "const { firmId, businessId } = entityScope;", '.from("lawyer_clients")\n        .select("id, firm_id")',
+    "const otherSpace = cardSpaceRefusal(clientRow.firm_id, firmId, actorProfile?.user_type);",
+    "lawyerClientId = clientRow.id as string;", ".insert({");
+  // a new contract: its firm is known only after its case is
+  const contracts = read(`${base}/contracts/route.ts`);
+  inOrder(contracts.slice(contracts.indexOf("export async function POST")), "contracts POST",
+    '.select("id, client_user_id, firm_id")', "firmId = scope.firmId;",
+    "const otherSpace = lawyerClientId ? cardSpaceRefusal(cardFirmId, firmId, auth.userType) : null;",
+    "officeScopeRefusal(", ".insert({");
+  // the parties sent with it: a card of another space is dropped, as a card he cannot read is
+  assert.match(contracts, /\.select\("id, firm_id"\)\.in\("id", requestedClientIds\)/);
+  assert.match(contracts, /\.filter\(\(r\) => !cardSpaceRefusal\(r\.firm_id, firmId, userType\)\)/);
+  assert.match(contracts, /await insertParties\(supabase, row\.id, body\.parties, firmId, auth\.userType\);/);
+  // an edited contract: only when the card, or the case, changes
+  const contract = read(`${base}/contracts/[id]/route.ts`);
+  inOrder(contract, "contracts PATCH", '.select("id, client_user_id, firm_id")',
+    "const otherSpace = clientRow.id === current.lawyer_client_id ? null : cardSpaceRefusal(clientRow.firm_id, current.firm_id, auth.userType);",
+    "lawyerClientId = clientRow.id as string;", ".update(patch)");
+  inOrder(contract, "contracts PATCH, the case", "if ((current.firm_id ?? null) !== caseLink.firmId) {",
+    "if (own.firmId !== (current.firm_id ?? caseLink.firmId)) {", "current.firm_id ? CONTRACT_PRIVATE_CASE_AR : CONTRACT_OFFICE_CASE_AR", ".update(patch)");
+  for (const f of ["contracts/[id]/parties/route.ts", "contracts/[id]/parties/[pid]/route.ts"]) {
+    inOrder(read(`${base}/${f}`), f, '.select("id, firm_id")', "cardSpaceRefusal(clientRow.firm_id, contract.firm_id, auth.userType)", '.from("contract_parties")');
+  }
+  // an edited consultation
+  inOrder(read(`${base}/consultations/[id]/route.ts`), "consultations PATCH", '.select("id, firm_id")',
+    "const otherSpace = clientRow.id === row.lawyer_client_id ? null : cardSpaceRefusal(clientRow.firm_id, row.firm_id, auth.userType);",
+    "patch.lawyer_client_id = clientRow.id;", ".update(patch)");
+  // a consultation turned into a case keeps its card only when the two are in one space
+  const convert = read(`${base}/consultations/[id]/convert/route.ts`);
+  inOrder(convert, "convert", "await storedCard(supabase, row, auth.userType)", "await resolveClientCard(", "insertCase: async () =>");
+  assert.match(convert, /cardSpaceRefusal\(data\.firm_id, row\.firm_id, userType\)/);
+  assert.match(convert, /let cardId: string \| null = stored\.id;/);
+});
+
 test("wiring: the client card, the contract and what hangs on a case ask, and never take the caller's firm by themselves", () => {
   const base = "app/api/v1/lawyer";
   const clients = read(`${base}/clients/route.ts`);
@@ -143,7 +211,7 @@ test("wiring: the client card, the contract and what hangs on a case ask, and ne
   assert.match(contracts, /const rowFirm = await resolveCaseFileFirmId\(supabase, user\.id, caseLink\.firmId\);/);
   assert.match(contracts, /firmForRecord\(supabase, user\.id, \{ requestedScope: body\.entityScope, userType: auth\.userType \}\)/);
   const patch = read(`${base}/contracts/[id]/route.ts`);
-  assert.match(patch, /if \(current\.firm_id && !caseLink\.firmId\) \{[\s\S]{0,260}if \(own\.firmId !== current\.firm_id\) return NextResponse\.json\(\{ error: CONTRACT_PRIVATE_CASE_AR \}, \{ status: 400 \}\);/);
+  assert.match(patch, /if \(\(current\.firm_id \?\? null\) !== caseLink\.firmId\) \{[\s\S]{0,260}if \(own\.firmId !== \(current\.firm_id \?\? caseLink\.firmId\)\) \{\n\s*return NextResponse\.json\(\{ error: current\.firm_id \? CONTRACT_PRIVATE_CASE_AR : CONTRACT_OFFICE_CASE_AR \}, \{ status: 400 \}\);/);
 
   const tasks = read(`${base}/tasks/route.ts`);
   assert.match(tasks, /const taskCase = caseId \? await readTaskCase\(supabase, user\.id, caseId\) : null;/);
