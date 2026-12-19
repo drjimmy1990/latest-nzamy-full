@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, storedRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { parseExpensePatch, riyadhDay, toExpenseDto, type ExpenseRow } from "@/lib/financeLedger/financeLedgerRules";
@@ -28,6 +28,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (!UUID_RE.test(id)) return NextResponse.json({ error: "المصروف غير موجود." }, { status: 404 });
     const readOnly = await refuseEntryWrite(supabase, user.id, "lawyer_expenses", id);
     if (readOnly) return readOnly;
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await storedRowRefusal(supabase, { id: user.id, userType: auth.userType }, "finance", "lawyer_expenses", id);
+    if (closed) return closed;
 
     const parsed = parseExpensePatch(await request.json().catch(() => null), riyadhDay(Date.now()));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });

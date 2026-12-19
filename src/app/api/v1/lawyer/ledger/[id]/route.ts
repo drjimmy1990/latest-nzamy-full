@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, storedRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import {
@@ -33,6 +33,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const { user, supabase } = auth;
     const { id } = await context.params;
     if (!UUID_RE.test(id)) return NextResponse.json({ error: "القيد غير موجود." }, { status: 404 });
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await storedRowRefusal(supabase, { id: user.id, userType: auth.userType }, "finance", "legal_ledger_entries", id);
+    if (closed) return closed;
 
     const parsed = parseLedgerPatch(await request.json().catch(() => null), Date.now());
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });

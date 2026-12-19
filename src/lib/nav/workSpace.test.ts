@@ -239,4 +239,7 @@ test("the deadline, time, expense and trust forms warn before they are filled", 
   assert.match(page, /<CaseTimeExpensesSection [^>]*privateCase=\{privateCase\}/);
   assert.match(page, /<AddDeadlineModal\s+onClose=\{\(\) => setShowAddDeadline\(false\)\}\s+isDark=\{isDark\}\s+caseRequestId=\{id\}\s+privateCase=\{privateCase\}/);
   assert.match(read("components/dashboard/quickAdd/QuickAdd.tsx"), /<AddDeadlineModal key="qa-deadline" space=\{space\}/);
+  // the map and the quick board of that case refuse a save too: said above them
+  assert.match(page, /\{privateCase && \(\n\s*<SpaceLockNotice what="map" isDark=\{isDark\}>[^<]*لا يُحفظ\.<\/SpaceLockNotice>\n\s*\)\}\n\s*<CaseMap /);
+  assert.match(spaceLockNote("personal", { userType: "lawyer", role: "lawyer" }, "map", false).text, /لا تشمل تعديل خرائط القضايا فيها/);
 });

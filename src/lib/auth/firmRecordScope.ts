@@ -51,6 +51,58 @@ export async function firmForRecord(
 }
 
 /**
+ * Is a stored row his private work? «تتبع باقته الشخصية» holds for an edit as
+ * for an addition (owner v10, 19 Dec 2026, R30 Q17; release 33). Private = no
+ * firm on it, and on no case or on one HE filed in no firm. A platform client's
+ * case is not: it stays open on his office's plan, as when a row is added to it.
+ * A case he does not read opens nothing ("yes"); "unread" = a read failed.
+ */
+export async function privateRow(
+  supabase: SupabaseClient,
+  userId: string,
+  row: { firmId: string | null | undefined; caseId?: string | null },
+): Promise<"yes" | "no" | "unread"> {
+  if (row.firmId) return "no";
+  if (!row.caseId) return "yes";
+  const { data, error } = await supabase.from("service_requests").select("firm_id, requester_user_id").eq("id", row.caseId).maybeSingle();
+  if (error) {
+    console.error("[privateRow] case read failed:", error.message, error.code);
+    return "unread";
+  }
+  const kase = data as { firm_id: string | null; requester_user_id: string | null } | null;
+  return kase && (kase.firm_id || kase.requester_user_id !== userId) ? "no" : "yes";
+}
+
+/** The tables whose rows a route changes by id. A contract's and a card's space is their own, whatever case they name. */
+const ROW_CASE = {
+  contracts: null,
+  lawyer_clients: null,
+  time_entries: "case_request_id",
+  lawyer_expenses: "case_request_id",
+  client_trust_ledger: "case_request_id",
+  legal_ledger_entries: "case_request_id",
+} as const;
+export type StoredRowTable = keyof typeof ROW_CASE;
+
+/** privateRow() of a row not read yet. One he does not read is "no": the route answers its own 404. */
+export async function storedPrivateRow(
+  supabase: SupabaseClient,
+  userId: string,
+  table: StoredRowTable,
+  id: string,
+): Promise<"yes" | "no" | "unread"> {
+  const column = ROW_CASE[table];
+  const { data, error } = await supabase.from(table).select(column ? `firm_id, ${column}` : "firm_id").eq("id", id).maybeSingle();
+  if (error) {
+    console.error(`[privateRow] ${table} read failed:`, error.message, error.code);
+    return "unread";
+  }
+  if (!data) return "no";
+  const row = data as unknown as Record<string, string | null>;
+  return privateRow(supabase, userId, { firmId: row.firm_id, caseId: column ? row[column] : null });
+}
+
+/**
  * A record and the client card it names are in one space (owner v10, 19 Dec
  * 2026, R30 Q17): the card brings its client's name, phone and register number
  * with it. The forms offer the cards of their own space (cardInSpace); the

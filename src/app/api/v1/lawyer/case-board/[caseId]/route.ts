@@ -1,4 +1,4 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, privateRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertRole } from "@/lib/auth/assertRole";
@@ -107,6 +107,9 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ cas
     const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
     if (readOnly) return readOnly;
     if (!validCaseId(caseId)) return NextResponse.json(OPEN_FAILED, { status: 404 });
+    // R30 Q17 (owner v10, 19 Dec 2026): the board of his private case follows his own plan.
+    const closed = await privateRowRefusal(supabase, { id: user.id, userType: auth.userType }, "cases", { firmId: null, caseId });
+    if (closed) return closed;
 
     const body = (await request.json().catch(() => null)) as { cards?: unknown; links?: unknown; baseUpdatedAt?: unknown } | null;
     if (!body || typeof body !== "object") return NextResponse.json(BAD_REQUEST, { status: 400 });

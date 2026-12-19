@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, privateRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
@@ -195,6 +195,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // O1: the session reads no fee column; the current fees (needed for the
     // pair check below) come through lawyer_client_fees.
     const existingBase = existing as CardBase;
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await privateRowRefusal(supabase, { id: user.id, userType: auth.userType }, "clients", { firmId: existingBase.firm_id });
+    if (closed) return closed;
     const existingFees = await readCardFees(supabase, uid, [existingBase.id]);
     const existingCard: CardRow = withCardFees([existingBase], existingFees)[0];
     // Ticket S3: a role that may not see this card's fees may not write them

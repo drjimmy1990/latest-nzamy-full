@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { marketCaseExemption } from "@/lib/auth/officePages";
+import { privateRow, storedPrivateRow, type StoredRowTable } from "@/lib/auth/firmRecordScope";
 import {
   OFFICE_PLAN_UNAVAILABLE_AR,
   officeGateDecision,
@@ -101,6 +102,49 @@ export async function officeScopeRefusal(
     : officeScopeRefusalBody(feature, firmId ? "firm" : "personal", user.userType);
   const locked = NextResponse.json(body, { status: 403, headers });
   return caseId ? officeRefusalUnlessMarketCase(locked, supabase, user.id, [caseId]) : locked;
+}
+
+/**
+ * privateRowRefusal / storedRowRefusal — the same rule for a row that exists
+ * (owner v10, 19 Dec 2026, R30 Q17; release 33): changing what he keeps in his
+ * personal space follows his own plan, as adding to it does. Call it after
+ * officePlanRefusal, before anything is written. The office's rows and a platform
+ * client's case stay where officePlanRefusal left them, and reading is never asked.
+ *
+ *   const closed = await storedRowRefusal(supabase, user, "finance", "time_entries", id);
+ *   if (closed) return closed;
+ *
+ * 403 with the ways out, 503 when a read failed, null to go on.
+ */
+type RowUser = { id: string; userType?: string | null };
+async function refusePrivate(
+  supabase: SupabaseClient,
+  user: RowUser,
+  feature: OfficeFeature,
+  answer: "yes" | "no" | "unread",
+): Promise<NextResponse | null> {
+  if (answer === "no") return null;
+  if (answer === "unread") return NextResponse.json({ error: OFFICE_PLAN_UNAVAILABLE_AR }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+  return officeScopeRefusal(supabase, user, feature, null);
+}
+
+export async function privateRowRefusal(
+  supabase: SupabaseClient,
+  user: RowUser,
+  feature: OfficeFeature,
+  row: { firmId: string | null | undefined; caseId?: string | null },
+): Promise<NextResponse | null> {
+  return refusePrivate(supabase, user, feature, await privateRow(supabase, user.id, row));
+}
+
+export async function storedRowRefusal(
+  supabase: SupabaseClient,
+  user: RowUser,
+  feature: OfficeFeature,
+  table: StoredRowTable,
+  id: string,
+): Promise<NextResponse | null> {
+  return refusePrivate(supabase, user, feature, await storedPrivateRow(supabase, user.id, table, id));
 }
 
 /**

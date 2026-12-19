@@ -108,7 +108,7 @@ export function spaceNote(
 }
 
 /** What a form adds; the page of the same name exists on both dashboards. */
-export type SpaceRecord = "case" | "consultation" | "client" | "contract" | "hearing" | "task" | "deadline" | "time" | "expense" | "trust";
+export type SpaceRecord = "case" | "consultation" | "client" | "contract" | "hearing" | "task" | "deadline" | "time" | "expense" | "trust" | "map";
 
 const RECORDS: Readonly<Record<SpaceRecord, { page: string; adding: string; add: string }>> = {
   case: { page: "cases", adding: "إضافة القضايا", add: "افتح القضية" },
@@ -123,6 +123,7 @@ const RECORDS: Readonly<Record<SpaceRecord, { page: string; adding: string; add:
   time: { page: "cases", adding: "تسجيل الوقت", add: "سجّل الوقت" },
   expense: { page: "cases", adding: "تسجيل المصروفات", add: "سجّل المصروف" },
   trust: { page: "finance", adding: "تسجيل الأمانات", add: "سجّل الأمانة" },
+  map: { page: "cases", adding: "تعديل خرائط القضايا", add: "افتح قضية" },
 };
 
 /** The office's page where this member adds the record, or null when his role adds none there. */

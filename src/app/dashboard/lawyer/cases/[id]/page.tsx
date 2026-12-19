@@ -30,6 +30,7 @@ import { CASE_MAP_MODE_PARAM, type CaseMapMode } from "@/components/dashboard/ca
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { isOwnPrivateRow, worksInTwoSpaces } from "@/lib/nav/workSpace";
+import { SpaceLockNotice } from "@/components/limits/SpaceLockGate";
 import { OfficePlanTeaser, useOfficeGateFor } from "@/components/dashboard/OfficePlanGuard";
 import { OFFICE_MARKET_CASE_TOOLS_NOTE_AR, isMarketClaimedCase } from "@/lib/auth/officePages";
 import { OFFICE_PLAN_LINK_AR, OFFICE_PLAN_PRICING_HREF } from "@/lib/auth/officePlan";
@@ -2412,7 +2413,12 @@ export default function CaseDetailPage() {
           {/* ── Graph ── ENH-15: one shell (CaseMap) — its bar, its two views, its
               full screen. ONE live board at a time is the shell's rule now. */}
           {activeTab === "graph" && (
-            <CaseMap caseId={id} caseTitle={caseData.title} isDark={isDark} mode={mapMode} onModeChange={setMapMode} />
+            <>
+              {privateCase && (
+                <SpaceLockNotice what="map" isDark={isDark}>الخريطة المحفوظة تبقى ظاهرة هنا، وما تعدّله فيها الآن لا يُحفظ.</SpaceLockNotice>
+              )}
+              <CaseMap caseId={id} caseTitle={caseData.title} isDark={isDark} mode={mapMode} onModeChange={setMapMode} />
+            </>
           )}
 
           {/* ── السجل الزمني (N3.7) — its own component and route ── */}
