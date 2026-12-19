@@ -89,7 +89,8 @@ test("owner v10 (A 2.4): the company card says what works today, what the worksh
     assert.ok(isVisibleBusinessRoute(href), href);
   });
   assert.match(today.linesAr.join("\n"), /العقود التي ربطها محاميك بحسابك/, "not a company-wide contract manager");
-  assert.match(today.linesAr.join("\n"), /مقاعد المكتبة القانونية[^\n]*بسعر مستقل عن الباقة/);
+  // a seat may be bought by any company, but opens for these holders only (library_seat_holder_ok, 20270119_60)
+  assert.match(today.linesAr.join("\n"), /مقاعد المكتبة القانونية[^\n]*لمحامٍ أو مستشار قانوني[^\n]*إدارتها القانونية بعد التحقق منها[^\n]*بسعر مستقل عن الباقة/);
   // «قريباً» = what /pricing marks «قريباً» on the same plan; none of it among what works or what the workshop hands over
   const pricing = src("constants/pricing/pricing.companies.ts");
   const plan = pricing.slice(pricing.indexOf('id: "biz-sm-pro"'), pricing.indexOf('id: "biz-sm-full"'));

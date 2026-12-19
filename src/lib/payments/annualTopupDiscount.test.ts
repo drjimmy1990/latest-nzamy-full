@@ -248,6 +248,9 @@ test("owner v10, checkout: the percent comes with the bonus points, before VAT, 
     assert.deepEqual(o.metadata.annual_discount, { plan_id: plan, pct: (50000 - net) / 500, discount_halalas: 50000 - net, list_net_halalas: 50000 }, plan);
     assert.deepEqual(o.metadata.topup, { base_points: 500, bonus_pct: 40, bonus_points: 200, points: 700 }, plan);
     assert.equal("founder_discount" in o.metadata, false, plan);
+    // his receipt: the discount by a name that fits every yearly holder, never another plan's
+    const line = orderDiscountFromMetadata(o.metadata, net);
+    assert.equal(line && orderDiscountLabelAr(line), "خصم مشتركي الباقة السنوية", plan);
   }
   // the firm's member, on his own account: the listed price and the bonus everyone gets
   const member = db("lawyer", { settings: LIVE, subs: [], grants: [], seats: [] });
