@@ -70,7 +70,10 @@ test("the mark is the team's: one route writes it, behind the verification permi
   assert.ok(files.length > 1000, `only ${files.length} files read`);
   const naming = (word: string) => files.map((f) => `src/${f.replaceAll("\\", "/")}`).filter((f) => read(f).includes(word)).sort();
   assert.deepEqual(naming('rpc("entity_full_answers_set"'), ["src/app/api/v1/admin/users/[id]/full-answers/route.ts"]);
-  assert.deepEqual(naming("full_answers_verified_at"), ["src/lib/ai/answerPresentation.ts"], "named in a comment only");
+  // release 32: the companies screens read it (companyStandingsServer.ts); the other file names it in a comment only
+  const reader = "src/lib/admin/companyStandingsServer.ts";
+  assert.deepEqual(naming("full_answers_verified_at"), [reader, "src/lib/ai/answerPresentation.ts"]);
+  assert.doesNotMatch(read(reader), /\.(insert|update|upsert|delete|rpc)\(/, "a reader only");
   // a company's own save goes through named fields
   const fields = read("src/lib/services/profileEntityFields.ts");
   assert.doesNotMatch(fields.slice(fields.indexOf("export function validateBusinessProfilePatch")), /\.\.\.value|patch\[/);
