@@ -23,11 +23,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { PAYABLE_ITEMS, resolveItem, VAT_PERCENT, type PayableItem, type QuoteResult } from "./catalog.ts";
 import {
   FIRM_BUNDLE_SEAT_SENTENCE_AR,
-  LIBRARY_SEAT_ABOVE_MAX_AR,
   LIBRARY_SEAT_ENTITY_NOTICE_AR,
   LIBRARY_SEAT_ITEM_ID,
   LIBRARY_SEAT_TERM_MONTHS,
   firmBundleCards,
+  librarySeatAboveMaxAr,
   librarySeatsOrderLabelAr,
   librarySeatsQuote,
   type LibrarySeatRate,
@@ -88,12 +88,12 @@ export function quoteLibrarySeatsOrder(
   };
 }
 
-/** The refusal for a library_seat_reserve answer; null when reserved. */
-export function seatReserveRefusal(answer: unknown): { status: 409 | 503; error: string } | null {
+/** The refusal for a library_seat_reserve answer; null when reserved. `rate` = the price the order was made at. */
+export function seatReserveRefusal(answer: unknown, rate: LibrarySeatRate = "ladder"): { status: 409 | 503; error: string } | null {
   if (answer === "reserved") return null;
   if (answer === "pending") return { status: 409, error: LIBRARY_SEATS_PENDING_AR };
   if (answer === "changed") return { status: 409, error: LIBRARY_SEATS_CHANGED_AR };
-  if (answer === "above_limit") return { status: 409, error: LIBRARY_SEAT_ABOVE_MAX_AR };
+  if (answer === "above_limit") return { status: 409, error: librarySeatAboveMaxAr(rate) };
   return { status: 503, error: LIBRARY_SEATS_UNAVAILABLE_AR };
 }
 
@@ -198,14 +198,14 @@ export async function readFirmOnRunningBundle(
 }
 
 /** library_seat_reserve for the order; the refusal or null. A failed call is a refusal (503). Never throws. */
-export async function reserveSeatPositions(admin: SupabaseClient, orderId: string): Promise<{ status: 409 | 503; error: string } | null> {
+export async function reserveSeatPositions(admin: SupabaseClient, orderId: string, rate: LibrarySeatRate): Promise<{ status: 409 | 503; error: string } | null> {
   try {
     const { data, error } = await admin.rpc("library_seat_reserve", { p_order: orderId });
     if (error) {
       console.error("[payments/seats] library_seat_reserve failed:", orderId, error.code);
       return { status: 503, error: LIBRARY_SEATS_UNAVAILABLE_AR };
     }
-    const refusal = seatReserveRefusal(data);
+    const refusal = seatReserveRefusal(data, rate);
     if (refusal && refusal.status === 503) console.error("[payments/seats] library_seat_reserve answered:", orderId, String(data).slice(0, 40));
     return refusal;
   } catch (err) {

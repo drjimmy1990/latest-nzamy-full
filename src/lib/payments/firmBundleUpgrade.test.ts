@@ -16,10 +16,14 @@ import { fakeDb, has, RANKS, type FakeQuery } from "./fakeDb.test-helper.ts";
 import { paymentResultView } from "./resultView.ts";
 import { startCheckoutWith, type CheckoutDeps, type CheckoutInput } from "./checkoutCore.ts";
 import { grantPurchase, type GrantLibraryFn } from "./grantPurchase.ts";
+import { validateCouponWith } from "./couponServer.ts";
+import { billingDateAr } from "./billingView.ts";
+import { at, firmWorld } from "./firmWorld.test-helper.ts";
 import {
   samePlanCreditedIds,
   upgradeDecision,
-  UPGRADE_CREDIT_TOO_BIG_AR,
+  creditAtPrice,
+  upgradeWaitsLineAr,
   UPGRADE_FAILED_AR,
   UPGRADE_NO_COUPON_AR,
   UPGRADE_PENDING_AR,
@@ -208,19 +212,79 @@ test("checkout: the same bundle again, or a firm with no plan, pays the full pri
   }
 });
 
-test("checkout: a credit that leaves less than 1 SAR is refused; a code never joins the credit; a failed read writes nothing", async () => {
-  const bought = row({ current_period_start: NOW.toISOString(), current_period_end: iso(NOW.getTime() + 365 * DAY) });
-  const big = pay({ subs: [bought], orders: [order()] }, { billing: "quarterly" });
-  assert.deepEqual(await big.reply, { status: 409, body: { error: UPGRADE_CREDIT_TOO_BIG_AR } });
+test("checkout: a code never joins the credit; a failed read writes nothing", async () => {
   const code = pay({ subs: [row()], orders: [order()] }, { couponCode: "SAVE10" });
   assert.deepEqual(await code.reply, { status: 400, body: { error: UPGRADE_NO_COUPON_AR } });
   const next = row({ id: "sub-2", current_period_start: iso(END), current_period_end: iso(END + 365 * DAY), metadata: { order_id: "ord-2", replaced_ids: ["sub-1"] } });
   const blind = pay({ subs: [next, row({ status: "cancelled" })], orders: [order(), order({ id: "ord-2" })], earlierErr: true });
   assert.deepEqual(await blind.reply, { status: 503, body: { error: UPGRADE_FAILED_AR } });
-  for (const p of [big, code, blind]) {
+  for (const p of [code, blind]) {
     assert.equal(inserted(p.fake.log), undefined);
     assert.equal(p.intents.length, 0);
   }
+});
+
+// Fix round, L1 (it replaces the 409 of this rule's first version): when what is left of the plain plan covers the
+// whole price there is nothing to charge, so the bundle is sold as before the rule — full price, after the plain plan
+test("a bundle whose price the plain plan already covers: full price, no credit, and it waits for the plain plan with its seat", async () => {
+  const w = firmWorld();
+  const first = await w.buy("firm-basic", 0);
+  const b = await w.buy("firm-bundle-5", 2, { billing: "quarterly" });
+  assert.deepEqual([b.status, b.net, b.credit, "proration" in b.order!.metadata!], [200, 356200, 0, false]);
+  assert.deepEqual(b.grant, { ok: true, alreadyEntitled: false });
+  assert.equal(b.row!.current_period_start, first.row!.current_period_end, "no day of the plain plan is lost");
+  assert.deepEqual(w.seats.map((s) => s.starts), [first.row!.current_period_end], "the named seat starts with it");
+  // renewed early: 16,783.89 left against 12,495 → after the second year; on day 250 it fits again and starts that day
+  const r = firmWorld();
+  await r.buy("firm-basic", 0);
+  const second = await r.buy("firm-basic", 1);
+  const waits = await r.buy("firm-bundle-5", 2);
+  assert.deepEqual([waits.status, waits.net, waits.credit, waits.row!.current_period_start], [200, 1249500, 0, second.row!.current_period_end]);
+  const l = firmWorld();
+  await l.buy("firm-basic", 0);
+  await l.buy("firm-basic", 1);
+  const fits = await l.buy("firm-bundle-5", 250);
+  assert.deepEqual([fits.credit, fits.row!.current_period_start], [1106630, at(250).toISOString()]);
+});
+
+test("creditAtPrice: one riyal left is a charge, less waits; a credit that a lower plan is part of is refused, never dropped", () => {
+  const own = decide([row()], [order()]);
+  assert.ok(own.kind === "credit" && own.waitsUntil === iso(END));
+  if (own.kind !== "credit") return;
+  assert.equal(creditAtPrice(own, 421902 + 100), "applies");
+  assert.equal(creditAtPrice(own, 421902 + 99), "waits");
+  // the grant would cancel the lower plan, so its days cannot be left out of the price
+  const lower = row({ id: "sub-0", plan_id: "lawyer-pro", tier: "pro", metadata: { order_id: "ord-0" } });
+  const mixed = decide([row(), lower], [order(), order({ id: "ord-0", item_id: "lawyer-pro", net_halalas: 399000 })]);
+  assert.ok(mixed.kind === "credit" && mixed.parts.length === 2 && mixed.waitsUntil === undefined);
+  if (mixed.kind === "credit") assert.equal(creditAtPrice(mixed, 356200), "too_big");
+  const higher = decide([row()], [order()], { itemId: "firm-bundle-15", tier: "enterprise" });
+  if (higher.kind === "credit") assert.equal(creditAtPrice(higher, 1000), "too_big");
+  assert.equal(higher.kind, "credit");
+});
+
+test("a bundle that waits credits nothing, so a code is judged on its own — in the preview as at the checkout", async () => {
+  for (const [billing, refused] of [["quarterly", false], ["yearly", true]] as const) {
+    const w = firmWorld();
+    await w.buy("firm-basic", 0);
+    const sold = await w.checkout("firm-bundle-5", 2, { billing, couponCode: "SAVE10" });
+    assert.notEqual(sold.status, 200);
+    assert.equal(sold.error === UPGRADE_NO_COUPON_AR, refused, `checkout ${billing}: ${sold.error}`);
+    const preview = await validateCouponWith({ admin: w.client(2), now: () => at(2), ranks: RANKS } as Parameters<typeof validateCouponWith>[0], { userId: USER, code: "SAVE10", itemId: "firm-bundle-5", billing, vatPercent: 15 });
+    assert.equal((preview.body as { error?: string }).error === UPGRADE_NO_COUPON_AR, refused, `preview ${billing}`);
+  }
+});
+
+test("the buyer reads the true start date and no credit when the bundle waits", async () => {
+  assert.equal(
+    upgradeWaitsLineAr("2027-12-21T08:00:00.000Z"),
+    `المتبقي من باقتك الحالية يغطي سعر هذه الباقة كاملًا، فلا يُخصم من السعر شيء، وتبدأ الباقة ومقعد المكتبة بالاسم بعد انتهاء باقتك الحالية في ${billingDateAr("2027-12-21T08:00:00.000Z")}`,
+  );
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /const fit = creditAtPrice\(upgradeCredit, /);
+  assert.match(page, /if \(fit === "too_big"\) upgradeRefusal = UPGRADE_CREDIT_TOO_BIG_AR;/);
+  assert.match(page, /\{upgradeWaitsLineAr\(bundleWaitsUntil\)\}/);
 });
 
 test("checkout: the periods behind a renewed plain plan are read by the buyer's own ids only", async () => {
@@ -233,8 +297,12 @@ test("checkout: the periods behind a renewed plain plan are read by the buyer's 
   assert.deepEqual(frozen.from.map((p) => p.subscription_id), ["sub-1", "sub-2"]);
   const read = fake.log.find((q) => q.table === "subscriptions" && has(q, "in", "id"));
   assert.ok(read && has(read, "eq", "user_id", USER));
-  // any other purchase makes no such read
-  const other = pay(w, { itemId: "firm-bundle-15" });
+  // a move to a higher plan credits both periods too (fix round, M1); a renewal of the plain plan makes no such read
+  const higher = pay(w, { itemId: "firm-bundle-15" });
+  assert.equal((await higher.reply).status, 200);
+  const both = inserted(higher.fake.log)?.metadata.proration as { key: string; from: Array<{ subscription_id: string }> };
+  assert.deepEqual([both.key, both.from.map((p) => p.subscription_id)], ["sub-2", ["sub-1", "sub-2"]]);
+  const other = pay(w, { itemId: "firm-basic" });
   await other.reply;
   assert.equal(other.fake.log.some((q) => q.table === "subscriptions" && has(q, "in", "id")), false);
 });
@@ -260,7 +328,7 @@ test("checkout: the days of a renewed plan's first period are never credited twi
 const noLibrary: GrantLibraryFn = async () => ({ ok: false, error: "no personal library pass here" });
 
 /** The account's rows as they are when the order is fulfilled; the grant writes its row as the SQL does. */
-function grantDb(active: HeldPlanRow[]) {
+function grantDb(active: HeldPlanRow[], orders: SourceOrderRow[] = [order(), order({ id: "ord-2" })]) {
   let granted: { current_period_start: string; current_period_end: string } | null = null;
   return fakeDb((q) => {
     if (q.table === "subscriptions" && q.op === "select" && has(q, "eq", "metadata->>order_id")) return { data: granted ? [{ id: "sub-new", ...granted }] : [] };
@@ -274,6 +342,8 @@ function grantDb(active: HeldPlanRow[]) {
       return { data: { inserted: true, current_period_end: p.p_period_end } };
     }
     if (q.table === "library_seat_fulfil") return { data: "created" };
+    // the grant reads the credited orders once more (fix round, M2 — upgradeCreditRecheck.test.ts)
+    if (q.table === "payment_orders") return { data: orders };
     return { data: null };
   });
 }
@@ -333,7 +403,8 @@ test("a repeated webhook or a second fulfilment changes nothing", async () => {
 
 test("an order that credited nothing on the same plan (opened before this rule) still waits for the running plan", async () => {
   const lower = { proration: { credit_halalas: 1, key: "sub-1", from: [{ subscription_id: "sub-1", order_id: "ord-1" }] } };
-  for (const metadata of [{}, { proration: null }, { proration: { from: "odd" } }, lower]) {
+  // a proration that names no order is no longer granted on trust (upgradeCreditRecheck.test.ts)
+  for (const metadata of [{}, { proration: null }, lower]) {
     const g = grantDb([row()]);
     const r = await grantPurchase({ admin: g.client, grantLibrary: noLibrary, ranks: RANKS }, paid(metadata as Record<string, unknown>), { now: NOW });
     assert.deepEqual(r, { ok: true, alreadyEntitled: false });
@@ -346,7 +417,7 @@ test("the credited plan was renewed or replaced before this order was fulfilled:
   const renewed = row({ id: "sub-9", current_period_start: iso(END), current_period_end: iso(END + 365 * DAY), metadata: { order_id: "ord-9", replaced_ids: ["sub-1"] } });
   const g = grantDb([renewed]);
   const r = await grantPurchase({ admin: g.client, grantLibrary: noLibrary, ranks: RANKS }, paid(CREDITED), { now: NOW });
-  assert.deepEqual(r, { ok: true, alreadyEntitled: true });
+  assert.deepEqual(r, { ok: true, alreadyEntitled: true, creditChanged: true });
   assert.equal(grants(g.log).length, 0);
   assert.equal(seats(g.log).length, 0);
   // it simply ended (a licence approved later): the bundle starts the day it is activated
@@ -381,7 +452,7 @@ test("wiring: the checkout, its page and the code preview all ask with the item 
   assert.match(src("./couponServer.ts"), /readUpgrade\(admin, \{ userId: input\.userId, tier: q\.item\.tier, itemId: q\.item\.id, now, ranks: deps\.ranks \}\)/);
   // the buyer is told before paying when the bundle and its seat start
   assert.match(src("../../app/checkout/page.tsx"), /creditStartsSeat \? "وتبدأ الباقة ومقعد المكتبة بالاسم من يوم الدفع" : "وتبدأ الباقة الجديدة من اليوم"/);
-  assert.match(src("../../app/checkout/page.tsx"), /creditStartsSeat = held\.parts\.some\(\(p\) => p\.samePlan === true\);/);
+  assert.match(src("../../app/checkout/page.tsx"), /creditStartsSeat = upgradeCredit\.parts\.some\(\(p\) => p\.samePlan === true\);/);
   assert.match(src("./fulfillCore.ts"), /firmBundle: isFirmBundle\(order\.item_id\),/);
   assert.match(src("../../app/checkout/page.tsx"), /readUpgrade\(await createServiceClient\(\), \{ userId: user\.id, tier: item\.tier, itemId: item\.id, now: new Date\(\), ranks: TIER_RANK \}\)/);
 });

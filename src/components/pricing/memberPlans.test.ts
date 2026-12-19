@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { billingDateAr } from "../../lib/payments/billingView.ts";
 import {
   MEMBER_PLAN_READ_FAILED_AR,
   bundleOrderToRead,
@@ -183,7 +184,7 @@ test("owner v10 (R30 Q10): a paid plain plan — its bundle's card says it start
   const basic = { ...row("firm-basic", "corp", end, "yearly", { order_id: "o-1" }), current_period_start: new Date(NOW - DAY).toISOString() };
   const paid = { item_id: "firm-basic", status: "paid", live: true };
   const note = (read: MemberPlanRead, card = "firm-bundle-5") => memberCardMark(card, view(read), "open").memberNote;
-  assert.equal(note(of(basic, paid)), "إن اشتريتها الآن تبدأ مدتها ومقعد المكتبة بالاسم من يوم الدفع، ويُخصم المتبقي من باقتك الحالية من السعر.");
+  assert.equal(note(of(basic, paid)), `إن اشتريتها الآن تبدأ مدتها ومقعد المكتبة بالاسم من يوم الدفع، ويُخصم المتبقي من باقتك الحالية من السعر. وإن غطّى المتبقي سعر المدة التي تختارها كاملًا فلا يُخصم شيء، وتبدأ بعد انتهاء باقتك الحالية في ${billingDateAr(new Date(end).toISOString())}.`);
   const big = { ...basic, plan_id: "firm-enterprise", tier: "enterprise" };
   assert.match(note(of(big, { ...paid, item_id: "firm-enterprise" }), "firm-bundle-15") ?? "", /من يوم الدفع، ويُخصم المتبقي/);
   assert.equal(note(of(basic, paid), "firm-bundle-15"), undefined, "a higher level: unchanged, no line");

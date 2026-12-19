@@ -41,6 +41,7 @@ export async function readMyTopupOffers(admin: SupabaseClient, userId: string, n
     const packs = TOPUP_BONUS_PACK_IDS.filter((id) => typeof userType === "string" && bookEntry(id)?.buyers.includes(userType));
     if (packs.length === 0) return {};
     const map = await readAnnualTopupDiscountMap(admin);
+    if (map === "failed") return "failed";
     const [held, founder, bonus] = await Promise.all([
       readYearlyHoldings(admin, userId, Object.keys(map).filter((plan) => packs.some((id) => annualTopupPct(map, plan, id) > 0)), now),
       founderDiscountDue(admin, userId, "topup", now),

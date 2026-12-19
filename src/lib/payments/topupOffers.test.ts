@@ -78,6 +78,10 @@ test("the server's answer is checked: anything malformed is no answer", () => {
   assert.match(route, /export const dynamic = "force-dynamic";/);
   assert.match(route, /"Cache-Control": "private, no-store"/);
   assert.match(route, /readTopupBonusMap\(db\), readAnnualTopupDiscountMap\(db\)/);
+  // the percents unreadable: the bonus is still told, and no percent (fix round, M3)
+  assert.match(route, /annual: annual === "failed" \? \{\} : annual/);
+  assert.deepEqual(annualOfferLines("topup-250", { bonus: OFFERS.bonus, annual: {} }, "ar"), []);
+  assert.deepEqual(individualTopupButtons({ disabled: false, provider: "moyasar", loading: false }, true, { bonus: OFFERS.bonus, annual: {} }, true).map((b) => b.discountAr), [null, null]);
   assert.match(read("../../hooks/useTopupOffers.ts"), /useState<TopupOffers \| null>\(null\)/);
 });
 
@@ -96,7 +100,10 @@ test("the wallet's buttons: the total with its bonus; a yearly subscriber also r
   assert.equal(indAiYearlyFrom([{ ...row, billing_cycle: "custom" }], now), false);
   assert.equal(indAiYearlyFrom([{ ...row, current_period_end: "2026-12-01T00:00:00Z" }], now), false);
   assert.equal(indAiYearlyFrom(null, now), false);
-  assert.match(read("../../hooks/useIndividualTopup.ts"), /\.select\("plan_id, status, current_period_end, billing_cycle"\)/);
+  // a yearly plan that starts later (a renewal paid early): the card promises nothing, checkout decides (fix round, M4)
+  assert.equal(indAiYearlyFrom([{ ...row, current_period_start: "2026-12-01T00:00:00Z" }], now), true);
+  assert.equal(indAiYearlyFrom([{ ...row, current_period_start: "2027-03-01T00:00:00Z" }], now), false);
+  assert.match(read("../../hooks/useIndividualTopup.ts"), /\.select\("plan_id, status, current_period_start, current_period_end, billing_cycle"\)/);
   assert.match(read("../../components/payments/IndividualTopupCard.tsx"), /\{b\.discountAr\}/);
 });
 

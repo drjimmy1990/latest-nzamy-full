@@ -146,6 +146,37 @@ test("a failed read of the later orders moves no money and names no amount", asy
   }
 });
 
+// basic 8,415 → enterprise 4,273.06 paid (it carried 8,391.94) → bundle-15: 12,630.30 credited of the middle order
+const MIDDLE = { item_id: "firm-enterprise", net_halalas: 427_306, total_halalas: 491_402, metadata: { proration: { credit_halalas: 839_194, list_net_halalas: 1_266_500, key: "s-first", from: [{ order_id: "first", credit_halalas: 839_194 }] } } };
+
+test("the middle order of a chain: credited for more than it was paid itself, so nothing of it is left to refund, and the line says so", async () => {
+  const row = later([["old", 1_263_030]], { item_id: "firm-bundle-15" });
+  const read = await readRefundCreditWith(fakeDb((q) => ({ data: orders([row])(q) })).client, { ...OLD, ...MIDDLE });
+  assert.deepEqual(read, { ok: true, credit: { creditHalalas: 491_402, maxRefundHalalas: 0, takenBy: [{ id: "new", item_id: "firm-bundle-15", receipt_number: "NZ-2026-000300" }] } });
+  for (const confirm of [false, true]) {
+    const { deps, events } = world({ data: [row] }, "cancelled", MIDDLE);
+    const r = await refundOrderWith(deps, "old", "admin", confirm, WHY);
+    assert.equal(r.status, 409);
+    // never more than the payment itself: 4,914.02 paid, 4,914.02 counted, nothing left
+    assert.match((r.body as { error: string }).error, new RegExp(`^احتُسب من هذه العملية ${formatHalalas(491_402)} شاملة الضريبة .*فلم يبقَ منها ما يُرد\\.$`));
+    for (const e of MONEY) assert.ok(!events.includes(e), e);
+  }
+  // late in the year the credit is below its own payment again: the rest of the payment, never of the carried credit
+  const late = await readRefundCreditWith(fakeDb((q) => ({ data: orders([later([["old", 225_541]])])(q) })).client, { ...OLD, ...MIDDLE });
+  assert.equal(late.ok && late.credit?.creditHalalas, 259_373);
+  assert.equal(late.ok && late.credit?.maxRefundHalalas, 491_402 - 259_373);
+});
+
+test("the newest order of a chain is refunded for what was paid for it, not for what it was worth", async () => {
+  const { deps, events } = world({ data: [] }, "active", { item_id: "firm-bundle-15", net_halalas: 100_000, total_halalas: 115_000, metadata: { proration: { credit_halalas: 1_263_030, list_net_halalas: 1_363_030, key: "s", from: [{ order_id: "middle", credit_halalas: 1_263_030 }] } } });
+  const asked: unknown[] = [];
+  const gateway = await deps.gateway();
+  deps.gateway = async () => ({ ...gateway, refund: async (...a: unknown[]) => { asked.push(...a); return (gateway.refund as () => ReturnType<typeof gateway.refund>)(); } });
+  assert.equal((await refundOrderWith(deps, "old", "admin", true, WHY)).status, 200);
+  assert.ok(events.includes("gateway-refund"));
+  assert.equal(asked[1], 115_000, "its own total, whatever credit it carried");
+});
+
 test("while an upgrade that credited this order is being paid, its refund waits and nothing moves", async () => {
   const { deps, events } = world({ data: [later([["old", 40_000]], { status: "initiated", created_at: "2026-12-12T09:50:00Z" })] });
   const r = await refundOrderWith(deps, "old", "admin", true, WHY);

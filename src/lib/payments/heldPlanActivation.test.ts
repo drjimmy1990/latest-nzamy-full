@@ -255,6 +255,21 @@ test("٢٣٩ approve: a higher plan running → refund review + alert; a failed 
   assert.equal(rpcs(broken.log, "merge_payment_order_metadata").length, 0, "still held");
 });
 
+test("approve: the plan this order credited was refunded meanwhile → refund review, and neither the mark nor the alert says «a higher plan»", async () => {
+  const credited = { ...HELD, metadata: { ...HELD.metadata, proration: { credit_halalas: 1, list_net_halalas: 2, key: "s-1", from: [{ subscription_id: "s-1", order_id: "o-1" }] } } };
+  const db = settleDb((q) => {
+    if (q.table !== "payment_orders" || q.op !== "select") return undefined;
+    return q.filters.some(([op, c]) => op === "in" && c === "id") ? { data: [{ id: "o-1", user_id: USER, kind: "plan", item_id: "lawyer-pro", status: "refunded", live: true, net_halalas: 100, metadata: {} }] } : { data: [credited] };
+  });
+  const a = settleDeps(db.client);
+  assert.deepEqual(await settleHeldPlansOnVerification(a.d, USER, "approve"), { activated: [], refunded: [], review: [ORDER] });
+  const mark = (rpcs(db.log, "merge_payment_order_metadata")[0].payload as { p_patch: Record<string, unknown> }).p_patch;
+  assert.deepEqual(mark, { licence_pending: false, already_entitled: true });
+  assert.equal(waitingRefundReason({ status: "paid", metadata: mark }), "owed");
+  assert.equal(a.admins.length, 1);
+  assert.doesNotMatch(JSON.stringify([a.admins, a.adminBodies]), /باقة أعلى/);
+});
+
 test("٢٣٩ reject: the full refund (marks merged first); a refund that cannot run → the refund review + alert", async () => {
   const { client, log } = settleDb();
   const ok = settleDeps(client);

@@ -102,6 +102,6 @@ test("the note before paying says the seat keeps running and is not credited", (
 test("the checkout page shows the seat note under the credit, from the server's decision", async () => {
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../../app/checkout/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /creditSeatKept = held\.parts\.some\(\(p\) => p\.seatKept === true\)/);
+  assert.match(page, /creditSeatKept = upgradeCredit\.parts\.some\(\(p\) => p\.seatKept === true\)/);
   assert.match(page, /\{creditSeatKept \? <span className="mt-1 block text-xs font-medium">\{upgradeCreditSeatNoteAr\}<\/span> : null\}/);
 });

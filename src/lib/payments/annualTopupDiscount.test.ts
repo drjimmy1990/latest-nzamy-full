@@ -144,8 +144,8 @@ test("who: an active, unexpired, YEARLY subscription of a plan the setting names
   assert.deepEqual(await pct([YEARLY]), { planId: "ind-ai", pct: 15 });
   assert.deepEqual(await pct([YEARLY], "topup-100"), { planId: "ind-ai", pct: 5 });
   assert.deepEqual(await pct([{ ...YEARLY, current_period_end: null }]), { planId: "ind-ai", pct: 15 }, "open-ended");
-  // a renewal paid early: its row starts later, and he is inside a paid period now
-  assert.deepEqual(await pct([{ ...YEARLY, current_period_start: "2027-03-01T00:00:00.000Z", current_period_end: "2028-03-01T00:00:00.000Z" }]), { planId: "ind-ai", pct: 15 });
+  // a row that starts later and follows no period of his: no yearly plan runs today (fix round, M4)
+  assert.equal(await pct([{ ...YEARLY, current_period_start: "2027-03-01T00:00:00.000Z", current_period_end: "2028-03-01T00:00:00.000Z" }]), null);
   assert.equal(await pct([]), null);
   assert.equal(await pct([{ ...YEARLY, current_period_end: "2026-12-19T00:00:00.000Z" }]), null, "ended");
   assert.equal(await pct([{ ...YEARLY, current_period_end: "garbage" }]), null);
@@ -158,8 +158,8 @@ test("who: an active, unexpired, YEARLY subscription of a plan the setting names
   const none = db("lawyer", { subs: "error" });
   assert.equal(await readAnnualTopupDiscount(none.client, USER, "topup-500", NOW), null);
   assert.ok(!none.log.some((q) => q.table === "subscriptions"));
-  // the setting unreadable → the owner's defaults (as the founder rate), never the full price to a subscriber
-  assert.deepEqual(await readAnnualTopupDiscount(db("individual", { subs: [YEARLY], settingsError: true }).client, USER, "topup-250", NOW), { planId: "ind-ai", pct: 15 });
+  // the percents unreadable → «failed» too (fix round, M3): the defaults know the smart plan only
+  assert.equal(await readAnnualTopupDiscount(db("individual", { subs: [YEARLY], settingsError: true }).client, USER, "topup-250", NOW), "failed");
 });
 
 // ── owner v10: the professional holders ─────────────────────────────────────
@@ -220,11 +220,58 @@ test("owner v10: who must NOT get it", async () => {
   assert.equal(await held({ subs: [YEARLY] }), null, "the individual's smart plan on a professional pack");
 });
 
-test("owner v10: before the new setting is stored, or while it cannot be read, nobody new gets a percent — and nothing breaks", async () => {
+/** A plan's periods as the grant writes them: each later one replaces the one before and starts at its end. */
+function periods(list: Array<[plan: string, cycle: string, start: string, end: string]>) {
+  return list.map(([plan_id, billing_cycle, current_period_start, current_period_end], i) => ({
+    id: `p${i}`, plan_id, tier: plan_id.startsWith("firm-enterprise") ? "enterprise" : plan_id.startsWith("firm") ? "corp" : "pro", billing_cycle, current_period_start, current_period_end,
+    status: i === list.length - 1 ? "active" : "cancelled", metadata: { order_id: `o${i}`, replaced_ids: i > 0 ? [`p${i - 1}`] : [] },
+  }));
+}
+
+test("fix round, M4: the percent belongs to the period running NOW — kept through an early renewal, never before a yearly one starts", async () => {
+  const ENT = { planId: "firm-enterprise", pct: 15 };
+  const firm = (subs: Array<Record<string, unknown>>, now = NOW) =>
+    readAnnualTopupDiscount(db("firm", { settings: LIVE, subs }).client, USER, "topup-10000", now);
+  const A = "2026-10-01T00:00:00.000Z", B = "2027-10-01T00:00:00.000Z", C = "2028-01-01T00:00:00.000Z", D = "2028-10-01T00:00:00.000Z";
+  // a yearly holder who renewed early — for a quarter, or for another year — keeps it while the year he paid runs
+  const forQuarter = periods([["firm-enterprise", "yearly", A, B], ["firm-enterprise", "quarterly", B, C]]);
+  assert.deepEqual(await firm(forQuarter), ENT);
+  assert.equal(await firm(forQuarter, new Date("2027-10-02T00:00:00.000Z")), null, "the quarter runs now");
+  assert.deepEqual(await firm(periods([["firm-enterprise", "yearly", A, B], ["firm-enterprise", "yearly", B, D]])), ENT);
+  // a quarterly holder whose year starts later does not get it yet
+  const yearNext = periods([["firm-enterprise", "quarterly", "2026-12-01T00:00:00.000Z", "2027-03-01T00:00:00.000Z"], ["firm-enterprise", "yearly", "2027-03-01T00:00:00.000Z", "2028-03-01T00:00:00.000Z"]]);
+  assert.equal(await firm(yearNext), null);
+  assert.deepEqual(await firm(yearNext, new Date("2027-03-01T00:00:00.000Z")), ENT, "from its first day");
+  // two renewals ahead: the one running is the last of the walk
+  const three = periods([["firm-enterprise", "yearly", A, B], ["firm-enterprise", "quarterly", B, C], ["firm-enterprise", "yearly", C, "2029-01-01T00:00:00.000Z"]]);
+  assert.deepEqual([await firm(three), await firm(three, new Date("2027-11-01T00:00:00.000Z")), await firm(three, new Date("2028-02-01T00:00:00.000Z"))], [ENT, null, ENT]);
+  // another plan of the same level paid ahead: today's plan gives its own percent
+  const bundleNext = periods([["lawyer-pro", "yearly", A, B], ["lawyer-bundle", "yearly", B, D]]);
+  assert.deepEqual(await held({ subs: bundleNext }), { planId: "lawyer-pro", pct: 5 });
+  // a gift is running, the paid year comes after it
+  assert.equal(await firm(periods([["firm-enterprise", "custom", A, "2027-02-01T00:00:00.000Z"], ["firm-enterprise", "yearly", "2027-02-01T00:00:00.000Z", "2028-02-01T00:00:00.000Z"]])), null);
+  // the period behind cannot be read: «failed»; a plan already running asks for nothing more
+  const blind = db("firm", { settings: LIVE, subs: forQuarter }, (q) => (q.table === "subscriptions" && q.filters.some(([op, c]) => op === "in" && c === "id") ? { error: { code: "57014" } } : undefined));
+  assert.equal(await readAnnualTopupDiscount(blind.client, USER, "topup-10000", NOW), "failed");
+  const plain = db("firm", { settings: LIVE, subs: periods([["firm-enterprise", "yearly", A, B]]) });
+  assert.deepEqual(await readAnnualTopupDiscount(plain.client, USER, "topup-10000", NOW), ENT);
+  assert.equal(plain.log.filter((q) => q.table === "subscriptions").length, 1);
+});
+
+test("fix round, M4, checkout: pack 10,000 at 8,500 for the firm that renewed its year for a quarter; 10,000 for the one whose year has not begun", async () => {
+  for (const [cycles, net] of [[["yearly", "quarterly"], 850000], [["quarterly", "yearly"], 1000000]] as const) {
+    const d = db("firm", { settings: LIVE, subs: periods([["firm-enterprise", cycles[0], "2026-10-01T00:00:00.000Z", "2027-02-01T00:00:00.000Z"], ["firm-enterprise", cycles[1], "2027-02-01T00:00:00.000Z", "2028-02-01T00:00:00.000Z"]]) });
+    assert.equal((await buy(d, "topup-10000")).status, 200);
+    assert.equal(orderOf(d.log)!.net_halalas, net, cycles.join(" → "));
+  }
+});
+
+test("owner v10: before the new setting is stored nobody new gets a percent — and nothing breaks; while it cannot be read, «failed»", async () => {
   const all = { subs: [sub("lawyer-bundle")], grants: [PASS], seats: [SEAT] };
   assert.equal(await held({ ...all, settings: {} }), null);
   assert.equal(await held({ ...all, settings: { [ANNUAL_TOPUP_DISCOUNT_KEY]: DEFAULT_ANNUAL_TOPUP_DISCOUNT } }), null);
-  assert.equal(await held({ ...all, settingsError: true }), null);
+  assert.equal(await held({ ...all, settings: { [ANNUAL_TOPUP_DISCOUNT_KEY]: "odd" } }), null, "a malformed row is the default, as before");
+  assert.equal(await held({ ...all, settingsError: true }), "failed");
   // a holding that cannot be read is «failed», never a guess; a table that is not there holds nothing
   assert.equal(await held({ subs: [sub("lawyer-pro")], grants: "XX000" }), "failed");
   assert.equal(await held({ subs: [sub("lawyer-pro")], seats: "XX000" }), "failed");
@@ -340,6 +387,22 @@ test("checkout: the subscription cannot be read → 503 before any order, never 
   assert.deepEqual(await buy(d, "topup-250", m), { status: 503, body: { error: ANNUAL_TOPUP_DISCOUNT_FAILED_AR } });
   assert.equal(orderOf(d.log), undefined);
   assert.deepEqual(m.intents, []);
+});
+
+test("checkout: the percents cannot be read → 503 before any order: a holder is never charged the full price on a guess", async () => {
+  for (const [who, opts, pack] of [["lawyer", { subs: [sub("lawyer-bundle")] }, "topup-10000"], ["lawyer", { seats: [SEAT] }, "topup-1000"], ["individual", { subs: [YEARLY] }, "topup-250"]] as const) {
+    for (const broken of ["answers an error", "throws"]) {
+      const d = db(who, { settings: LIVE, ...(opts as object) }, (q) => {
+        if (q.table !== "platform_settings" || settingKey(q) !== ANNUAL_TOPUP_DISCOUNT_KEY) return undefined;
+        if (broken === "throws") throw new Error("socket");
+        return { error: { code: "57014" } };
+      });
+      const m = moyasar();
+      assert.deepEqual(await buy(d, pack, m), { status: 503, body: { error: ANNUAL_TOPUP_DISCOUNT_FAILED_AR } }, `${pack} ${broken}`);
+      assert.equal(orderOf(d.log), undefined);
+      assert.deepEqual(m.intents, []);
+    }
+  }
 });
 
 test("checkout: no coupon on a top-up, subscriber or not — refused, nothing written", async () => {

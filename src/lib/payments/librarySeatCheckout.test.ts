@@ -298,6 +298,13 @@ test("checkout: the reservation decides; a refusal cancels the order before any 
     assert.equal(cancelledOrders(r.fake.log).length, 1, answer);
     assert.equal(r.m.intents.length, 0, answer);
   }
+  // fix round, L7: a bundle firm refused at the place limit reads its own price, not the ladder's
+  const bundleFirm = run("firm", { ...onBundle, held: 12, reserve: "above_limit" }, { seatCount: 3 });
+  assert.deepEqual(await bundleFirm.reply, { status: 409, body: { error: LIBRARY_SEAT_BUNDLE_FIRM_ABOVE_MAX_AR } });
+  assert.equal(cancelledOrders(bundleFirm.fake.log).length, 1);
+  assert.equal(bundleFirm.m.intents.length, 0);
+  const plainFirm = run("firm", { entity: FIRM, held: 12, reserve: "above_limit" }, { seatCount: 3 });
+  assert.deepEqual(await plainFirm.reply, { status: 409, body: { error: LIBRARY_SEAT_ABOVE_MAX_AR } });
   for (const opts of [{ reserve: "not_owner" }, { reserve: "invalid" }, { reserveErr: "PGRST202" }, { reserveErr: "XX000" }]) {
     const r = run("corporate", opts);
     assert.equal((await r.reply).status, 503);

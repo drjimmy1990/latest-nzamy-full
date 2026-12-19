@@ -547,6 +547,7 @@ async function finish(
     founderStatusAr: founderPlanStatusAr(order.item_id),
     planEndsAt: granted.planEndsAt ?? null,
     firmBundle: isFirmBundle(order.item_id),
+    creditedPlan: !!order.metadata?.proration,
   }), order.item_id, granted.alreadyEntitled);
   await deps.notify({ userId: order.user_id, title: notice.title, body: notice.body, href: notice.href });
   // review M3: a company founder is promised a workshop «بعد التفعيل» — the team is told once, after the stamp
