@@ -395,3 +395,14 @@ test("Q181 source contract: the SQL re-creates both functions with 'floating' an
   assert.match(sql, /when v_tool in \('floating', 'quick-answer', 'assistant'\) then v_tool else 'floating' end/);
   assert.match(sql, /raise notice 'l13_assistant verify: OK'/);
 });
+
+test("CHAT-13 (owner v10, 19 Dec 2026): a cut answer gives the free question back (the run ends failed, and a failed run is not counted)", async () => {
+  const { client, log } = db();
+  const cut = { run_id: RUN, status: "failed", output: null, usage: null, error: { code: "output_truncated", message: "the reply was cut at the length limit" } };
+  const reply = await startRunWith(client as never, deps({
+    freeQuestions: async () => true,
+    n8n: async (call) => ({ kind: "result", result: call.path === LIB_QUERIES_PATH ? { run_id: RUN, status: "succeeded", output: { queries: ["فسخ الإيجار"] } } : cut }),
+  }), INDIVIDUAL, floating());
+  assert.equal(reply.body.code, "output_truncated");
+  assert.deepEqual(log.filter((q) => q.op === "rpc").map((q) => q.table), ["ai_start_free_question", "ai_fail_run"]);
+});

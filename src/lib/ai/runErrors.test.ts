@@ -70,6 +70,15 @@ test("E4: no refund is claimed unless it happened, a credit run keeps its own se
   assert.equal(runFailureMessage(null, true, false), AI_COPY.failed);
 });
 
+test("CHAT-13: a cut reply says it was cut and not counted, whatever paid for it", () => {
+  assert.equal(RUN_ERROR_AR.output_truncated, AI_COPY.truncated);
+  // A free question, the yearly allowance: nothing was charged, so refunded_at is null.
+  assert.equal(runFailureMessage("output_truncated", false, false), AI_COPY.truncated);
+  assert.equal(runFailureMessage("output_truncated", true, false), AI_COPY.truncated);
+  assert.equal(runFailureMessage("output_truncated", false, true), AI_COPY.truncated);
+  assert.equal(runPageView({ status: "failed", error_code: "output_truncated", refunded_at: null }).message, AI_COPY.truncated);
+});
+
 test("E4: the run page shows the same specific failure", () => {
   assert.equal(runPageView({ status: "failed", error_code: "no_sources", refunded_at: "2026-11-05T00:00:00Z" }).message, AI_COPY.noSources);
 });

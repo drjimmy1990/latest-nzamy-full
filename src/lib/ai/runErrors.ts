@@ -5,6 +5,10 @@
  * A credit run gets its founder credit back, never «أُعيدت نقاطك» (R20). A run
  * whose refund did not happen, or that was never charged, claims none.
  *
+ * CHAT-13 (owner v10, 19 Dec 2026): a reply cut at the length limit has one
+ * sentence for every way of paying. A run ends failed and gives back what paid
+ * for it in one transaction (ai_fail_run), so it is true whenever it is shown.
+ *
  * Pure; a client page may import it, so it never imports runCore.ts.
  */
 import { FOUNDER_CREDIT_REFUNDED_FAILURE } from "../membership/founderPlan.ts";
@@ -24,6 +28,7 @@ export const RUN_ERROR_AR: Readonly<Record<string, string>> = {
   citation_malformed: "تضمّنت النتيجة إحالة ناقصة لا يمكن التحقق منها، فلم نسلّمها وأُعيدت نقاطك — أعد المحاولة",
   citation_unavailable: "تعذّر التحقق من الإحالات النظامية مؤقتاً، وأُعيدت نقاطك — أعد المحاولة بعد قليل",
   citation_limit: "تضمّنت النتيجة إحالات نظامية أكثر مما يمكن التحقق منه في طلب واحد، فلم نسلّمها وأُعيدت نقاطك — قسّم الطلب على جزأين",
+  output_truncated: "انقطع الرد قبل أن يكتمل، فلم يُحسب عليك شيء من نقاطك ولا من حصتك — أعد المحاولة، وإن تكرّر ذلك فاختصر الطلب أو قسّمه",
   timeout: "استغرق الطلب وقتاً أطول من المسموح، وأُعيدت نقاطك — حاول مرة أخرى",
   no_queries: REFUNDED_FAILURE,
   store_failed: REFUNDED_FAILURE,
@@ -34,6 +39,7 @@ export const RUN_ERROR_AR: Readonly<Record<string, string>> = {
 };
 
 export function runFailureMessage(code: string | null, refunded: boolean, creditUsed: boolean): string {
+  if (code === "output_truncated") return RUN_ERROR_AR.output_truncated;
   if (creditUsed) return FOUNDER_CREDIT_REFUNDED_FAILURE;
   if (!refunded) return "تعذّر إكمال الطلب";
   return code !== null && Object.prototype.hasOwnProperty.call(RUN_ERROR_AR, code) ? RUN_ERROR_AR[code] : REFUNDED_FAILURE;

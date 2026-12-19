@@ -380,12 +380,18 @@ export const PROMPT_CANARY = "NZQ7K4LIBGUARD";
 // l16: a refused reply still carries the tokens the model spent (the provider
 // bills them), and an empty one says why (Gemini's finishReason: a thinking
 // model can spend a small budget on thoughts alone, which is MAX_TOKENS).
-const parse = (shape, { before = "", citations = "[]" } = {}) => String.raw`const b = $('Webhook').first().json.body;
+// CHAT-13 (owner v10, 19 Dec 2026): a reply the model stopped at its length
+// limit is not a finished answer, whatever text came before the cut: the run
+// fails (output_truncated) and the app counts nothing. `partialOk` is the
+// search writer's alone (lib-queries): the lines it did write still search.
+const CUT_AT_LIMIT = String.raw`if (/^ \(finish: (?:MAX_TOKENS|MODEL_CONTEXT_WINDOW_EXCEEDED)\b/.test(whyEmpty($json))) return fail('output_truncated', 'the reply was cut at the length limit' + whyEmpty($json));
+`;
+const parse = (shape, { before = "", citations = "[]", partialOk = false } = {}) => String.raw`const b = $('Webhook').first().json.body;
 ${REPLY}
 const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } }];
 let t = textOf($json);
 if (refused($json)) return fail('model_refused', 'the model refused the request' + whyEmpty($json));
-t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
+${partialOk ? "" : CUT_AT_LIMIT}t = t.trim().replace(/^${"```"}[A-Za-z]*[ \t]*\n?/, '').replace(/\n?${"```"}\s*$/, '').trim();
 if (!t) return fail(/MAX_TOKENS/.test(whyEmpty($json)) ? 'output_truncated' : 'schema_invalid', 'the model returned no text' + whyEmpty($json));
 ${before ? `${before}\n` : ""}return [{ json: { run_id: b.run_id, status: 'succeeded', output: ${shape}, citations: ${citations}, usage: { model: modelOf($json), ...usageOf($json) }, error: null } }];`;
 
@@ -1520,7 +1526,7 @@ export const AI_WORKFLOWS = [
     // Claude (8 Dec): the app waits 15000 ms (runCore LIB_QUERIES_TIMEOUT_MS); the Claude call is cut by then.
     appWaitMs: 15000,
     build: LIB_QUERIES_BUILD,
-    parse: parse("{ queries }", { before: LIB_QUERIES_LINES }),
+    parse: parse("{ queries }", { before: LIB_QUERIES_LINES, partialOk: true }),
     // l16: room for a thinking model's thoughts (they count against this cap);
     // the reply itself stays a few short lines (LIB_QUERIES_LINES keeps 4).
     maxOutputTokens: 1024,

@@ -318,6 +318,9 @@ export const AI_COPY = {
   unavailable: "تعذّر بدء الأداة الآن — حاول بعد قليل",
   failed: "تعذّر إكمال الطلب، وأُعيدت نقاطك",
   timeout: "استغرق الطلب وقتاً أطول من المسموح، وأُعيدت نقاطك — حاول مرة أخرى",
+  // CHAT-13 (owner v10, 19 Dec 2026): a reply cut at the model's length limit. Points, a credit, a free question
+  // or the yearly allowance may have paid, so it names no refund of points: all of them go back with ai_fail_run.
+  truncated: "انقطع الرد قبل أن يكتمل، فلم يُحسب عليك شيء من نقاطك ولا من حصتك — أعد المحاولة، وإن تكرّر ذلك فاختصر الطلب أو قسّمه",
   noSources: "لم أجد في مكتبة الأنظمة نصوصاً تتعلق بسؤالك، وأُعيدت نقاطك — جرّب صياغة أخرى",
   ungrounded: "لم تُجب نصوص المكتبة التي وجدتها عن سؤالك، وأُعيدت نقاطك — جرّب صياغة أخرى",
   // Release 29 (C1): why a document with an unconfirmed reference was not delivered.
@@ -1765,6 +1768,9 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   }
   if (settled.code === "ungrounded") {
     return { status: 422, body: { error: AI_COPY.ungrounded, code: "ungrounded", runId: run.run_id } };
+  }
+  if (settled.code === "output_truncated") {
+    return { status: 502, body: { error: AI_COPY.truncated, code: "output_truncated", runId: run.run_id } };
   }
   if (settled.code === OUTPUT_BLOCKED && spec.promptGuard) {
     // Counted like a flagged question; the log carries the question's hash, never a text.

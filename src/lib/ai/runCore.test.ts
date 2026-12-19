@@ -1942,3 +1942,19 @@ test("free office gate: a paid office and a missing function go on; a failed rea
   }
   assert.equal(asked, 0);
 });
+
+// ── CHAT-13 (owner v10, 19 Dec 2026): a reply cut at the length limit ────────
+
+test("CHAT-13: a cut reply refunds the run and says so in its own words, under its own code", async () => {
+  const { client, log } = db();
+  const cut = { kind: "result" as const, result: { run_id: RUN, status: "failed", output: null, usage: { model: "claude-haiku-5-5", input_tokens: 10, output_tokens: 5 }, error: { code: "output_truncated", message: "the reply was cut at the length limit (finish: MAX_TOKENS)" } } };
+  const r = await startRunWith(client as never, deps(cut), LAWYER, body());
+  assert.equal(r.status, 502);
+  assert.deepEqual(r.body, { error: AI_COPY.truncated, code: "output_truncated", runId: RUN });
+  assert.deepEqual(failCalls(log).map(failCode), ["output_truncated"], "one ai_fail_run: points, credit, free question and allowance go back with it");
+  assert.ok(log.some((q) => q.table === "ai_runs" && q.op === "update" && (q.payload as Record<string, unknown>).usage), "the spent tokens are kept");
+  // True for points, a free question and the yearly allowance alike; no free retry is promised.
+  assert.match(AI_COPY.truncated, /لم يُحسب عليك شيء من نقاطك ولا من حصتك/);
+  assert.match(AI_COPY.truncated, /أعد المحاولة/);
+  assert.doesNotMatch(AI_COPY.truncated, /مجان/);
+});
