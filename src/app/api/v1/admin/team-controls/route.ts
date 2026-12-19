@@ -67,10 +67,16 @@ export async function POST(request: Request) {
       email: account.address,
       password: account.password,
       email_confirm: true,
-      user_metadata: { display_name: members[account.member], user_type },
+      // owner v10 (19 Dec 2026): handle_new_user() names the profile from full_name
+      user_metadata: { full_name: members[account.member], display_name: members[account.member], user_type },
     });
     if (error || !data.user)
       return noStore({ error: "تعذر إنشاء حساب جديد. لا تتم إعادة ضبط أي حساب قائم." }, 409);
+    const named = await db
+      .from("profiles")
+      .update({ display_name: members[account.member] })
+      .eq("id", data.user.id);
+    if (named.error) console.error("[admin/team-controls] writing the member's name failed:", named.error.code);
     await logAdminAction({
       actorId: gate.userId,
       action: "team_account_prepared",
