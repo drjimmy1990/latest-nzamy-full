@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 import { useTheme } from "@/components/ThemeProvider";
 import { useUser } from "@/hooks/useUser";
 import { rolePermissionsSwitchable } from "@/lib/admin/staffPermissions";
+import { notLinkedAr, type LinkedTeamMember } from "@/lib/admin/teamMembers";
 import { toStaffRole, type StaffRole } from "@/lib/auth/staffRoles";
 import {
   STAFF_ROLES_IN_ORDER,
@@ -52,7 +53,30 @@ type RolesState = "ready" | "missing" | "error";
 type Load =
   | { state: "loading" }
   | { state: "error"; message: string }
-  | { state: "ok"; team: TeamMember[]; rolesState: RolesState };
+  | {
+      state: "ok";
+      team: TeamMember[];
+      rolesState: RolesState;
+      /** owner v10 (19 Dec 2026): the team as it is linked, its lawyers included; null: not read. */
+      linked: LinkedTeamMember[] | null;
+    };
+
+/** Enabled or not, and (for the super admin) the authenticator: the same badges on an admin and on a lawyer of the team. */
+function MemberBadges({ of, isDark }: { of: LinkedTeamMember; isDark: boolean }) {
+  const badge = "text-xs font-bold px-2 py-1 rounded-lg";
+  const good = isDark ? "bg-emerald-500/10 text-emerald-400" : "bg-emerald-50 text-emerald-700";
+  const bad = isDark ? "bg-amber-500/10 text-amber-300" : "bg-amber-50 text-amber-800";
+  return (
+    <>
+      <span className={`${badge} ${of.enabled ? good : bad}`}>{of.enabled ? "الحساب مفعّل" : "الحساب معطّل"}</span>
+      {of.authenticator !== null && (
+        <span className={`${badge} ${of.authenticator ? good : bad}`}>
+          {of.authenticator ? "تطبيق المصادقة مفعّل" : "لم يُفعّل تطبيق المصادقة"}
+        </span>
+      )}
+    </>
+  );
+}
 
 export default function AdminTeamPage() {
   const { isDark } = useTheme();
@@ -81,7 +105,8 @@ export default function AdminTeamPage() {
         }));
       const rolesState: RolesState =
         body?.staffRolesError === true ? "error" : body?.staffRolesReady === true ? "ready" : "missing";
-      setLoad({ state: "ok", team, rolesState });
+      const linked = Array.isArray(body?.linkedMembers) ? (body.linkedMembers as LinkedTeamMember[]) : null;
+      setLoad({ state: "ok", team, rolesState, linked });
     } catch {
       setLoad({ state: "error", message: "تعذّر الاتصال بالخادم" });
     }
@@ -197,17 +222,23 @@ export default function AdminTeamPage() {
             const editable = canManage && load.rolesState === "ready" && !isSelf;
             const switchable = editable && rolePermissionsSwitchable(member.staffRole);
             const open = switchable && permissionsOf === member.id;
-            const shownName = member.name?.trim() || member.email || member.id;
+            const link = load.linked?.find((l) => l.id === member.id);
+            const shownName = link?.name ?? (member.name?.trim() || member.email || member.id);
             return (
               <div key={member.id} className={`rounded-xl border p-3 ${isDark ? "border-white/10" : "border-gray-100"}`}>
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm font-bold truncate ${strong}`}>
-                    {member.name?.trim() || member.email || member.id}
+                    {shownName}
                     {isSelf && <span className={`ms-2 text-xs font-semibold ${muted}`}>(أنت)</span>}
                   </p>
                   {member.email && <p className={`text-xs truncate ${muted}`}>{member.email}</p>}
                   {rowError?.id === member.id && <p className="mt-1 text-xs text-red-500">{rowError.text}</p>}
+                  {link && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <MemberBadges of={link} isDark={isDark} />
+                    </div>
+                  )}
                 </div>
 
                 {load.rolesState === "missing" ? (
@@ -222,7 +253,7 @@ export default function AdminTeamPage() {
                   <div className="flex items-center gap-2">
                     {savingId === member.id && <SpinnerGap size={14} className={`animate-spin ${muted}`} />}
                     <select
-                      aria-label={`دور ${member.name?.trim() || member.email || ""}`}
+                      aria-label={`دور ${shownName}`}
                       value={effective}
                       disabled={savingId !== null}
                       onChange={(e) => {
@@ -261,6 +292,25 @@ export default function AdminTeamPage() {
               </div>
             );
           })}
+
+        {load.state === "ok" &&
+          load.linked?.filter((l) => l.lawyer).map((l) => (
+            <div key={l.id} className={`rounded-xl border p-3 ${isDark ? "border-white/10" : "border-gray-100"}`}>
+              <p className={`text-sm font-bold ${strong}`}>{l.name}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <span className={`text-xs font-bold px-2 py-1 rounded-lg ${isDark ? "bg-white/5 text-gray-300" : "bg-gray-100 text-gray-600"}`}>
+                  محامٍ في فريق الإدارة
+                </span>
+                <MemberBadges of={l} isDark={isDark} />
+              </div>
+            </div>
+          ))}
+        {load.state === "ok" && load.linked === null && (
+          <p role="alert" className="text-sm text-red-500">تعذّرت قراءة محامي الفريق الآن. أعد تحميل الصفحة بعد قليل.</p>
+        )}
+        {load.state === "ok" && load.linked && notLinkedAr(load.linked) && (
+          <p className={`text-xs leading-relaxed ${muted}`}>{notLinkedAr(load.linked)}</p>
+        )}
       </div>
 
       <div className={`${card} p-5 md:p-6 space-y-3`}>
