@@ -231,6 +231,8 @@ export async function GET(
  * founder seat, credits and points lots live now are FROZEN.
  * status "active" lifts the ban and the freeze: what was frozen gets the
  * suspended days back.
+ * Owner v10 (19 Dec 2026): status "active" and `verified: true` need `reason`,
+ * 10 to 300 characters; it is kept in the audit row.
  * Neither is allowed on the caller's own account or on an admin account.
  *
  * Owner س٢١٥ (l16): status "suspended" needs `suspension: { template:
@@ -274,7 +276,7 @@ export async function PATCH(
   if (actions.length === 0) {
     return NextResponse.json({ error: "لا توجد حقول للتحديث" }, { status: 400 });
   }
-  const body = parsed as { status?: unknown; user_type?: unknown; metadata?: unknown; verified?: unknown; suspension?: unknown };
+  const body = parsed as { status?: unknown; user_type?: unknown; metadata?: unknown; verified?: unknown; suspension?: unknown; reason?: unknown };
 
   // Owner س٢١٥: a suspension always has a reason and an end.
   let terms: SuspensionTerms | null = null;
@@ -282,6 +284,13 @@ export async function PATCH(
     const read = parseSuspensionTerms(body.suspension, Date.now());
     if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
     terms = read.terms;
+  }
+  // Owner v10 (19 Dec 2026): so do lifting one and verifying an account by hand.
+  let decisionReason: string | null = null;
+  if (body.status === "active" || body.verified === true) {
+    const read = parseBanReason(body.reason);
+    if (!read.ok) return NextResponse.json({ error: read.error }, { status: 400 });
+    decisionReason = read.reason;
   }
 
   if (body.user_type !== undefined) {
@@ -558,7 +567,7 @@ export async function PATCH(
           targetId: userId,
           before,
           after: { ...after, banned: "unchanged", error: lifted.error },
-          metadata: { fields: Object.keys(after) },
+          metadata: { fields: Object.keys(after), reason: decisionReason },
         });
         return NextResponse.json(
           { error: lifted.status === 404 ? "المستخدم غير موجود" : "تعذّر رفع الإيقاف" },
@@ -622,7 +631,7 @@ export async function PATCH(
       targetId: userId,
       before,
       after,
-      metadata: { fields: Object.keys(after) },
+      metadata: { fields: Object.keys(after), ...(decisionReason ? { reason: decisionReason } : {}) },
     });
 
     return NextResponse.json({

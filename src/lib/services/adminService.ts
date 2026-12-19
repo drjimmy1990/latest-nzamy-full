@@ -235,11 +235,12 @@ export async function setLicenceExpiry(
 }
 
 /**
- * Rejects a verification request by user_id with a reason.
+ * Rejects a verification request by user_id with the reviewer's written reason
+ * (10 to 300 characters; the server refuses without it).
  */
 export async function rejectVerification(
   userId: string,
-  reason?: string,
+  reason: string,
 ): Promise<{ success: boolean; message: string }> {
   if (!isSupabaseMode) {
     const req = MOCK_REQUESTS.find((r) => r.user_id === userId || r.id === userId);

@@ -9,6 +9,7 @@ import {
   SpinnerGap, ArrowClockwise,
 } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
+import ReasonDialog from "@/components/admin/ReasonDialog";
 import {
   getVerificationRequests,
   approveVerification,
@@ -291,17 +292,13 @@ export default function ProviderVerificationPage() {
   };
 
   // ── Reject handler ─────────────────────────────────────────────────────────
-  const handleReject = async (r: VerificationRequest) => {
-    setActionLoading(r.id);
-    try {
-      const result = await rejectVerification(r.user_id, "مرفوض من قبل المسؤول");
-      setToast(result.message);
-      applyStatus(r.id, "rejected");
-    } catch (err) {
-      setToast(err instanceof Error ? err.message : "فشل في رفض الطلب");
-    } finally {
-      setActionLoading(null);
-    }
+  // Owner v10 (19 Dec 2026): a rejection carries the reason the reviewer writes.
+  const [rejecting, setRejecting] = useState<VerificationRequest | null>(null);
+  const handleReject = async (r: VerificationRequest, reason: string) => {
+    const result = await rejectVerification(r.user_id, reason);
+    setRejecting(null);
+    setToast(result.message);
+    applyStatus(r.id, "rejected");
   };
 
   // ── Derived state ──────────────────────────────────────────────────────────
@@ -520,6 +517,18 @@ export default function ProviderVerificationPage() {
         )}
       </div>
 
+      {rejecting && (
+        <ReasonDialog
+          title="رفض طلب التحقق"
+          userLabel={rejecting.name}
+          note="يصل السبب إلى صاحب الطلب كما تكتبه، ويُحفظ في سجل الإدارة مع اسمك."
+          confirmLabel="ارفض الطلب"
+          danger
+          onClose={() => setRejecting(null)}
+          onSubmit={(reason) => handleReject(rejecting, reason)}
+        />
+      )}
+
       {/* Loading state */}
       {state === "loading" && (
         <div className="flex items-center justify-center py-16">
@@ -665,7 +674,7 @@ export default function ProviderVerificationPage() {
                       </button>
                       <button
                         disabled={isActioning}
-                        onClick={() => handleReject(r)}
+                        onClick={() => setRejecting(r)}
                         className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-bold bg-red-500/10 text-red-400 border border-red-500/20 hover:bg-red-500/20 transition-colors disabled:opacity-50"
                       >
                         {isActioning ? <SpinnerGap size={11} className="animate-spin" /> : <X size={11} weight="bold"/>} رفض

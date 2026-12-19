@@ -42,6 +42,7 @@ import ManualPhoneVerification from "./ManualPhoneVerification";
 import SignupDeliveryHistory from "./SignupDeliveryHistory";
 import { adminToast } from "@/components/admin/adminToast";
 import SuspendAccountDialog from "../SuspendAccountDialog";
+import ReasonDialog from "@/components/admin/ReasonDialog";
 import { AccountFactsPanel } from "@/components/admin/AccountFactsPanel";
 import type { AccountFacts } from "@/lib/admin/accountFacts";
 import { baseAccountTypeLabelAr, fullAccountTypeLabelAr } from "@/lib/admin/accountTypeConvert";
@@ -740,21 +741,19 @@ export default function UserProfilePage() {
   /* ── Status actions handlers ───────────────────────────────────────────── */
   const [actionLoading, setActionLoading] = useState(false);
 
-  const handleVerify = async () => {
-    setActionLoading(true);
-    try {
-      const res = await fetch(`/api/v1/admin/users/${userId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ verified: true }),
-      });
-      if (!res.ok) throw new Error(apiErrorText(res.status, await res.json().catch(() => null), "فشل توثيق الحساب"));
-      fetchUser();
-    } catch (err) {
-      adminToast(err instanceof Error ? err.message : "حدث خطأ");
-    } finally {
-      setActionLoading(false);
-    }
+  // Owner v10 (19 Dec 2026): verifying by hand and lifting a suspension need a written reason.
+  const [reasonFor, setReasonFor] = useState<"verify" | "lift" | null>(null);
+  const handleVerify = () => setReasonFor("verify");
+  const sendWithReason = async (reason: string) => {
+    const lift = reasonFor === "lift";
+    const res = await fetch(`/api/v1/admin/users/${userId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(lift ? { status: "active", reason } : { verified: true, reason }),
+    });
+    if (!res.ok) throw new Error(apiErrorText(res.status, await res.json().catch(() => null), lift ? "تعذّر رفع الإيقاف" : "فشل توثيق الحساب"));
+    setReasonFor(null);
+    fetchUser();
   };
 
   const handleDemoToggle = async () => {
@@ -784,24 +783,8 @@ export default function UserProfilePage() {
 
   // C09 / E-01: «رفع الإيقاف» lifts the GoTrue ban and the freeze (PATCH
   // status "active"), the same call as the users list. It used to send
-  // { verified: true }, which lifted nothing.
-  const handleReactivate = async () => {
-    if (!confirm("رفع الإيقاف عن هذا الحساب الآن؟ سيتمكن من الدخول من جديد، وتُمدَّد اشتراكاته ومنحه المجمّدة بقدر مدة الإيقاف، ويُعدّ أي اعتراض قائم مقبولاً.")) return;
-    setActionLoading(true);
-    try {
-      const res = await fetch(`/api/v1/admin/users/${userId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "active" }),
-      });
-      if (!res.ok) throw new Error(apiErrorText(res.status, await res.json().catch(() => null), "تعذّر رفع الإيقاف"));
-      fetchUser();
-    } catch (err) {
-      adminToast(err instanceof Error ? err.message : "حدث خطأ");
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  // { verified: true }, which lifted nothing. sendWithReason sends it.
+  const handleReactivate = () => setReasonFor("lift");
 
   // Owner س٢١٥: rejecting an appeal needs a short reason (kept and audited).
   const [rejectingAppeal, setRejectingAppeal] = useState<string | null>(null);
@@ -1218,6 +1201,18 @@ export default function UserProfilePage() {
           userLabel={U.display_name || U.email}
           onClose={() => setSuspendOpen(false)}
           onDone={() => { setSuspendOpen(false); fetchUser(); }}
+        />
+      )}
+      {reasonFor && (
+        <ReasonDialog
+          title={reasonFor === "lift" ? "رفع الإيقاف" : "توثيق الحساب يدويًا"}
+          userLabel={U.display_name || U.email}
+          note={reasonFor === "lift"
+            ? "سيتمكن من الدخول من جديد، وتُمدَّد اشتراكاته ومنحه المجمّدة بقدر مدة الإيقاف، ويُعدّ أي اعتراض قائم مقبولاً. يُحفظ السبب في سجل الإدارة مع اسمك."
+            : "يُعلَّم الحساب موثّقًا بقرارك. يُحفظ السبب في سجل الإدارة مع اسمك."}
+          confirmLabel={reasonFor === "lift" ? "ارفع الإيقاف" : "وثّق الحساب"}
+          onClose={() => setReasonFor(null)}
+          onSubmit={sendWithReason}
         />
       )}
 
