@@ -181,16 +181,26 @@ export interface FirmBundleCard {
   readonly namedLibrarySeats: number;
   readonly pricesSar: Readonly<Record<Exclude<Cycle, "monthly">, number>>;
   readonly vatAr: string;
-  /** «يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين» (OWN16-28: the number, stated). */
+  /** LIBRARY_SEAT_INCLUDED_AR's sentence for this bundle's number of seats (OWN16-28: the number, stated). */
   readonly seatsLineAr: string;
   /** Every extra seat's price while the bundle runs (owner v10, 19 Dec 2026: 1,990). */
   readonly extraSeatAr: string;
   readonly checkoutHref: string;
 }
 
+/**
+ * The owner's seat sentence (owner v10, 19 Dec 2026 — R30 Q12, row 5.14), one
+ * per number of seats a bundle brings; his «[أو مقعدَين]» is written in its
+ * grammatical form. Every screen that prints it reads it from here. Who may
+ * hold a seat, the firm account included, is LIBRARY_SEAT_RULES_AR.
+ */
+export const LIBRARY_SEAT_INCLUDED_AR: Readonly<Record<1 | 2, string>> = Object.freeze({
+  1: "يشمل مقعد مكتبة واحداً باسم محامٍ محدد، لا المكتبة لكل المستخدمين",
+  2: "يشمل مقعدَي مكتبة باسم محاميَين محددَين، لا المكتبة لكل المستخدمين",
+});
+
 function seatsLineAr(count: number): string {
-  if (count === 1) return "يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين";
-  if (count === 2) return "يشمل مقعدَين للمكتبة بالاسم، لا المكتبة لكل المستخدمين";
+  if (count === 1 || count === 2) return LIBRARY_SEAT_INCLUDED_AR[count];
   return `يشمل ${namedSeatsAr(count)}، لا المكتبة لكل المستخدمين`;
 }
 

@@ -23,6 +23,8 @@ const BUNDLE_TARGET_EN: Readonly<Record<FirmBundleCard["officePlanId"], string>>
 function firmBundlePlan(card: FirmBundleCard, lang: "ar" | "en"): Plan {
   const ar = lang === "ar";
   const office = card.officePlanId === "firm-basic";
+  // the English of LIBRARY_SEAT_INCLUDED_AR (owner v10, 19 Dec 2026)
+  const includedEn = card.namedLibrarySeats === 1 ? "one library seat in a specific lawyer's name" : `${card.namedLibrarySeats} library seats in specific lawyers' names`;
   const seatsEn = card.namedLibrarySeats === 1 ? "one named library seat" : `${card.namedLibrarySeats} named library seats`;
   return {
     id: card.id,
@@ -43,7 +45,7 @@ function firmBundlePlan(card: FirmBundleCard, lang: "ar" | "en"): Plan {
       ai: [],
       platform: ar
         ? [card.seatsLineAr, `كل ما في «${office ? "مكتب المحاماة" : "شركة المحاماة"}»`, "يُسند المقعد لمحامٍ من الفريق باسمه من صفحة «مقاعد المكتبة»", card.extraSeatAr]
-        : [`Includes ${seatsEn}, not the library for every user`, `Everything in «${office ? "Law Office" : "Law Firm"}»`, "Each seat is assigned to a named team lawyer on the «Library seats» page", `Each extra named library seat while the bundle runs: SAR ${formatSarAmount(LIBRARY_SEAT_BUNDLE_FIRM_SAR, "en")} a year, before VAT`],
+        : [`Includes ${includedEn}, not the library for every user`, `Everything in «${office ? "Law Office" : "Law Firm"}»`, "Each seat is assigned to a named team lawyer on the «Library seats» page", `Each extra named library seat while the bundle runs: SAR ${formatSarAmount(LIBRARY_SEAT_BUNDLE_FIRM_SAR, "en")} a year, before VAT`],
       support: [],
     },
   };

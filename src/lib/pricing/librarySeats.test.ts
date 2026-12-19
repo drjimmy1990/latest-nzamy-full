@@ -180,11 +180,12 @@ test("firmBundleCards: what /pricing shows (track F) — names, prices per cycle
   assert.equal(five.officeUsers, FIRM_PLAN_SEATS["firm-basic"]);
   assert.equal(five.namedLibrarySeats, 1);
   assert.deepEqual(five.pricesSar, { quarterly: 3562, semiannual: 6707, yearly: 12495 });
-  assert.equal(five.seatsLineAr, "يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين");
+  // owner v10, 19 Dec 2026 (R30 Q12, row 5.14): his own sentence, word for word
+  assert.equal(five.seatsLineAr, "يشمل مقعد مكتبة واحداً باسم محامٍ محدد، لا المكتبة لكل المستخدمين");
   assert.equal(fifteen.officeUsers, FIRM_PLAN_SEATS["firm-enterprise"]);
   assert.equal(fifteen.namedLibrarySeats, 2);
   assert.deepEqual(fifteen.pricesSar, { quarterly: 6367, semiannual: 12062, yearly: 22865 });
-  assert.equal(fifteen.seatsLineAr, "يشمل مقعدَين للمكتبة بالاسم، لا المكتبة لكل المستخدمين");
+  assert.equal(fifteen.seatsLineAr, "يشمل مقعدَي مكتبة باسم محاميَين محددَين، لا المكتبة لكل المستخدمين");
   for (const c of cards) {
     assert.equal(c.vatAr, "قبل ضريبة القيمة المضافة");
     // owner v10, 19 Dec 2026: the buyer of this card is a firm on its bundle — 1,990, no ladder after it
@@ -193,6 +194,22 @@ test("firmBundleCards: what /pricing shows (track F) — names, prices per cycle
     assert.doesNotMatch(c.extraSeatAr, /٤٬٩٩٠|٦٬٩٩٠|٣٬٩٩٠|يتدرّج/);
     assert.match(c.checkoutHref, /^\/checkout\?item=firm-bundle-(5|15)&billing=yearly$/);
   }
+});
+
+test("row 5.14: the seat sentence is one constant per bundle, and no other file writes it", async () => {
+  const m = await import("./librarySeats.ts");
+  const [five, fifteen] = firmBundleCards();
+  assert.equal(five.seatsLineAr, m.LIBRARY_SEAT_INCLUDED_AR[1]);
+  assert.equal(fifteen.seatsLineAr, m.LIBRARY_SEAT_INCLUDED_AR[2]);
+  // the rules keep saying who else may hold it (R30 Q8, Q12): the firm account, the legal department
+  assert.match(m.LIBRARY_SEAT_RULES_AR[1], /حساب المكتب نفسه مقعداً/);
+  assert.match(m.LIBRARY_SEAT_RULES_AR[1], /الإدارة القانونية/);
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const root = new URL("../../", import.meta.url);
+  const writers = (readdirSync(root, { recursive: true }) as string[])
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f))
+    .filter((f) => /لا المكتبة لكل المستخدمين/.test(readFileSync(new URL(f.replaceAll("\\", "/").replaceAll("[", "%5B").replaceAll("]", "%5D"), root), "utf8")));
+  assert.deepEqual(writers.map((f) => f.replaceAll("\\", "/")), ["lib/pricing/librarySeats.ts"]);
 });
 
 test("namedSeatsAr: the number of named seats in words", () => {

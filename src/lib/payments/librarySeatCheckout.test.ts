@@ -403,9 +403,10 @@ test("checkout page: the seat count from the link, the query, the request body, 
   // bundles: the office plan, the number of named seats (not the library for everyone), the seat's period
   const b5 = librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-bundle-5"], { billing: "quarterly" });
   assert.ok(b5.some((l) => /إدارة المكتب لمدة ٣ أشهر/.test(l)), b5.join(" | "));
-  assert.ok(b5.includes("يشمل مقعد مكتبة واحداً بالاسم، لا المكتبة لكل المستخدمين"));
+  // owner v10, 19 Dec 2026 (row 5.14): the same sentence as the card
+  assert.ok(b5.includes("يشمل مقعد مكتبة واحداً باسم محامٍ محدد، لا المكتبة لكل المستخدمين"));
   const b15 = librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-bundle-15"], { billing: "yearly" });
-  assert.ok(b15.includes("يشمل مقعدَين للمكتبة بالاسم، لا المكتبة لكل المستخدمين"));
+  assert.ok(b15.includes("يشمل مقعدَي مكتبة باسم محاميَين محددَين، لا المكتبة لكل المستخدمين"));
   assert.deepEqual(librarySeatCheckoutNotes(PAYABLE_ITEMS["firm-basic"], { billing: "yearly" }), []);
 });
 
