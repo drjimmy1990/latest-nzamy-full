@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import type { AudienceTab } from "../../constants/pricing/pricing.types.ts";
 import { buyerAllowed } from "../payments/catalog.ts";
 import { PRICE_BOOK, isOnSale } from "./priceBook.ts";
+import { signedInCta } from "./cardCta.ts";
 import { founderPlanCta } from "./founderPlanCards.ts";
 import { pricingAudienceFromParams } from "./pricingFounderSurface.ts";
 import { audiencePricesHref, entityPlansKind } from "./entityPlans.ts";
@@ -79,6 +80,21 @@ test("a small establishment: its own list, and the truth that no paid plan is on
 
 test("a signed-in account never gets a sign-up button", () => {
   assert.match(part("PlanList"), /signedInCta\(plan, true, isAr\)/);
+  // the data behind it (the constants import icons, so they are read as source):
+  // every company plan has a yearly price to show and a button to sales, in both languages
+  for (const file of ["companies", "companies.legaldept"]) {
+    const data = strip(read(`../../constants/pricing/pricing.${file}.ts`));
+    const ids = [...data.matchAll(/\bid: "((?:biz|dept)-[a-z]+-[a-z]+)"/g)].map((m) => m[1]);
+    const hrefs = [...data.matchAll(/\bctaHref: "([^"]*)"/g)].map((m) => m[1]);
+    assert.equal(ids.length, 18, `${file}: 3 sizes x 3 plans x 2 languages`);
+    assert.equal([...data.matchAll(/\bpriceYearly: "[^"]+"/g)].length, ids.length, file);
+    assert.deepEqual(hrefs, ids.map(() => "/contact"), file);
+  }
+  // the small establishment's free card is a sign-up for a guest; signed in it opens the subscription tab
+  const micro = strip(read("../../constants/pricing/pricing.micro.ts"));
+  const free = [...micro.matchAll(/\bid: "micro-free"[\s\S]*?\bcta: "([^"]+)",\s*ctaHref: "([^"]+)"/g)];
+  assert.equal(free.length, 2);
+  for (const [, cta, ctaHref] of free) assert.equal(signedInCta({ cta, ctaHref }, true, true).ctaHref, "/settings?tab=subscription", cta);
 });
 
 test("an admin: one line and a link to every account type's prices, nothing to buy", () => {
