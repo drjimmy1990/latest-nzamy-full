@@ -233,8 +233,12 @@ test("checkout: the periods behind a renewed plain plan are read by the buyer's 
   assert.deepEqual(frozen.from.map((p) => p.subscription_id), ["sub-1", "sub-2"]);
   const read = fake.log.find((q) => q.table === "subscriptions" && has(q, "in", "id"));
   assert.ok(read && has(read, "eq", "user_id", USER));
-  // any other purchase makes no such read
-  const other = pay(w, { itemId: "firm-bundle-15" });
+  // a move to a higher plan credits both periods too (fix round, M1); a renewal of the plain plan makes no such read
+  const higher = pay(w, { itemId: "firm-bundle-15" });
+  assert.equal((await higher.reply).status, 200);
+  const both = inserted(higher.fake.log)?.metadata.proration as { key: string; from: Array<{ subscription_id: string }> };
+  assert.deepEqual([both.key, both.from.map((p) => p.subscription_id)], ["sub-2", ["sub-1", "sub-2"]]);
+  const other = pay(w, { itemId: "firm-basic" });
   await other.reply;
   assert.equal(other.fake.log.some((q) => q.table === "subscriptions" && has(q, "in", "id")), false);
 });

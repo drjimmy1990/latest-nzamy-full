@@ -39,7 +39,11 @@
  *         (samePlanCreditedIds, grantPurchase.ts).
  *   - Every running row of a LOWER rank is cancelled by the grant
  *     (grant_plan_subscription cancels every active row), so each one is
- *     credited — but only from what was actually PAID for it: its
+ *     credited, and so is every period behind it (19 Dec 2026): a plan renewed
+ *     early is one row that starts in the future, and the year running now is
+ *     the row it replaced. An upgrade cannot wait, so each period that can be
+ *     credited is, once, and the others are skipped. Only from what was
+ *     actually PAID for it: its
  *     metadata.order_id names a payment_orders row of this user, kind
  *     'plan', status 'paid' (not refunded / voided), live = true (never a
  *     test-mode payment), not «already entitled». Admin grants, invites,
@@ -91,7 +95,7 @@ export const NO_CREDIT_PLAN_IDS: readonly string[] = Object.freeze(["lawyer-foun
 export const UPGRADE_DOWNGRADE_AR = "لديك باقة أعلى سارية؛ لا يمكن شراء باقة أدنى قبل انتهائها";
 export const UPGRADE_ALREADY_AR = "لديك اشتراك مفتوح في هذه الباقة بالفعل";
 export const UPGRADE_CREDIT_TOO_BIG_AR =
-  "رصيد المتبقي من باقتك الحالية يغطي سعر هذه الباقة؛ اختر مدة اشتراك أطول";
+  "المتبقي من باقتك الحالية يغطي سعر هذه الباقة كاملًا، فلا يبقى مبلغ يُدفع؛ اختر مدة أطول أو باقة أعلى، أو تواصل معنا";
 export const UPGRADE_NO_COUPON_AR = "لا يُجمع كود الخصم مع خصم المتبقي من باقتك الحالية";
 export const UPGRADE_PENDING_AR = "لديك طلب ترقية آخر قيد الدفع — أكمله أو انتظر انتهاء مهلته";
 export const UPGRADE_FAILED_AR = "تعذّر حساب المتبقي من باقتك الحالية، حاول مرة أخرى بعد قليل";
@@ -284,31 +288,31 @@ function replacedIds(row: HeldPlanRow): string[] {
 
 const rowStartMs = (row: HeldPlanRow): number => parseMs(row.current_period_start ?? row.started_at);
 
-/** How many early renewals in a row are followed back; more than that → the bundle waits. */
+/** How many early renewals in a row are followed back. */
 const MAX_EARLIER_PERIODS = 5;
 
 /**
  * A running row's periods still ahead: the row and, when it starts in the
  * future, the period it was stacked after (the row it replaced, whose end is
- * its start), and so on back to the one running now. null when that period
- * cannot be found.
+ * its start), and so on back to the one running now — the last of `periods`
+ * when `complete`. Not complete: a period behind could not be found.
  */
-function periodsAhead(row: HeldPlanRow, earlier: ReadonlyMap<string, HeldPlanRow>, nowMs: number, ranks: TierRankTable): HeldPlanRow[] | null {
-  const out = [row];
+export function periodsAhead(row: HeldPlanRow, earlier: ReadonlyMap<string, HeldPlanRow>, nowMs: number): { periods: HeldPlanRow[]; complete: boolean } {
+  const periods = [row];
   let first = row;
   while (rowStartMs(first) > nowMs) {
-    if (out.length > MAX_EARLIER_PERIODS) return null;
+    if (periods.length > MAX_EARLIER_PERIODS) return { periods, complete: false };
     const startMs = rowStartMs(first);
     const before = replacedIds(first)
       .map((id) => earlier.get(id))
-      .filter((r): r is HeldPlanRow => !!r && !out.includes(r) && tierRank(r.tier, ranks) === tierRank(row.tier, ranks))
+      .filter((r): r is HeldPlanRow => !!r && !periods.includes(r) && r.tier === row.tier)
       .filter((r) => planEndsAtMs(r) > nowMs && planEndsAtMs(r) <= startMs)
       .sort((a, b) => planEndsAtMs(b) - planEndsAtMs(a))[0];
-    if (!before) return null;
-    out.push(before);
+    if (!before) return { periods, complete: false };
+    periods.push(before);
     first = before;
   }
-  return out;
+  return { periods, complete: true };
 }
 
 /** Owner v10: the credit of the plain plan whose bundle is bought — every period of it, or none at all. */
@@ -316,15 +320,14 @@ function samePlanParts(input: {
   userId: string;
   plainId: string;
   nowMs: number;
-  ranks: TierRankTable;
   rows: readonly HeldPlanRow[];
   earlier: ReadonlyMap<string, HeldPlanRow>;
   orders: ReadonlyMap<string, SourceOrderRow>;
 }): CreditPart[] {
   const parts: CreditPart[] = [];
   for (const r of input.rows) {
-    const periods = periodsAhead(r, input.earlier, input.nowMs, input.ranks);
-    if (!periods) return [];
+    const { periods, complete } = periodsAhead(r, input.earlier, input.nowMs);
+    if (!complete) return [];
     for (const p of periods) {
       const orderId = rowOrderId(p);
       const order = orderId ? input.orders.get(orderId) : undefined;
@@ -340,9 +343,9 @@ function samePlanParts(input: {
 /**
  * The decision for buying a plan of `tier` now, from the user's active rows
  * and the orders that paid for them (keyed by id). `itemId` is the item being
- * bought and `earlier` the rows a stacked row replaced (owner v10: only a firm
- * bundle on its own plain plan reads them); without them a same-rank row is a
- * renewal.
+ * bought and `earlier` the rows a stacked row replaced: an upgrade credits
+ * those periods too, and a firm bundle on its own plain plan needs them
+ * (owner v10). Any other same-rank row is a renewal.
  */
 export function upgradeDecision(input: {
   userId: string;
@@ -367,49 +370,46 @@ export function upgradeDecision(input: {
   }
 
   const parts: CreditPart[] = [];
+  // the running rows a credit was taken from (a period behind a renewed plan is named in `from`):
+  // every upgrade from the same running rows shares one key, so the index lets one credit them
+  const keyed = new Set<string>();
+  const earlier = input.earlier ?? new Map<string, HeldPlanRow>();
   for (const r of running) {
     if (tierRank(r.tier, input.ranks) >= rank) continue;
-    if (r.plan_id && NO_CREDIT_PLAN_IDS.includes(r.plan_id)) continue;
-    const orderId = rowOrderId(r);
-    const order = orderId ? input.orders.get(orderId) : undefined;
-    if (!orderCreditable(order, input.userId)) continue;
-    const startMs = parseMs(r.current_period_start ?? r.started_at);
-    const endMs = parseMs(r.current_period_end);
-    const creditable = creditableNetHalalas(order);
-    const c = rowCredit(creditable, startMs, endMs, nowMs);
-    if (c.creditHalalas <= 0) continue;
-    parts.push({
-      subscriptionId: r.id,
-      orderId: order.id,
-      paidNetHalalas: order.net_halalas,
-      ...carriedPart(order),
-      ...(order.item_id && bookEntry(order.item_id)?.namedLibrarySeats
-        ? { creditableNetHalalas: creditable, seatKept: true as const }
-        : {}),
-      periodDays: c.periodDays,
-      remainingDays: c.remainingDays,
-      creditHalalas: c.creditHalalas,
-    });
+    for (const p of periodsAhead(r, earlier, nowMs).periods) {
+      if (p.plan_id && NO_CREDIT_PLAN_IDS.includes(p.plan_id)) continue;
+      const orderId = rowOrderId(p);
+      const order = orderId ? input.orders.get(orderId) : undefined;
+      if (!orderCreditable(order, input.userId) || parts.some((x) => x.orderId === order.id)) continue;
+      const creditable = creditableNetHalalas(order);
+      const c = rowCredit(creditable, rowStartMs(p), parseMs(p.current_period_end), nowMs);
+      if (c.creditHalalas <= 0) continue;
+      keyed.add(r.id);
+      parts.push({
+        subscriptionId: p.id,
+        orderId: order.id,
+        paidNetHalalas: order.net_halalas,
+        ...carriedPart(order),
+        ...(order.item_id && bookEntry(order.item_id)?.namedLibrarySeats
+          ? { creditableNetHalalas: creditable, seatKept: true as const }
+          : {}),
+        periodDays: c.periodDays,
+        remainingDays: c.remainingDays,
+        creditHalalas: c.creditHalalas,
+      });
+    }
   }
   const plainId = bundlePlainPlanId(input.itemId);
   if (plainId) {
-    parts.push(...samePlanParts({
-      userId: input.userId,
-      plainId,
-      nowMs,
-      ranks: input.ranks,
-      rows: running.filter((r) => tierRank(r.tier, input.ranks) === rank),
-      earlier: input.earlier ?? new Map(),
-      orders: input.orders,
-    }));
+    const rows = running.filter((r) => tierRank(r.tier, input.ranks) === rank);
+    const same = samePlanParts({ userId: input.userId, plainId, nowMs, rows, earlier, orders: input.orders });
+    if (same.length > 0) for (const r of rows) keyed.add(r.id);
+    parts.push(...same);
   }
   if (parts.length === 0) return { kind: "none" };
   parts.sort((a, b) => (a.subscriptionId < b.subscriptionId ? -1 : a.subscriptionId > b.subscriptionId ? 1 : 0));
   const creditHalalas = parts.reduce((sum, p) => sum + p.creditHalalas, 0);
-  // the running rows only (a period behind a renewed plan is named in `from`):
-  // every upgrade from the same running rows shares one key, so the index lets one credit them
-  const runningIds = new Set(running.map((r) => r.id));
-  return { kind: "credit", creditHalalas, parts, key: parts.map((p) => p.subscriptionId).filter((id) => runningIds.has(id)).join(",") };
+  return { kind: "credit", creditHalalas, parts, key: [...keyed].sort().join(",") };
 }
 
 /**
@@ -497,9 +497,9 @@ export function otherPaidPlanRunning(rows: readonly HeldPlanRow[] | null | undef
 /**
  * Owner v10: for the active rows that start in the future, the rows they were
  * stacked after (this user's own, whatever their status), followed back to the
- * one running now. null = a read failed.
+ * one running now — what periodsAhead walks. null = a read failed.
  */
-async function readEarlierPeriods(
+export async function readEarlierPeriods(
   admin: SupabaseClient,
   userId: string,
   rows: readonly HeldPlanRow[],
@@ -539,9 +539,10 @@ export async function readHeldPlans(
   }
   const rows = Array.isArray(data) ? (data as HeldPlanRow[]) : [];
   const plainId = bundlePlainPlanId(input.itemId);
-  const earlier = plainId
-    ? await readEarlierPeriods(admin, input.userId, rows.filter((r) => r.plan_id === plainId), input.now.getTime())
-    : new Map<string, HeldPlanRow>();
+  const rank = tierRank(input.tier, input.ranks);
+  // only the plans this purchase may credit: a lower one, or the bundle's own plain plan
+  const creditable = rows.filter((r) => tierRank(r.tier, input.ranks) < rank || (plainId !== null && r.plan_id === plainId));
+  const earlier = await readEarlierPeriods(admin, input.userId, creditable, input.now.getTime());
   if (!earlier) return null;
   const orderIds = [...new Set([...rows, ...earlier.values()].map(rowOrderId).filter((id): id is string => !!id))];
   const orders = new Map<string, SourceOrderRow>();
