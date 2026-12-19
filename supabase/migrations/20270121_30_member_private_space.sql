@@ -228,10 +228,30 @@ create trigger trg_solo_lawyer_client_cap
   before insert or update of status, owner_user_id, firm_id on public.lawyer_clients
   for each row execute function public.solo_lawyer_client_cap();
 
+-- A platform client's case sent to the firm account carries no firm_id, and it
+-- is the office's: the account has one space. True for the owner of that firm's
+-- own case only.
+create or replace function public.firm_account_case(p_request text, p_firm uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select exists (
+    select 1
+      from public.service_requests sr
+      join public.firm_profiles f on f.id = p_firm and f.owner_user_id in (sr.assigned_to, sr.requester_user_id)
+     where sr.id = p_request and sr.firm_id is null);
+$$;
+revoke all on function public.firm_account_case(text, uuid) from public, anon, authenticated;
+grant execute on function public.firm_account_case(text, uuid) to service_role;
+
 -- 3) a row on a case with no firm carries no firm, and a row of the office stays
 --    in the office: it is not moved onto a case with no firm, and a session does
 --    not take its firm off. The case column is named by the trigger's argument
---    (request_id on contracts, case_request_id elsewhere).
+--    (request_id on contracts, case_request_id elsewhere). What the firm account
+--    files on its own cases is left as it wrote it (firm_account_case).
 
 create or replace function public.private_case_row_no_firm()
 returns trigger
@@ -241,9 +261,15 @@ set search_path to ''
 as $$
 declare
   v_case    text := pg_catalog.to_jsonb(new) ->> tg_argv[0];
-  v_private boolean := v_case is not null
-    and exists (select 1 from public.service_requests sr where sr.id = v_case and sr.firm_id is null);
+  v_firm    uuid := new.firm_id;
+  v_private boolean;
 begin
+  if tg_op = 'UPDATE' then
+    v_firm := coalesce(new.firm_id, old.firm_id);
+  end if;
+  v_private := v_case is not null
+    and exists (select 1 from public.service_requests sr where sr.id = v_case and sr.firm_id is null)
+    and not public.firm_account_case(v_case, v_firm);
   if tg_op = 'UPDATE' and old.firm_id is not null
      and ((v_private and v_case is distinct from (pg_catalog.to_jsonb(old) ->> tg_argv[0]))
           or (not v_private and new.firm_id is null and auth.uid() is not null)) then
@@ -277,25 +303,6 @@ create trigger trg_05_private_case_row before insert or update of firm_id, reque
 
 -- 4) a note on a private card is not shared with an office. The body of
 --    20261017_41, which took the writer's firm when the card had none.
-
--- A platform client's case sent to the firm account carries no firm_id, and it
--- is the office's: the account has one space. True for the owner of that firm's
--- own case only.
-create or replace function public.firm_account_case(p_request text, p_firm uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path to ''
-as $$
-  select exists (
-    select 1
-      from public.service_requests sr
-      join public.firm_profiles f on f.id = p_firm and f.owner_user_id in (sr.assigned_to, sr.requester_user_id)
-     where sr.id = p_request and sr.firm_id is null);
-$$;
-revoke all on function public.firm_account_case(text, uuid) from public, anon, authenticated;
-grant execute on function public.firm_account_case(text, uuid) to service_role;
 
 create or replace function public.client_note_scope_ok(p_client uuid, p_visibility text, p_firm uuid)
 returns boolean

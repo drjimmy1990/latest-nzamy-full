@@ -4,7 +4,7 @@ import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { dbWriteErrorJson } from "@/lib/api/dbError";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
 import { firmCourtWriteRefusal } from "@/lib/auth/assertFirmCourtWrites";
-import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { readOwnFirmId, resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { recordActivity, RequestEvent } from "@/lib/events";
 import { appendHearingHistory, planHearingChange } from "@/lib/services/hearingChange";
 import { riyadhToday } from "@/lib/riyadhDay";
@@ -119,6 +119,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     // only when the case really changes.
     // Owner v10 (19 Dec 2026), R30 Q17: unlinked, it keeps the space it had; an
     // office hearing is not moved onto a case outside the office (20270121_30).
+    // The firm account's own cases are the office's: there it stays the office's.
     let nextFirmId: string | null = current.firm_id ?? null;
     let linkedCaseTitle: string | null = null;
     if (change.caseRequestId !== undefined) {
@@ -131,9 +132,12 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         const rowFirm = await resolveCaseRowFirmId(supabase, user.id, linked.firmId);
         if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
         if (current.firm_id && !linked.firmId) {
-          return NextResponse.json({ error: HEARING_PRIVATE_CASE_AR }, { status: 400 });
+          const own = await readOwnFirmId(supabase, user.id);
+          if ("error" in own) return NextResponse.json({ error: own.error }, { status: own.status });
+          if (own.firmId !== current.firm_id) return NextResponse.json({ error: HEARING_PRIVATE_CASE_AR }, { status: 400 });
+        } else {
+          nextFirmId = rowFirm.firmId;
         }
-        nextFirmId = rowFirm.firmId;
       }
     }
     const firmMoved = nextFirmId !== (current.firm_id ?? null);

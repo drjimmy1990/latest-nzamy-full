@@ -116,10 +116,10 @@ test("wiring: the client card, the contract and what hangs on a case ask, and ne
 
   const contracts = read(`${base}/contracts/route.ts`);
   // linked to a case: the case's own firm; else the space of the screen
-  assert.match(contracts, /const rowFirm = await resolveCaseRowFirmId\(supabase, user\.id, caseLink\.firmId\);/);
+  assert.match(contracts, /const rowFirm = await resolveCaseFileFirmId\(supabase, user\.id, caseLink\.firmId\);/);
   assert.match(contracts, /firmForRecord\(supabase, user\.id, \{ requestedScope: body\.entityScope, userType: auth\.userType \}\)/);
   const patch = read(`${base}/contracts/[id]/route.ts`);
-  assert.match(patch, /if \(current\.firm_id && !caseLink\.firmId\) \{\s*return NextResponse\.json\(\{ error: CONTRACT_PRIVATE_CASE_AR \}, \{ status: 400 \}\);/);
+  assert.match(patch, /if \(current\.firm_id && !caseLink\.firmId\) \{[\s\S]{0,260}if \(own\.firmId !== current\.firm_id\) return NextResponse\.json\(\{ error: CONTRACT_PRIVATE_CASE_AR \}, \{ status: 400 \}\);/);
 
   const tasks = read(`${base}/tasks/route.ts`);
   assert.match(tasks, /const taskCase = caseId \? await readTaskCase\(supabase, user\.id, caseId\) : null;/);
@@ -139,11 +139,15 @@ test("wiring: the client card, the contract and what hangs on a case ask, and ne
   }
   for (const f of ["case-graph/[caseId]/route.ts", "case-graph/[caseId]/boards/route.ts"]) {
     const src = read(`${base}/${f}`);
-    assert.match(src, /resolveCaseRowFirmId\(supabase, user\.id, /, f);
+    assert.match(src, /resolveCaseFileFirmId\(supabase, user\.id, /, f);
     assert.doesNotMatch(src, /firm_id: (\(?membership)/, f);
   }
   // a consultation's card follows the consultation
   const convert = read(`${base}/consultations/[id]/convert/route.ts`);
-  assert.match(convert, /firm_id: row\.firm_id,\n\s*client_user_id: plan\.clientUserId,/);
+  // the card's firm is the consultation's, or the firm account's own when it has none
+  assert.match(convert, /const own = row\.firm_id \? \{ firmId: null \} : await readOwnFirmId\(supabase, callerId\);/);
+  assert.match(convert, /const cardFirmId = row\.firm_id \?\? own\.firmId;/);
+  assert.match(convert, /firm_id: cardFirmId,\n\s*client_user_id: plan\.clientUserId,/);
+  assert.match(convert, /propagateLink\(supabase, \{ id: card\.id as string, firm_id: cardFirmId \}, plan\.clientUserId, userType\)/);
   assert.doesNotMatch(convert, /from\("firm_members"\)/);
 });

@@ -12,6 +12,7 @@ import { parseRequestIdInput } from "@/lib/services/contractCaseLink";
 import { assertLinkableAccount } from "../../clients/_link";
 import { parseCounterpartyContact, mergeCounterpartyMetadata } from "@/lib/services/contractCounterparty";
 import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
+import { readOwnFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 
 /**
  * /api/v1/lawyer/contracts/[id] — Phase 3 (مدير العقود). See ../route.ts.
@@ -239,7 +240,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       const caseLink = await resolveCaseLink(supabase, user.id, requestIdInput.requestId, effectiveClientId);
       if (!caseLink.ok) return NextResponse.json({ error: caseLink.error }, { status: caseLink.status });
       if (current.firm_id && !caseLink.firmId) {
-        return NextResponse.json({ error: CONTRACT_PRIVATE_CASE_AR }, { status: 400 });
+        const own = await readOwnFirmId(supabase, user.id);
+        if ("error" in own) return NextResponse.json({ error: own.error }, { status: own.status });
+        if (own.firmId !== current.firm_id) return NextResponse.json({ error: CONTRACT_PRIVATE_CASE_AR }, { status: 400 });
       }
     }
 

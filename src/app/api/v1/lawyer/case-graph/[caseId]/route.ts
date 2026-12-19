@@ -2,7 +2,7 @@ import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/ass
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
-import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { resolveCaseFileFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { CASE_MAP_STORES, caseMapSideFor } from "@/lib/services/caseMapSide";
 import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
@@ -223,7 +223,7 @@ export async function PUT(
       console.error("[case-graph PUT] case firm lookup failed:", caseError.message, caseError.code);
       return NextResponse.json({ error: DB_ERROR_AR }, { status: 500 });
     }
-    const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (kase as { firm_id?: string | null } | null)?.firm_id ?? null);
+    const rowFirm = await resolveCaseFileFirmId(supabase, user.id, (kase as { firm_id?: string | null } | null)?.firm_id ?? null);
     if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
 
     const row = {

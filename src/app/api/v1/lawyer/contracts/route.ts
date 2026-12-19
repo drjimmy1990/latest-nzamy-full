@@ -3,7 +3,7 @@ import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { firmForRecord } from "@/lib/auth/firmRecordScope";
-import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { resolveCaseFileFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { requireVerifiedProvider } from "@/lib/auth/verifiedProviderServer";
 import { parseIsoDate } from "@/lib/services/deadlineEngine";
 import {
@@ -356,7 +356,7 @@ export async function POST(request: NextRequest) {
     if (requestId) {
       const caseLink = await resolveCaseLink(supabase, user.id, requestId, lawyerClientId);
       if (!caseLink.ok) return NextResponse.json({ error: caseLink.error }, { status: caseLink.status });
-      const rowFirm = await resolveCaseRowFirmId(supabase, user.id, caseLink.firmId);
+      const rowFirm = await resolveCaseFileFirmId(supabase, user.id, caseLink.firmId);
       if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
       firmId = rowFirm.firmId;
     } else {

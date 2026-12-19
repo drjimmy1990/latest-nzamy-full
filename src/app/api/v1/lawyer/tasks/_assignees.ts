@@ -17,7 +17,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceClient } from "@/lib/supabase/server";
-import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { resolveCaseFileFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 
 /**
  * The caller's firm, the same read the tasks POST has always made for
@@ -48,8 +48,8 @@ export const TASK_PERSONAL_AR = "هذه المهمة في مساحتك الشخ�
 /**
  * Where a task on this case belongs: the case's own firm while the caller is an
  * active member of it, else none — the rule hearings, stages and deadlines
- * follow (resolveCaseRowFirmId). `isPrivate`: the caller filed the case himself,
- * in no firm. A case he cannot read gives no firm; a failed read refuses.
+ * follow — and the firm account's on its own cases (resolveCaseFileFirmId).
+ * `isPrivate`: the caller filed the case himself, in no firm. A case he cannot read gives no firm; a failed read refuses.
  */
 export async function readTaskCase(
   supabase: SupabaseClient,
@@ -66,9 +66,9 @@ export async function readTaskCase(
     return { error: "تعذّر التحقق من القضية المختارة، لم يُحفظ شيء.", status: 500 };
   }
   const row = data as { firm_id?: string | null; requester_user_id?: string | null } | null;
-  const firm = await resolveCaseRowFirmId(supabase, userId, row?.firm_id ?? null);
+  const firm = await resolveCaseFileFirmId(supabase, userId, row?.firm_id ?? null);
   if ("error" in firm) return firm;
-  return { firmId: firm.firmId, isPrivate: !!row && !row.firm_id && row.requester_user_id === userId };
+  return { firmId: firm.firmId, isPrivate: !!row && !firm.firmId && !row.firm_id && row.requester_user_id === userId };
 }
 
 /**

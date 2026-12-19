@@ -107,6 +107,33 @@ select t.eq('… shares one on the office''s card', t.rows('L', format(:'NOTE', 
 select t.eq('… in the name of another firm', t.rows('L', format(:'NOTE', '00000000-0000-4000-9000-000000000002', t.u('L'), 'ffffffff-0000-4000-8000-0000000000f2', 'firm')), 'ERR 42501');
 select t.eq('the firm account shares one on its own card, which carries no firm', t.rows('O', format(:'NOTE', '00000000-0000-4000-9000-000000000003', t.u('O'), t.f(), 'firm')), '1');
 
+-- ── 2c. the firm account has one space: its cases from the platform carry no
+--        firm, and what it files on them is the office's, as it was ────────
+set local session_replication_role = replica;
+insert into public.service_requests (id, requester_user_id, assigned_to, type, title, description, requester, receiver, status, payment, firm_id, metadata) values
+  ('case-mkt-o', t.u('C'), t.u('O'), 'service', 'طلب عميل إلى حساب المكتب', '', '{}', 'lawyer', 'assigned', '{}', null, '{}'),
+  ('case-mkt-l', t.u('C'), t.u('L'), 'service', 'طلب عميل إلى ل', '', '{}', 'lawyer', 'assigned', '{}', null, '{}');
+set local session_replication_role = origin;
+create temp table kinds (what text, tbl text, col text, sql text) on commit drop;
+grant select on kinds to public;
+insert into kinds values
+  ('task',     'tasks',         'case_request_id', 'insert into public.tasks (title, owner_user_id, firm_id, case_request_id) values (''م'', %1$L, %2$L, %3$L) returning coalesce(firm_id::text, ''-'')'),
+  ('hearing',  'hearings',      'case_request_id', 'insert into public.hearings (title, hearing_date, owner_user_id, firm_id, case_request_id) values (''ج'', current_date, %1$L, %2$L, %3$L) returning coalesce(firm_id::text, ''-'')'),
+  ('deadline', 'deadlines',     'case_request_id', 'insert into public.deadlines (title, trigger_date, due_date, owner_user_id, firm_id, case_request_id) values (''د'', current_date, current_date, %1$L, %2$L, %3$L) returning coalesce(firm_id::text, ''-'')'),
+  ('stage',    'case_stages',   'case_request_id', 'insert into public.case_stages (owner_user_id, firm_id, case_request_id) values (%1$L, %2$L, %3$L) returning coalesce(firm_id::text, ''-'')'),
+  ('graph',    'case_graphs',   'case_request_id', 'insert into public.case_graphs (owner_user_id, firm_id, case_request_id) values (%1$L, %2$L, %3$L) returning coalesce(firm_id::text, ''-'')'),
+  ('board',    'canvas_boards', 'case_request_id', 'insert into public.canvas_boards (name, owner_user_id, firm_id, case_request_id) values (''ل'', %1$L, %2$L, %3$L) returning coalesce(firm_id::text, ''-'')'),
+  ('contract', 'contracts',     'request_id',      'insert into public.contracts (id, title, owner_user_id, firm_id, request_id) values (gen_random_uuid()::text, ''ع'', %1$L, %2$L, %3$L) returning coalesce(firm_id::text, ''-'')'),
+  ('activity', 'activity_events','case_request_id','insert into public.activity_events (kind, summary, owner_user_id, actor_user_id, firm_id, case_request_id) values (''case.note'', ''س'', %1$L, %1$L, %2$L, %3$L) returning coalesce(firm_id::text, ''-'')');
+grant select on kinds to public;
+select t.eq('the ' || what || ' the firm account files on a client''s request sent to it', t.one('O', format(sql, t.u('O'), t.f(), 'case-mkt-o')), t.f()::text) from kinds;
+select t.eq('… the managing partner reads that ' || what, t.one('PM', format('select (count(*) > 0)::text from public.%I where %I = %L and firm_id = %L', tbl, col, 'case-mkt-o', t.f())), 'true') from kinds;
+select t.eq('… the ' || what || ' a member files on a request sent to him', t.one('L', format(sql, t.u('L'), t.f(), 'case-mkt-l')), '-') from kinds;
+select t.eq('… nobody in the office reads that ' || what, t.one(p, format('select count(*)::text from public.%I where %I = %L', tbl, col, 'case-mkt-l')), '0') from kinds, unnest(array['O','PM','M']) p;
+select t.eq('the firm account moves the office''s hearing onto such a case', t.one('O', $$with h as (insert into public.hearings (title, hearing_date, owner_user_id, firm_id, case_request_id) values ('تُنقل', current_date, t.u('O'), t.f(), null) returning id) select count(*)::text from h$$)
+  || t.one('O', $$update public.hearings set case_request_id = 'case-mkt-o' where title = 'تُنقل' returning firm_id::text$$), '1' || t.f()::text);
+select t.eq('… a member does not', t.rows('L', $$update public.hearings set case_request_id = 'case-mkt-l' where title = 'جلسة تُنقل'$$), 'ERR 42501');
+
 -- ── 3. nobody opens it to the office ────────────────────────────────────────
 select t.eq('the firm account adds itself to no private case', t.rows('O', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('case-own', t.u('O'), t.f(), t.u('O'))$$), 'ERR 42501');
 select t.eq('the managing partner adds himself to no private case', t.rows('PM', $$insert into public.case_team_members (request_id, user_id, firm_id, added_by) values ('case-own', t.u('PM'), t.f(), t.u('PM'))$$), 'ERR 42501');

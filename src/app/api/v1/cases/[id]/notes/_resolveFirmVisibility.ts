@@ -194,3 +194,17 @@ export async function resolveCaseRowFirmId(
   const firmId = (data as { firm_id?: string | null } | null)?.firm_id ?? null;
   return { firmId: firmId || null };
 }
+
+/**
+ * The firm a task, a contract or a map on a case carries: the case's
+ * (resolveCaseRowFirmId). On a case with no firm, none — except the firm
+ * account's own, which are the office's as they always were (owner v10, 19 Dec
+ * 2026, R30 Q17; the database agrees, public.firm_account_case).
+ */
+export async function resolveCaseFileFirmId(
+  supabase: SupabaseClient,
+  userId: string,
+  caseFirmId: string | null,
+): Promise<{ firmId: string | null } | { error: string; status: 500 }> {
+  return caseFirmId ? resolveCaseRowFirmId(supabase, userId, caseFirmId) : readOwnFirmId(supabase, userId);
+}

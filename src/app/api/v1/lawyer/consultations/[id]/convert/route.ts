@@ -14,6 +14,7 @@ import {
   buildConsultationLinkPatch, convertConsultation, planClientCard, cardNameFrom, isWalkInConsultation,
 } from "./convertConsultationCore";
 import { propagateLink } from "../../../clients/_link";
+import { readOwnFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { checkSaudiPhone, checkOptionalEmail } from "@/lib/services/contactFieldRules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { limitRefusal, limitRefusalBody, type LimitRefusal } from "@/lib/api/dbErrorCore";
@@ -42,9 +43,9 @@ import { limitRefusal, limitRefusalBody, type LimitRefusal } from "@/lib/api/dbE
  *
  * Runs BEFORE the case insert, so the case is born carrying it. Every write is
  * on the caller's RLS client: the card is the caller's own
- * ("lawyer clients insertable by owner"), its firm_id is the caller's OWN
- * active firm — the restrictive `can_write_firm_row` policy (20261122_31)
- * refuses any other — and the lookup only sees cards RLS already shows this
+ * ("lawyer clients insertable by owner"), its firm_id is the consultation's
+ * own — the restrictive `can_write_firm_row` policy (20261122_31) refuses a
+ * firm he is not in — and the lookup only sees cards RLS already shows this
  * caller (own, or a firm colleague's). The account link needs no
  * assertLinkableAccount: the consultation the caller just proved write access
  * to IS the prior relationship that guard looks for.
@@ -57,6 +58,7 @@ import { limitRefusal, limitRefusalBody, type LimitRefusal } from "@/lib/api/dbE
 async function resolveClientCard(
   supabase: SupabaseClient,
   callerId: string,
+  userType: string | null | undefined,
   row: ConsultationRow,
   clientName: string | undefined,
   clientPhone: string | null | undefined,
@@ -76,8 +78,16 @@ async function resolveClientCard(
     // office's for an office consultation, his own for one in his personal
     // space. A case and its card in two spaces would show the office a client
     // it must not see, and refuse every expense on the case (finance_target_ok).
+    // What the firm account holds is the office's, its platform requests too.
+    const own = row.firm_id ? { firmId: null } : await readOwnFirmId(supabase, callerId);
+    if ("error" in own) return { id: null, created: false };
+    const cardFirmId = row.firm_id ?? own.firmId;
     const cards = supabase.from("lawyer_clients").select("id").eq("client_user_id", plan.clientUserId);
-    const { data: found, error: findError } = await (row.firm_id ? cards.eq("firm_id", row.firm_id) : cards.is("firm_id", null))
+    const { data: found, error: findError } = await (
+      row.firm_id ? cards.eq("firm_id", row.firm_id)
+        : own.firmId ? cards.or(`firm_id.eq.${own.firmId},firm_id.is.null`)
+          : cards.is("firm_id", null)
+    )
       .order("created_at", { ascending: true })
       .limit(1)
       .maybeSingle();
@@ -98,7 +108,7 @@ async function resolveClientCard(
       .from("lawyer_clients")
       .insert({
         owner_user_id: callerId,
-        firm_id: row.firm_id,
+        firm_id: cardFirmId,
         client_user_id: plan.clientUserId,
         client_type: "individual",
         name,
@@ -113,7 +123,7 @@ async function resolveClientCard(
     }
     // Backfill the account's other rows this caller may update (the same call
     // POST /api/v1/lawyer/clients makes when it links a card).
-    await propagateLink(supabase, card.id as string, plan.clientUserId);
+    await propagateLink(supabase, { id: card.id as string, firm_id: cardFirmId }, plan.clientUserId, userType);
     return { id: card.id as string, created: true };
   } catch (err) {
     console.error("[lawyer/consultations/[id]/convert POST] card resolution threw:", err);
@@ -188,7 +198,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (!row.converted_case_request_id && !officeLocked) {
       const hydrated = (await hydrateConsultations(supabase, [row])).get(row.id);
       const resolved = await resolveClientCard(
-        supabase, user.id, row, hydrated?.clientName, hydrated?.clientPhone, hydrated?.clientEmail,
+        supabase, user.id, auth.userType, row, hydrated?.clientName, hydrated?.clientPhone, hydrated?.clientEmail,
       );
       cardId = resolved.id;
       cardCreated = resolved.created;

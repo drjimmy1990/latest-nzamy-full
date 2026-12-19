@@ -2,7 +2,7 @@ import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/ass
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
-import { resolveCaseRowFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
+import { resolveCaseFileFirmId } from "@/app/api/v1/cases/[id]/notes/_resolveFirmVisibility";
 import { BOARD_SELECT, boardWriteError, checkBoardName, toBoardDto, type BoardRow } from "./_boards";
 import { refuseConsultationWrite } from "@/lib/firm/consultationGuard";
 
@@ -77,7 +77,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ca
     if (!kase) return NextResponse.json({ error: "القضية غير موجودة أو لا تملك الوصول إليها" }, { status: 404 });
 
     // Same firm rule as the default board: the case's firm, or none.
-    const rowFirm = await resolveCaseRowFirmId(supabase, user.id, (kase as { firm_id?: string | null }).firm_id ?? null);
+    const rowFirm = await resolveCaseFileFirmId(supabase, user.id, (kase as { firm_id?: string | null }).firm_id ?? null);
     if ("error" in rowFirm) return NextResponse.json({ error: rowFirm.error }, { status: rowFirm.status });
 
     const { data, error } = await supabase
