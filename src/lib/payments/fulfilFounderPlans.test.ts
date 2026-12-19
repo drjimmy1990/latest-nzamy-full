@@ -306,18 +306,18 @@ function refund(item_id: string, revokeError = false) {
 }
 test("a full refund takes the seat back BEFORE the order closes, then the plan; the status of another plan's refund follows its plan", async () => {
   const f = refund("client-founder-2026");
-  assert.equal((await refundOrderWith(f.deps, ORDER, "admin", true)).status, 200);
+  assert.equal((await refundOrderWith(f.deps, ORDER, "admin", true, { reason: "طلب العميل بعد مراجعة الإدارة" })).status, 200);
   assert.ok(f.events.indexOf("founder_revoke") > 0 && f.events.indexOf("founder_revoke") < f.events.indexOf("finish_payment_refund"));
   assert.deepEqual(args(f.log, "founder_revoke"), { p_order: ORDER, p_reason: "refund" });
 
   const renewal = refund("ind-ai");
-  assert.equal((await refundOrderWith(renewal.deps, ORDER, "admin", true)).status, 200);
+  assert.equal((await refundOrderWith(renewal.deps, ORDER, "admin", true, { reason: "طلب العميل بعد مراجعة الإدارة" })).status, 200);
   assert.equal(renewal.events.includes("founder_revoke"), false, "an ordinary plan has no seat");
   assert.ok(renewal.events.indexOf("founder_sync_continuity") > renewal.events.indexOf("finish_payment_refund"));
 });
 test("a seat that could not be taken back leaves the refund open for a retry", async () => {
   const f = refund("business-founder-2026", true);
-  assert.equal((await refundOrderWith(f.deps, ORDER, "admin", true)).status, 503);
+  assert.equal((await refundOrderWith(f.deps, ORDER, "admin", true, { reason: "طلب العميل بعد مراجعة الإدارة" })).status, 503);
   assert.equal(f.events.includes("finish_payment_refund"), false);
 });
 test("the admin is told the refund ends the founder status", () => {

@@ -285,6 +285,7 @@ test("refund: a couponed order refunds exactly the PAID (discounted) total", asy
     "o",
     "admin",
     true,
+    { reason: "طلب العميل بعد مراجعة الإدارة" },
   );
   assert.equal(r.status, 200);
   assert.deepEqual(refunds, [166750]);
@@ -329,6 +330,7 @@ test("٣٠٦: a void inside the 90-minute window gives the coupon back; a normal
       "o",
       "admin",
       true,
+      { reason: "طلب العميل بعد مراجعة الإدارة" },
     );
     assert.equal(r.status, 200, method);
     const released = db.log.filter((q) => q.table === "coupon_usage" && q.op === "delete");
@@ -507,7 +509,7 @@ const usageDeletes = (log: FakeQuery[]) => log.filter((q) => q.table === "coupon
 
 test("refund: a VOID inside the 90-minute window gives the coupon back (its coupon_usage row is deleted, after the finish)", async () => {
   const { db, deps } = refundDeps({ ...COUPONED_PAID, paid_at: "2026-10-26T07:30:00Z" }, "void");
-  const r = await refundOrderWith(deps, "o", "admin", true);
+  const r = await refundOrderWith(deps, "o", "admin", true, { reason: "طلب العميل بعد مراجعة الإدارة" });
   assert.equal(r.status, 200);
   const del = usageDeletes(db.log);
   assert.equal(del.length, 1);
@@ -518,13 +520,13 @@ test("refund: a VOID inside the 90-minute window gives the coupon back (its coup
 test("refund: a refund after the window keeps the coupon used; an order without a coupon deletes nothing", async () => {
   {
     const { db, deps } = refundDeps({ ...COUPONED_PAID, paid_at: "2026-10-26T05:00:00Z" }, "refund");
-    const r = await refundOrderWith(deps, "o", "admin", true);
+    const r = await refundOrderWith(deps, "o", "admin", true, { reason: "طلب العميل بعد مراجعة الإدارة" });
     assert.equal(r.status, 200);
     assert.equal(usageDeletes(db.log).length, 0);
   }
   {
     const { db, deps } = refundDeps({ ...COUPONED_PAID, paid_at: "2026-10-26T07:30:00Z", metadata: {} }, "void");
-    const r = await refundOrderWith(deps, "o", "admin", true);
+    const r = await refundOrderWith(deps, "o", "admin", true, { reason: "طلب العميل بعد مراجعة الإدارة" });
     assert.equal(r.status, 200);
     assert.equal(usageDeletes(db.log).length, 0);
   }

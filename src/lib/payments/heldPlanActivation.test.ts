@@ -441,7 +441,7 @@ test("source contract: fulfilment wires the hold; the admin decision (lawyer AND
   assert.match(wrapper, /licenceHold: \(userId, item\) => licenceHoldFor\(admin, userId, item\),/);
   const route = readFileSync(join(ROOT, "src", "app", "api", "v1", "admin", "verifications", "[id]", "route.ts"), "utf8");
   // l21: + autoRefund, via; release 30 (owner v9 ح٢١): + whether the refund waits for the super admin
-  assert.match(route, /updatedType === "lawyer" \|\| updatedType === "firm"\s*\? await settleHeldPlansAfterDecision\(adminClient, gate\.userId, userId, action === "approve" \? "approve" : "reject", true, "own", refundWaits\)/);
+  assert.match(route, /updatedType === "lawyer" \|\| updatedType === "firm"\s*\? await settleHeldPlansAfterDecision\(adminClient, gate\.userId, userId, action === "approve" \? "approve" : "reject", true, "own", refundWaits, reason \?\? null\)/);
   const approve = readFileSync(join(ROOT, "src", "lib", "lawyerSignup", "approve.ts"), "utf8");
   assert.match(approve, /await settleHeldPlansAfterDecision\(svc, userId, userId, "approve", false\);/);
   // l18 review: fulfilment's late release has no admin either — no refund under the buyer's id

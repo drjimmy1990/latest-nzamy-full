@@ -300,14 +300,14 @@ export async function PATCH(
   // approve → activated; reject → the full refund. Never fails the decision.
   const founder =
     updatedType === "lawyer"
-      ? await settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", refundWaits)
+      ? await settleFounderSeatAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", refundWaits, reason ?? null)
       : null;
   // ── l18 (owner ٢٣٩): professional plans paid while the licence was pending ─
   // approve → activated from today; reject → the full refund. Lawyer AND firm.
   // Never fails the decision.
   const heldPlans =
     updatedType === "lawyer" || updatedType === "firm"
-      ? await settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", true, "own", refundWaits)
+      ? await settleHeldPlansAfterDecision(adminClient, gate.userId, userId, action === "approve" ? "approve" : "reject", true, "own", refundWaits, reason ?? null)
       : null;
   // ── l19 (owner ٢٤٢): approving a FIRM also releases the held professional ──
   // plans of its active member lawyers (each keyed on that member); a member

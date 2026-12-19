@@ -105,10 +105,10 @@ test("the admin refund route enforces the verdict and forwards the typed reason;
   const root = join(import.meta.dirname, "..", "..", "..");
   const route = readFileSync(join(root, "src/app/api/v1/admin/payments/orders/[id]/refund/route.ts"), "utf8");
   assert.match(route, /enforceEligibility: true,/);
-  assert.match(route, /overrideReason: \(body as \{ overrideReason\?: unknown \}\)\.overrideReason/);
+  assert.match(route, /reason: \(body as \{ reason\?: unknown; overrideReason\?: unknown \}\)\.reason \?\? \(body as \{ overrideReason\?: unknown \}\)\.overrideReason,/);
   const page = readFileSync(join(root, "src/app/dashboard/admin/subscriptions/orders/page.tsx"), "utf8");
   assert.ok(page.indexOf("<VerdictBox") > -1 && page.indexOf("<VerdictBox") < page.indexOf("تأكيد الاسترداد"), "the verdict comes before the button");
-  assert.match(page, /needsReason\(review\) && overrideReason\.trim\(\)\.length < MIN_OVERRIDE_REASON_CHARS/);
+  assert.match(page, /needsReason\(review\) && reason\.trim\(\)\.length < MIN_OVERRIDE_REASON_CHARS/);
 });
 
 test("the elapsed-days line is correct Arabic for 0, 1, 2, 3, 11 and 14 days", () => {

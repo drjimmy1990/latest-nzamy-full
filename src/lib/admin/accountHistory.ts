@@ -155,7 +155,7 @@ function drafts(rows: HistoryRows, codes = false): Draft[] {
     }
     const notes = rows.creditNotes.filter((n) => n.order_id === o.id);
     // who: the row every refund writes with the money (finish_payment_refund).
-    // why: the typed reason, which the refund asks for only in some cases.
+    // why: the written reason, on every refund since 19 Dec 2026 (owner v10).
     const asked = auditOf(o.id, "payment_refund_eligibility_override") ?? auditOf(o.id, "payment_refund_requested");
     const why = { ...whoWhy(auditOf(o.id, "payment_refunded") ?? asked), reasonAr: asked ? auditReason(asked) : null };
     const refund = (id: string, at: string, halalas: number, number: string | null) =>

@@ -9,7 +9,7 @@
 import "server-only";
 import type { createServiceClient } from "@/lib/supabase/server";
 import { getMoyasarConfig, TIER_RANK } from "@/lib/access-control";
-import { REFUND_WAITS_REPLY } from "@/lib/admin/refundWaiting";
+import { automaticRefundReasonAr, REFUND_WAITS_REPLY } from "@/lib/admin/refundWaiting";
 import { grantLibraryAccess } from "@/lib/libraryAccessServer";
 import { createMoyasarClient } from "@/lib/payments/moyasarClient";
 import { REFUND_NOTICE_AR, refundOrderWith } from "@/lib/payments/refundCore";
@@ -48,6 +48,8 @@ export async function settleHeldPlansAfterDecision(
   via: HeldPlanRelease = "own",
   /** Owner v9 ح٢١ (release 30): true when anyone but the super admin decided — nothing is refunded here, the order waits for him. */
   refundWaits = false,
+  /** Owner v10: what the reviewer wrote when rejecting; it becomes the refund's reason. */
+  rejectionReason: string | null = null,
 ): Promise<HeldPlanResult> {
   return settleHeldPlansOnVerification(
     {
@@ -77,6 +79,7 @@ export async function settleHeldPlansAfterDecision(
           orderId,
           actorId,
           true,
+          { reason: automaticRefundReasonAr(decision, rejectionReason) },
         );
       },
     },

@@ -30,15 +30,19 @@ export const REFUND_NOTICE_AR = {
 /**
  * Batch l7 (decision 10). `enforceEligibility` is passed by the admin refund
  * route: a founder membership — and since batch l8 (owner ٦٤) a library pass
- * or a point top-up — that is not eligible (refundEligibility.ts) is
- * refused unless `overrideReason` holds a typed reason, which is written to
- * admin_audit_events BEFORE the claim (a failed write moves no money). Other
- * callers (none today) keep the old behaviour; a system refund (e.g. a
- * rejected licence) passes its own reason the same way.
+ * or a point top-up — that is not eligible (refundEligibility.ts) is an
+ * exception to the policy and is logged as one.
+ *
+ * Owner v10 (19 Dec 2026, R30 Q21): EVERY refund that starts carries a written
+ * reason, eligible or not, typed by the super admin or given by the system (a
+ * rejected licence: automaticRefundReasonAr). It is written to
+ * admin_audit_events BEFORE the claim; a failed write moves no money. Finishing
+ * a refund already claimed asks for nothing: the money may have moved.
  */
 export interface RefundOptions {
   enforceEligibility?: boolean;
-  overrideReason?: unknown;
+  /** 10 to 500 characters (cleanOverrideReason). */
+  reason?: unknown;
   /**
    * l21 (owner package v4.5, file 01 §2–§3): the actor is the executive
    * partner (partner_ops). A typed reason is required on the confirming call
@@ -49,6 +53,8 @@ export interface RefundOptions {
   monitored?: { role: string; reason: unknown };
 }
 
+/** Owner v10: no refund starts without a written reason. */
+export const REFUND_REASON_REQUIRED_AR = "اكتب سبب الاسترداد في ١٠ أحرف على الأقل؛ يُسجَّل في سجل التدقيق قبل رد المبلغ.";
 /** l21: the partner's refund needs a written reason. */
 export const MONITORED_REASON_REQUIRED_AR = "اكتب سبب الاسترداد (10 أحرف على الأقل)؛ يُسجَّل في سجل التدقيق ويُبلَّغ به المشرف الرئيسي.";
 /** l21: an ineligible refund (the policy exception) is the super admin's alone. */
@@ -95,7 +101,7 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
     const fresh = !pending || pending.state === "retryable";
     const now = deps.now?.() ?? new Date();
     const verdict = !confirm || fresh ? refundEligibility(order, now, await readRefundEvidence(deps.admin, order, { total, used, readFailed: lotsReadFailed })) : null;
-    if (!confirm) return { status: 200, body: { review: true, method: decision.method, warnings: decision.warnings, totalHalalas: order.total_halalas, eligibility: verdict, ...(opts.monitored ? { reasonRequired: true } : {}) } };
+    if (!confirm) return { status: 200, body: { review: true, method: decision.method, warnings: decision.warnings, totalHalalas: order.total_halalas, eligibility: verdict, reasonRequired: fresh || !!opts.monitored } };
     if (opts.monitored) {
       const reason = cleanOverrideReason(opts.monitored.reason);
       if (!reason) return { status: 400, body: { error: MONITORED_REASON_REQUIRED_AR, reasonRequired: true } };
@@ -111,14 +117,25 @@ export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId
         if (audit.error) return unavailable();
       }
     }
-    if (fresh && opts.enforceEligibility && verdict && needsOverride(verdict)) {
-      const reason = cleanOverrideReason(opts.overrideReason);
-      if (!reason) return { status: 409, body: { error: OVERRIDE_REQUIRED_AR, eligibility: verdict } };
-      const audit = await deps.admin.from("admin_audit_events").insert(buildAdminAuditRow({
-        actorId, action: "payment_refund_eligibility_override", targetType: "payment_order", targetId: order.id,
-        before: { verdict: verdict.state, reasons: verdict.reasons },
-        metadata: { reason, kind: order.kind, days_since_payment: verdict.daysSincePayment, evidence: verdict.lines },
-      }, null));
+    if (fresh && !opts.monitored) {
+      const exception = opts.enforceEligibility && verdict && needsOverride(verdict) ? verdict : null;
+      const reason = cleanOverrideReason(opts.reason);
+      if (!reason) {
+        return exception
+          ? { status: 409, body: { error: OVERRIDE_REQUIRED_AR, eligibility: exception, reasonRequired: true } }
+          : { status: 400, body: { error: REFUND_REASON_REQUIRED_AR, eligibility: verdict, reasonRequired: true } };
+      }
+      const audit = await deps.admin.from("admin_audit_events").insert(buildAdminAuditRow(exception
+        ? {
+            actorId, action: "payment_refund_eligibility_override", targetType: "payment_order", targetId: order.id,
+            before: { verdict: exception.state, reasons: exception.reasons },
+            metadata: { reason, kind: order.kind, days_since_payment: exception.daysSincePayment, evidence: exception.lines },
+          }
+        : {
+            actorId, action: "payment_refund_requested", targetType: "payment_order", targetId: order.id,
+            before: { status: order.status },
+            metadata: { reason, kind: order.kind, total_halalas: order.total_halalas, method: decision.method },
+          }, null));
       if (audit.error) return unavailable();
     }
     const gateway = await deps.gateway();
