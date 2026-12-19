@@ -16,4 +16,7 @@ select 'client_card_space: the firm and the lawyer of a client card are changed 
                      where a.attrelid = g.tgrelid and a.attnum = any (g.tgattr::int2[])) = array['firm_id', 'owner_user_id'])
        -- a removed firm clears the column as the table's owner
        and coalesce((select pg_catalog.pg_get_userbyid(c.relowner) in ('postgres', 'supabase_admin')
-                       from pg_catalog.pg_class c where c.oid = to_regclass('public.lawyer_clients')), false) as ok;
+                       from pg_catalog.pg_class c where c.oid = to_regclass('public.lawyer_clients')), false)
+       -- the hand-over of a member who leaves writes as its owner; it records a refused move and goes on, so it is asked here
+       and coalesce((select p.prosecdef and pg_catalog.pg_get_userbyid(p.proowner) in ('postgres', 'supabase_admin')
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.transfer_firm_assets(uuid,uuid,text,boolean)')), false) as ok;
