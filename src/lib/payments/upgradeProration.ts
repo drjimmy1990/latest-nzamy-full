@@ -42,20 +42,26 @@
  *     credited — but only from what was actually PAID for it: its
  *     metadata.order_id names a payment_orders row of this user, kind
  *     'plan', status 'paid' (not refunded / voided), live = true (never a
- *     test-mode payment), not «already entitled». Its stored net_halalas
- *     already includes any coupon, launch price or earlier credit. Admin
- *     grants, invites, trials and the founder membership (no subscriptions
- *     row; its plan id is excluded anyway) give no credit.
+ *     test-mode payment), not «already entitled». Admin grants, invites,
+ *     trials and the founder membership (no subscriptions row; its plan id is
+ *     excluded anyway) give no credit.
+ *   - What an order is worth (orderValueHalalas, 19 Dec 2026): its stored
+ *     net_halalas — after any coupon or launch price — PLUS the credit it
+ *     carried itself (metadata.proration.credit_halalas). A firm that moved
+ *     up and paid the difference paid for the whole new plan: part of it with
+ *     its first order's unused days. Never above the price that order was sold
+ *     at (proration.list_net_halalas). A carried credit that cannot be read is
+ *     a failed read (readHeldPlans → null → 503), never «no credit».
  *   - Days: periodDays = round((end − start) / 1 day); remainingDays =
  *     ceil((end − max(now, start)) / 1 day), clamped to [0, periodDays]. A
  *     started day counts as remaining, so an upgrade on the day of purchase
  *     credits the whole period and one on the last day credits one day. A row
  *     stacked to start in the future is credited in full.
- *   - credit = floor(paidNet × remainingDays / periodDays) per row, in
- *     halalas (never more than was paid), summed.
+ *   - credit = floor(worth × remainingDays / periodDays) per row, in
+ *     halalas (never more than the order is worth), summed.
  *   - Release 30 review M2 (18 Dec 2026): a firm bundle («إدارة المكتب +
  *     المكتبة القانونية», namedLibrarySeats) is credited for its OFFICE part
- *     only: paidNet × the office plan's list price ÷ the bundle's list price,
+ *     only: its worth × the office plan's list price ÷ the bundle's list price,
  *     at the order's billing (creditableNetHalalas). Its named library seat
  *     keeps running to its own end (library_seats is not tied to the
  *     subscription the upgrade cancels), so crediting it too would leave the
@@ -148,7 +154,9 @@ export interface CreditPart {
   subscriptionId: string;
   orderId: string;
   paidNetHalalas: number;
-  /** A firm bundle only (review M2): the office part of paidNet the credit is pro-rated from. */
+  /** The credit the order itself carried (orderValueHalalas): part of what it is worth. Only when it carried one. */
+  carriedHalalas?: number;
+  /** A firm bundle only (review M2): the office part of the order's worth, which the credit is pro-rated from. */
   creditableNetHalalas?: number;
   /** A firm bundle only: its named library seat keeps running and is not credited. */
   seatKept?: true;
@@ -165,7 +173,7 @@ export type UpgradeDecision =
   | { kind: "credit"; creditHalalas: number; parts: CreditPart[]; key: string };
 
 /**
- * The days and the credit of one held row: paidNet × remainingDays /
+ * The days and the credit of one held row: its worth × remainingDays /
  * periodDays, floored to a halala. 0 when the dates are unusable.
  */
 export function rowCredit(
@@ -199,13 +207,41 @@ export function orderCreditable(order: SourceOrderRow | null | undefined, userId
 }
 
 /**
- * Review M2 (release 30): the part of what was paid that an upgrade may credit.
- * A firm bundle: paidNet × office list ÷ bundle list at the order's billing,
+ * What a paid order is worth for a later credit: the net it was paid plus the
+ * credit it carried itself, never above the price it was sold at (see the
+ * header). null = the carried credit cannot be read.
+ */
+export function orderValueHalalas(order: SourceOrderRow): number | null {
+  const proration = order.metadata?.proration;
+  if (proration === undefined || proration === null) return order.net_halalas;
+  const { credit_halalas: carried, list_net_halalas: soldAt } = proration as { credit_halalas?: unknown; list_net_halalas?: unknown };
+  if (!Number.isSafeInteger(carried) || (carried as number) < 0) return null;
+  const value = order.net_halalas + (carried as number);
+  if (soldAt === undefined) return value;
+  return Number.isSafeInteger(soldAt) && (soldAt as number) > 0 ? Math.min(value, soldAt as number) : null;
+}
+
+/** orderValueHalalas for the arithmetic: readHeldPlans has refused an unreadable order before it gets here. */
+function readableValue(order: SourceOrderRow): number {
+  const value = orderValueHalalas(order);
+  if (value === null) throw new Error(`the credit order ${order.id} carried cannot be read`);
+  return value;
+}
+
+/** What the part says of a carried credit; nothing when the order carried none. */
+function carriedPart(order: SourceOrderRow): { carriedHalalas?: number } {
+  const carried = readableValue(order) - order.net_halalas;
+  return carried > 0 ? { carriedHalalas: carried } : {};
+}
+
+/**
+ * Review M2 (release 30): the part of an order's worth that an upgrade may credit.
+ * A firm bundle: worth × office list ÷ bundle list at the order's billing,
  * rounded down; a billing the bundle does not list falls back to its smallest
- * office share (the seat is never credited). Any other order: paidNet.
+ * office share (the seat is never credited). Any other order: its worth.
  */
 export function creditableNetHalalas(order: SourceOrderRow): number {
-  const paid = order.net_halalas;
+  const paid = readableValue(order);
   const entry = order.item_id ? bookEntry(order.item_id) : undefined;
   if (!entry || !entry.namedLibrarySeats || !entry.grantsPlan) return paid;
   const office = bookEntry(entry.grantsPlan);
@@ -293,9 +329,9 @@ function samePlanParts(input: {
       const orderId = rowOrderId(p);
       const order = orderId ? input.orders.get(orderId) : undefined;
       if (!orderCreditable(order, input.userId) || order.item_id !== input.plainId) return [];
-      const c = rowCredit(order.net_halalas, rowStartMs(p), parseMs(p.current_period_end), input.nowMs);
+      const c = rowCredit(readableValue(order), rowStartMs(p), parseMs(p.current_period_end), input.nowMs);
       if (c.creditHalalas <= 0 || parts.some((x) => x.orderId === order.id)) return [];
-      parts.push({ subscriptionId: p.id, orderId: order.id, paidNetHalalas: order.net_halalas, samePlan: true, ...c });
+      parts.push({ subscriptionId: p.id, orderId: order.id, paidNetHalalas: order.net_halalas, ...carriedPart(order), samePlan: true, ...c });
     }
   }
   return parts;
@@ -346,6 +382,7 @@ export function upgradeDecision(input: {
       subscriptionId: r.id,
       orderId: order.id,
       paidNetHalalas: order.net_halalas,
+      ...carriedPart(order),
       ...(order.item_id && bookEntry(order.item_id)?.namedLibrarySeats
         ? { creditableNetHalalas: creditable, seatKept: true as const }
         : {}),
@@ -394,6 +431,7 @@ export function prorationMetadata(decision: Extract<UpgradeDecision, { kind: "cr
       subscription_id: p.subscriptionId,
       order_id: p.orderId,
       paid_net_halalas: p.paidNetHalalas,
+      ...(p.carriedHalalas ? { carried_halalas: p.carriedHalalas } : {}),
       ...(p.seatKept ? { creditable_net_halalas: p.creditableNetHalalas, seat_kept: true } : {}),
       ...(p.samePlan ? { same_plan: true } : {}),
       period_days: p.periodDays,
@@ -518,7 +556,13 @@ export async function readHeldPlans(
       console.error("[payments/upgrade] reading the orders behind the plans failed:", ordersErr.code);
       return null;
     }
-    for (const o of Array.isArray(paid) ? (paid as SourceOrderRow[]) : []) orders.set(o.id, o);
+    for (const o of Array.isArray(paid) ? (paid as SourceOrderRow[]) : []) {
+      if (orderCreditable(o, input.userId) && orderValueHalalas(o) === null) {
+        console.error("[payments/upgrade] the credit a paid order carried cannot be read:", o.id);
+        return null;
+      }
+      orders.set(o.id, o);
+    }
   }
   return {
     decision: upgradeDecision({ userId: input.userId, tier: input.tier, itemId: input.itemId, now: input.now, ranks: input.ranks, rows, earlier, orders }),
