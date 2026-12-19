@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { CheckCircle, ArrowClockwise, CircleNotch } from "@phosphor-icons/react";
 import ModalShell from "@/components/ui/ModalShell";
-import { describeDateAr, toArabicDigits } from "@/lib/services/hijri";
+import { describeDateAr } from "@/lib/services/hijri";
+import { daysAr } from "@/lib/payments/accountCouponView";
 import { CasePicker } from "@/components/ui/CasePicker";
 import DualDatePicker from "@/components/ui/DualDatePicker";
 import {
@@ -207,7 +208,7 @@ export default function AddDeadlineModal({ onClose, isDark, caseRequestId, onCre
                 </p>
                 {result.deadline.rolledFromHoliday && result.computation && result.computation.rolledPast.length > 0 && (
                   <p className={`text-[11px] ${isDark ? "text-amber-300" : "text-amber-700"}`}>
-                    رُحِّلت {toArabicDigits(result.computation.rolledPast.length)} يوم بسبب: {rolledReasonsAr()}
+                    رُحِّلت {daysAr(result.computation.rolledPast.length)} بسبب: {rolledReasonsAr()}
                   </p>
                 )}
                 {result.computation && !result.computation.hijriResolved && (
@@ -258,7 +259,7 @@ export default function AddDeadlineModal({ onClose, isDark, caseRequestId, onCre
                     <option value="" disabled>اختر قاعدة المهلة...</option>
                     {rules.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.titleAr} — {toArabicDigits(r.periodDays)} يوماً{!r.verifiedByOwner ? " (قاعدة افتراضية — تحتاج مراجعتك)" : ""}
+                        {r.titleAr} — {daysAr(r.periodDays)}{!r.verifiedByOwner ? " (قاعدة افتراضية — تحتاج مراجعتك)" : ""}
                       </option>
                     ))}
                   </select>
@@ -309,7 +310,7 @@ export default function AddDeadlineModal({ onClose, isDark, caseRequestId, onCre
                 {OFFSET_OPTIONS.map((n) => (
                   <label key={n} className={`flex items-center gap-1.5 text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
                     <input type="checkbox" checked={offsets.has(n)} onChange={() => toggleOffset(n)} className="accent-[#0B3D2E]" />
-                    {toArabicDigits(n)} أيام
+                    {daysAr(n)}
                   </label>
                 ))}
               </div>
