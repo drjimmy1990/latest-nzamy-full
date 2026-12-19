@@ -38,6 +38,7 @@ import { AiOpinionPanel, TeamOrderDivider } from "./_components/AiOpinionPanel";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftText } from "@/lib/payments/topUpDraft";
 import AiPointsBar from "@/components/ai/AiPointsBar";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 import { consultRunInput } from "./_components/aiOpinion";
 import { ReservedLock, useConsultantReserved } from "@/components/ai/ConsultantReservedGate";
 import { useToolUsable } from "@/hooks/useToolUsable";
@@ -622,6 +623,13 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     }
   }
 
+  /** The guide's example: into the question box on the first step, the facts after it; never sent. */
+  function fillOpinion(text: string) {
+    if (currentStep === "type") { setQuestion(text); return; }
+    setDescription(text);
+    if (currentStep === "submit" && !consultRun.busy) setCurrentStep("context");
+  }
+
   // l28 item B (owner ٩): a letters view the address asked for — the four
   // options on their own («menu»), or one letter style's wizard on its type.
   // (The short message is drawn by LegalOpinionRoute, outside the reservation.)
@@ -668,6 +676,10 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
           الاستشارة والخطاب يكتبهما الذكاء الاصطناعي فوراً، ومراجعة الفريق لهما طلب منفصل اختياري. بقية المسارات طلبات يعدّها فريق نظامي.
         </p>
       </div>
+
+      {!isLetterMode && (
+        <HowToUseGuide guide="legal-opinion" value={currentStep === "type" ? question : description} onFill={fillOpinion} />
+      )}
 
       {/* OWN18-04: the points bar from the first screen. The AI step has its own with the exact cost
           (a founder credit may pay), so has the letter; a path the team writes has no price in points. */}

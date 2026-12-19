@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { PencilLine, SealCheck, FileMagnifyingGlass } from "@phosphor-icons/react";
 import { useTheme } from "@/components/ThemeProvider";
@@ -15,6 +16,8 @@ interface DraftPreStepProps {
    * consultant (app/ai/draft/page.tsx reviewOffered); without it card B is not drawn.
    */
   onOpenReview?: () => void;
+  /** Under the title: the points bar and «كيف أستخدمها؟» (app/ai/draft/page.tsx). */
+  head?: ReactNode;
 }
 
 // Mode labels for the context banner
@@ -28,7 +31,7 @@ const MODE_LABELS: Record<string, { label: string; desc: string; color: string }
   reply:       { label: "مذكرة رد",           desc: "سيبدأ الصائغ في صياغة مذكرة الرد مباشرةً",    color: "rose" },
 };
 
-export function DraftPreStep({ onStartDraft, initialMode = "", onOpenReview }: DraftPreStepProps) {
+export function DraftPreStep({ onStartDraft, initialMode = "", onOpenReview, head }: DraftPreStepProps) {
   const { isDark } = useTheme();
 
   return (
@@ -44,6 +47,7 @@ export function DraftPreStep({ onStartDraft, initialMode = "", onOpenReview }: D
           </div>
           <p className={`text-[13px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>اختر المسار المناسب لمهمتك</p>
         </div>
+        {head}
 
         {/* Mode context banner — shown when arriving from a sidebar link with ?mode= */}
         {initialMode && MODE_LABELS[initialMode] && (() => {

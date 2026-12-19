@@ -128,7 +128,7 @@ test("the wizards carry the bar at their head too, one bar at a time, only where
   assert.match(draft, /<AiPointsBar tool="legal-drafter" showCost="later" \/>/);
   assert.match(draft, /const drafterRole = toolRoleRefusal\(AI_TOOLS\["legal-drafter"\], \{ userType: user\.userType \?\? "", practiceKind: null \}\) === null/);
   // the pre-step and the wizard's header; the AI step has its own bar with the exact price
-  assert.match(draft, /\{headBar\}\n\s*<DraftPreStep/);
+  assert.match(draft, /<DraftPreStep head=\{guide && <div className="space-y-3">\{guide\}\{headBar\}<\/div>\}/);
   assert.match(draft, /\{s\.step !== "submit" && !TEAM_ORDER_MODES\.includes\(s\.memoType\) && headBar\}/);
   const opinion = read("../../app/ai/legal-opinion/page.tsx");
   assert.match(opinion, /tool="legal-opinion-consult"/);

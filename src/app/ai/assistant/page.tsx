@@ -28,6 +28,7 @@ import { useToolDraft } from "@/hooks/useToolDraft";
 import LawyerOnlyToolNotice from "@/components/ai/LawyerOnlyToolNotice";
 import { QuickAnswerMode } from "./_QuickAnswerMode";
 import FollowupChips from "@/components/ai/FollowupChips";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 import { ReplyExport } from "./_ReplyExport";
 import {
   ADVISOR_MODES, ADVISOR_MODE_LABELS_AR, ADVISOR_TITLE_AR, advisorModeFor, advisorModeHref, canRunAdvisorChat, type AdvisorMode,
@@ -485,6 +486,12 @@ function AdvisorChat() {
     }
   }
 
+  /** The guide's example: into the message box, never sent. */
+  function fillMessage(text: string) {
+    setInput(text);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }
+
   // A new conversation: the next message starts (and pays for) a fresh five.
   function clearChat() {
     setMessages([]);
@@ -597,6 +604,11 @@ function AdvisorChat() {
         </div>
       </div>
 
+      {/* ─── OWN18-08: how to use the tool (its own row: the bar above is full on a phone) ─── */}
+      <div className={`px-5 py-1.5 border-b flex-shrink-0 ${isDark ? "border-white/[0.06] bg-zinc-950" : "border-slate-100 bg-white"}`}>
+        <HowToUseGuide guide="advisor-chat" value={input} onFill={fillMessage} boxInView />
+      </div>
+
       {/* ─── T17a: the case this conversation is about ─── */}
       {context === "case" && (
         <div className={`flex flex-wrap items-center gap-2 px-5 py-2 border-b text-[11px] flex-shrink-0 ${isDark ? "border-white/[0.06] bg-zinc-950 text-zinc-400" : "border-slate-100 bg-white text-slate-500"}`}>
@@ -635,7 +647,7 @@ function AdvisorChat() {
       {/* ─── Messages area ─── */}
       <div className={`flex-1 overflow-y-auto px-4 py-4 space-y-4 scrollbar-thin ${isDark ? "bg-zinc-950/60" : "bg-slate-50/60"}`}>
         {!hasChat
-          ? <WelcomeScreen onPrompt={t => { setInput(t); sendMessage(t); }} isDark={isDark} />
+          ? <WelcomeScreen onPrompt={fillMessage} isDark={isDark} />
           : messages.map((msg, i) => (
               <MessageBubble
                 key={msg.id}

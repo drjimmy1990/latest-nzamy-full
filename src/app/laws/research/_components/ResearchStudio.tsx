@@ -52,6 +52,7 @@ import { ResearchSelectionBar } from "./ResearchSelectionBar";
 import { arabicDigits } from "./researchStages";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import AiPointsBar from "@/components/ai/AiPointsBar";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 
 const ROYAL = "#0B3D2E";
 const GOLD = "#C8A762";
@@ -306,6 +307,8 @@ function Studio({ access, refusal = null, onRetry }: { access: Access; refusal?:
         <main className="flex min-w-0 flex-1 flex-col">
           <div ref={threadRef} className="flex-1 px-4 py-6 sm:px-6 xl:px-10">
             <div className={`${READING_COLUMN} ${ANSWER_MEASURE} space-y-6`}>
+              {/* OWN18-08: how to use the tool; «جولة في الواجهة» above explains the screen. */}
+              <HowToUseGuide guide="library-research" value={input} onFill={access === "open" ? prefill : undefined} boxInView />
               {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points, this question's cost; asked again after every answer or refusal. */}
               {access === "open" && <AiPointsBar tool={TOOL} free={free} recheck={turns.length * 2 + (running ? 1 : 0)} />}
               {turns.length === 0 && (

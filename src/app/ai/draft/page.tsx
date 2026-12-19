@@ -27,6 +27,7 @@ import { libraryToolRefusal } from "@/lib/ai/libraryToolRefusal";
 import LibraryToolRefusalNote from "@/components/ai/LibraryToolRefusalNote";
 import { CONSULTANT_BLOCKED_MESSAGE } from "@/lib/auth/practiceKind";
 import AiPointsBar from "@/components/ai/AiPointsBar";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 import { canSeeLawyerTools } from "@/lib/ai/lawyerOnlyTools";
 import BriefReviewTab from "./_BriefReviewTab";
 import AILoading from "../loading";
@@ -356,16 +357,22 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
   // cost depends on the pleading kind and a founder credit, so the AI step's own
   // bar names it; only for an account the drafter may run for, never beside the free memo.
   const drafterRole = toolRoleRefusal(AI_TOOLS["legal-drafter"], { userType: user.userType ?? "", practiceKind: null }) === null;
-  const headBar = drafterRole && !aiOff && !freeMemoActive && user.practiceKind !== "consultant" && !simulatesConsultant
-    ? <AiPointsBar tool="legal-drafter" showCost="later" /> : null;
+  const drafterHead = drafterRole && !aiOff && !freeMemoActive && user.practiceKind !== "consultant" && !simulatesConsultant;
+  const headBar = drafterHead ? <AiPointsBar tool="legal-drafter" showCost="later" /> : null;
+  /** The guide's example: into «وقائع القضية» (step 2), never sent. */
+  function fillFacts(text: string) {
+    s.setCaseText(text);
+    setPreMode("draft");
+    if (s.step === "submit") s.setStep("case");
+  }
+  const guide = drafterHead ? <HowToUseGuide guide="drafter" value={s.caseText} onFill={fillFacts} /> : null;
 
   // ── Pre-step: route chooser ────────────────────────────────────────────────
   if (preMode === "pre") {
     return (
       <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
         {freeMemoReminder}
-        {headBar}
-        <DraftPreStep onStartDraft={() => setPreMode("draft")} initialMode={modeParam} onOpenReview={onOpenReview} />
+        <DraftPreStep head={guide && <div className="space-y-3">{guide}{headBar}</div>} onStartDraft={() => setPreMode("draft")} initialMode={modeParam} onOpenReview={onOpenReview} />
       </div>
     );
   }
@@ -397,6 +404,7 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
         </div>
       </div>
 
+      {!TEAM_ORDER_MODES.includes(s.memoType) && guide}
       {/* The submit step has its own: the AI step's bar, or a team order with no price in points. */}
       {s.step !== "submit" && !TEAM_ORDER_MODES.includes(s.memoType) && headBar}
 

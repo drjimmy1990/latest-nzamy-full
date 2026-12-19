@@ -81,6 +81,7 @@ import {
 } from "@/lib/services/briefReviewOrder";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import AiPointsBar from "@/components/ai/AiPointsBar";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 
 // ─── Tab ──────────────────────────────────────────────────────────────────────
 
@@ -238,6 +239,8 @@ function AIBriefCheckPage() {
           وتتحقق المنصة من كل مادة تستشهد بها في مكتبة الأنظمة. تُحفظ كل مراجعة في سجلّك أسفل الصفحة.
         </p>
       </div>
+
+      <HowToUseGuide guide="memo-review" value={notes} onFill={access?.usable === true ? setNotes : undefined} />
 
       {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this review's cost, read again when a run starts or ends. */}
       {signedIn && access?.usable === true && <AiPointsBar tool="brief-check" recheck={ai.phase} />}

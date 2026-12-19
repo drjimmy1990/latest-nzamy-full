@@ -1,6 +1,7 @@
 "use client";
 
 import AiPointsBar from "@/components/ai/AiPointsBar";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -210,6 +211,18 @@ function AIContractsPageInner() {
   const draftReserved = useConsultantReserved("contracts-pro");
   const reviewRun = useAiRun();
   const review = reviewRun.phase === "done" ? asContractReview(reviewRun.output) : null;
+  // «كيف أستخدمها؟»: the review's guide in its mode, and for a consultant the draft is reserved from.
+  const reviewGuide = s.contractMode === "review" || draftReserved === true;
+  /** The guide's example: into «وصف الفكرة», never sent. */
+  function fillIdea(text: string) {
+    s.setContractDesc(text);
+    if (s.contractMode === "draft" && s.step === "submit" && !run.busy) s.setStep("context");
+  }
+  /** The same for the review: into the worries of its first step. */
+  function fillFears(text: string) {
+    s.setRFears(text);
+    if (s.contractMode === "review" && s.step === "submit" && !reviewRun.busy) s.setStep("r_identity");
+  }
   const reviewSource = contractReviewSource(s.attachments, s.rContractText, AI_TEXT_FILES_ON);
   function runContractReview() {
     if (reviewRun.busy || reviewSource.kind === "none") return;
@@ -313,6 +326,13 @@ function AIContractsPageInner() {
             : "صف فكرة عقدك وبنوده — يكتبه الذكاء الاصطناعي آلياً بنداً بنداً، وتتحقق المنصة من مواده في المكتبة"}
         </p>
       </div>
+
+      <HowToUseGuide
+        guide={reviewGuide ? "contract-review" : "contract-draft"}
+        value={reviewGuide ? s.rFears : s.contractDesc}
+        onFill={reviewGuide ? fillFears : fillIdea}
+        priced={!reviewGuide || reviewUsable === true}
+      />
 
       {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this draft's cost, read again when a run starts or ends.
           The review's price is not shown before it is live (q296), nor the draft's to an account it is reserved from: there, the points only. */}

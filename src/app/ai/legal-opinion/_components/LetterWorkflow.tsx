@@ -22,6 +22,7 @@ import { draftChoice, draftText, draftTextList } from "@/lib/payments/topUpDraft
 import { LEGAL_LETTER_PRICE, LETTER_SUBJECT_MAX } from "@/lib/ai/tools";
 import { AiOpinionPanel, TeamOrderDivider } from "./AiOpinionPanel";
 import AiPointsBar from "@/components/ai/AiPointsBar";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 import { letterRunInput } from "./aiOpinion";
 import { serviceRequestLimitNotice } from "@/lib/services/serviceRequestRateLimit";
 
@@ -268,6 +269,12 @@ export function LetterWorkflow({ isDark, card, onBack, initialType }: LetterWork
     if (files.length) await attachFiles(files);
   }
 
+  /** The guide's example: into «الموضوع والمطلوب» (step 3), never sent. */
+  function fillSubject(text: string) {
+    setLetterSubject(text);
+    if (letterStep === 4 && !letterRun.busy) setLetterStep(3);
+  }
+
   return (
     <AnimatePresence mode="wait">
       {/* Step indicator — always shown now (Task C4): the old `!letterDone`
@@ -319,6 +326,7 @@ export function LetterWorkflow({ isDark, card, onBack, initialType }: LetterWork
             );
           })}
         </div>
+        <HowToUseGuide guide="legal-letter" value={letterSubject} onFill={fillSubject} className="mt-3" />
         {/* OWN18-04: step 4 has its own bar with the exact cost (AiOpinionPanel). */}
         {letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later" className="mt-3" />}
       </div>

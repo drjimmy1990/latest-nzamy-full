@@ -58,6 +58,7 @@ import { ResearchSelectionBar } from "../research/_components/ResearchSelectionB
 import LibraryPointsLowNotice from "@/components/library/LibraryPointsLowNotice";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import AiPointsBar from "@/components/ai/AiPointsBar";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 
 // ─── Brand tokens ─────────────────────────────────────────────────────────────
 const ROYAL = "#0B3D2E";
@@ -249,6 +250,8 @@ function Shell({
           <button onClick={() => setTourOpen(true)} className={headerBtn}>
             <Question size={13} style={{ color: GOLD }} /> جولة في الواجهة
           </button>
+          {/* OWN18-08: how to use the tool; the tour above explains the screen. */}
+          <HowToUseGuide guide="library-research" value={input} onFill={access === "open" ? fillExample : undefined} boxInView />
           <Link href="/laws/research" className={headerBtn}>
             الصفحة الكاملة <ArrowSquareOut size={12} />
           </Link>
