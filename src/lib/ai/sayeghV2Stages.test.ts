@@ -215,3 +215,10 @@ test("S10 wiring: the run page mounts the panel for every integrated-drafter run
   const route = readFileSync(new URL("../../app/api/v1/ai/runs/[id]/stages/route.ts", import.meta.url), "utf8");
   assert.match(route, /stagesGetWith\(await createServiceClient\(\), auth\.user\.id, id\.toLowerCase\(\)\)/);
 });
+
+test("S11 a held run (status review) shows no stage to its owner, as the run's own GET hides its output", async () => {
+  const held = await stagesGetWith(world({ run: { id: RUN, tool: "sayegh-v2", status: "review", output } }).client, ME, RUN);
+  assert.equal(held.status, 200);
+  const body = held.body as { stages: Array<{ body: unknown; state: string }>; skipped: unknown[] };
+  assert.ok(body.stages.every((s) => s.body === null && s.state === "missing"));
+});

@@ -66,7 +66,9 @@ export async function stagesGetWith(admin: SupabaseClient, userId: string, runId
       console.error("[ai/runs/:id/stages] stages read failed:", stages.error.code);
       return { status: 503, body: { error: STAGES_COPY.loadFailed } };
     }
-    const rows = (stages.error || !Array.isArray(stages.data) ? [] : stages.data) as StageRow[];
+    // A held run ("review", retired) keeps its output from its owner on GET /runs/<id>; its stages too.
+    const held = run.status === "review";
+    const rows = (held || stages.error || !Array.isArray(stages.data) ? [] : stages.data) as StageRow[];
 
     const prompts = await readActivePrompts(admin, SAYEGH_V2_TOOL);
     const pkg = promptsPackage(prompts);
