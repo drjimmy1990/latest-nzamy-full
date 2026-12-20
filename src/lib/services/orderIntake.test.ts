@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   isPleadingDraftIntake, validateDraftIntake, SERVICE_TYPE_BY_KEY,
   PARTY_ROLE_OTHER, partyRepresentativeRole, representativeIdOk, representativeIdValid, REPRESENTATIVE_ID_ERROR,
-  draftPartiesShown, partyForIntake,
+  draftPartiesShown, draftPartyNames, partyForIntake,
 } from "./orderIntake.ts";
 
 const valid = {
@@ -146,6 +146,21 @@ test("the draft intake refuses a malformed representative ID and keeps a valid o
   const arabic = validateDraftIntake({ ...valid, parties: { ...valid.parties, two: { ...two, representativeId: " ١٠٢٣٤٥٦٧٨٩ " } } });
   assert.equal(arabic.ok, true);
   if (arabic.ok) assert.equal(arabic.value.parties.two.representativeId, "1023456789", "the order keeps 10 ASCII digits, as the AI run does");
+});
+
+test("draftPartyNames: the names typed for «تحرير دعوى» are the drafter's plaintiff and defendant; a judgment's names stay a judgment's", () => {
+  const person = { type: "individual", fullName: " خالد التجريبي ", companyName: "شركة قديمة" };
+  const company = { type: "company", fullName: "", companyName: "شركة تجريبية" };
+  const agency = { type: "government", entityName: "أمانة تجريبية" };
+  const judgment = { plaintiffName: "سالم", defendantName: "أمانة" };
+  const names = (w: object) => draftPartyNames({ memoType: "case", legalBranch: "", clientRole: "plaintiff", partyOne: person, partyTwo: company, ...judgment, ...w });
+  assert.deepEqual(names({}), { plaintiffName: "خالد التجريبي", defendantName: "شركة تجريبية" });
+  // Party one is the client's side.
+  assert.deepEqual(names({ clientRole: "defendant", partyTwo: agency }), { plaintiffName: "أمانة تجريبية", defendantName: "خالد التجريبي" });
+  // A committee branch shows no second form: the authority the screen names.
+  assert.deepEqual(names({ legalBranch: "ضريبية" }), { plaintiffName: "خالد التجريبي", defendantName: "هيئة الزكاة والضريبة والجمارك" });
+  assert.deepEqual(names({ partyOne: {}, partyTwo: null }), { plaintiffName: "", defendantName: "" });
+  for (const memoType of ["appeal", "reply"]) assert.deepEqual(names({ memoType }), judgment, memoType);
 });
 
 test("draftPartiesShown mirrors StepCase: both forms for «تحرير دعوى», party two not on a committee branch", () => {
