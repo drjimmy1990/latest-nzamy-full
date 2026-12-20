@@ -3,7 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertRole } from "@/lib/auth/assertRole";
 import { createServiceClient } from "@/lib/supabase/server";
 import type { FirmRole } from "@/types/firmBackendReady";
-import { FIRM_TEAM_VIEW_ROLES, resolveCallerFirm, teamMemberWriteRefusal } from "@/lib/auth/firmMembershipAccess";
+import { canManageFirmTeam, FIRM_TEAM_VIEW_ROLES, resolveCallerFirm, teamMemberWriteRefusal } from "@/lib/auth/firmMembershipAccess";
+import { readFirmHandovers } from "@/lib/firm/memberHandover";
 import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
 import { escapeLikePattern } from "@/lib/services/likePattern";
 import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
@@ -191,7 +192,16 @@ export async function GET(_request: NextRequest) {
       return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0;
     });
 
-    const data = sorted.map(row => toDto(row, profileById.get(row.user_id), callerFirm.ownerUserId));
+    // Owner v10 (19 Dec 2026): the office sees what came back from a member who
+    // left, in numbers. Asked by the caller's own session; null = not read.
+    const handovers = canManageFirmTeam(callerFirm) && memberRows.some(r => r.status === "removed")
+      ? await readFirmHandovers(supabase, callerFirm.id)
+      : null;
+
+    const data = sorted.map(row => ({
+      ...toDto(row, profileById.get(row.user_id), callerFirm.ownerUserId),
+      ...(row.status === "removed" ? { handover: handovers?.get(row.user_id) ?? null } : {}),
+    }));
     return NextResponse.json({ data, total: count ?? data.length });
   } catch (err) {
     console.error("[firm/members GET] Unexpected error:", err);

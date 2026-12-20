@@ -156,11 +156,15 @@ export const FIRM_SEATS_LINK_AR = "لزيادة المقاعد تواصل معن
 /** Company seat cap (20261129_10, owner file 15 row 36) — the firm's wording for a company. */
 export const BUSINESS_SEATS_CONTACT_HREF = "/contact?type=business-seats";
 export const BUSINESS_SEATS_FULL_AR = "اكتملت مقاعد الشركة. لزيادة المقاعد تواصل معنا.";
+/** A government body's number of users (20270122_52, owner v10, 19 Dec 2026). */
+export const GOVERNMENT_SEATS_CONTACT_HREF = "/contact?type=government";
+export const GOVERNMENT_SEATS_FULL_AR = "اكتمل عدد المستخدمين في باقة الجهة. لزيادة العدد تواصل معنا.";
+export const GOVERNMENT_SEATS_LINK_AR = "لزيادة العدد تواصل معنا";
 
 export type LimitRefusal = {
   status: 403;
   message: string;
-  token: "plan_limit:cases" | "plan_limit:clients" | "firm_seats_full" | "business_seats_full" | "storage_quota_full";
+  token: "plan_limit:cases" | "plan_limit:clients" | "firm_seats_full" | "business_seats_full" | "government_seats_full" | "storage_quota_full";
   linkHref: string;
   linkLabel: string;
 };
@@ -168,7 +172,8 @@ export type LimitRefusal = {
 /**
  * The plan-limit / seat refusal carried by a database / PostgREST error, or
  * null. Reads only `message` and accepts only the exact tokens 20261126_50,
- * 20261129_10 (business_seats_full) and 20261206_70 (storage_quota_full) raise.
+ * 20261129_10 (business_seats_full), 20261206_70 (storage_quota_full) and
+ * 20270122_52 (government_seats_full) raise.
  */
 export function limitRefusal(err: unknown): LimitRefusal | null {
   const message = describeDbError(err).message?.trim();
@@ -181,6 +186,8 @@ export function limitRefusal(err: unknown): LimitRefusal | null {
       return { status: 403, message: FIRM_SEATS_FULL_AR, token: message, linkHref: FIRM_SEATS_CONTACT_HREF, linkLabel: FIRM_SEATS_LINK_AR };
     case "business_seats_full":
       return { status: 403, message: BUSINESS_SEATS_FULL_AR, token: message, linkHref: BUSINESS_SEATS_CONTACT_HREF, linkLabel: FIRM_SEATS_LINK_AR };
+    case "government_seats_full":
+      return { status: 403, message: GOVERNMENT_SEATS_FULL_AR, token: message, linkHref: GOVERNMENT_SEATS_CONTACT_HREF, linkLabel: GOVERNMENT_SEATS_LINK_AR };
     case "storage_quota_full":
       return { status: 403, message: STORAGE_QUOTA_FULL_AR, token: message, linkHref: PLAN_LIMIT_UPGRADE_HREF, linkLabel: PLAN_LIMIT_LINK_AR };
     default:
@@ -205,5 +212,6 @@ export function limitLinkForMessage(message: string | null | undefined): { href:
   }
   if (message.includes(FIRM_SEATS_FULL_AR)) return { href: FIRM_SEATS_CONTACT_HREF, label: FIRM_SEATS_LINK_AR };
   if (message.includes(BUSINESS_SEATS_FULL_AR)) return { href: BUSINESS_SEATS_CONTACT_HREF, label: FIRM_SEATS_LINK_AR };
+  if (message.includes(GOVERNMENT_SEATS_FULL_AR)) return { href: GOVERNMENT_SEATS_CONTACT_HREF, label: GOVERNMENT_SEATS_LINK_AR };
   return null;
 }

@@ -283,7 +283,7 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
         )}
         {renewals === null && overview.seats.length > 0 ? <p className={`mt-3 ${MUTED}`} role="status">{LIBRARY_SEATS_RENEWALS_FAILED_AR}</p> : null}
         {overview.seats.length > 0 && eligible.length === 0 ? (
-          <p className={`mt-3 ${MUTED}`}>لا يظهر هنا إلا عضو نشط قَبِل دعوة الجهة ويحق له المقعد. ادعُ أعضاء الإدارة القانونية من صفحة الفريق.</p>
+          <p className={`mt-3 ${MUTED}`}>لا يظهر هنا إلا عضو نشط قَبِل دعوة الجهة ويحق له المقعد. ادعُ أعضاء الإدارة القانونية من <Link href={`/dashboard/${overview.entity_kind}/team`} className="font-semibold underline underline-offset-2">صفحة الفريق</Link>.</p>
         ) : null}
       </section>
 

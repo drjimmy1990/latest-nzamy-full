@@ -27,8 +27,8 @@
 import { apiGet, apiMutate, isSupabaseMode } from "./api.ts";
 import { listOk, listFailed, listFromApi, type ListRead } from "./listRead.ts";
 
-/** The two entity kinds that have a roster route, and so can invite anyone. */
-export const INVITATION_KINDS = ["business", "firm"] as const;
+/** The entity kinds that have a roster route, and so can invite anyone (the last two: owner v10, 19 Dec 2026). */
+export const INVITATION_KINDS = ["business", "firm", "government", "ngo"] as const;
 export type InvitationKind = (typeof INVITATION_KINDS)[number];
 
 export interface PendingInvitation {
@@ -109,10 +109,24 @@ export async function declineInvitation(kind: InvitationKind, id: string): Promi
  */
 export function inviterNameAr(invitation: Pick<PendingInvitation, "kind" | "entityName">): string {
   if (invitation.entityName) return invitation.entityName;
-  return invitation.kind === "business" ? "شركة (تعذّرت قراءة الاسم)" : "مكتب محاماة (تعذّرت قراءة الاسم)";
+  return `${invitationKindLabelAr(invitation.kind)} (تعذّرت قراءة الاسم)`;
 }
+
+const KIND_LABEL_AR: Record<InvitationKind, string> = {
+  business: "شركة",
+  firm: "مكتب محاماة",
+  government: "جهة حكومية",
+  ngo: "جمعية",
+};
 
 /** «دعوة للانضمام إلى فريق شركة» / «… مكتب محاماة». */
 export function invitationKindLabelAr(kind: InvitationKind): string {
-  return kind === "business" ? "شركة" : "مكتب محاماة";
+  return KIND_LABEL_AR[kind];
+}
+
+/** What saying yes shows, and what it does not. A government body and an association never read their members' requests. */
+export function invitationConsentAr(kind: InvitationKind): string {
+  return kind === "government" || kind === "ngo"
+    ? "إن قبلت ظهر اسمك وبريدك لمالك الحساب. لن يطّلع على طلباتك ومعاملاتك الخاصة."
+    : "لن يطّلع الفريق على طلباتك ومعاملاتك الخاصة إلا بعد قبولك.";
 }

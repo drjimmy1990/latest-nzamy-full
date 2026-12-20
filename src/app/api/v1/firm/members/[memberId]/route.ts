@@ -5,6 +5,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import type { FirmRole } from "@/types/firmBackendReady";
 import { limitRefusal, limitRefusalBody } from "@/lib/api/dbErrorCore";
 import { resolveCallerFirm, teamMemberWriteRefusal } from "@/lib/auth/firmMembershipAccess";
+import { readFirmHandover } from "@/lib/firm/memberHandover";
 
 /**
  * /api/v1/firm/members/[memberId] — Phase 2, sibling of `../route.ts`. See
@@ -30,6 +31,13 @@ import { resolveCallerFirm, teamMemberWriteRefusal } from "@/lib/auth/firmMember
  * is not the only way to reach the table.
  *
  *   409  `status: "active"` on a row that was never accepted
+ *
+ * ── REMOVAL (owner v10, 19 Dec 2026) ────────────────────────────────────────
+ * `status: "removed"` works whether the office's plan runs or has ended. The
+ * database gives his work in the office back to the office's account
+ * (firm_member_removed_transfer, 20270122_50) and what he kept in his personal
+ * space stays his. The answer carries `handover`: how many rows of each kind
+ * came back (no items = nothing; null = the numbers could not be read).
  */
 
 const FIRM_ROLE_VALUES: readonly FirmRole[] = [
@@ -168,7 +176,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
 
     if (error || !data) {
       // Seat cap (20261126_50): re-activating a removed member into a full firm.
-      const full = limitRefusal(error);
+      // A removal is never answered with «the plan is full»: it takes no room.
+      const full = status === "removed" ? null : limitRefusal(error);
       if (full) return NextResponse.json(limitRefusalBody(full), { status: full.status });
       if (error?.code === "23514") {
         return NextResponse.json(
@@ -190,6 +199,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
       .select("id, display_name, email")
       .eq("id", row.user_id)
       .maybeSingle();
+    const handover = status === "removed" ? await readFirmHandover(supabase, firm.id, row.user_id) : undefined;
 
     return NextResponse.json({
       data: {
@@ -203,6 +213,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ m
         isOwner: row.user_id === firm.owner_user_id,
         acceptedAt: row.accepted_at,
         createdAt: row.created_at,
+        handover,
       },
     });
   } catch (err) {
