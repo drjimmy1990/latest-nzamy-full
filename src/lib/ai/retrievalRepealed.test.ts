@@ -146,6 +146,27 @@ test("a named law with a repealed namesake: the one in force is the law searched
   assert.equal(await questionRefLookups(sea.admin as never, "ما مدة التجربة في نظام العمل؟", undefined, true, signal).scopeSlug(), "labor-old");
 });
 
+test("20 Dec: a regulation the library does not hold by that name is not answered with another law's regulation", async () => {
+  const { admin } = libAdmin({
+    laws: [
+      { slug: "white-land-reg", title: "اللائحة التنفيذية لنظام رسوم الأراضي البيضاء", status: "active" },
+      { slug: "labor-reg", title: "اللائحة التنفيذية لنظام العمل", status: "active" },
+    ],
+    articles: [art("white-land-reg__art-8", "white-land-reg"), art("labor-reg__art-8", "labor-reg")],
+  });
+  const signal = new AbortController().signal;
+  const of = (q: string) => questionRefLookups(admin as never, q, undefined, true, signal);
+  // The name used to be shortened to «اللائحة التنفيذية», then «اللائحة التنفيذية لنظام»: any regulation.
+  for (const q of ["المادة 8 من اللائحة التنفيذية للموارد البشرية في الخدمة المدنية", "المادة 8 من اللائحة التنفيذية لنظام الخدمات البريدية", "المادة 8 من اللائحة التنفيذية"]) {
+    const named = of(q);
+    assert.equal(await named.scopeSlug(), null, q);
+    assert.deepEqual(await named.direct, [null], q);
+  }
+  // Its own name still finds it, and a longer wording still shortens to it.
+  assert.equal(await of("المادة 8 من اللائحة التنفيذية لنظام العمل").scopeSlug(), "labor-reg");
+  assert.equal(await of("المادة 8 من اللائحة التنفيذية لنظام العمل الصادرة حديثاً").scopeSlug(), "labor-reg");
+});
+
 test("graph path: a repealed article hit never takes an in-force one's place", async () => {
   const hit = (id: string, law_slug: string, status = "active") => ({
     kind: "article",
@@ -168,4 +189,47 @@ test("graph path: a repealed article hit never takes an in-force one's place", a
   assert.deepEqual(Object.values(out.map).map((m) => m.id), ["tourism-1444__art-1"]);
   const wide = await retrieveLibrary(admin as never, ["الترخيص"], { laws: 3, principles: 0 }, {}, 6000, { useGraph: true });
   assert.deepEqual(Object.values(wide.map).map((m) => m.id), ["tourism-1444__art-1", "tourism-1436__art-1", "labor-law__art-9"]);
+});
+
+// ── 20 Dec 2026: a regulation kept inside its law's articles ────────────────
+
+test("a tool that asks for them gets the named regulation's articles first, by the graph and by the keyword search; another tool gets them under the law's article", async () => {
+  const REG = "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية";
+  const regs: Row[] = [["226", "إنهاء خدمة الموظف للانقطاع عن العمل"], ["9", "لائحة الملابس"]].map(([reg_num, text], n) => ({
+    id: `r${n}`, article_id: "cs-30", law_slug: "cs", ref: REG, reg_num, status: "active", is_secondary_display: false, text,
+  }));
+  const lib = (graph?: unknown) => {
+    const base = libAdmin({ laws: [{ slug: "cs", title: "نظام الخدمة المدنية", status: "active" }], articles: [art("cs-30", "cs")], ranked: [art("cs-30", "cs")], graph });
+    const inner = (base.admin as { schema: () => { from: (t: string) => unknown; rpc: unknown } }).schema();
+    let reads = 0;
+    const from = (table: string) => {
+      if (table !== "article_regulations") return inner.from(table);
+      reads++;
+      let rows = regs;
+      const c: Record<string, unknown> = { then: (ok: (x: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok) };
+      for (const m of ["select", "order", "abortSignal", "limit", "ilike"]) c[m] = () => c;
+      c.eq = (k: string, v: unknown) => ((rows = rows.filter((r) => r[k] === v)), c);
+      c.in = (k: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[k]))), c);
+      return c;
+    };
+    return { admin: { ...base.admin, schema: () => ({ ...inner, from }) } as never, reads: () => reads };
+  };
+  const question = `أنهت الجهة خدمة الموظف للانقطاع استناداً إلى ${REG}`;
+  const graph = { ready: true, articles: [{ kind: "article", id: "cs-30", law_slug: "cs", title: "نظام الخدمة المدنية — المادة 30", text: "تنهى خدمة الموظف", url: "/laws/cs#cs-30" }] };
+  for (const g of [undefined, graph]) {
+    const asked = lib(g);
+    const got = await retrieveLibrary(asked.admin, ["إنهاء الخدمة للانقطاع"], { laws: 5, principles: 0, regulations: 4 }, { question }, 6000, g ? { useGraph: true } : undefined);
+    assert.equal(got.sources[0].title, `${REG} — المادة 226`);
+    assert.deepEqual(got.sources.map((s) => s.sid), got.sources.map((_, i) => `S${i + 1}`));
+    assert.equal(got.sources.filter((s) => s.title.startsWith(REG)).length, 1, "the one about clothes is not about this");
+    assert.ok(got.sources.some((s) => s.title.startsWith("نظام الخدمة المدنية")), "the law's own article stays, though both open it");
+    const other = lib(g);
+    const plain = await retrieveLibrary(other.admin, ["إنهاء الخدمة للانقطاع"], { laws: 5, principles: 0 }, { question }, 6000, g ? { useGraph: true } : undefined);
+    assert.equal(other.reads(), 1, "one read, by the law's article and not by the regulation's name");
+    assert.ok(!plain.sources.some((s) => s.title.startsWith(REG)));
+    // Owner v11, GRAPH-03: the law's article brings what the bylaw says under it.
+    assert.match(plain.sources[0].text, /«اللائحة التنفيذية المرتبطة»:\n[\s\S]*إنهاء خدمة الموظف للانقطاع عن العمل/);
+    const law = got.sources.find((s) => s.title.startsWith("نظام الخدمة المدنية"));
+    assert.ok(!law!.text.includes("إنهاء خدمة الموظف للانقطاع عن العمل"), "not a second time under the article");
+  }
 });

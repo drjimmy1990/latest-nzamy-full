@@ -15,6 +15,7 @@ import { checkoutCarry } from "../payments/checkoutCarry.ts";
 import { checkoutItemNotes, parseCheckoutQuery } from "../payments/checkoutView.ts";
 import {
   FOUNDER_PLAN_CARDS,
+  founderClientTopupLines,
   founderPlanCheckoutPath,
   founderPlanCta,
   founderPlanEndsLine,
@@ -263,4 +264,20 @@ test("the pages, the route and the sign-up step", () => {
   assert.match(route, /force-dynamic/);
   assert.match(route, /readFounderPlanSeats\(/);
   assert.match(src("app/register/client/page.tsx"), /founderPlanFromNext\(/, "the plans step says the founder choice is kept");
+});
+
+// Owner v11 (20 Dec 2026, Q4): the page said 15 % on top-ups in one line and 5 % on the
+// 100 pack in the next. Checkout gives a client founder 15 % on it (decideTopupTerms):
+// the 5 % is the ordinary yearly subscriber's.
+test("the client founder's two packs are shown at what checkout charges him", () => {
+  const offers = { bonus: { "topup-100": 0, "topup-250": 20 }, annual: { "ind-ai": { "topup-100": 5, "topup-250": 15 } } };
+  assert.deepEqual(founderClientTopupLines(offers), [
+    "شحن ١٠٠ (١٠٠ نقطة)، بخصم ١٥٪ قبل الضريبة",
+    "شحن ٢٥٠ — ٣٠٠ نقطة (منها ٥٠ نقطة مكافأة)، بخصم ١٥٪ قبل الضريبة",
+  ]);
+  // The founder's discount stands alone when it is worth more than the bonus, which then goes.
+  assert.deepEqual(founderClientTopupLines({ bonus: { "topup-100": 10 }, annual: {} })[0], "شحن ١٠٠ (١٠٠ نقطة)، بخصم ١٥٪ قبل الضريبة");
+  // A bonus worth more than the discount: the points, and no percent.
+  assert.deepEqual(founderClientTopupLines({ bonus: { "topup-100": 40 }, annual: {} })[0], "شحن ١٠٠ — ١٤٠ نقطة (منها ٤٠ نقطة مكافأة)");
+  assert.deepEqual(founderClientTopupLines(null), []);
 });

@@ -45,6 +45,18 @@ test("articleRefs: at most `max`, each once", () => {
   assert.equal(articleRefs("المادة 1 من نظام العمل ثم المادة 1 من نظام العمل").length, 1);
 });
 
+test("20 Dec: an article in brackets belongs to the law before it, not to the next one named", () => {
+  // What the file reader wrote of a judgment; article 8 was read as the regulation's.
+  const read = "تم الاحتجاج بنظام المرافعات أمام ديوان المظالم (المادة الثامنة)، واللائحة التنفيذية للموارد البشرية في الخدمة المدنية (المادة 231).";
+  assert.deepEqual(articleRefs(read), [
+    { law: "نظام المرافعات أمام ديوان المظالم", article: 8 },
+    { law: "اللائحة التنفيذية للموارد البشرية", article: 231 },
+  ]);
+  // Brackets before the law, and no law before them: the law after, as always.
+  assert.deepEqual(articleRefs("(المادة 81) من نظام العمل"), [{ law: "نظام العمل", article: 81 }]);
+  assert.deepEqual(articleRefs("في نظام الإثبات كلام طويل ثم (المادة 81) من نظام العمل"), [{ law: "نظام العمل", article: 81 }]);
+});
+
 test("bareArticleNumbers: «المادة الأولى» with no law after it, for the law page the reader is on", () => {
   assert.deepEqual(bareArticleNumbers("ما هي المادة الأولى؟"), [1]);
   assert.deepEqual(bareArticleNumbers("اشرح المادة 77 والمادة 80"), [77, 80]);

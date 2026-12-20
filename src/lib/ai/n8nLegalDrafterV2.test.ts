@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AI_WORKFLOWS, CREDENTIALS, MODEL } from "../../../n8n/ai/workflows.mjs";
 import {
-  ABSORB_CODE, CHAT_MODEL, CODE, NAJIZ_MAX_CHARS, TEMP_PROMPTS, V2_NAME, V2_PATH, V2_STAGES, toLegalDrafterV2Workflow,
+  ABSORB_CODE, CODE, NAJIZ_MAX_CHARS, TEMP_PROMPTS, V2_NAME, V2_PATH, V2_STAGES, toLegalDrafterV2Workflow,
 } from "../../../n8n/ai/legalDrafterV2.mjs";
 import { AI_TOOLS } from "./tools.ts";
 import { DRAFT_KINDS } from "./draftKinds.ts";
@@ -50,6 +50,8 @@ function run(
   first: Record<string, any> = { body },
   binary?: Record<string, unknown>,
   meta?: (stage: string) => Record<string, unknown> | undefined,
+  spy?: (json: Record<string, any>) => void,
+  raw?: (stage: string, text: string) => Record<string, unknown>,
 ) {
   let lastNext: Item | null = null;
   const log: { stage: string; content: string; model: string; step: string; done: any }[] = [];
@@ -64,9 +66,10 @@ function run(
     const n = next[0];
     if (n.json.status) return { final: n.json, log, next: n };
     lastNext = n;
+    spy?.(n.json);
     log.push({ stage: n.json.stage, content: n.json.content, model: n.json.model, step: n.json.step, done: n.json.done });
     const text = reply(n.json.stage, n.json.content);
-    const absorbIn = text === null ? { error: "Service unavailable" } : { output: text, ...(meta?.(n.json.stage) ?? {}) };
+    const absorbIn = text === null ? { error: "Service unavailable" } : raw ? raw(n.json.stage, text) : { output: text, ...(meta?.(n.json.stage) ?? {}) };
     if (text === null) return { final: runCode(CODE.modelError, body, absorbIn, $)[0].json, log, next: n };
     item = runCode(ABSORB_CODE, body, absorbIn, $)[0];
     if (item.json.status) return { final: item.json, log, next: n };
@@ -108,17 +111,16 @@ test("the workflow is a staging copy: own name and path, inactive, wired into on
   }
   assert.deepEqual(wf.connections.Absorb.main[0].map((l: { node: string }) => l.node), ["Next stage"], "the loop closes on Next stage");
   assert.deepEqual(wf.connections["Final?"].main[0].map((l: { node: string }) => l.node), ["Callback"]);
-  assert.deepEqual(wf.connections.Model.ai_languageModel[0][0], { node: "Write", type: "ai_languageModel", index: 0 });
+  assert.equal(wf.connections.Model, undefined, "no Agent sub-node: each call keeps the model's raw reply, so its tokens are counted");
   const write = wf.nodes.find((n) => n.name === "Write")!;
   assert.equal(write.onError, "continueErrorOutput");
   assert.equal(wf.connections.Write.main.length, 2);
   for (const n of wf.nodes) for (const c of Object.values(n.credentials ?? {}) as { id: string }[]) {
-    assert.ok([CREDENTIALS.inbound.id, CREDENTIALS.callback.id, CREDENTIALS.gemini.id].includes(c.id), n.name);
+    assert.ok([CREDENTIALS.inbound.id, CREDENTIALS.callback.id, CREDENTIALS.gemini.id, CREDENTIALS.anthropic.id].includes(c.id), n.name);
   }
-  const model = wf.nodes.find((n) => n.name === "Model")!;
-  // The Agent's sub-node stays a LangChain chat model (main's MODEL.type is the direct call, which cannot sit under an Agent).
-  assert.equal(model.type, "@n8n/n8n-nodes-langchain.lmChatGoogleGemini");
-  assert.equal(model.type, CHAT_MODEL.type);
+  // The direct Gemini call, as the other tools (owner ١٥٦) and as the workflow published on 10 Dec.
+  assert.equal(write.type, MODEL.type);
+  assert.equal(write.parameters.simplify, false);
   const text = readFileSync(new URL("../../../n8n/ai/legal-drafter-v2.json", import.meta.url), "utf8");
   assert.deepEqual(JSON.parse(text), JSON.parse(JSON.stringify(wf)), "the exported file is current (run scripts/n8n-ai-export.mjs)");
   assert.ok(!/(sk-|AIza|eyJ|Bearer |api[_-]?key["']?\s*:)/i.test(text), "no key or token in the export");
@@ -396,7 +398,7 @@ test("l21 T11: the admin's model (the app's «model») is every stage's default;
   assert.equal(staged.log[4].model, "models/gemini-3.1-flash-lite", "models[stage] beats the admin's model");
   const tier = run(pkg(DRAFT_INPUT, { model: PRO, model_tier: "deep", tier_models: { deep: "gemini-3.1-flash-lite" } }), good);
   assert.equal(tier.log[0].model, "models/gemini-3.1-flash-lite", "tier_models beats the admin's model");
-  for (const bad of ["x; drop table", "models/claude-x", "gemini-3.5-pro", 7]) {
+  for (const bad of ["x; drop table", "models/gpt-x", "claude-haiku-5-5", "gemini-3.5-pro", 7]) {
     const r = run(pkg(DRAFT_INPUT, { model: bad }), good);
     assert.equal(r.log[0].model, MODEL.modelName, String(bad));
   }
@@ -414,7 +416,7 @@ test("l21 T12: each stage's model and tokens ride usage.stages, and the totals a
   assert.equal(u.input_tokens, 1000 + 4 * 100);
   assert.equal(u.output_tokens, 5 * 15);
   assert.equal(u.cache_read_tokens, 40);
-  // the Agent path reports no usageMetadata: the stages are listed with 0, honestly
+  // a reply with no counts: the stages are listed with 0, honestly
   const bare = run(pkg(DRAFT_INPUT), good);
   assert.equal(bare.final.usage.input_tokens, 0);
   assert.equal(bare.final.usage.stages.length, 5);
@@ -494,4 +496,215 @@ test("l26: no approved lists → the write prompt builds the issues, grounds and
   // the exported file carries the same code (what the user imports)
   const exported = JSON.parse(readFileSync(new URL("../../../n8n/ai/legal-drafter-v2.json", import.meta.url), "utf8")) as { nodes: Node[] };
   assert.ok((exported.nodes.find((n) => n.name === "Next stage")!.parameters.jsCode as string).includes(BUILD));
+});
+
+// ── 20 Dec 2026: v2 on Claude, and what the files say fills the memo ────────
+// Until now «Next stage» took only Gemini names from the app's `model`, so v2 alone stayed on
+// Gemini flash-lite while the setting (and every other tool) was on Claude.
+
+const HAIKU = "models/claude-haiku-5-5";
+const nodeOf = (name: string) => wf.nodes.find((n) => n.name === name)!;
+const CASE = {
+  plaintiff_name: "سالم بن ناصر التجريبي", defendant_name: "أمانة المنطقة التجريبية", court: "المحكمة الإدارية بالمدينة التجريبية",
+  case_number: "1234", judgment_number: "88", judgment_date: "1447/03/05هـ", ruling: "رفض الدعوى", reasons: "أسباب الحكم كما وردت",
+};
+
+test("20 Dec: a Claude model from the app runs every stage on Claude, with the stage's own request", () => {
+  const items: Record<string, any>[] = [];
+  const rep: Reply = (s, c) => good(s, c);
+  const body = pkg(DRAFT_INPUT, { model: HAIKU });
+  const out = run(body, rep, undefined, undefined, undefined, (json) => items.push(json));
+  assert.deepEqual(out.log.map((l) => l.model), [HAIKU, HAIKU, HAIKU, HAIKU, HAIKU]);
+  for (const it of items) {
+    const c = it.claude;
+    assert.equal(c.model, "claude-haiku-5-5", it.stage);
+    assert.equal(c.system, it.system);
+    assert.deepEqual(c.messages, [{ role: "user", content: it.content }]);
+    assert.ok(c.max_tokens >= 24000 && c.max_tokens <= 64000, `${it.stage}: room for the answer and the thinking`);
+    assert.equal(c.temperature, undefined, "Claude 5.5 refuses a temperature");
+    assert.equal(c.thinking, undefined);
+    assert.ok(["medium", "high"].includes(c.output_config.effort));
+    const f = c.output_config.format;
+    assert.equal(f.type, "json_schema", `${it.stage}: the answer's shape is fixed`);
+    const walk = (s: any): void => {
+      if (s.type === "object") {
+        assert.equal(s.additionalProperties, false);
+        assert.deepEqual([...s.required].sort(), Object.keys(s.properties).sort());
+        Object.values(s.properties).forEach(walk);
+      }
+      if (s.type === "array") walk(s.items);
+      for (const k of ["minLength", "maxLength", "minimum", "maximum", "maxItems", "oneOf"]) assert.equal(s[k], undefined, `${k} is refused by the API`);
+    };
+    walk(f.schema);
+  }
+  // NEGATIVE CONTROL: a Gemini model gets no Claude request.
+  const gem: Record<string, any>[] = [];
+  run(pkg(DRAFT_INPUT), rep, undefined, undefined, undefined, (json) => gem.push(json));
+  assert.ok(gem.every((g) => g.claude === undefined));
+});
+
+test("20 Dec: one stage may run on another model; a stage that returns one section or the analysis keeps its own shape", () => {
+  const out = run(pkg(DRAFT_INPUT, { model: HAIKU, models: { draft: "claude-sonnet-5-5", najiz: "gemini-3.5-flash-lite" } }), good);
+  assert.deepEqual(out.log.map((l) => l.model), ["models/claude-sonnet-5-5", HAIKU, HAIKU, HAIKU, "models/gemini-3.5-flash-lite"]);
+  const items: Record<string, any>[] = [];
+  run(pkg({ phase: "issues", kind: "claim", facts: "وقائع" }, { model: HAIKU }), () => j({ facts_summary: "م", issues: [], defenses: [], requests: [], missing: [], cited: [] }), undefined, undefined, undefined, (json) => items.push(json));
+  assert.equal(items[0].claude.output_config.format, undefined, "only the memo's stages have a fixed shape here");
+});
+
+test("20 Dec: both calls are switched by the stage's own model, and each side ends the same way", () => {
+  for (const name of ["Read", "Write"]) {
+    const sw = nodeOf(`Claude? · ${name}`);
+    assert.equal(sw.parameters.conditions.conditions[0].leftValue, "={{ String($json.model || '').startsWith('models/claude-') }}", name);
+    const [yes, no] = wf.connections[sw.name].main.map((o: { node: string }[]) => o.map((l) => l.node));
+    assert.deepEqual(no, [name]);
+    assert.deepEqual(yes, name === "Read" ? ["Claude files · Read"] : ["Write (Claude)"]);
+    const twin = nodeOf(`${name} (Claude)`);
+    assert.equal(twin.parameters.url, "https://api.anthropic.com/v1/messages");
+    assert.equal(twin.parameters.jsonBody, "={{ JSON.stringify($json.claude) }}");
+    assert.equal(twin.credentials.httpHeaderAuth.id, CREDENTIALS.anthropic.id);
+    assert.equal(twin.onError, "continueErrorOutput");
+    assert.deepEqual([twin.retryOnFail, twin.maxTries, twin.waitBetweenTries], [true, 2, 3000]);
+    assert.deepEqual(wf.connections[twin.name], wf.connections[name]);
+    assert.deepEqual(wf.connections[name].main.map((o: { node: string }[]) => o[0].node), ["Absorb", "Model error"]);
+    assert.equal(nodeOf(name).parameters.modelId.value, "={{ $json.model }}");
+  }
+  assert.deepEqual(wf.connections["Read?"].main.map((o: { node: string }[]) => o[0].node), ["Claude? · Read", "Claude? · Write"]);
+  assert.deepEqual(wf.connections["Claude files · Read"].main.map((o: { node: string }[]) => o[0].node), ["Read (Claude)", "Model error"]);
+});
+
+test("20 Dec: the files go to Claude as blocks before the stage's own text, and the rest of the request is the stage's", async () => {
+  const body = pkg(DRAFT_INPUT, { model: HAIKU, files: [{ url: "https://example.invalid/a", name: "حكم.pdf", mime: "application/pdf" }, { url: "https://example.invalid/b", name: "ص.jpg", mime: "image/jpeg" }] });
+  const claude = { model: "claude-haiku-5-5", max_tokens: 24000, system: "نظام", messages: [{ role: "user", content: "نص المرحلة" }], output_config: { effort: "medium" } };
+  const item = { json: { fields: "file0,file1", prompt: "نص المرحلة", claude }, binary: { file0: { mimeType: "application/octet-stream" }, file1: { mimeType: "image/jpeg" } } };
+  const AsyncFn = Object.getPrototypeOf(async () => {}).constructor;
+  const fn = new AsyncFn("$", "$json", "$input", nodeOf("Claude files · Read").parameters.jsCode);
+  const self = { helpers: { getBinaryDataBuffer: async (_i: number, key: string) => Buffer.from(key) } };
+  const out = await fn.call(self, () => ({ first: () => ({ json: { body } }) }), item.json, { first: () => item });
+  const sent = out[0].json.claude;
+  assert.deepEqual({ ...sent, messages: null }, { ...claude, messages: null });
+  const content = sent.messages[0].content;
+  assert.deepEqual(content.map((x: { type: string }) => x.type), ["document", "image", "text"]);
+  assert.equal(content[0].source.media_type, "application/pdf");
+  assert.equal(content[0].title, "حكم.pdf");
+  assert.equal(content[2].text, "نص المرحلة");
+});
+
+test("20 Dec: a Claude reply is read and counted; a refusal and a cut-off answer are named", () => {
+  const claudeReply = (stage: string, text: string) => ({ type: "message", model: "claude-haiku-5-5", stop_reason: "end_turn", content: [{ type: "thinking", thinking: "{\"title\":\"لا\"}" }, { type: "text", text }], usage: { input_tokens: 100, cache_read_input_tokens: 20, output_tokens: stage === "write" ? 50 : 5 } });
+  const raw = (edit?: (stage: string, r: any) => any) => (stage: string, text: string) => { const r = claudeReply(stage, text); return edit ? edit(stage, r) : r; };
+  const ok = run(pkg(DRAFT_INPUT, { model: HAIKU }), good, undefined, undefined, undefined, undefined, raw());
+  assert.equal(ok.final.status, "succeeded", j(ok.final.error));
+  assert.equal(ok.final.usage.input_tokens, 5 * 120);
+  assert.equal(ok.final.usage.output_tokens, 50 + 4 * 5);
+  assert.deepEqual([...new Set(ok.final.usage.stages.map((s: any) => s.model))], [HAIKU]);
+  const refused = run(pkg(DRAFT_INPUT, { model: HAIKU }), good, undefined, undefined, undefined, undefined, raw((s, r) => (s === "write" ? { ...r, stop_reason: "refusal" } : r)));
+  assert.equal(refused.final.error.code, "model_refused");
+  const cut = run(pkg(DRAFT_INPUT, { model: HAIKU }), good, undefined, undefined, undefined, undefined, raw((s, r) => (s === "write" ? { ...r, stop_reason: "max_tokens", content: [{ type: "text", text: "{\"title\":\"لائحة\",\"sections\":[{\"heading\":\"أ\"}" }] } : r)));
+  assert.equal(cut.final.error.code, "output_truncated");
+});
+
+test("20 Dec: a stage that thinks its whole room away is asked once more with little thinking, then it fails", () => {
+  const reply = (stage: string, text: string, cutOff: boolean) => ({
+    type: "message", model: "claude-haiku-5-5", stop_reason: cutOff ? "max_tokens" : "end_turn",
+    // The first live run: 40,000 tokens of thinking and not one word of the memo.
+    content: cutOff ? [{ type: "thinking", thinking: "" }] : [{ type: "text", text }], usage: { input_tokens: 10, output_tokens: 7 },
+  });
+  const calls: { stage: string; effort: string }[] = [];
+  const spy = (n: Record<string, any>) => { calls.push({ stage: n.stage, effort: n.claude.output_config.effort }); };
+  let cuts = 1;
+  const once = run(pkg(DRAFT_INPUT, { model: HAIKU }), good, undefined, undefined, undefined, spy, (s, t) => reply(s, t, s === "write" && cuts-- > 0));
+  assert.equal(once.final.status, "succeeded", j(once.final.error));
+  assert.deepEqual(calls.slice(0, 3), [{ stage: "write", effort: "medium" }, { stage: "write", effort: "low" }, { stage: "extraction", effort: "medium" }]);
+  assert.equal(once.final.usage.stages.length, 6, "both tries are billed, so both are counted");
+  assert.equal(once.log[2].done.stage, "write", "the page hears «draft done» once, after the second try");
+  assert.equal(once.log[1].done, null);
+  calls.length = 0;
+  const always = run(pkg(DRAFT_INPUT, { model: HAIKU }), good, undefined, undefined, undefined, spy, (s, t) => reply(s, t, s === "refine"));
+  assert.equal(always.final.error.code, "output_truncated");
+  assert.equal(calls.filter((c) => c.stage === "refine").length, 2);
+});
+
+test("20 Dec: a stage's call ends well inside the run's 20 minutes, its retry included", () => {
+  for (const name of ["Read (Claude)", "Write (Claude)"]) {
+    const n = wf.nodes.find((x) => x.name === name)! as Node & { maxTries?: number };
+    assert.ok((n.parameters.options.timeout as number) * (n.maxTries ?? 1) <= 15 * 60_000, name);
+    assert.ok((n.parameters.options.timeout as number) >= 420_000, `${name}: a full answer of a slower model`);
+  }
+});
+
+test("20 Dec: what the intake stage read from the files fills the names and the judgment in every later stage; what the lawyer typed wins", () => {
+  const intake: Reply = (s, c) => (s === "intake" ? j({ brief: "عصارة القضية من الملف", facts: ["تاريخ غير واضح [يحتاج تحقق]"], case: CASE }) : good(s, c));
+  const input = { phase: "draft", kind: "appeal", client_role: "plaintiff", facts: "", stages: ["intake", ...V2_STAGES] };
+  const out = run(pkg(input), intake);
+  assert.equal(out.final.status, "succeeded", j(out.final.error));
+  assert.match(out.log[0].content, /"case":\{"plaintiff_name":""/, "the intake stage is asked for them");
+  for (const l of out.log.slice(1)) {
+    assert.ok(l.content.includes("اسم المدعي: «سالم بن ناصر التجريبي»"), l.stage);
+    assert.ok(l.content.includes("اسم المدعى عليه: «أمانة المنطقة التجريبية»"), l.stage);
+    assert.ok(l.content.includes("المحكمة مصدرة الحكم: «المحكمة الإدارية بالمدينة التجريبية»"), l.stage);
+    assert.ok(l.content.includes("رقم الحكم: «88»") && l.content.includes("رقم القضية: «1234»"), l.stage);
+  }
+  // The reviewer and the refiner check the memo against the files' facts too.
+  for (const s of ["extraction", "adversary", "refine"]) assert.ok(out.log.find((l) => l.stage === s)!.content.includes("عصارة القضية من الملف"), s);
+  // The lawyer's report keeps its two known parts only.
+  assert.deepEqual(Object.keys(out.final.output.lawyer_notes.intake), ["brief", "facts"]);
+  const typed = run(pkg({ ...input, plaintiff_name: "الاسم الذي كتبه المحامي", judgment: { number: "99" } }), intake);
+  assert.ok(typed.log[1].content.includes("اسم المدعي: «الاسم الذي كتبه المحامي»"));
+  assert.ok(!typed.log[1].content.includes("اسم المدعي: «سالم"));
+  assert.ok(typed.log[1].content.includes("رقم الحكم: «99»"));
+  assert.ok(typed.log[1].content.includes("تاريخ الحكم: «1447/03/05هـ»"), "what he left empty still comes from the file");
+  // An owner's own intake text that returns the old shape still works.
+  const old = run(pkg(input), (s, c) => (s === "intake" ? j({ brief: "عصارة" }) : good(s, c)));
+  assert.equal(old.final.status, "succeeded");
+});
+
+test("20 Dec: the built-in texts ask for the owner's shape — requests apart, one ground a section, no blank for what is known, the right court's law", () => {
+  const w = run(pkg(DRAFT_INPUT), good).log[0].content;
+  assert.match(w, /لا تجعل للطلبات قسماً داخل sections/);
+  assert.match(w, /ومفاد ما تقدم/);
+  assert.match(w, /نظام المرافعات أمام ديوان المظالم/);
+  assert.match(w, /لا تترك فراغاً لبيان ورد/);
+  const own = run(pkg(DRAFT_INPUT, { prompts: { draft: "نص برومبت المالك للصياغة" } }), good).log[0].content;
+  assert.ok(own.startsWith("نص برومبت المالك للصياغة"));
+  assert.doesNotMatch(own, /ومفاد ما تقدم/, "his own text decides the structure");
+  assert.match(own, /لا تجعل للطلبات قسماً داخل sections/, "the requests still have one place: the app shows them apart");
+});
+
+test("20 Dec: nothing against the client is written into the memo — an admission or a doubt goes to the lawyer's notes", () => {
+  // The live run's refine stage answered the reviewer inside the memo: «ويُقرّ المستأنف بأن النص المذكور لا يوجب صراحةً إنذار الموظف…».
+  const log = run(pkg(DRAFT_INPUT), good).log;
+  const of = (s: string) => log.find((l) => l.stage === s)!.content;
+  for (const s of ["write", "refine"]) assert.match(of(s), /لا تكتب فيها إقراراً على الموكّل/, s);
+  assert.match(of("refine"), /ضعف.*اذكره في changes/);
+  // «لما كان النظام يجيز… [S2]» said of a regulation's article 226; «[S9]» after a fact of the file; «ويمثله المحامي [....]».
+  for (const s of ["write", "refine"]) {
+    assert.match(of(s), /اسم النظام أو اللائحة كاملاً ورقم المادة/, s);
+    assert.match(of(s), /لا تضع معرّف مصدر بعد واقعة/, s);
+    assert.match(of(s), /اسم المحامي/, s);
+    assert.match(of(s), /واختصر العنوان المطوّل/, "«… ولائحته التنفيذية والقرارات والتعاميم المرتبطة بهما» is the library's title, not the law's name");
+  }
+  assert.match(of("write"), /ولا تقوم الجملة بدونه/, "a blank only where the sentence cannot stand without it");
+});
+
+test("20 Dec: the lawyer's own requests are never dropped; the ones the drafter wrote may be merged or dropped, with a note", () => {
+  // Sonnet's live run kept two requests for a remand, one against the main request, because «never drop a request» held for its own draft too.
+  const refineOf = (input: Record<string, any>, over: Record<string, any> = {}) => run(pkg(input, over), good).log.find((l) => l.stage === "refine")!.content;
+  const his = refineOf({ ...DRAFT_INPUT, requests: ["إلغاء القرار", "صرف الرواتب"] });
+  assert.match(his, /لا تحذف طلباً منها ولا تضف إليها/);
+  assert.doesNotMatch(his, /ادمج المكرر منها/);
+  const ours = refineOf({ ...DRAFT_INPUT, requests: [] });
+  assert.match(ours, /ادمج المكرر منها.*واحذف.*اذكر ذلك في changes/);
+  assert.doesNotMatch(ours, /لا تحذف طلباً/);
+  const own = refineOf({ ...DRAFT_INPUT, requests: [] }, { prompts: { refine: "نص برومبت المالك للتنقيح" } });
+  assert.doesNotMatch(own, /ادمج المكرر منها/, "his own text decides");
+  const w = run(pkg({ ...DRAFT_INPUT, requests: [] }), good).log[0].content;
+  assert.match(w, /لا تكتب طلباً يناقض طلباً أصلياً/);
+});
+
+test("20 Dec: the purity gate and the callback's retries, as on the live workflow", () => {
+  const dirty: Reply = (s, c) => (s === "refine" ? j({ ...MEMO, sections: [{ heading: "ملاحظات داخلية", body: "نص" }, MEMO.sections[1]] }) : good(s, c));
+  assert.equal(run(pkg(DRAFT_INPUT), dirty).final.error.code, "purity_gate");
+  const cb = nodeOf("Callback");
+  assert.deepEqual([cb.retryOnFail, cb.maxTries, cb.waitBetweenTries], [true, 5, 5000]);
+  for (const n of ["Progress · stage", "Progress · reading"]) assert.equal(nodeOf(n).retryOnFail, undefined, "a progress line is not worth a wait");
 });

@@ -11,6 +11,8 @@
  *              law in force first)
  *   number   → library.articles of those laws → ok (in force) / amended /
  *              repealed / not_found (no such law, or no such article in it)
+ *   no such law → a regulation the library shows inside its law's articles
+ *              (library.article_regulations), by its name and its own number
  *
  * A library read that fails marks its citations `unchecked` rather than failing
  * a paid run.
@@ -19,8 +21,9 @@
  */
 import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch } from "../../utils/normalizeArabic.ts";
-import { articleRefs, bareArticleNumbers } from "./questionRefs.ts";
-import { lawKey, longLawName, shortLawName, withoutOwnClauses } from "./citationNames.ts";
+import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames } from "./questionRefs.ts";
+import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
+import { backReference, backReferenceHead, lawKey, longLawName, mayGoOn, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 
 /** The service-role client (the alias library-column-lock.test.ts recognises). */
@@ -32,7 +35,13 @@ export interface CitedRef {
   as_written: string;
   /** The name as the text goes on («نظام الحماية» → «نظام الحماية من الإيذاء»), looked up first; only documentRefs sets it. */
   long?: string;
+  /** The name and the text after it: a title that stands in it whole is the law, where the parser cut the name. Only documentRefs sets it. */
+  text?: string;
+  /** `law` only points back («النظام», «اللائحة»): the laws the text names, the likeliest first; none when it names none. Only documentRefs sets it. */
+  among?: LawName[];
 }
+
+type LawName = Pick<CitedRef, "law" | "long" | "text">;
 
 export type CitationStatus = "ok" | "amended" | "repealed" | "not_found" | "unchecked";
 
@@ -108,6 +117,25 @@ export function rankLaws(name: string, laws: LawRow[]): LawRow[] {
 /** Two names of one law have one key (citationNames.ts lawKey). */
 export const sameLawKey = (name: string): string => lawKey(coreTitle(name));
 
+/**
+ * The titles that stand whole in a reference's text and go on past the name the parser read («نظام إدارة» in
+ * «نظام إدارة المواد الكيميائية على أن …»), the longest only.
+ */
+function writtenWhole<T>(rows: readonly T[], titleOf: (row: T) => string, refs: readonly CitedRef[]): T[] {
+  const texts = refs.flatMap((r) => (r.text ? [coreTitle(r.text)] : []));
+  const past = Math.max(...refs.map((r) => coreTitle(r.law).length));
+  const held = rows.map((row) => ({ row, name: coreTitle(titleOf(row)) }))
+    .filter(({ name }) => name.length > past && texts.some((t) => t === name || (t.startsWith(`${name} `) && !mayGoOn(t.slice(name.length + 1).split(" ")[0]))));
+  const longest = Math.max(0, ...held.map((h) => h.name.length));
+  return held.filter((h) => h.name.length === longest).map((h) => h.row);
+}
+
+/** The long name, then the short one, unless the parser's seven words cut it in the middle («… رد الاعتبار | الجنائي»). */
+function namesToTry({ law, long }: CitedRef): string[] {
+  if (!long) return [law];
+  return long.startsWith(`${law} `) && mayGoOn(long.slice(law.length + 1).split(" ")[0]) ? [long] : [long, law];
+}
+
 const inForceFirst = (l: LawRow): number => (String(l.status ?? "").trim() === "repealed" ? 1 : 0);
 
 const STATUS_RANK: Record<string, number> = { active: 0, amended: 1, repealed: 2 };
@@ -119,6 +147,91 @@ function articleStatus(rows: ArticleRow[]): { status: CitationStatus; row: Artic
   return { status: s === "repealed" ? "repealed" : s === "amended" ? "amended" : "ok", row: best };
 }
 
+/** A regulation the library keeps inside its law's articles (library.article_regulations): its stored name and that law. */
+export interface MergedRegulation { ref: string; law_slug: string }
+
+/** Rows read to tell one regulation's name from another's; the longest has 480. */
+const REGULATION_ROWS_READ = 1000;
+
+/**
+ * The merged regulation a name means: the whole name; else the longest one the text goes on after («… في الخدمة
+ * المدنية أجازت»), else the only one that begins with it («… للموارد البشرية»). To confirm a citation (`exact`)
+ * the second never counts, and the third only where the name stops before «في / على / من / عن», two words or
+ * more name it and the text does not go on another way (`refs`). Null when none, or when two begin with it; undefined when the library could not be read.
+ */
+export async function regulationByName(
+  admin: ServiceClient, name: string, opts: { exact?: boolean; signal?: AbortSignal; refs?: readonly CitedRef[] } = {},
+): Promise<MergedRegulation | null | undefined> {
+  const ws = name.split(/\s+/).filter(Boolean);
+  const want = sameLawKey(name);
+  if (!want || /^نظام(?:\s|$)/u.test(want) || isGenericLawName(name)) return null;
+  let cut = Math.min(3, ws.length);
+  while (cut < ws.length && isGenericLawName(ws.slice(0, cut).join(" "))) cut++;
+  const read = await twice(() => {
+    const q = admin.schema("library").from("article_regulations").select("ref, law_slug")
+      .ilike("ref", lawNamePattern(ws.slice(0, cut).join(" "))).eq("is_secondary_display", false).limit(REGULATION_ROWS_READ);
+    return opts.signal ? q.abortSignal(opts.signal) : q;
+  });
+  if (read.error) {
+    if (!opts.signal?.aborted) console.warn("[ai/citations] regulation by name", read.error.code, read.error.message);
+    return undefined;
+  }
+  const all = [...new Map(((read.data ?? []) as MergedRegulation[]).map((r) => [`${r.law_slug}|${r.ref}`, { ref: r.ref, law_slug: r.law_slug }])).values()]
+    .map((r) => ({ r, key: sameLawKey(r.ref) }));
+  // Two editions of one name («… لعام 1428هـ»): the one whose year is asked for, else the one without a year.
+  const pick = (list: typeof all) => {
+    const year = /1[34]\d\d|20\d\d/.exec(name)?.[0];
+    return (list.find((x) => year && x.r.ref.includes(year)) ?? list.find((x) => !/\d{4}/.test(x.r.ref)) ?? list[0])?.r ?? null;
+  };
+  const whole = all.filter((x) => x.key === want);
+  if (whole.length > 0) return pick(whole);
+  const written = writtenWhole(all, (x) => x.r.ref, opts.refs ?? []);
+  if (written.length > 0) return pick(written);
+  const before = opts.exact ? [] : all.filter((x) => want.startsWith(`${x.key} `)).sort((a, b) => b.key.length - a.key.length);
+  if (before.length > 0) return pick(before.filter((x) => x.key === before[0].key));
+  const begin = all.filter((x) => x.key.startsWith(`${want} `));
+  if (new Set(begin.map((x) => x.key)).size !== 1) return null;
+  const cutByParser = /^ (?:في|علي|من|عن) /u.test(begin[0].key.slice(want.length)) && ws.filter((w) => !isGenericLawName(w)).length > 1;
+  return !opts.exact || (cutByParser && !opts.refs?.some((r) => r.long)) ? pick(begin) : null;
+}
+
+/** The regulation's name as anyone may read it (its instrument's number and date are a subscriber's). */
+export const regulationName = (ref: string): string => regulationRefForViewer(ref, true) || "لائحة تنفيذية";
+
+/** The citations of a name the library has no law under, checked against a merged regulation's own items; null when it is none. */
+async function checkRegulation(
+  admin: ServiceClient, refs: readonly CitedRef[], base: (c: CitedRef) => CitationResult,
+): Promise<CitationResult[] | null> {
+  let reg: MergedRegulation | null = null;
+  for (const name of namesToTry(refs[0])) {
+    const found = await regulationByName(admin, name, { exact: true, refs });
+    if (found === undefined) return refs.map(base);
+    if (found) {
+      reg = found;
+      break;
+    }
+  }
+  if (!reg) return null;
+  const { ref, law_slug } = reg;
+  const law_title = regulationName(ref);
+  const read = await twice(() => admin.schema("library").from("article_regulations").select("id, article_id, reg_num, status")
+    .eq("law_slug", law_slug).eq("ref", ref).eq("is_secondary_display", false).in("reg_num", [...new Set(refs.map((c) => String(c.article)))]));
+  if (read.error) {
+    console.warn("[ai/citations] regulation items", read.error.code, read.error.message);
+    return refs.map((c) => ({ ...base(c), law_title }));
+  }
+  const items = ((read.data ?? []) as { id: string; article_id: string; reg_num: string | null; status: string | null }[])
+    .map((r) => ({ id: r.id, number: r.reg_num, status: r.status, law_slug, article_id: r.article_id }));
+  return refs.map((c) => {
+    const own = items.filter((r) => sameNumber(r, c.article));
+    if (own.length === 0) return { ...base(c), status: "not_found" as const, missing: "article" as const, law_title };
+    const { status, row } = articleStatus(own);
+    // Its link opens the law's article it hangs from; its own id keeps two items of one article apart.
+    const at = own.find((r) => r.id === row.id)!.article_id;
+    return { ...base(c), status, law_title, library_id: row.id, url: `/laws/${apiSlug(law_slug)}#${encodeURIComponent(at)}` };
+  });
+}
+
 /** The model's list of what the memo cites, cleaned: a law name, a whole article number, each pair once. */
 export function cleanCited(raw: unknown): CitedRef[] {
   if (!Array.isArray(raw)) return [];
@@ -126,7 +239,8 @@ export function cleanCited(raw: unknown): CitedRef[] {
   for (const c of raw) {
     if (typeof c !== "object" || c === null) continue;
     const r = c as Record<string, unknown>;
-    const law = typeof r.law === "string" ? r.law.trim().slice(0, 200) : "";
+    // «نظام … — المادة 33»: the number has its own field.
+    const law = typeof r.law === "string" ? r.law.replace(/[\s،,:(–—-]+(?:ال)?ماد[ةه]\s*(?:رقم\s*)?\(?\s*[\d٠-٩]+[\s)]*$/u, "").trim().slice(0, 200) : "";
     const n = typeof r.article === "number" ? r.article : Number(String(r.article ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
     if (!law || !Number.isInteger(n) || n < 1 || n > 9999) continue;
     if (out.some((x) => coreTitle(x.law) === coreTitle(law) && x.article === n)) continue;
@@ -144,6 +258,22 @@ async function twice<T extends { error: unknown }>(read: () => PromiseLike<T>): 
 }
 
 export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): Promise<CitationResult[]> {
+  // The laws a bare «النظام» may mean are asked for last: they never take a named law's place under MAX_LAWS.
+  const direct = cited.filter((c) => !c.among);
+  const meant = cited.flatMap((c) => (c.among ?? []).map((l) => ({ ...l, article: c.article, as_written: c.as_written })));
+  const results = await checkNamed(admin, [...direct, ...meant]);
+  const named = results.slice(0, direct.length);
+  const tries = results.slice(direct.length);
+  return cited.map((c) => {
+    if (!c.among) return named.shift()!;
+    const tried = tries.splice(0, c.among.length);
+    return tried.find((r) => r.library_id) ?? tried.find((r) => r.status === "unchecked") ?? tried[0] ??
+      { cited: c.as_written, law: "", article: c.article, status: "unchecked", missing: "law_name" };
+  });
+}
+
+/** Each citation by the law it names itself. */
+async function checkNamed(admin: ServiceClient, cited: CitedRef[]): Promise<CitationResult[]> {
   const byLaw = new Map<string, CitedRef[]>();
   for (const c of cited) {
     const key = sameLawKey(c.long ?? c.law);
@@ -156,8 +286,7 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
     [...byLaw.values()].map(async (refs) => {
       const base = (c: CitedRef): CitationResult => ({ cited: c.as_written, law: c.law, article: c.article, status: "unchecked" });
       let candidates: LawRow[] = [];
-      let name = refs[0].law;
-      for (const tried of refs[0].long ? [refs[0].long, name] : [name]) {
+      for (const tried of namesToTry(refs[0])) {
         const wanted = sameLawKey(tried);
         const laws = await twice(() => admin.schema("library").from("laws").select("slug, title, status").ilike("title", lawNamePattern(wanted)).limit(LAW_TITLES_READ));
         if (laws.error) {
@@ -171,12 +300,17 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
           .filter((l) => wanted && sameLawKey(l.title) === wanted)
           .sort((a, b) => inForceFirst(a) - inForceFirst(b))
           .slice(0, CANDIDATES_PER_LAW);
-        if (candidates.length > 0) {
-          name = tried;
-          break;
+        if (candidates.length === 0) {
+          candidates = writtenWhole((laws.data ?? []) as LawRow[], (l) => l.title, refs).sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
         }
+        if (candidates.length > 0) break;
       }
       if (candidates.length === 0) {
+        const own = await checkRegulation(admin, refs, base);
+        if (own) {
+          refs.forEach((c, i) => results.set(c, own[i]));
+          return;
+        }
         for (const c of refs) results.set(c, { ...base(c), status: "not_found", missing: "law" });
         return;
       }
@@ -192,7 +326,15 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
         return;
       }
       const rows = (arts.data ?? []) as ArticleRow[];
+      // A regulation may have a title of its own and its articles inside its law («اللائحة التنفيذية لنظام العلامات التجارية»).
+      const elsewhere = refs.filter((c) => !rows.some((r) => sameNumber(r, c.article)));
+      const merged = elsewhere.length > 0 ? await checkRegulation(admin, elsewhere, base) : null;
       for (const c of refs) {
+        const inLaw = merged?.[elsewhere.indexOf(c)];
+        if (inLaw && inLaw.status !== "not_found") {
+          results.set(c, inLaw);
+          continue;
+        }
         // The best-ranked law that has this article; else the article is missing from the best law.
         const law = candidates.find((l) => rows.some((r) => r.law_slug === l.slug && sameNumber(r, c.article)));
         if (!law) {
@@ -214,14 +356,59 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
   return cited.map((c) => results.get(c) ?? { cited: c.as_written, law: c.law, article: c.article, status: "unchecked" as const });
 }
 
-/** Use local sentences: a bare number in one paragraph must never
- * borrow the law in another. Bound the work on a large pasted brief. */
-export function documentRefs(texts: readonly string[], opts: { contract?: boolean; max?: number } = {}): CitedRef[] {
+const headOf = (law: string): "law" | "regulation" => (/^(?:ال)?لائح/u.test(law) ? "regulation" : "law");
+const LAWS_PER_FRAGMENT = 20;
+/** Without diacritics, tatweel and the «[S1]» markers a draft carries after a name. */
+const plain = (text: string) => text.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").replace(/\[S\d{1,3}\]/gu, " ");
+
+/**
+ * Use local sentences: a bare number in one paragraph must never
+ * borrow the law in another. Bound the work on a large pasted brief.
+ * «النظام ذاته» is the last law named, in this sentence or before it; «النظام» alone is one of the laws
+ * named anywhere in `texts` (or `context`, read for its names only).
+ */
+export function documentRefs(
+  texts: readonly string[], opts: { contract?: boolean; max?: number; context?: readonly string[] } = {},
+): CitedRef[] {
   const max = opts.max ?? MAX_CITATIONS;
   const refs: CitedRef[] = [];
   const seen = new Set<string>();
+  const laws = new Map<string, LawName>();
+  const last: { law?: LawName; regulation?: LawName } = {};
+  const pointing: Array<{ ref: CitedRef; at: number }> = [];
+  const nameOf = (name: string, fragment: string): LawName => {
+    const long = longLawName(name, fragment);
+    const text = nameInText(name, fragment);
+    return { law: shortLawName(name), ...(long ? { long } : {}), ...(text ? { text } : {}) };
+  };
+  /** Takes in the names of `fragment` in order; what each «النظام ذاته» in it points at. */
+  const read = (fragment: string): Map<string, LawName | undefined> => {
+    const same = new Map<string, LawName | undefined>();
+    for (const name of lawNames(fragment, LAWS_PER_FRAGMENT)) {
+      const back = backReference(name);
+      if (back === "same") same.set(name, last[headOf(name)]);
+      if (back) continue;
+      const own = nameOf(name, fragment);
+      laws.set(sameLawKey(own.long ?? own.law), own);
+      last[headOf(own.law)] = own;
+      // «نظام … ولائحته التنفيذية»: its regulation is named with it.
+      if (/\sول(?:ائحته|وائحه)(?:\s|$)/u.test(own.law)) last.regulation = own;
+    }
+    return same;
+  };
+  for (const text of opts.context ?? []) for (const part of plain(text).split(/[.؛!؟\n]+/u)) read(part.slice(0, 1200));
+  /** `refs`, each bare «النظام» with the laws it may mean: those named before it, the nearest first, then those after. */
+  const settled = () => {
+    const all = [...laws.values()];
+    for (const { ref, at } of pointing) {
+      const near = [...all.slice(0, at).reverse(), ...all.slice(at)];
+      const alike = (l: LawName) => headOf(l.law) === headOf(ref.law);
+      ref.among = [...near.filter(alike), ...near.filter((l) => !alike(l))].slice(0, MAX_LAWS);
+    }
+    return refs;
+  };
   for (const text of texts) {
-    for (const raw of text.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").split(/[.؛!؟\n]+/u)) {
+    for (const raw of plain(text).split(/[.؛!؟\n]+/u)) {
       const line = opts.contract || /ماد|مواد/u.test(raw) ? withoutOwnClauses(raw, opts.contract === true) : raw;
       if (!/ماد|مواد|م\s*[/(\d٠-٩۰-۹]/u.test(line)) continue;
       // Arabic comma before an explanation ends the title, not a list of numbers.
@@ -230,20 +417,25 @@ export function documentRefs(texts: readonly string[], opts: { contract?: boolea
       for (const part of sentence.split("؛")) {
         for (const match of part.matchAll(/.{1,1200}/gu)) {
           const fragment = match[0].replace(/\s+(?:يحق|يجوز|يلزم|فإن|وبالتالي|وذلك|المنصوص|بأن|والتي|والصادر|حيث|نطلب|نلتمس)\s.*$/u, m => /ماد|مواد/.test(m) ? m : "");
+          const at = laws.size;
+          const same = read(fragment);
           for (const ref of articleRefs(fragment, max + 1)) {
-            const law = shortLawName(ref.law);
-            const long = longLawName(ref.law, fragment);
+            const back = backReference(ref.law);
+            const own: LawName = back ? same.get(ref.law) ?? { law: backReferenceHead(ref.law) } : nameOf(ref.law, fragment);
+            const { law, long } = own;
             const key = sameLawKey(long ?? law) + ":" + ref.article;
             if (seen.has(key)) continue;
             seen.add(key);
-            refs.push({ law, article: ref.article, as_written: "المادة " + ref.article + " من " + law, ...(long ? { long } : {}) });
-            if (refs.length > max) return refs;
+            const found: CitedRef = { ...own, article: ref.article, as_written: "المادة " + ref.article + " من " + law };
+            refs.push(found);
+            if (back && !same.get(ref.law)) pointing.push({ ref: found, at });
+            if (refs.length > max) return settled();
           }
         }
       }
     }
   }
-  return refs;
+  return settled();
 }
 
 /** A memo's articles that never say which law they are of, at most this many rows. */

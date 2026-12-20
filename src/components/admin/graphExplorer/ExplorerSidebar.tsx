@@ -31,6 +31,7 @@ import {
   isRepealedNode,
   labHop,
   labHopLabel,
+  labStatus,
   labLayer,
   labLayerCounts,
   labLimits,
@@ -665,6 +666,7 @@ function LabTab({
               const c = nodeMetaFor(h.kind).color;
               const via = h.via_edge_type ? edgeMetaFor(h.via_edge_type) : null;
               const hop = labHop(h);
+              const status = h.kind === "article" ? labStatus(h.status, h.law_status) : null;
               return (
                 <li key={h.node_key} className="relative">
                   <button onClick={() => onLabSelect(h.node_key)} className="relative w-full overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/50 p-2.5 pb-7 pr-3.5 text-right hover:border-zinc-600">
@@ -679,6 +681,9 @@ function LabTab({
                         >
                           {h.seed ? "مذكورة في السؤال" : labHopLabel(hop)}
                         </span>
+                        {status && (
+                          <span className={`rounded border px-1 font-bold ${LAB_STATUS_STYLE[status.key] ?? "border-zinc-700 text-zinc-400"}`}>{status.label}</span>
+                        )}
                         {diff?.added.has(h.node_key) && (
                           <span className="rounded border border-emerald-500/40 px-1 font-bold text-emerald-300" title="لم تظهر في البحث بدون روابط">
                             أضافتها الروابط
@@ -688,6 +693,11 @@ function LabTab({
                       <span className="font-mono text-zinc-500">{h.score.toFixed(4)}</span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-[12.5px] font-bold leading-snug text-zinc-100">{h.title}</p>
+                    {h.bylaw && (
+                      <p className="mt-1 text-[10.5px] text-emerald-200">
+                        معها من اللائحة التنفيذية{h.bylaw.length > 0 ? `: ${h.bylaw.join("، ")}` : ""}
+                      </p>
+                    )}
                     {via && (
                       <p className="mt-1 text-[10.5px]" style={{ color: via.color }}>
                         ↳ عبر «{via.label}» من {h.via_from_title}
@@ -715,6 +725,16 @@ function LabTab({
 // ─── Status ──────────────────────────────────────────────────────────────────
 
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString("ar-SA-u-nu-latn") : "—");
+
+const LAB_STATUS_STYLE: Record<string, string> = {
+  active: "border-emerald-500/40 text-emerald-300",
+  amended: "border-sky-500/40 text-sky-300",
+  added: "border-sky-500/40 text-sky-300",
+  repealed: "border-red-500/50 text-red-300",
+  suspended: "border-amber-500/50 text-amber-300",
+  deferred_effective: "border-amber-500/50 text-amber-300",
+  partially_active: "border-amber-500/50 text-amber-300",
+};
 
 const VERDICT_STYLE: Record<"ok" | "busy" | "wait" | "error", string> = {
   ok: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200",

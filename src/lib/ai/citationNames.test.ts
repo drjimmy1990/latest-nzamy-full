@@ -146,3 +146,104 @@ test("an article the model invented is still read in a contract, however it is t
 test("(c) «القانون الواجب التطبيق هو …» leaves the law it names readable", () => {
   assert.deepEqual(refs("البند 5: القانون الواجب التطبيق هو نظام المعاملات المدنية، المادة 94"), [["نظام المعاملات المدنية", 94]]);
 });
+
+// ── 20 Dec 2026: what Sayegh v2 really wrote in an administrative appeal ─────
+
+const BOG = [{ slug: "bog", title: "نظام المرافعات أمام ديوان المظالم ولائحته التنفيذية والقرارات والتعاميم المرتبطة بهما" }, ...LAWS];
+const BOG_ARTICLES = [8, 33, 36, 37, 46].map((number) => ({ law_slug: "bog", number })).concat(ARTICLES as never);
+const HR = "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية";
+const ITEMS = [141, 210, 226, 227, 231].map((reg_num) => ({ ref: HR, law_slug: "civil-service", reg_num }));
+const found = async (texts: string[], articles = BOG_ARTICLES) =>
+  (await checkCitations(fakeLibrary(BOG, articles, undefined, ITEMS) as never, documentRefs(texts))).map((r) => [r.article, r.status, r.missing, r.library_id?.split(/[-_]/)[0]]);
+
+test("a title that goes on with the decisions and circulars tied to the law is that law", async () => {
+  const [r] = await listed("نظام المرافعات أمام ديوان المظالم", 33, BOG, BOG_ARTICLES);
+  assert.deepEqual([r.status, r.library_id], ["ok", "bog__art-33"]);
+  assert.equal((await listed(BOG[0].title, 36, BOG, BOG_ARTICLES))[0].status, "ok");
+  assert.equal((await listed("نظام المرافعات أمام ديوان المظالم", 999, BOG, BOG_ARTICLES))[0].status, "not_found");
+});
+
+test("the words that bring in the article's text, or judge its use, are not part of the name", async () => {
+  for (const tail of ["بقولها: «تكون المهلة المحددة ثلاثين يوماً»", "بنصها على أن تكون المهلة ثلاثين يوماً", "من الصورة المسلَّمة للمستأنف من الحكم", "المتعلق بأحكام الاستئناف", "المرسل ضمن المصادر"]) {
+    assert.deepEqual(await found([`وفق المادة (33) من نظام المرافعات أمام ديوان المظالم ${tail}`]), [[33, "ok", undefined, "bog"]], tail);
+  }
+  for (const tail of ["بقولها: «دون عذر مشروع مدة خمسة عشر يوماً»", "على جواز الإنهاء إذا انقطع", "في غير موضعه", "وردت في مذكرة المدعى عليها"]) {
+    assert.deepEqual(await found([`نصت المادة (226) من ${HR} ${tail}`]), [[226, "ok", undefined, "civil"]], tail);
+  }
+});
+
+test("«النظام ذاته», «اللائحة نفسها» are the last one the text named, and are checked as it", async () => {
+  const bog = "تُرفع وفق المادة (36) من نظام المرافعات أمام ديوان المظالم.";
+  assert.deepEqual(await found([bog, "وتُقدَّم وفق المادة (33) من النظام ذاته، وهي ثلاثون يوماً"]), [[36, "ok", undefined, "bog"], [33, "ok", undefined, "bog"]]);
+  assert.deepEqual(await found([`${bog} ونصت المادة (226) من ${HR} على جواز الإنهاء، وذكرت المادة (210) من اللائحة ذاتها في تعداد الأسباب، ونصت المادة (141) من اللائحة نفسها على أنه`]),
+    [[36, "ok", undefined, "bog"], [226, "ok", undefined, "civil"], [210, "ok", undefined, "civil"], [141, "ok", undefined, "civil"]]);
+  // It hides no invented article: the last law named has none by this number, whatever another law has.
+  assert.deepEqual(await found([`نصت المادة (80) من نظام العمل. ${bog} والمادة (80) من النظام ذاته.`]),
+    [[80, "ok", undefined, "labor"], [36, "ok", undefined, "bog"], [80, "not_found", "article", undefined]]);
+});
+
+test("«النظام» or «اللائحة» alone is one of the laws the document names, the same word first; with none named it is not checked", async () => {
+  const named = `استندت إلى المادة (231) من ${HR}.`;
+  assert.deepEqual(await found([named, "فإن النظام وإن ميّز بين الانقطاع والفصل في المادة (210) إذ نص على ذلك"]), [[231, "ok", undefined, "civil"], [210, "ok", undefined, "civil"]]);
+  assert.deepEqual(await found([named, "والمادة (226) من اللائحة [S5] شرطت انتفاء العذر"]), [[231, "ok", undefined, "civil"], [226, "ok", undefined, "civil"]]);
+  assert.deepEqual((await found([named, "والمادة (999) من اللائحة تمنع ذلك"])).at(-1), [999, "not_found", "article", undefined]);
+  assert.deepEqual(await found(["والمادة (12) من النظام ذاته تمنع ذلك"]), [[12, "unchecked", "law_name", undefined]]);
+  assert.deepEqual((await found([named, "أُحيل إلى المادة (226) من اللائحة التنفيذية وإلى مذكرة المدعى عليها"])).at(-1), [226, "ok", undefined, "civil"]);
+  assert.deepEqual(await found(["والمادة (12) من اللائحة التنفيذية تمنع ذلك"]), [[12, "unchecked", "law_name", undefined]]);
+  // A regulation named short is the one the library has; one whose name goes on another way is not.
+  assert.deepEqual(await found(["نصت المادة (226) من اللائحة التنفيذية للموارد البشرية."]), [[226, "ok", undefined, "civil"]]);
+  assert.deepEqual(await found(["نصت المادة (226) من اللائحة التنفيذية للموارد البشرية في القطاع الصحي."]), [[226, "not_found", "law", undefined]]);
+  // A law whose own name begins with the word is itself.
+  assert.deepEqual(await found([named, "المادة (5) من النظام الأساسي للحكم"]), [[231, "ok", undefined, "civil"], [5, "not_found", "law", undefined]]);
+});
+
+test("a listed law that carries its article («… — المادة 33») is the law", () => {
+  assert.deepEqual(cleanCited([{ law: `${BOG[0].title} — المادة 33`, article: 33 }, { law: `${HR} (المادة ٢٢٦)`, article: 226 }]).map((c) => [c.law, c.article]), [[BOG[0].title, 33], [HR, 226]]);
+});
+
+test("a title the parser cuts short is found where the text has it whole, and only there", async () => {
+  const titles = ["نظام حقوق الأشخاص ذوي الإعاقة", "نظام إدارة المواد الكيميائية", "نظام الجنسية العربية السعودية", "نظام نقل الحجاج إلى المملكة وإعادتهم إلى بلادهم", "نظام السجل التجاري الجديد"];
+  const laws = titles.map((title, i) => ({ slug: `t${i}`, title }));
+  const articles = laws.map((l) => ({ law_slug: l.slug, number: 5 }));
+  for (const [i, title] of titles.entries()) {
+    for (const text of [`وقد نصت المادة (5) من ${title} على أن للجهة ذلك`, `واستناداً إلى المادة 5 من ${title}، نطلب الإلغاء`, `وذلك وفق المادة (5) من ${title} بقولها: «يجب»`]) {
+      assert.deepEqual((await check(text, laws, articles)).map((r) => [r.status, r.library_id]), [["ok", `t${i}__art-5`]], text);
+    }
+  }
+  assert.equal((await check("وفق المادة 5 من نظام حقوق الأشخاص كبار السن", laws, articles))[0].status, "not_found", "another law that begins the same");
+  assert.equal((await check("وفق المادة 5 من نظام حقوق الأشخاص ذوي الإعاقة الذهنية يلتزم الطرف", laws, articles))[0].status, "not_found", "a longer name that begins with the title");
+  assert.equal((await check("وفق المادة 5 من نظام حقوق الأشخاص.", laws, articles))[0].status, "not_found", "the name is never completed by a guess");
+  const regs = [{ ref: "اللائحة التنفيذية لنظام ضمان الحقوق بالأموال المنقولة عدا الفصل الثالث", law_slug: "r", reg_num: 5 }];
+  const [r] = await checkCitations(fakeLibrary([], [], undefined, regs) as never, documentRefs([`نصت المادة 5 من ${regs[0].ref} على ذلك`]));
+  assert.equal(r.status, "ok");
+});
+
+test("a name that ends in «وتمويله», «وفرزها» ends there when the article's text is brought in", async () => {
+  const laws = [{ slug: "terror", title: "نظام مكافحة جرائم الإرهاب وتمويله" }, { slug: "units", title: "نظام ملكية الوحدات العقارية وفرزها وإدارتها" }];
+  const articles = [{ law_slug: "terror", number: 5 }, { law_slug: "units", number: 5 }];
+  for (const { slug, title } of laws) {
+    for (const tail of ["بقولها: «يجب على الجهة»", "على أن للجهة ذلك", "المشار إليها"]) {
+      assert.equal((await check(`نصت المادة 5 من ${title} ${tail}`, laws, articles))[0].library_id, `${slug}__art-5`, tail);
+    }
+  }
+});
+
+test("a regulation that is both a title of its own and part of its law is looked for in both", async () => {
+  const name = "اللائحة التنفيذية لنظام العلامات التجارية";
+  const lib = fakeLibrary([{ slug: "marks-regulation", title: name }], [{ law_slug: "marks-regulation", number: 1 }], undefined, [{ ref: name, law_slug: "marks", reg_num: 8 }]);
+  const got = await checkCitations(lib as never, [1, 8, 99].map((article) => ({ law: name, article, as_written: "" })));
+  assert.deepEqual(got.map((r) => [r.article, r.status, r.library_id]), [[1, "ok", "marks-regulation__art-1"], [8, "ok", "marks-8"], [99, "not_found", undefined]]);
+});
+
+test("a name past the parser's seven words is never taken for the shorter title it begins with", async () => {
+  const laws = [{ slug: "rehab", title: "لائحة تحديد إجراءات سماع دعوى رد الاعتبار" }];
+  const articles = [{ law_slug: "rehab", number: 1 }];
+  assert.equal((await check(`نصت المادة (1) من ${laws[0].title} على ذلك`, laws, articles))[0].status, "ok");
+  assert.equal((await check(`نصت المادة (1) من ${laws[0].title} الجنائي على ذلك`, laws, articles))[0].status, "not_found");
+});
+
+test("a source marker after a name is not part of it", async () => {
+  const laws = [{ slug: "old", title: "نظام حقوق كبير السن ورعايته" }];
+  assert.equal((await check("وذلك وفق المادة (5) من نظام حقوق كبير السن ورعايته [S1]، وهو ما يوجب الإلغاء", laws, [{ law_slug: "old", number: 5 }]))[0].status, "ok");
+  assert.equal((await check("وذلك وفق المادة (80) [S1] من نظام العمل"))[0].status, "ok");
+});

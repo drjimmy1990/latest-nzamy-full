@@ -172,7 +172,7 @@ function DisputesPageDemo() {
                 <div className="flex flex-col items-end gap-2">
                   <p className={`text-[16px] font-bold ${isDark?"text-white":"text-slate-800"}`}>{d.amount.toLocaleString("ar-SA")} <span className={`text-[10px] font-normal ${isDark?"text-zinc-500":"text-slate-400"}`}>ر.س</span></p>
                   {d.status==="open" && (
-                    <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1.5">
                       <button className="px-2.5 py-1.5 rounded-lg text-[9px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20">لصالح الطالب</button>
                       <button className="px-2.5 py-1.5 rounded-lg text-[9px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500/20">لصالح المزود</button>
                       <button className="px-2.5 py-1.5 rounded-lg text-[9px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20">تسوية</button>

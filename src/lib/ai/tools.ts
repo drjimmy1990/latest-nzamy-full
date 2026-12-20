@@ -1803,17 +1803,16 @@ function titledList(v: unknown, max: number, second: string, secondMax: number, 
   return out;
 }
 
-function legalDrafterInput(raw: unknown): InputCheck {
-  if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
-  if (raw.phase !== "issues" && raw.phase !== "draft" && raw.phase !== SECTION_EDIT_PHASE) return { ok: false, error: "المدخلات غير صالحة" };
-  if (!isDraftKind(raw.kind)) return { ok: false, error: DRAFT_COPY.kind };
-  if (!(DRAFT_ROLES as readonly unknown[]).includes(raw.client_role)) return { ok: false, error: DRAFT_COPY.role };
+type PleadingFrame =
+  | { ok: true; branch: string | null; fields: Record<string, string>; judgment: Record<string, string> | null }
+  | { ok: false; error: string };
+
+/** What a pleading names beside its facts — the branch, the parties, the notes, the judgment. All optional, none ever cut. */
+function pleadingFrame(raw: Record<string, unknown>): PleadingFrame {
   // Optional: unnamed, the workflow asks the model to infer it from the facts.
   const branchField = optionalField(raw.branch, 60);
   if (branchField === null) return { ok: false, error: "الفرع القانوني أطول من المسموح" };
-  const branch = branchField ?? null;
-
-  const fields: Record<string, unknown> = {};
+  const fields: Record<string, string> = {};
   for (const [key, label, max] of [
     ["plaintiff_name", "اسم المدعي", 200],
     ["defendant_name", "اسم المدعى عليه", 200],
@@ -1840,6 +1839,17 @@ function legalDrafterInput(raw: unknown): InputCheck {
     }
     if (Object.keys(j).length > 0) judgment = j;
   }
+  return { ok: true, branch: branchField ?? null, fields, judgment };
+}
+
+function legalDrafterInput(raw: unknown): InputCheck {
+  if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
+  if (raw.phase !== "issues" && raw.phase !== "draft" && raw.phase !== SECTION_EDIT_PHASE) return { ok: false, error: "المدخلات غير صالحة" };
+  if (!isDraftKind(raw.kind)) return { ok: false, error: DRAFT_COPY.kind };
+  if (!(DRAFT_ROLES as readonly unknown[]).includes(raw.client_role)) return { ok: false, error: DRAFT_COPY.role };
+  const frame = pleadingFrame(raw);
+  if (!frame.ok) return frame;
+  const { branch, fields, judgment } = frame;
   const requests = textList(raw.requests, 10, 500);
   if (!requests) return { ok: false, error: DRAFT_COPY.tooLong("الطلبات") };
 
@@ -2090,6 +2100,10 @@ const V2_LATER_STAGES = V2_DONE_STAGES.filter((s) => s !== "intake" && s !== "wr
  * (the screen sends it when files are attached) puts the attachment digest stage first; the later
  * stages are then listed by name, because the workflow keeps only the named ones once `stages` is
  * sent. The registry's filesRequired refuses an intake run with no file, before any charge.
+ *
+ * 20 Dec 2026: the branch, the parties' names and the judgment the lawyer typed in the wizard are
+ * kept, as legal-drafter's (they used to be dropped here, and the memo had blanks for them). The
+ * workflow fills what he left empty from the files.
  */
 function sayeghV2Input(raw: unknown): InputCheck {
   if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
@@ -2105,12 +2119,13 @@ function sayeghV2Input(raw: unknown): InputCheck {
   // l27 P0 (owner item ٢): with files the digest stage writes the facts, so they may
   // be left empty (filesRequired still refuses an intake run without files).
   if (!intake && facts.length < DRAFT_FACTS_MIN) return { ok: false, error: DRAFT_COPY.facts };
-  const notes = optionalField(raw.notes, 3000);
-  if (notes === null) return { ok: false, error: DRAFT_COPY.tooLong("ملاحظاتك") };
+  const frame = pleadingFrame(raw);
+  if (!frame.ok) return frame;
+  const { branch, fields, judgment } = frame;
   const onError = raw.on_stage_error === undefined || raw.on_stage_error === null ? "fail" : raw.on_stage_error;
   if (onError !== "fail" && onError !== "skip") return { ok: false, error: "المدخلات غير صالحة" };
-  // Empty facts (files only): the kind is the search when the files cannot be read.
-  const search = (facts || DRAFT_KINDS[raw.kind].label).slice(0, DRAFT_SEARCH_MAX);
+  // Empty facts (files only): what he typed of the judgment, else the branch and the kind, beside the files' facts.
+  const search = (facts || judgment?.reasons || judgment?.text || [branch, DRAFT_KINDS[raw.kind].label].filter(Boolean).join(" ")).slice(0, DRAFT_SEARCH_MAX);
   const stages = intake ? ["intake", ...(stage === "draft" ? [] : V2_LATER_STAGES)] : stage === "draft" ? [] : null;
   return {
     ok: true,
@@ -2120,7 +2135,9 @@ function sayeghV2Input(raw: unknown): InputCheck {
       kind: raw.kind,
       client_role: raw.client_role,
       facts,
-      ...(notes ? { notes } : {}),
+      ...(branch ? { branch } : {}),
+      ...fields,
+      ...(judgment ? { judgment } : {}),
       on_stage_error: onError,
       ...(stages ? { stages } : {}),
       search_text: search,
@@ -2131,11 +2148,6 @@ function sayeghV2Input(raw: unknown): InputCheck {
 /** An intake run reads the attachments: refused with none (runCore filesRequired, before the charge). */
 function sayeghV2NeedsFiles(input: Record<string, unknown>): boolean {
   return Array.isArray(input.stages) && input.stages.includes("intake");
-}
-
-/** l27 P0: an intake run with no usable typed facts is searched with the files' facts. */
-function sayeghV2FactsInFiles(input: Record<string, unknown>): boolean {
-  return sayeghV2NeedsFiles(input) && String(input.facts ?? "").trim().length < DRAFT_FACTS_MIN;
 }
 
 /**
@@ -2632,7 +2644,9 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     // l26: the attachment digest stage is asked for with the files it reads.
     filesRequired: sayeghV2NeedsFiles,
     filesRequiredCopy: "أرفق المستندات التي تُقرأ في مرحلة التهيئة، أو ابدأ دونها",
-    retrieval: { from: "search_text", laws: 8, principles: 4, seedFromFiles: sayeghV2FactsInFiles },
+    // 20 Dec: the files' facts lead the search whenever files are read, typed facts or not (the owner's run of
+    // 10 Dec had both, and only his typed lines were searched); and a whole memo is written from more texts.
+    retrieval: { from: "search_text", laws: 12, principles: 6, regulations: 6, seedFromFiles: sayeghV2NeedsFiles },
     validateInput: sayeghV2Input,
     validateOutput: sayeghV2Output,
   },

@@ -277,7 +277,7 @@ export default function InputPhase({
                   {m.kind==="video" && <VideoCamera  size={14} weight="duotone" className="text-[#C8A762] flex-shrink-0" />}
                   <p className={`flex-1 truncate text-[11px] font-bold ${isDark?"text-zinc-300":"text-zinc-700"}`}>{m.label}</p>
                   <button onClick={() => onRemoveMedia(m.id)}
-                    className={`opacity-0 group-hover:opacity-100 p-1 rounded-lg transition-all ${isDark?"hover:bg-white/10 text-zinc-600":"hover:bg-zinc-100 text-zinc-400"}`}>
+                    className={`p-1 rounded-lg transition-all ${isDark?"hover:bg-white/10 text-zinc-600":"hover:bg-zinc-100 text-zinc-400"}`}>
                     <X size={11} weight="bold" />
                   </button>
                 </motion.div>

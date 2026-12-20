@@ -130,19 +130,34 @@ export interface StudioWizard {
   facts: string;
   notes: string;
   files: number;
+  legalBranch: string;
+  plaintiffName: string;
+  defendantName: string;
+  judgment: { court: string; number: string; date: string; text: string; reasons: string };
 }
 
 /**
- * The run's input: the wizard's kind, role, facts and notes; `intake: true` when
- * files are attached, so the attachment digest stage reads them first. The server
+ * The run's input: the wizard's kind, role, facts and notes, and the branch, the
+ * parties and the judgment he typed (an empty one is left out: the workflow takes it
+ * from the files); `intake: true` when files are attached, so the attachment digest
+ * stage reads them first. The server
  * checks everything again (tools.ts sayeghV2Input: phase «draft», the stages).
  */
 export function sayeghV2StudioInput(w: StudioWizard): Record<string, unknown> {
   const notes = w.notes.trim();
+  const branch = w.legalBranch.trim();
+  const plaintiff = w.plaintiffName.trim();
+  const defendant = w.defendantName.trim();
+  const judgment = Object.fromEntries(Object.entries(w.judgment).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
   return {
     kind: w.kind,
     client_role: w.clientRole,
     facts: w.facts.trim(),
+    // «أخرى» names no branch: the model infers it.
+    ...(branch && branch !== "أخرى" ? { branch } : {}),
+    ...(plaintiff ? { plaintiff_name: plaintiff } : {}),
+    ...(defendant ? { defendant_name: defendant } : {}),
+    ...(Object.keys(judgment).length ? { judgment } : {}),
     ...(notes ? { notes } : {}),
     ...(w.files > 0 ? { intake: true } : {}),
   };
@@ -153,7 +168,7 @@ export function sayeghV2StudioInput(w: StudioWizard): Record<string, unknown> {
  * case file stands for the facts — the digest stage writes them and the platform
  * reads them before the library search (tools.ts sayeghV2Input, runCore seedFromFiles).
  */
-export function sayeghV2StudioBlock(w: StudioWizard): "facts" | "role" | null {
+export function sayeghV2StudioBlock(w: Pick<StudioWizard, "clientRole" | "facts" | "files">): "facts" | "role" | null {
   if (w.clientRole !== "plaintiff" && w.clientRole !== "defendant") return "role";
   if (w.files === 0 && w.facts.trim().length < DRAFT_FACTS_MIN) return "facts";
   return null;

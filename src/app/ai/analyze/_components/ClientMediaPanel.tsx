@@ -83,7 +83,7 @@ function SpotlightCard({
       {children}
       <button
         onClick={onRemove}
-        className={`mr-auto flex-shrink-0 rounded-lg p-1 opacity-0 group-hover:opacity-100 transition-opacity
+        className={`mr-auto flex-shrink-0 rounded-lg p-1
           ${isDark ? "hover:bg-white/10 text-zinc-500 hover:text-zinc-300" : "hover:bg-zinc-100 text-zinc-400 hover:text-zinc-600"}`}
       >
         <X size={13} weight="bold" />

@@ -34,10 +34,11 @@ import { libraryIntent, orderLibrarySources } from "./libraryIntent.ts";
 import { libraryDocPath } from "../library/libraryMetadata.ts";
 import { stripArticleAuditNotes } from "../library/lawPreambleBlocks.ts";
 import { parseArabicArticleNumber } from "../library/articleMentions.ts";
-import { articleBodyFromGraphText, articleRowBody } from "./graphBuilder.ts";
+import { articleBodyFromGraphText, articleRowBody, lawOwnText } from "./graphBuilder.ts";
 import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
-import { articleRefs, bareArticleNumbers, lawNames, stripFraming } from "./questionRefs.ts";
+import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames, stripFraming } from "./questionRefs.ts";
+import { dropPastVersions, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import {
   anyQuery,
@@ -72,6 +73,11 @@ export interface RetrievalLimits {
   decrees?: number;
   /** Fiqh jurisprudence blocks kept when GraphRAG matches (optional). */
   feqh?: number;
+  /**
+   * Articles of a regulation the question names, when the library keeps it inside its law's articles
+   * (mergedRegulations.ts), on top of `laws`; none unless a tool asks.
+   */
+  regulations?: number;
 }
 
 export interface RetrieveGraphOptions {
@@ -178,8 +184,8 @@ export interface Retrieved {
 export const SOURCE_TEXT_MAX = 1500;
 /** Each search: rows fetched per section before interleaving. */
 const FETCH_PER_QUERY = { laws: 6, principles: 3 };
-/** The whole retrieval, every search included. */
-export const RETRIEVAL_BUDGET_MS = 6000;
+/** The whole retrieval, every search included: the graph's deadline, then 3.5 s for the keyword search (as before owner v11). */
+export const RETRIEVAL_BUDGET_MS = 8000;
 /** Searches longer than this are a sentence, not a search. */
 const QUERY_MAX = 80;
 const QUERIES_MAX = 4;
@@ -233,6 +239,12 @@ const STATUS_NOTE: Record<string, string> = { repealed: "مادة ملغاة", a
 const clip = (raw: string) => {
   const s = cleanSourceText(raw);
   return s.length > SOURCE_TEXT_MAX ? `${s.slice(0, SOURCE_TEXT_MAX)}…` : s;
+};
+
+/** A graph article's text: the law's own words, then what the builder fused after them (the bylaw's articles, the amendment), each with its own room. */
+const clipGraphArticle = (raw: string) => {
+  const own = lawOwnText(raw);
+  return [clip(own), clip(dropPastVersions(raw.slice(own.length)))].filter(Boolean).join("\n\n");
 };
 
 /** Rows and law titles → the package texts and the run's source map, S1… in order. */
@@ -492,7 +504,11 @@ function pickLaw(candidate: string, ranked: NamedLaw[], year: number | undefined
   return merged ?? ranked[0];
 }
 
-/** A law's slug from its name in a question, longest name first («نظام العمل والعمال» → «نظام العمل»), or null. */
+/**
+ * A law's slug from its name in a question, longest name first («نظام العمل والعمال» → «نظام العمل»), or null.
+ * Never shortened to a name of no law in particular: «اللائحة التنفيذية للموارد البشرية» was read as the
+ * white-land fees' regulation, whose articles then led the sources (20 Dec 2026).
+ */
 async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSignal, year?: number): Promise<string | null> {
   const ws = name.split(/\s+/);
   const read = async (pattern: string): Promise<NamedLaw[] | null> => {
@@ -512,6 +528,7 @@ async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSi
   for (const loose of [false, true]) {
     for (let n = ws.length; n >= 2; n--) {
       const candidate = ws.slice(0, n).join(" ");
+      if (isGenericLawName(candidate)) break;
       // The looser spelling only for the whole name: a shortened one would match anything.
       if (loose && n < Math.min(ws.length, 3)) break;
       const data = await read(loose ? loosePattern(candidate) : lawNamePattern(candidate));
@@ -690,8 +707,13 @@ interface GraphRpcResult {
   feqh?: GraphRpcHit[];
 }
 
-/** The graph call's own deadline: past it the keyword search still has most of the budget. */
-export const GRAPH_BUDGET_MS = 2500;
+/**
+ * The graph call's own deadline: past it the keyword search still has its time.
+ * Owner v11 (20 Dec 2026), GRAPH-05: 2.5 s cut calls that answered a few
+ * milliseconds later (4 of 47 live calls in 14 days, all at 2,503–2,515 ms); the
+ * function's own statement_timeout is 4 s.
+ */
+export const GRAPH_BUDGET_MS = 4500;
 
 /** Requested source kinds with text: zero means the graph found nothing usable. */
 function graphHitCount(r: GraphRpcResult, limits: RetrievalLimits): number {
@@ -979,6 +1001,9 @@ export async function retrieveLibrary(
     const direct = named.direct;
 
     const numberedP = principlesByNumber(admin, sentence, limits.principles, ctrl.signal);
+    const regulationsP = limits.regulations
+      ? regulationItems(admin, question, queries.length > 0 ? queries : [question], limits.regulations, ctrl.signal).catch(() => [])
+      : Promise.resolve([]);
 
     // Fetched once, shared by both paths.
     const pinnedP: Promise<Row | null> = limits.laws > 0 && pin.articleId ? pinnedArticle(admin, pin.articleId, ctrl.signal, pin.regulationId) : Promise.resolve(null);
@@ -1148,7 +1173,7 @@ export async function retrieveLibrary(
             const modelTitle = annotations ? `${plainTitle} (${annotations})` : plainTitle;
 
             const sid = `S${++n}`;
-            sources.push({ sid, kind: h.kind, title: modelTitle, text: clip(cleanText) });
+            sources.push({ sid, kind: h.kind, title: modelTitle, text: h.kind === "article" ? clipGraphArticle(cleanText) : clip(cleanText) });
             const pill = h.kind === "article" ? citedStatus(h.status) : undefined;
             map[sid] = { kind: h.kind, id: h.id, title: plainTitle, url: h.url, ...(pill ? { status: pill } : {}) };
             added++;
@@ -1178,7 +1203,8 @@ export async function retrieveLibrary(
 
         if (sources.length > builtLead.sources.length || (supplemented && sources.length > 0)) {
           trace({ path: "graph", ...graphTrace });
-          return lawsFirst({ sources, map });
+          const items = await regulationsP;
+          return withRegulations(await withBylaws(admin, lawsFirst({ sources, map }), sentence, ctrl.signal, items), items);
         }
         // Only the named articles came back: the keyword search adds more.
         graphTrace = { ...graphTrace, graphMiss: "no_hits" };
@@ -1277,7 +1303,9 @@ export async function retrieveLibrary(
       /تعميم|تعاميم/.test(str(row.type) + " " + str(row.title)));
     const out = buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null);
     addDecrees(out, interleave([matches], limits.decrees ?? 0));
-    return addBooks(out, interleave(books, 120), intent.bookType, limits.feqh ?? 0);
+    addBooks(out, interleave(books, 120), intent.bookType, limits.feqh ?? 0);
+    const items = await regulationsP;
+    return withRegulations(await withBylaws(admin, out, sentence, ctrl.signal, items), items);
   } finally {
     clearTimeout(timer);
   }

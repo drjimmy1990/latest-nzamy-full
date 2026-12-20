@@ -119,7 +119,7 @@ function GovernmentContractsPageDemo() {
                   <StatusIcon size={10} weight="fill" />
                   {c.status}
                 </span>
-                <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex gap-1">
                   <button className={`p-1.5 rounded-xl border ${isDark ? 'border-white/[0.06] text-zinc-600 hover:text-zinc-300' : 'border-slate-100 text-slate-300 hover:text-slate-600'}`}>
                     <Eye size={12} />
                   </button>

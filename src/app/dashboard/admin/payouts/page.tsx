@@ -198,7 +198,7 @@ function PayoutsPageDemo() {
                   <td className="px-4 py-3"><span className={`text-[10px] ${isDark?"text-zinc-600":"text-slate-400"}`}>{p.date}</span></td>
                   <td className="px-4 py-3">
                     {p.status==="pending" && (
-                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <div className="flex gap-1">
                         <button className="h-7 px-2 rounded-lg bg-emerald-500/10 text-emerald-400 text-[9px] font-bold hover:bg-emerald-500/20 flex items-center gap-1">
                           <Check size={10}/> موافقة
                         </button>

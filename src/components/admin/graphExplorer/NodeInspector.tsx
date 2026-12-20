@@ -25,6 +25,7 @@ import {
   type ExplorerEdgeType,
   type ExplorerNode,
   type LabHit,
+  ITEM_STATUS_AR,
 } from "@/lib/ai/graphExplorerCore";
 import { markdownToPlain } from "@/lib/text/markdownToPlain";
 import type { NodeDetail } from "./explorerApi";
@@ -54,14 +55,6 @@ const PROVENANCE_STYLE: Partial<Record<EdgeProvenanceKind, string>> = {
   similarity: "border-sky-500/30 bg-sky-500/10 text-sky-200",
   curated: "border-emerald-500/30 bg-emerald-500/10 text-emerald-200",
   other: "border-zinc-700 bg-zinc-800/60 text-zinc-300",
-};
-
-const STATUS_AR: Record<string, string> = {
-  active: "ساري",
-  amended: "معدّل",
-  added: "مضاف",
-  repealed: "ملغى",
-  status_undeclared: "غير مصرّح بالحالة",
 };
 
 export default function NodeInspector({ node, detail, loading, isCenter, connections, labHit, onFocus, onExpand, onSelect, onClose }: Props) {
@@ -124,7 +117,7 @@ export default function NodeInspector({ node, detail, loading, isCenter, connect
             <span className="rounded-full px-2 py-0.5" style={{ color: meta.color, background: `${meta.color}1a` }}>{meta.label}</span>
             {status && (
               <span className={`rounded-full px-2 py-0.5 ${repealed ? "bg-red-500/10 text-red-300" : "bg-emerald-500/10 text-emerald-300"}`}>
-                {STATUS_AR[status] ?? status}
+                {ITEM_STATUS_AR[status] ?? status}
               </span>
             )}
             <span className={`rounded-full px-2 py-0.5 ${hasVector ? "bg-[#C8A762]/10 text-[#C8A762]" : "bg-zinc-800 text-zinc-400"}`}>

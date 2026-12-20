@@ -13,6 +13,10 @@
  * the model opens itself are sent (PDF, images); files go inline in order up to
  * FILES_FACTS_INLINE_BYTES (the request limit), the rest are left out. The
  * facts are not stored: they seed the searches only.
+ *
+ * 20 Dec 2026: the texts the court applied come FIRST in the paragraph. A case
+ * under the civil-service regulation was searched as labour law because its
+ * paragraph opened with the story and the regulation's name fell to the end.
  */
 
 import type { AiFile } from "./aiFiles.ts";
@@ -30,9 +34,9 @@ export const FILES_FACTS_TIMEOUT_MS = 60_000;
 const FACTS_MIN = 20;
 
 export const FILES_FACTS_PROMPT = [
-  "المستندات أعلاه ملف قضية سعودية. استخلص منها وقائع القضية في فقرة واحدة متصلة لا تتجاوز ٢٠٠٠ حرف:",
-  "صفة كل طرف (مدعٍ، مدعى عليه، عامل، صاحب عمل…)، والعلاقة بينهما، والتواريخ والمبالغ والمدد،",
-  "وما حدث بالترتيب، وما يطلبه كل طرف، وأي نظام أو مادة يذكرها المستند.",
+  "المستندات أعلاه ملف قضية سعودية. استخلص منها ما يُبحث به عن نصوصها النظامية، في فقرة واحدة متصلة لا تتجاوز ٢٠٠٠ حرف، بهذا الترتيب:",
+  "أولاً الأنظمة واللوائح والقرارات التي طبّقها الحكم أو احتج بها الأطراف، باسمها كاملاً مع رقم كل مادة؛ ثم موضوع النزاع وجهة القضاء (إدارية، عامة، تجارية، عمالية، جزائية…) والمسائل التي فصل فيها الحكم؛",
+  "ثم الوقائع: صفة كل طرف (مدعٍ، مدعى عليه، موظف، عامل، صاحب عمل…)، والعلاقة بينهما، والتواريخ والمبالغ والمدد، وما حدث بالترتيب، وما يطلبه كل طرف.",
   "اكتب الوقائع كما هي في المستندات دون رأي أو تكييف، ولا تضف شيئاً ليس فيها.",
   "إن لم تجد وقائع قضية فاكتب: لا وقائع.",
 ].join("\n");

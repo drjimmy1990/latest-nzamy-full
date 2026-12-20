@@ -15,6 +15,8 @@ import {
   NODE_TYPE_META,
   buildLabGraph,
   deriveLabQueries,
+  labBylaw,
+  labStatus,
   edgePhrase,
   labHop,
   labHopLabel,
@@ -188,13 +190,41 @@ test("mergeNeighborhoods keeps the shown nodes' hops (the centre stays the centr
 
 // ─── Retrieval lab ───────────────────────────────────────────────────────────
 
-test("deriveLabQueries keeps explicit keywords, else picks the question's longest distinct words", () => {
+// Owner v11 (20 Dec 2026), GRAPH-03: the four longest words were «المعاملات»، «التجارية»، «والتسبيب» — the law's
+// name and a word with its «و» joined — and «تعارض»، «أدلة»، «الخبير» were never searched.
+test("the lab searches what the question is about: no law's name, no general word, no joined letter", () => {
+  const q = deriveLabQueries("تعارض أدلة الخبير ومناقشة التقرير والتسبيب في نظام المعاملات المدنية ونظام المحاكم التجارية", []);
+  assert.deepEqual(q, ["تعارض أدلة", "أدلة الخبير", "الخبير مناقشة", "مناقشة التقرير", "التقرير التسبيب"]);
+  assert.deepEqual(deriveLabQueries("مبادئ قضائية في المضاربة والانسحاب من الشراكة أمام المحاكم", []), ["المضاربة الانسحاب", "الانسحاب الشراكة"]);
+  assert.deepEqual(deriveLabQueries("نظام الأحداث ولائحته التنفيذية في توقيف الحدث وحضور ولي أمره بالمحكمة", []), ["توقيف الحدث", "الحدث حضور", "حضور أمره"]);
+  // Nothing but a law's name: its words are all there is.
+  assert.deepEqual(deriveLabQueries("نظام الأحداث", []), ["الأحداث"]);
+});
+
+test("deriveLabQueries keeps explicit keywords, else picks the question's own words", () => {
   assert.deepEqual(deriveLabQueries("أي سؤال", ["فصل تعسفي", " ", "تعويض"]), ["فصل تعسفي", "تعويض"]);
   const auto = deriveLabQueries("طردوني من الشركة فجأة بدون سبب وبدون تعويض", []);
-  assert.ok(auto.length >= 2 && auto.length <= 4, JSON.stringify(auto));
-  assert.ok(!auto.includes("من"), "short function words are dropped");
-  assert.ok(auto.includes("الشركة") || auto.includes("تعويض"));
+  assert.deepEqual(auto, ["طردوني الشركة", "الشركة سبب", "سبب تعويض"]);
   assert.deepEqual(deriveLabQueries("  ", []), []);
+});
+
+// Owner v11, GRAPH-05 and GRAPH-03: the result card says whether the article is in force, and which bylaw articles come with it.
+test("a lab result's status: the law's repeal wins over what its article says", () => {
+  assert.deepEqual(labStatus("active", "active"), { key: "active", label: "ساري" });
+  assert.equal(labStatus("status_undeclared", "repealed")?.label, "ملغى", "2,941 articles say nothing of themselves in a repealed law");
+  assert.equal(labStatus("repealed", "active")?.label, "ملغى");
+  assert.equal(labStatus("amended", "active")?.label, "معدّل");
+  assert.equal(labStatus("status_undeclared", "active")?.label, "ساري", "no mark on an article of a law in force");
+  assert.equal(labStatus("status_undeclared", "status_undeclared")?.label, "غير مصرّح بالحالة");
+  assert.equal(labStatus("active", "deferred_effective")?.label, "لم يبدأ نفاذه");
+  assert.equal(labStatus(null, null), null, "a principle has no status");
+});
+
+test("a lab result names the bylaw articles fused into it", () => {
+  const text = "ينتهي توقيف الحدث بمضي خمسة أيام.\n\n«اللائحة التنفيذية المرتبطة»:\n**اللائحة التنفيذية لنظام الأحداث:**\n#### المادة السادسة:\nيقدم طلب تمديد التوقيف…\n#### المادة السابعة: الضمانات\nنص\n\n«ملخص التعديل»:\n#### المادة الأولى:";
+  assert.deepEqual(labBylaw(text), ["المادة السادسة", "المادة السابعة"]);
+  assert.deepEqual(labBylaw("نص\n\n«اللائحة التنفيذية المرتبطة»:\nنص بلا رقم"), []);
+  assert.equal(labBylaw("نص المادة (6) وحدها"), null);
 });
 
 test("buildLabGraph centres the question, links direct hits to it and graph-hop hits to their seed", () => {

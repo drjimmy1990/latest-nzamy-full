@@ -621,7 +621,7 @@ export default function ProviderVerificationPage() {
                 {/* Actions */}
                 <div className="flex flex-col items-end gap-2 flex-shrink-0">
                   {r.status==="pending" && (
-                    <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1.5">
                       <button
                         disabled={isActioning || blocked !== null}
                         title={blocked ?? undefined}

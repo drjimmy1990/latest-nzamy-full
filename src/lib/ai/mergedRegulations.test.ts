@@ -1,0 +1,214 @@
+/**
+ * A regulation the library shows inside its law's articles (library.article_regulations): found by its name, its
+ * named and nearest items as sources, and its citations checked (Sayegh v2, 20 Dec 2026).
+ *
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/mergedRegulations.test.ts
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkCitations, documentRefs, regulationByName } from "./citationCheck.ts";
+import { BYLAW_HEADING } from "./graphRouting.ts";
+import { BYLAW_TEXT_MAX, dropPastVersions, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
+
+type Row = Record<string, unknown>;
+
+const HR = "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية";
+const item = (reg_num: string, article_id: string, text: string, over: Row = {}): Row => ({
+  id: `u-${reg_num}`, reg_num, article_id, law_slug: "civil-service-law", ref: HR, status: "active", is_secondary_display: false, text, ...over,
+});
+const ROWS: Row[] = [
+  item("1", "civil-service-law__art-39", "#### المادة الأولى: التعريفات\nالموظف: من يشغل وظيفة عامة.\n>\n***"),
+  item("141", "civil-service-law__art-28", "#### المادة (141): الإجازات المرضية\nتحتسب مدة التنويم داخل المستشفيات ضمن الإجازة المرضية."),
+  item("226", "civil-service-law__art-30", "#### المادة (226): حالات إنهاء خدمة الموظف لعدم المباشرة والانقطاع\nيجوز للجهة الحكومية إنهاء خدمة الموظف إذا انقطع عن عمله دون عذر مشروع مدة خمسة عشر يوماً متصلة.\n>\n***"),
+  item("227", "civil-service-law__art-30", "#### المادة (227): إبلاغ العذر عند الانقطاع عن العمل\nعلى الموظف الذي ينقطع عن عمله لعذر مشروع أن يبلغ بعذره خلال خمسة عشر يوماً."),
+  item("228", "civil-service-law__art-30", "إنهاء خدمة الموظف المنقطع عن العمل: نص ملغى.", { status: "repealed" }),
+  item("231", "civil-service-law__art-30", "#### المادة (231): الفصل للمصلحة العامة\nيجوز بأمر ملكي فصل الموظف."),
+  ...["اللائحة التنفيذية لنظام التنفيذ", "اللائحة التنفيذية لنظام التنفيذ أمام ديوان المظالم", "اللائحة التنفيذية لنظام العمل البحري", "اللائحة التنفيذية لنظام العمل الخيري"]
+    .map((ref, n) => item("5", `x${n}__art-1`, "نص", { id: `x${n}`, ref, law_slug: `x${n}` })),
+];
+
+/** laws / articles / article_regulations with the filters the code uses; `reads` counts the queries per table. */
+function lib(opts: { fail?: string; laws?: Row[]; articles?: Row[] } = {}) {
+  const reads: string[] = [];
+  const like = (p: string) => new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "s");
+  const from = (table: string) => {
+    reads.push(table);
+    let rows = table === "article_regulations" ? ROWS : table === "laws" ? (opts.laws ?? []) : (opts.articles ?? []);
+    const c: Record<string, unknown> = {};
+    for (const m of ["select", "order", "abortSignal", "limit"]) c[m] = () => c;
+    c.eq = (k: string, v: unknown) => ((rows = rows.filter((r) => r[k] === v)), c);
+    c.in = (k: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[k]))), c);
+    c.ilike = (k: string, v: string) => ((rows = rows.filter((r) => like(v).test(String(r[k] ?? r.title)))), c);
+    c.then = (ok: (x: unknown) => unknown) => Promise.resolve(opts.fail === table ? { data: null, error: { code: "57014", message: "timeout" } } : { data: rows, error: null }).then(ok);
+    return c;
+  };
+  return { admin: { schema: () => ({ from }) } as never, reads };
+}
+const go = () => new AbortController().signal;
+const QUESTION = `استند الحكم إلى نظام المرافعات أمام ديوان المظالم (المادة الثامنة)، و${HR} (المادة 231)، في إنهاء خدمة موظف للانقطاع وهو منوم في المستشفى.`;
+const QUERIES = ["إنهاء خدمة الموظف للانقطاع عن العمل", "إبلاغ العذر عند الانقطاع", "الإجازة المرضية للموظف المنوم"];
+
+test("a merged regulation is found by its whole name, by the only one that begins so, and never by a guess", async () => {
+  const { admin } = lib();
+  assert.deepEqual(await regulationByName(admin, HR), { ref: HR, law_slug: "civil-service-law" });
+  assert.equal((await regulationByName(admin, "اللائحة التنفيذية للموارد البشرية"))?.ref, HR, "the name cut short, one regulation begins so");
+  assert.equal((await regulationByName(admin, `${HR} أجازت إنهاء الخدمة`))?.ref, HR, "the sentence going on after the name");
+  assert.equal((await regulationByName(admin, "اللائحة التنفيذية لنظام التنفيذ"))?.law_slug, "x0", "the exact name before a longer one");
+  assert.equal((await regulationByName(admin, "اللائحة التنفيذية لنظام التنفيذ أمام ديوان المظالم"))?.law_slug, "x1");
+  assert.equal(await regulationByName(admin, "اللائحة التنفيذية لنظام العمل"), null, "two regulations begin so: neither is it");
+  assert.equal(await regulationByName(admin, "اللائحة التنفيذية"), null);
+  assert.equal(await regulationByName(admin, "نظام الخدمة المدنية"), null, "a law is not a regulation");
+});
+
+test("the items a question needs: the number it names, then the nearest to each search, none repealed, at most the count asked", async () => {
+  const { admin } = lib();
+  const got = await regulationItems(admin, QUESTION, QUERIES, 4, go());
+  assert.deepEqual(got.map((i) => i.number), ["231", "226", "227", "141"]);
+  assert.equal(got[1].name, HR);
+  assert.equal(got[1].article_id, "civil-service-law__art-30");
+  assert.ok(got[1].text.startsWith("المادة (226): حالات إنهاء خدمة الموظف"), got[1].text);
+  assert.doesNotMatch(got[1].text, /[#>*]/, "the export's marks never reach the model");
+  assert.deepEqual((await regulationItems(admin, QUESTION, QUERIES, 2, go())).map((i) => i.number), ["231", "226"]);
+});
+
+test("no regulation named, or a failed read: no items, and the library is not scanned for nothing", async () => {
+  const plain = lib();
+  assert.deepEqual(await regulationItems(plain.admin, "ما مدة الاعتراض في نظام المرافعات أمام ديوان المظالم؟", QUERIES, 4, go()), []);
+  assert.deepEqual(plain.reads, []);
+  assert.deepEqual(await regulationItems(lib({ fail: "article_regulations" }).admin, QUESTION, QUERIES, 4, go()), []);
+});
+
+test("the items lead the sources under the regulation's own name; the law's article they hang from keeps its place", async () => {
+  const items = await regulationItems(lib().admin, QUESTION, QUERIES, 2, go());
+  const found = {
+    sources: [{ sid: "S1", kind: "article" as const, title: "نظام الخدمة المدنية — المادة 30", text: "تنهى خدمة الموظف…" }],
+    map: { S1: { kind: "article" as const, id: "civil-service-law__art-30", title: "نظام الخدمة المدنية — المادة 30", url: "/laws/civil-service-law#civil-service-law__art-30" } },
+  };
+  const out = withRegulations(found, items);
+  assert.deepEqual(out.sources.map((s) => [s.sid, s.title]), [
+    ["S1", `${HR} — المادة 231`], ["S2", `${HR} — المادة 226`], ["S3", "نظام الخدمة المدنية — المادة 30"],
+  ]);
+  assert.deepEqual(out.map.S2, { kind: "article", id: "civil-service-law__art-30", title: `${HR} — المادة 226`, url: "/laws/civil-service-law#civil-service-law__art-30", status: "active" });
+  assert.deepEqual(out.map.S3, found.map.S1);
+  assert.equal(withRegulations(found, []), found);
+});
+
+test("a citation of a merged regulation is checked against its own items, not reported as a law the library lacks", async () => {
+  const refs = documentRefs([`وقد نصت المادة (226) من ${HR} على ذلك. والمادة (999) من ${HR}.`]);
+  const out = await checkCitations(lib().admin, refs);
+  assert.deepEqual(out.map((c) => [c.article, c.status, c.missing, c.law_title]), [[226, "ok", undefined, HR], [999, "not_found", "article", HR]]);
+  assert.equal(out[0].url, "/laws/civil-service-law#civil-service-law__art-30");
+  // 226 and 227 hang from one article of the law: two citations, so two keys for the list that drops repeats.
+  const two = await checkCitations(lib().admin, documentRefs([`المادة (226) من ${HR}. والمادة (227) من ${HR}.`]));
+  assert.equal(new Set(two.map((c) => c.library_id)).size, 2);
+  const gone = await checkCitations(lib().admin, [{ law: HR, article: 228, as_written: "المادة 228" }]);
+  assert.equal(gone[0].status, "repealed");
+  const none = await checkCitations(lib().admin, [{ law: "اللائحة التنفيذية لنظام العمل", article: 5, as_written: "المادة 5" }]);
+  assert.deepEqual([none[0].status, none[0].missing], ["not_found", "law"], "a name two regulations begin with is neither");
+  const cut = await checkCitations(lib().admin, [{ law: "اللائحة التنفيذية للموارد البشرية", article: 226, as_written: "المادة 226" }]);
+  assert.equal(cut[0].status, "ok", "cut where the parser stops («في»), and one regulation alone begins so");
+  const on = await checkCitations(lib().admin, [{ law: "اللائحة التنفيذية لنظام التنفيذ أمام", article: 5, as_written: "المادة 5" }, { law: `${HR} المعدلة`, article: 226, as_written: "المادة 226" }]);
+  assert.deepEqual(on.map((c) => c.status), ["not_found", "not_found"], "cut anywhere else, or longer than the stored name: a doubt is never an «ok»");
+  const down = await checkCitations(lib({ fail: "article_regulations" }).admin, refs);
+  assert.deepEqual(down.map((c) => c.status), ["unchecked", "unchecked"], "a failed read never says «not found»");
+});
+
+// Owner v11 (20 Dec 2026), GRAPH-03: «نظام الأحداث ولائحته التنفيذية» gave ten of the law's articles and none of
+// the bylaw's. The library keeps a bylaw's article beside the law's article, so whatever brings the one brings the other.
+const found = (...ids: string[]) => ({
+  sources: ids.map((id, n) => ({ sid: `S${n + 1}`, kind: "article" as const, title: `نظام الخدمة المدنية — ${id}`, text: "نص النظام" })),
+  map: Object.fromEntries(ids.map((id, n) => [`S${n + 1}`, { kind: "article" as const, id, title: id, url: `/laws/x#${id}` }])),
+});
+
+test("a law's article comes with the bylaw's articles the library keeps under it", async () => {
+  const { admin, reads } = lib();
+  const before = found("civil-service-law__art-30", "other__art-1");
+  const out = await withBylaws(admin, before, "إنهاء خدمة الموظف", go());
+  assert.deepEqual(reads, ["article_regulations"], "one read for all the sources");
+  const [first, second] = out.sources;
+  assert.ok(first.text.startsWith(`نص النظام\n\n${BYLAW_HEADING}\n`));
+  assert.match(first.text, /المادة \(226\)[\s\S]*المادة \(227\)[\s\S]*المادة \(231\)/, "in the bylaw's own order");
+  assert.ok(!first.text.includes("نص ملغى"), "a repealed item is not sent as the rule in force");
+  assert.ok(!first.text.includes("####"));
+  assert.equal(second.text, "نص النظام", "an article with no bylaw is as it was");
+  assert.deepEqual(out.map, before.map);
+});
+
+test("the bylaw's part is bounded, and what answers the question goes first into it", async () => {
+  const long = "حشو ".repeat(BYLAW_TEXT_MAX);
+  const extra = [item("300", "big__art-1", `المادة (300)\n${long}`), item("301", "big__art-1", "المادة (301)\nضوابط العمل عن بعد.")];
+  ROWS.push(...extra);
+  try {
+    const out = await withBylaws(lib().admin, found("big__art-1"), "ضوابط العمل عن بعد", go());
+    assert.match(out.sources[0].text, /ضوابط العمل عن بعد/);
+    assert.ok(out.sources[0].text.length <= "نص النظام".length + BYLAW_HEADING.length + BYLAW_TEXT_MAX + HR.length + 20);
+  } finally {
+    ROWS.splice(-extra.length);
+  }
+});
+
+test("the graph's own bylaw part gives way to the library's, its amendment summary stays; an item sent as its own source is not repeated", async () => {
+  const fused = found("civil-service-law__art-30", "other__art-1");
+  for (const x of fused.sources) x.text = `نص النظام\n\n${BYLAW_HEADING}\nالمادة (226) من الجراف\n\n«ملخص التعديل»:\nعُدلت المدة.`;
+  const [read, unread] = (await withBylaws(lib().admin, fused, "", go())).sources;
+  assert.ok(!read.text.includes("من الجراف") && read.text.includes("المادة (231)"), read.text);
+  assert.ok(read.text.endsWith("«ملخص التعديل»:\nعُدلت المدة."));
+  assert.equal(unread.text, fused.sources[1].text, "no rows of its own in the library: as the graph wrote it");
+  const cut = found("civil-service-law__art-30");
+  cut.sources[0].text = `نص النظام\n\n${BYLAW_HEADING}\nالمادة (226) مقطوع…`;
+  const done = (await withBylaws(lib().admin, cut, "", go())).sources[0].text;
+  assert.ok(!done.includes("مقطوع") && done.includes("المادة (231)") && done.split(BYLAW_HEADING).length === 2);
+  const own = await regulationItems(lib().admin, `المادة 226 من ${HR}`, [], 3, go());
+  const text = (await withBylaws(lib().admin, found("civil-service-law__art-30"), "", go(), own)).sources[0].text;
+  assert.ok(!text.includes("المادة (226)") && text.includes("المادة (227)"));
+});
+
+test("each bylaw part is under its regulation's name, said once for items that follow each other", async () => {
+  const text = (await withBylaws(lib().admin, found("civil-service-law__art-30"), "", go())).sources[0].text;
+  assert.ok(text.includes(`${BYLAW_HEADING}\nمن ${HR}:\nالمادة (226)`), text);
+  assert.equal(text.split(HR).length, 2);
+  const extra = [
+    item("5", "two__art-1", "**اللائحة التنفيذية:**\n#### المادة الخامسة:\nحكم أول."),
+    item("9", "two__art-1", "#### المادة التاسعة:\nحكم ثان.", { id: "t2", ref: "اللائحة التنفيذية لطرق الاعتراض على الأحكام" }),
+  ];
+  ROWS.push(...extra);
+  try {
+    const two = (await withBylaws(lib().admin, found("two__art-1"), "", go())).sources[0].text;
+    assert.ok(two.endsWith(`من ${HR}:\nالمادة الخامسة:\nحكم أول.\nمن اللائحة التنفيذية لطرق الاعتراض على الأحكام:\nالمادة التاسعة:\nحكم ثان.`), two);
+  } finally {
+    ROWS.splice(-extra.length);
+  }
+});
+
+test("an earlier version folded under an item is not sent as the rule in force; a folded guide is", async () => {
+  const past = "<details>\n<summary>📜 الإصدارات السابقة (يشمل نص اللائحة التنفيذية التاريخي)</summary>\n\nالمادة (1/115): نص تاريخي لم يعد سارياً.\n</details>";
+  const extra = [
+    item("1", "past__art-1", past),
+    item("2", "past__art-1", `المادة (2/115): الحكم الساري.\n</details>\n\n${past}\n\n<details><summary>📊 جدول المستندات المطلوبة</summary>صورة الرخصة.</details>\n<details>\n<summary>📜 النص السابق</summary>\nمقطوع بلا نهاية`, { id: "p2" }),
+    item("7", "gone__art-1", past, { id: "p3" }),
+  ];
+  ROWS.push(...extra);
+  try {
+    const before = found("past__art-1", "gone__art-1");
+    before.sources[1].text = `نص النظام\n\n${BYLAW_HEADING}\n${past}`;
+    const [live, gone] = (await withBylaws(lib().admin, before, "", go())).sources;
+    assert.match(live.text, /المادة \(2\/115\): الحكم الساري\.[\s\S]*صورة الرخصة/);
+    assert.doesNotMatch(live.text, /تاريخي|مقطوع|details|summary/);
+    assert.equal(gone.text, "نص النظام", "nothing in force under it: the graph's old text goes too");
+    const named = await regulationItems(lib().admin, `المادة 2 من ${HR}`, [], 3, go());
+    assert.ok(named.length > 0 && named.every((i) => !/تاريخي/.test(i.text)));
+  } finally {
+    ROWS.splice(-extra.length);
+  }
+  assert.equal(dropPastVersions("نص بلا طيّات"), "نص بلا طيّات");
+});
+
+test("an unreadable table, or no article at all, leaves the answer as it was", async () => {
+  const before = found("civil-service-law__art-30");
+  assert.equal(await withBylaws(lib({ fail: "article_regulations" }).admin, before, "", go()), before);
+  assert.equal(await withBylaws({ schema: () => { throw new Error("no"); } } as never, before, "", go()), before);
+  const none = { sources: [], map: {} };
+  const b = lib();
+  assert.equal(await withBylaws(b.admin, none, "", go()), none);
+  assert.deepEqual(b.reads, []);
+});

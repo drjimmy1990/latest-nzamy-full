@@ -27,9 +27,11 @@ import { signInHrefForNext, signupHrefForNext } from "../auth/signupNext.ts";
 import { amountAr } from "../founder/landingCopy.ts";
 import { FOUNDER_NOTES_LINE_AR } from "../membership/founderNotes.ts";
 import { FOUNDER_PLAN_CAMPAIGNS, FOUNDER_PLAN_CAMPAIGN_IDS, FOUNDER_PLAN_GRACE_DAYS, isFounderPlanCampaignId, type FounderPlanCampaignId, type FounderPlanSeats, type FounderPlanState } from "../membership/founderCampaigns.ts";
-import { annualTopupPct } from "../payments/annualTopupDiscount.ts";
+import { annualTopupPct, decideTopupTerms } from "../payments/annualTopupDiscount.ts";
 import { quote } from "../payments/catalog.ts";
 import { checkoutHref, FOUNDER_BUSINESS_DISCOUNT_LINE_AR, FOUNDER_PLAN_DISCOUNT_LINE_AR, FOUNDER_PLAN_FIRST_YEAR_LINE_AR, gatewayAllowsCheckout, SALE_PAUSED_LINE_AR, saleGatewayPaused } from "../payments/checkoutView.ts";
+import { FOUNDER_DISCOUNT_PCT, founderDiscountHalalas } from "../payments/founderDiscount.ts";
+import { bonusPctFor, DEFAULT_FOUNDER_BONUS_MODE } from "../payments/topupBonus.ts";
 import { offerLabelAr, type TopupOffers } from "../payments/topupOffers.ts";
 import { toArabicDigits } from "../services/arabicCount.ts";
 import { isCalendarDay } from "./campaigns.ts";
@@ -196,15 +198,29 @@ export function founderPlanPriceRows(id: FounderPlanCampaignId, vatRegistered: b
 
 /**
  * «شحن ٢٥٠ — ٣٠٠ نقطة (منها ٥٠ نقطة مكافأة)، بخصم ١٥٪ قبل الضريبة» for the two
- * individual packs, from the LIVE settings (useTopupOffers): what the yearly
- * smart plan inside the client founder's year brings. A pack with no percent
- * now says nothing; none before the settings answer.
+ * individual packs, from the LIVE settings (useTopupOffers) and checkout's own
+ * rule (decideTopupTerms): what a client founder pays and gets. None before the
+ * settings answer. Owner v11, Q4: the yearly plan's 5 % on the 100 pack stood
+ * here beside «خصم ١٥٪», though his founder discount always beats it.
  */
 export function founderClientTopupLines(offers: TopupOffers | null): string[] {
   if (!offers) return [];
   return ["topup-100", "topup-250"].flatMap((pack) => {
-    const pct = annualTopupPct(offers.annual, "ind-ai", pack);
-    return pct > 0 ? [`${offerLabelAr(pack, offers)}، بخصم ${toArabicDigits(pct)}٪ قبل الضريبة`] : [];
+    const q = quote(pack, "once");
+    if (!q.ok) return [];
+    const netHalalas = q.netHalalas;
+    const annualPct = annualTopupPct(offers.annual, "ind-ai", pack);
+    const terms = decideTopupTerms({
+      netHalalas,
+      points: q.item.points ?? 0,
+      bonusPct: bonusPctFor(offers.bonus, pack),
+      founderHalalas: founderDiscountHalalas(netHalalas),
+      founderMode: DEFAULT_FOUNDER_BONUS_MODE,
+      annual: annualPct > 0 ? { planId: "ind-ai", pct: annualPct } : null,
+    });
+    const pct = terms.founderHalalas > 0 ? FOUNDER_DISCOUNT_PCT : terms.annual?.pct ?? 0;
+    const label = offerLabelAr(pack, terms.grant.bonus_points > 0 ? offers : null);
+    return [pct > 0 ? `${label}، بخصم ${toArabicDigits(pct)}٪ قبل الضريبة` : label];
   });
 }
 

@@ -43,10 +43,11 @@ export const AI_MODEL_CHOICES: readonly string[] = Object.freeze([
 
 /** Arabic notes the admin page shows next to a choice (none = no note). */
 export const AI_MODEL_NOTES_AR: Readonly<Record<string, string>> = Object.freeze({
-  // Owner, 8 Dec 2026: the document reader (uploaded files) stays on Gemini, and so do
-  // Sayegh v2 (its own agent workflow) and the library search (embeddings).
-  "models/claude-haiku-5-5": "تُكتب ردود الأدوات بنموذج Claude بالمفتاح المدفوع. ويبقى على نموذج Google المعتاد: قراءة الملفات المرفوعة، والصائغ المتكامل (الإصدار الثاني)، وبحث المكتبة؛ فأبقِ رصيد Google مفعّلاً. جرّب «اختبار الاتصال» عبر النموذج (فوري ومؤجَّل) بعد الحفظ.",
-  "models/claude-sonnet-5-5": "أدق من Haiku وأعلى سعراً بنحو عشرين ضعفاً، وقد تتجاوز الصياغات الطويلة مهلتها. تُكتب ردود الأدوات بنموذج Claude بالمفتاح المدفوع. ويبقى على نموذج Google المعتاد: قراءة الملفات المرفوعة، والصائغ المتكامل (الإصدار الثاني)، وبحث المكتبة؛ فأبقِ رصيد Google مفعّلاً. جرّب «اختبار الاتصال» عبر النموذج (فوري ومؤجَّل) بعد الحفظ.",
+  // What stays on Gemini whatever is chosen: the library search (embeddings) and the paragraph
+  // it is searched with from the files (filesFacts.ts). The tools' file reading moved to Claude on
+  // 10 Dec 2026, Sayegh v2 on 20 Dec.
+  "models/claude-haiku-5-5": "تُكتب ردود الأدوات بنموذج Claude بالمفتاح المدفوع. ويبقى على نموذج Google المعتاد: بحث المكتبة، ومنه استخلاص ما يُبحث به من الملفات المرفوعة؛ فأبقِ رصيد Google مفعّلاً. جرّب «اختبار الاتصال» عبر النموذج (فوري ومؤجَّل) بعد الحفظ.",
+  "models/claude-sonnet-5-5": "أدق من Haiku وأعلى سعراً بنحو عشرين ضعفاً، وقد تتجاوز الصياغات الطويلة مهلتها. تُكتب ردود الأدوات بنموذج Claude بالمفتاح المدفوع. ويبقى على نموذج Google المعتاد: بحث المكتبة، ومنه استخلاص ما يُبحث به من الملفات المرفوعة؛ فأبقِ رصيد Google مفعّلاً. جرّب «اختبار الاتصال» عبر النموذج (فوري ومؤجَّل) بعد الحفظ.",
 });
 
 /**

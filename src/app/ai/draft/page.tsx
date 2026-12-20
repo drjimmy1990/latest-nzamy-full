@@ -18,6 +18,7 @@ import { useToolDraft } from "@/hooks/useToolDraft";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { useSessionState } from "@/hooks/useSessionState";
 import SayeghV2Studio from "@/components/ai/sayegh/SayeghV2Studio";
+import { draftPartyNames } from "@/lib/services/orderIntake";
 import { sayeghV2StudioShown } from "@/components/ai/sayegh/sayeghV2View";
 import { draftChoice, draftText } from "@/lib/payments/topUpDraft";
 import { draftKindFromMemo } from "@/lib/ai/draftKinds";
@@ -226,6 +227,7 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
   const markAiOff = useCallback((code: "tool_off" | "library_tier") => { setAiOff(true); setAiOffReason(code); }, []);
   const libraryNote = aiOffReason === "library_tier" ? libraryToolRefusal("library_tier", "الصائغ القانوني", user.userType) : null;
   const aiPath = aiOpen && !aiOff && !consultantBlocked && kind !== null && !freeMemoActive;
+  const partyNames = draftPartyNames(s);
   // "pre" = show chooser, "draft" = show the wizard
   // If a mode param is provided skip the chooser and go straight to draft
   // P2-3 (batch l12): kept for this tab, unless the page was opened with its own seed.
@@ -504,6 +506,10 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
             clientRole={s.clientRole}
             facts={s.caseText}
             notes={[s.notesText, s.lawyerNotes].filter(Boolean).join("\n\n")}
+            legalBranch={s.legalBranch}
+            plaintiffName={partyNames.plaintiffName}
+            defendantName={partyNames.defendantName}
+            judgment={{ court: s.judgmentCourt, number: s.judgmentNumber, date: s.judgmentDate, text: s.judgmentText, reasons: s.judgmentReasons }}
             fileIds={files.ids}
             draftState={wizardDraft}
             preview={user.userType === "admin"}
@@ -526,8 +532,7 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
               legalBranch: s.legalBranch,
               caseText: s.caseText,
               notes: [s.notesText, s.lawyerNotes].filter(Boolean).join("\n\n"),
-              plaintiffName: s.plaintiffName,
-              defendantName: s.defendantName,
+              ...partyNames,
               judgment: { court: s.judgmentCourt, number: s.judgmentNumber, date: s.judgmentDate, text: s.judgmentText, reasons: s.judgmentReasons },
               readableFiles: files.ids.length,
             }}

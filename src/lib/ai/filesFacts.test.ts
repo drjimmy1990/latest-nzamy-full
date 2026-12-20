@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import {
   FILES_FACTS_INLINE_BYTES,
   FILES_FACTS_MAX,
+  FILES_FACTS_PROMPT,
   factsFromReply,
   filesFactsModel,
   filesFactsRequest,
@@ -56,6 +57,13 @@ test("the request: each file inline in order, the instruction after them, no ran
   assert.deepEqual(req.generationConfig.thinkingConfig, { thinkingBudget: 0 });
   const lite = filesFactsRequest([{ mime: "application/pdf", data: "QUJD" }], "gemini-3.5-flash-lite") as { generationConfig: Record<string, unknown> };
   assert.equal("thinkingConfig" in lite.generationConfig, false);
+});
+
+test("20 Dec: what the court applied comes first, so a long case never loses it to the cut", () => {
+  const p = FILES_FACTS_PROMPT;
+  const law = p.indexOf("الأنظمة واللوائح والقرارات"), what = p.indexOf("موضوع النزاع"), facts = p.indexOf("ثم الوقائع");
+  assert.ok(law > 0 && what > law && facts > what, `${law} ${what} ${facts}`);
+  assert.match(p, /رقم كل مادة/);
 });
 
 test("the reply: the text parts joined and trimmed, cut at the cap; nothing usable → null", () => {

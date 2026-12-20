@@ -78,6 +78,9 @@ export function subjectTerms(text: string): string {
   return "";
 }
 
+/** Words whose «و» is their own first letter: «وكالة», «وثائق», «ورثة». */
+const OWN_WAW = /^(?:وكال|وكيل|وكلا|وقف|وقائع|واقع|وصي|وصاي|ولاي|وليه|وديع|ودائع|وثيق|وثائق|وظيف|وظائف|وفا|ورث|وزار|وزير|وزرا|واجب|وحد|وساط|وسيط|وسائل|وسيل|وضع|وصف|وجود|ورق|والد|وارد|وافد|واضع|وطن)/;
+
 export function concepts(text: string): Concept[] {
   const out: Concept[] = [];
   const seen = new Set<string>();
@@ -88,8 +91,9 @@ export function concepts(text: string): Concept[] {
     const keyWord = Object.hasOwn(SYNONYMS, f) ? f : f.replace(/^(?:وال|ال|و|لل|ب)/, "");
     const alts = Object.hasOwn(SYNONYMS, keyWord) ? SYNONYMS[keyWord] : undefined;
     const plain = stripTashkeel(raw).replace(/^لل/, "ال").replace(/^و(?=ال)/, "");
-    // «لساعات»، «لفترة»: the joined «ل» — searched with and without it.
-    const words = alts ?? (plain.length >= 5 && plain.startsWith("ل") ? [plain.slice(1), plain] : [plain]);
+    // «لساعات», «لفترة», «ومناقشة»: the joined «ل» or «و» — searched with and without it.
+    const joined = plain.length >= 5 && (plain.startsWith("ل") || (plain.startsWith("و") && !OWN_WAW.test(foldWord(plain))));
+    const words = alts ?? (joined ? [plain.slice(1), plain] : [plain]);
     const key = stem(words[0]);
     if (key.length < 2 || seen.has(key)) continue;
     seen.add(key);
@@ -97,6 +101,21 @@ export function concepts(text: string): Concept[] {
     if (out.length >= MAX_CONCEPTS) break;
   }
   return out;
+}
+
+/** Words that are in most questions and say nothing of this one's subject. */
+const GENERAL = new Set("محكمه محاكم قضاء قضائيه قضايا قضيه لائحته لوائح تنفيذيه نظاميه فجاه بدون دون غير عند امام".split(" ").map(stem));
+
+/**
+ * What a question is about, as single searches (the retrieval lab, owner v11): `concepts`, without the
+ * names of the laws it mentions — those pin the law on their own — and without general words. A question
+ * that is nothing else keeps its words.
+ */
+export function subjectWords(question: string, lawNames: readonly string[], max: number): string[] {
+  const named = new Set(lawNames.join(" ").split(/\s+/).filter(Boolean).map(stem));
+  const own = String(question ?? "").split(/[^\p{L}\p{M}]+/u).filter((w) => w && !named.has(stem(w)) && !GENERAL.has(stem(w)));
+  const list = concepts(own.join(" "));
+  return (list.length > 0 ? list : concepts(question)).map((c) => c.words[0]).slice(0, max);
 }
 
 /** A request for case law can include a whole narrative. Search the legal

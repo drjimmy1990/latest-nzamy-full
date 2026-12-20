@@ -258,7 +258,7 @@ export default function CommunityTab() {
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1">
                       {canDecide && e.status === "pending" && (
                         <>
                           <button

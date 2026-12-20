@@ -139,6 +139,26 @@ export function draftPartiesShown(memoType: unknown, legalBranch: unknown): Part
   return { one: isCase, two: isCase && !COMMITTEE_BRANCH_IDS.has(str(legalBranch)) };
 }
 
+/** The second party of a committee claim, as StepCase names it where it shows no form. */
+const COMMITTEE_PARTY = "هيئة الزكاة والضريبة والجمارك";
+
+/**
+ * The plaintiff's and the defendant's names for the drafters: from the party forms of
+ * «تحرير دعوى» (party one is the client's side), else from the judgment's fields.
+ */
+export function draftPartyNames(w: {
+  memoType: unknown; legalBranch: unknown; clientRole: unknown;
+  partyOne: unknown; partyTwo: unknown; plaintiffName: string; defendantName: string;
+}): { plaintiffName: string; defendantName: string } {
+  const shown = draftPartiesShown(w.memoType, w.legalBranch);
+  if (!shown.one) return { plaintiffName: w.plaintiffName, defendantName: w.defendantName };
+  const nameOf = (p: unknown) =>
+    !isRecord(p) ? "" : str(p.type) === "company" ? str(p.companyName) : str(p.type) === "government" ? str(p.entityName) : str(p.fullName);
+  const one = nameOf(w.partyOne);
+  const two = shown.two ? nameOf(w.partyTwo) : COMMITTEE_PARTY;
+  return str(w.clientRole) === "defendant" ? { plaintiffName: two, defendantName: one } : { plaintiffName: one, defendantName: two };
+}
+
 /** One error per shown party whose representative ID is malformed. */
 export function representativeIdErrors(parties: { one?: unknown; two?: unknown } | null, shown: PartiesShown = BOTH_SHOWN): string[] {
   if (!parties) return [];

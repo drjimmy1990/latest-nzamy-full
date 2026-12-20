@@ -239,7 +239,7 @@ function DocRow({
         <span className={`text-[10px] mt-0.5 ${isDark ? "text-zinc-600" : "text-zinc-400"}`}>{doc.uploadedAt}</span>
       </div>
 
-      <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 pl-2">
+      <div className="flex items-center gap-1.5 flex-shrink-0 pl-2">
         <button
           onClick={() => onView(doc)}
           title="عرض"

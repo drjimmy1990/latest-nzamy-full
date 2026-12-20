@@ -519,7 +519,7 @@ function LetterBlockOutput({
             {/* Block label + actions */}
             <div className="flex items-center justify-between px-5 pt-4 pb-2">
               <span className={`text-[11px] font-bold uppercase tracking-wider ${ts}`}>{bl.label}</span>
-              <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+              <div className="flex items-center gap-2">
                 <button onClick={() => { setEditingId(editingId === bl.id ? null : bl.id); setNoteId(null); }}
                   className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-all ${ghost}`}>
                   <PencilSimple size={12} weight="bold" /> {editingId === bl.id ? "حفظ" : "تعديل"}

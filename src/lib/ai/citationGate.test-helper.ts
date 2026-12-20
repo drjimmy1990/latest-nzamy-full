@@ -3,20 +3,35 @@ import { fakeDb } from "../payments/fakeDb.test-helper.ts";
 
 export interface FakeLaw { slug: string; title: string; status?: string }
 export interface FakeArticle { law_slug: string; number: number; status?: string }
+/** An item of a regulation the library keeps inside its law's articles (library.article_regulations). */
+export interface FakeRegulationItem { ref: string; law_slug: string; reg_num: number }
 
 const likeToRegex = (p: string) =>
   new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "u");
 
 /** `fail(n)`: does the n-th library read (from 1) answer with a database error? */
-export function fakeLibrary(laws: FakeLaw[], articles: FakeArticle[], fail: (read: number) => boolean = () => false) {
+export function fakeLibrary(laws: FakeLaw[], articles: FakeArticle[], fail: (read: number) => boolean = () => false, regulations: FakeRegulationItem[] = []) {
   const log = { reads: 0 };
   const answer = <T>(rows: T[]) => {
     log.reads += 1;
     return fail(log.reads) ? { data: null, error: { code: "57014", message: "timeout" } } : { data: rows, error: null };
   };
+  const items = () => {
+    let rows: Array<Record<string, unknown>> = regulations.map((r) => ({
+      ...r, reg_num: String(r.reg_num), id: `${r.law_slug}-${r.reg_num}`, article_id: `${r.law_slug}__art-1`, status: "active", is_secondary_display: false,
+    }));
+    const c: Record<string, unknown> = { select: () => c, limit: () => c };
+    c.eq = (k: string, v: unknown) => ((rows = rows.filter((r) => r[k] === v)), c);
+    c.in = (k: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[k]))), c);
+    c.ilike = (k: string, v: string) => ((rows = rows.filter((r) => likeToRegex(v).test(String(r[k])))), c);
+    c.then = (ok: (x: unknown) => unknown) => Promise.resolve(answer(rows)).then(ok);
+    return c;
+  };
   const schema = () => ({
     from: (table: string) =>
-      table === "laws"
+      table === "article_regulations"
+        ? items()
+        : table === "laws"
         ? {
             select: () => ({
               ilike: (_c: string, pattern: string) => ({
@@ -62,7 +77,7 @@ export const RUN = "11111111-2222-4333-8444-555555555555";
 export function fakeRun(
   tool: string,
   input: Record<string, unknown>,
-  opts: { laws?: FakeLaw[]; articles?: FakeArticle[]; fail?: (read: number) => boolean; files?: Record<string, { name: string; mime: string; body: string }> } = {},
+  opts: { laws?: FakeLaw[]; articles?: FakeArticle[]; regulations?: FakeRegulationItem[]; fail?: (read: number) => boolean; files?: Record<string, { name: string; mime: string; body: string }> } = {},
 ) {
   const saved: Array<Record<string, unknown>> = [];
   const failed: Array<Record<string, unknown>> = [];
@@ -83,7 +98,7 @@ export function fakeRun(
     }
     return {};
   });
-  const library = fakeLibrary(opts.laws ?? LAWS, opts.articles ?? ARTICLES, opts.fail);
+  const library = fakeLibrary(opts.laws ?? LAWS, opts.articles ?? ARTICLES, opts.fail, opts.regulations);
   const storage = {
     from: () => ({
       download: async (path: string) => ({ data: new Blob([files[path.slice(2)]?.body ?? ""]), error: null }),
