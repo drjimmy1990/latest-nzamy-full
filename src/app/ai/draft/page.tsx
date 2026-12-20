@@ -356,7 +356,6 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
   // OWN18-04 (owner v10, 19 Dec 2026): the points bar from the first screen. The
   // cost depends on the pleading kind and a founder credit, so the AI step's own
   // bar names it; only for an account the drafter may run for, never beside the free memo.
-  const drafterRole = toolRoleRefusal(AI_TOOLS["legal-drafter"], { userType: user.userType ?? "", practiceKind: null }) === null;
   const drafterHead = drafterRole && !aiOff && !freeMemoActive && user.practiceKind !== "consultant" && !simulatesConsultant;
   const headBar = drafterHead ? <AiPointsBar tool="legal-drafter" showCost="later" /> : null;
   /** The guide's example: into «وقائع القضية» (step 2), never sent. */

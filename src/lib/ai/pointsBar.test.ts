@@ -126,6 +126,7 @@ test("the sixth screen: the legal opinion's automatic path carries the bar, no p
 test("the wizards carry the bar at their head too, one bar at a time, only where the tool may run", () => {
   const draft = read("../../app/ai/draft/page.tsx");
   assert.match(draft, /<AiPointsBar tool="legal-drafter" showCost="later" \/>/);
+  assert.equal(draft.split("const drafterRole =").length - 1, 1, "declared once");
   assert.match(draft, /const drafterRole = toolRoleRefusal\(AI_TOOLS\["legal-drafter"\], \{ userType: user\.userType \?\? "", practiceKind: null \}\) === null/);
   // the pre-step and the wizard's header; the AI step has its own bar with the exact price
   assert.match(draft, /<DraftPreStep head=\{guide && <div className="space-y-3">\{guide\}\{headBar\}<\/div>\}/);
