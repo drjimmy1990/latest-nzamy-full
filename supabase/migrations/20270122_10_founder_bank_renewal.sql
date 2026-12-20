@@ -10,18 +10,22 @@
 --      stays allowed), and a bank reference is used once: a unique index on
 --      metadata.bank_reference of those orders.
 --   B. founder_bank_renewal(actor, user, amount_halalas, reference, transfer_date,
---      note) — one transaction, under the founder seats lock and the user's plan
---      lock:
+--      note, confirm_amount) — one transaction, under the founder seats lock and the
+--      user's plan lock:
 --        * the actor is a super admin (re-checked here; the route asks the same);
 --        * the same reference again: the same user, amount and date → 'already'
---          (nothing changes), anything else → 'reference_used';
+--          (nothing changes), anything else → 'reference_used'. Compared with Latin
+--          digits, upper case, and no spaces, hyphens or slashes; kept as typed too;
 --        * the account holds an ACTIVE client / company founder seat (a lapsed
 --          one → 'lapsed': the status never comes back by itself);
 --        * the transfer day (Riyadh) is from 60 days before the paid year ends
 --          to founder_grace_days() after it, and not in the future;
 --        * the amount, VAT included, is at least the yearly price of the plan the
 --          campaign sells (subscription_plans.price_yearly, before VAT, + 15 %);
---        * no other plan runs past the paid year; not a test account; not frozen.
+--        * any other amount above it → 'confirm_amount' with expected_halalas, until the
+--          call says confirm_amount; the order and the audit row then say so;
+--        * no plan but the founder's own rows is running, whatever day it ends; not a
+--          test account; not frozen.
 --      It writes a PAID payment order (kind 'plan', the campaign's plan, source
 --      'bank_transfer', live, fulfilled at once, paid on the transfer day, with its
 --      receipt number: the customer's tax invoice, as for any paid order) and the
@@ -31,7 +35,7 @@
 --      the seat's end moved, and writes the audit event.
 --      Answers {state}: recorded | already | invalid | future_date | not_authorized
 --      | reference_used | not_founder | lapsed | frozen | test_account | too_early
---      | too_late | below_price | no_price | other_plan.
+--      | too_late | below_price | no_price | other_plan | confirm_amount.
 --
 -- WHO CAN DO WHAT — SECURITY DEFINER, search_path '', EXECUTE for service_role only.
 --
@@ -46,7 +50,7 @@
 -- ROLLBACK (before any renewal was recorded; after one, keep the function — a paid
 --   order is never deleted):
 --   begin;
---     drop function if exists public.founder_bank_renewal(uuid, uuid, integer, text, date, text);
+--     drop function if exists public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean);
 --     drop index if exists public.payment_orders_bank_reference_key;
 --     -- only while no row has source 'bank_transfer':
 --     alter table public.payment_orders drop constraint payment_orders_source_check,
@@ -114,7 +118,8 @@ create or replace function public.founder_bank_renewal(
   p_amount_halalas integer,
   p_reference text,
   p_transfer_date date,
-  p_note text default null)
+  p_note text default null,
+  p_confirm_amount boolean default false)
 returns jsonb
 language plpgsql
 volatile
@@ -122,13 +127,20 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ref     text := pg_catalog.upper(pg_catalog.regexp_replace(coalesce(p_reference, ''), '\s+', '', 'g'));
+  v_typed   text := pg_catalog.btrim(coalesce(p_reference, ''));
+  -- one key for one transfer however it is typed: Arabic-Indic and Persian digits as Latin
+  -- ones; no spaces, direction marks, hyphens or dashes, slashes
+  v_ref     text := pg_catalog.upper(pg_catalog.regexp_replace(
+                      pg_catalog.translate(v_typed, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'),
+                      '[\s\u00A0\u061C\u200B-\u200F\u202A-\u202F\u2066-\u2069\u2010-\u2015\u2212/\\-]', '', 'g'));
   v_note    text := nullif(pg_catalog.btrim(coalesce(p_note, '')), '');
   v_today   date := (pg_catalog.now() at time zone 'Asia/Riyadh')::date;
   v_prior   record;
   v_seat    record;
   v_cfg     record;
   v_price   numeric;
+  v_full    bigint;        -- the yearly price with VAT, in halalas
+  v_confirmed boolean;     -- a different amount, recorded because the team confirmed it
   v_end_day date;
   v_start   timestamptz;
   v_end     timestamptz;
@@ -139,7 +151,7 @@ declare
   v_after   timestamptz;
 begin
   if p_actor is null or p_user is null or p_amount_halalas is null or p_amount_halalas <= 0
-     or p_transfer_date is null or pg_catalog.length(v_ref) not between 4 and 64
+     or p_transfer_date is null or pg_catalog.length(v_ref) < 4 or pg_catalog.length(v_typed) > 64
      or (v_note is not null and pg_catalog.length(v_note) > 300) then
     return pg_catalog.jsonb_build_object('state', 'invalid');
   end if;
@@ -191,7 +203,7 @@ begin
 
   -- the seat's end as the paid years stand now (a renewal already paid moves it)
   perform public.founder_sync_continuity(p_user);
-  select s.id, s.campaign_id, s.ends_at, s.status into v_seat from public.founder_seats s where s.id = v_seat.id;
+  select s.id, s.campaign_id, s.ends_at, s.status, s.order_id into v_seat from public.founder_seats s where s.id = v_seat.id;
   if v_seat.status <> 'active' then
     return pg_catalog.jsonb_build_object('state', 'lapsed');
   end if;
@@ -216,17 +228,35 @@ begin
   if v_price is null or v_price <= 0 then
     return pg_catalog.jsonb_build_object('state', 'no_price');
   end if;
-  if p_amount_halalas < pg_catalog.ceil(v_price * 115) then
-    return pg_catalog.jsonb_build_object('state', 'below_price', 'min_halalas', pg_catalog.ceil(v_price * 115)::bigint);
+  v_full := pg_catalog.round(v_price * 115)::bigint;
+  if p_amount_halalas < v_full then
+    return pg_catalog.jsonb_build_object('state', 'below_price', 'min_halalas', v_full);
   end if;
 
-  -- the next year starts where the paid year ends; a plan running past it is not replaced here
+  -- the next year starts where the paid year ends. Only the founder's own rows are replaced:
+  -- the year the seat was sold or given with, and a paid yearly renewal of the same plan.
+  -- Any other plan still running, whatever day it ends, is another purchase and stays
+  -- (fix round, MONEY-review Minor 1); so does a row running past the new start.
   v_start := greatest(v_seat.ends_at, pg_catalog.now());
   v_end := v_start + interval '12 months';
   if exists (select 1 from public.subscriptions s
               where s.user_id = p_user and s.status = 'active'
-                and (s.current_period_end is null or s.current_period_end > v_start)) then
+                and (s.current_period_end is null or s.current_period_end > v_start
+                     or (s.current_period_end > pg_catalog.now()
+                         and not (coalesce(s.metadata ->> 'founder_seat_id' = v_seat.id::text, false)
+                                  or coalesce(s.metadata ->> 'order_id' = v_seat.order_id::text, false)
+                                  or (s.plan_id = v_cfg.plan_id and s.billing_cycle = 'yearly'
+                                      and exists (select 1 from public.payment_orders o
+                                                   where o.id::text = s.metadata ->> 'order_id' and o.user_id = p_user
+                                                     and o.status = 'paid')))))) then
     return pg_catalog.jsonb_build_object('state', 'other_plan');
+  end if;
+
+  -- the last question: an amount that is not the price is recorded only when the team says
+  -- it is what arrived (a typing mistake becomes a tax invoice; MONEY-review I3)
+  v_confirmed := p_amount_halalas <> v_full;
+  if v_confirmed and not coalesce(p_confirm_amount, false) then
+    return pg_catalog.jsonb_build_object('state', 'confirm_amount', 'expected_halalas', v_full);
   end if;
 
   v_net := pg_catalog.round(p_amount_halalas * 100.0 / 115)::int;
@@ -235,7 +265,9 @@ begin
   values (p_user, 'platform', 'plan', v_cfg.plan_id, 'yearly', v_net, p_amount_halalas - v_net, p_amount_halalas,
           'inclusive', 'paid', true, 'bank_transfer', public.next_receipt_number(),
           (p_transfer_date::timestamp + time '12:00') at time zone 'Asia/Riyadh', pg_catalog.now(),
-          pg_catalog.jsonb_build_object('bank_reference', v_ref, 'transfer_date', p_transfer_date::text,
+          pg_catalog.jsonb_build_object('bank_reference', v_ref, 'bank_reference_typed', v_typed,
+                                        'transfer_date', p_transfer_date::text,
+                                        'expected_halalas', v_full, 'amount_confirmed', v_confirmed,
                                         'recorded_by', p_actor::text, 'founder_renewal', v_seat.campaign_id,
                                         'founder_seat_id', v_seat.id::text, 'note', v_note))
   returning id into v_order;
@@ -261,20 +293,22 @@ begin
           pg_catalog.jsonb_build_object('seat_id', v_seat.id, 'ends_at', v_seat.ends_at),
           pg_catalog.jsonb_build_object('order_id', v_order, 'subscription_id', v_sub, 'ends_at', v_end),
           pg_catalog.jsonb_build_object('campaign_id', v_seat.campaign_id, 'amount_halalas', p_amount_halalas,
-                                        'bank_reference', v_ref, 'transfer_date', p_transfer_date::text, 'note', v_note));
+                                        'expected_halalas', v_full, 'amount_confirmed', v_confirmed,
+                                        'bank_reference', v_ref, 'bank_reference_typed', v_typed,
+                                        'transfer_date', p_transfer_date::text, 'note', v_note));
   return pg_catalog.jsonb_build_object('state', 'recorded', 'order_id', v_order, 'subscription_id', v_sub,
                                        'starts_at', v_start, 'ends_at', v_end, 'tier', v_cfg.tier);
 end $$;
-comment on function public.founder_bank_renewal(uuid, uuid, integer, text, date, text) is
-  'Owner v10 R30 Q2 (20270122_10): the super admin records a client / company founder''s yearly renewal paid by bank transfer — a paid order (source bank_transfer, one per reference) and the next yearly plan row from the end of the paid year, so founder_sync_continuity keeps the status; audited. Refuses: not a founder, a lapsed status, a transfer more than 60 days before the end or after the grace, an amount below the plan''s yearly price with VAT, a used reference. The same call again answers already. Service role only.';
+comment on function public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean) is
+  'Owner v10 R30 Q2 (20270122_10): the super admin records a client / company founder''s yearly renewal paid by bank transfer — a paid order (source bank_transfer, one per reference) and the next yearly plan row from the end of the paid year, so founder_sync_continuity keeps the status; audited. Refuses: not a founder, a lapsed status, a transfer more than 60 days before the end or after the grace, an amount below the plan''s yearly price with VAT, a used reference, another running plan. An amount above the price asks to be confirmed and is marked so. The same call again answers already. Service role only.';
 
-revoke all on function public.founder_bank_renewal(uuid, uuid, integer, text, date, text) from public, anon, authenticated;
-grant execute on function public.founder_bank_renewal(uuid, uuid, integer, text, date, text) to service_role;
+revoke all on function public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean) from public, anon, authenticated;
+grant execute on function public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean) to service_role;
 
 -- ── verify (raises → the whole file rolls back) ──────────────────────────────
 do $verify$
 declare
-  fn  constant text := 'public.founder_bank_renewal(uuid, uuid, integer, text, date, text)';
+  fn  constant text := 'public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean)';
   who text;
 begin
   if not (select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_catalog.pg_proc p where p.oid = fn::regprocedure) then
