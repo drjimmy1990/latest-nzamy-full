@@ -11591,3 +11591,234 @@ select 'client_card_space: the firm and the lawyer of a client card are changed 
        and coalesce((select p.prosecdef and pg_catalog.pg_get_userbyid(p.proowner) in ('postgres', 'supabase_admin')
                        from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.transfer_firm_assets(uuid,uuid,text,boolean)')), false) as ok;
 -- <<< verify:20270121_33_client_card_space
+-- >>> verify:20270122_10_founder_bank_renewal
+-- verify r33_founder_bank_renewal (20270122_10): read-only. Every line must be t.
+select '20270122_10 founder_bank_renewal exists, definer, empty search_path' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""'] from pg_proc p
+                  where p.oid = to_regprocedure('public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean)')), false) as ok
+union all
+select '20270122_10 founder_bank_renewal: service role only',
+       to_regprocedure('public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean)') is not null
+       and not has_function_privilege('anon', 'public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean)', 'EXECUTE')
+       and not has_function_privilege('authenticated', 'public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean)', 'EXECUTE')
+       and has_function_privilege('service_role', 'public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean)', 'EXECUTE')
+union all
+select '20270122_10 payment_orders accepts source bank_transfer and keeps the old sources',
+       exists (select 1 from pg_constraint c where c.conrelid = 'public.payment_orders'::regclass and c.conname = 'payment_orders_source_check'
+                 and pg_get_constraintdef(c.oid) like '%bank_transfer%' and pg_get_constraintdef(c.oid) like '%payment_link%'
+                 and pg_get_constraintdef(c.oid) like '%checkout%' and pg_get_constraintdef(c.oid) like '%renewal%')
+union all
+select '20270122_10 a bank reference records one renewal only',
+       exists (select 1 from pg_indexes i where i.schemaname = 'public' and i.indexname = 'payment_orders_bank_reference_key'
+                 and i.indexdef like 'CREATE UNIQUE INDEX%bank_reference%')
+union all
+select '20270122_10 the renewal keeps the founder status through founder_sync_continuity',
+       to_regprocedure('public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean)') is not null
+       and pg_get_functiondef(to_regprocedure('public.founder_bank_renewal(uuid, uuid, integer, text, date, text, boolean)')) like '%founder_sync_continuity%';
+-- <<< verify:20270122_10_founder_bank_renewal
+-- >>> verify:20270122_11_library_seat_renewal
+-- verify r33_seat_renewal (20270122_11): read-only. Every line must be t.
+select '20270122_11 the four seat renewal functions are service role only with an empty search_path' as check,
+       (select count(*) = 4 and bool_and(p.prosecdef and p.proconfig @> array['search_path=""']
+                 and has_function_privilege('service_role', p.oid, 'EXECUTE')
+                 and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                 and not has_function_privilege('anon', p.oid, 'EXECUTE'))
+          from pg_catalog.pg_proc p
+         where p.oid in (to_regprocedure('public.library_seat_renewal_of(uuid)'), to_regprocedure('public.library_seat_renewals(text,uuid)'),
+                         to_regprocedure('public.library_seat_reserve(uuid)'),
+                         to_regprocedure('public.library_seat_fulfil(uuid,integer,text,timestamp with time zone,timestamp with time zone,integer)'))) as ok
+union all
+select '20270122_11 one open renewal per library seat',
+       exists (select 1 from pg_catalog.pg_indexes i where i.schemaname = 'public' and i.indexname = 'library_seats_renews_key'
+                 and i.indexdef like 'CREATE UNIQUE INDEX%renews_seat_id%closed_at IS NULL%')
+union all
+select '20270122_11 checkout and fulfilment know a renewal (run it again after 20270119_60)',
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.library_seat_reserve(uuid)')), 'not_renewable') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_functiondef(to_regprocedure('public.library_seat_fulfil(uuid,integer,text,timestamp with time zone,timestamp with time zone,integer)')), 'v_renews') > 0), false);
+-- <<< verify:20270122_11_library_seat_renewal
+-- >>> verify:20270122_12_receipt_provider_share
+-- verify r33_receipt_share (20270122_12): read-only. Every line must be t.
+select '20270122_12 a receipt''s provider share exists, is never negative and never more than the receipt' as check,
+       coalesce((select pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), 'provider_share <= amount') > 0
+                        and pg_catalog.strpos(pg_catalog.pg_get_constraintdef(c.oid), 'provider_share >= ') > 0
+                   from pg_catalog.pg_constraint c
+                  where c.conrelid = to_regclass('public.receipts') and c.conname = 'receipts_provider_share_check'), false) as ok
+union all
+select '20270122_12 no session reads the share; a client still reads the rest of his own receipt',
+       coalesce((select not has_column_privilege('authenticated', a.attrelid, a.attnum, 'SELECT')
+                        and not has_column_privilege('anon', a.attrelid, a.attnum, 'SELECT')
+                        and has_column_privilege('authenticated', 'public.receipts', 'amount', 'SELECT')
+                   from pg_catalog.pg_attribute a
+                  where a.attrelid = to_regclass('public.receipts') and a.attname = 'provider_share' and not a.attisdropped), false);
+-- <<< verify:20270122_12_receipt_provider_share
+-- >>> verify:20270122_13_provider_refund_reason_once
+-- verify r33_refund_reason_once (20270122_13): read-only. Every line must be t.
+select '20270122_13 a provider refund''s reason is recorded once' as check,
+       exists (select 1 from pg_catalog.pg_indexes i where i.schemaname = 'public' and i.indexname = 'admin_audit_refund_reason_once'
+                 and i.indexdef like 'CREATE UNIQUE INDEX%(target_id) WHERE %action = ''payment_refund_reason_recorded''%') as ok;
+-- <<< verify:20270122_13_provider_refund_reason_once
+-- >>> verify:20270122_30_library_export_log
+-- >>> verify:library_export_log (owner v10, B 5.5 / R30 Q22: copies, prints and downloads of the library)
+-- Run 20270122_30 any time after 20261031_10. Before it: f, f. After it: t, t. Read-only.
+select 'library_export_log: the table exists with RLS on and no policy, service role only, and no column that could hold a text (run 20270122_30)' as check,
+       coalesce((select c.relrowsecurity
+                        and not pg_catalog.has_table_privilege('anon', c.oid, 'SELECT')
+                        and not pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+                        and pg_catalog.has_table_privilege('service_role', c.oid, 'INSERT')
+                        and not exists (select 1 from pg_catalog.pg_policy p where p.polrelid = c.oid)
+                        and (select pg_catalog.array_agg(a.attname::text order by a.attname::text)
+                               from pg_catalog.pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped)
+                            = array['chars', 'first_at', 'hour', 'id', 'items', 'kind', 'last_at', 'ref', 'source', 'times', 'user_id']
+                   from pg_catalog.pg_class c where c.oid = to_regclass('public.library_export_log')), false) as ok
+union all
+select 'library_export_log: library_export_record and library_export_top are security definer with an empty search_path, service role only (run 20270122_30)',
+       (select pg_catalog.count(*) = 2
+               and coalesce(pg_catalog.bool_and(p.prosecdef and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')), false)
+          from pg_catalog.pg_proc p
+         where p.oid in (to_regprocedure('public.library_export_record(uuid,text,text,text,integer,integer)'),
+                         to_regprocedure('public.library_export_top(timestamptz,integer)')));
+-- <<< verify:library_export_log
+-- <<< verify:20270122_30_library_export_log
+-- >>> verify:20270122_31_founder_notes
+-- >>> verify:founder_notes (owner v10, A 2.16 + 2.27 / R30 Q7: «قناة ملاحظات المؤسسين»)
+-- Run 20270122_31 any time after 20270119_10. Before it: f, f. After it: t, t. Read-only.
+-- («uid()», not «auth.uid()»: production has auth on the search_path, and the policy prints without it.)
+select 'founder_notes: both tables have RLS, a session may only read, and the single policy of each is a read of the owner''s own rows (run 20270122_31)' as check,
+       (select pg_catalog.count(*) = 2
+               and coalesce(pg_catalog.bool_and(c.relrowsecurity
+                        and not pg_catalog.has_table_privilege('anon', c.oid, 'SELECT')
+                        and pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT')
+                        and not pg_catalog.has_table_privilege('authenticated', c.oid, 'INSERT, UPDATE, DELETE')
+                        and (select pg_catalog.count(*) = 1 and pg_catalog.bool_and(p.polcmd = 'r' and pg_catalog.pg_get_expr(p.polqual, p.polrelid) like '%uid()%')
+                               from pg_catalog.pg_policy p where p.polrelid = c.oid)), false)
+          from pg_catalog.pg_class c
+         where c.oid in (to_regclass('public.founder_notes'), to_regclass('public.founder_note_replies'))) as ok
+union all
+select 'founder_notes: founder_note_add and founder_note_reply are security definer with an empty search_path, service role only (run 20270122_31)',
+       (select pg_catalog.count(*) = 2
+               and coalesce(pg_catalog.bool_and(p.prosecdef and 'search_path=""' = any (p.proconfig)
+                        and not pg_catalog.has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and not pg_catalog.has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and pg_catalog.has_function_privilege('service_role', p.oid, 'EXECUTE')), false)
+          from pg_catalog.pg_proc p
+         where p.oid in (to_regprocedure('public.founder_note_add(uuid,text)'), to_regprocedure('public.founder_note_reply(uuid,text)')));
+-- <<< verify:founder_notes
+-- <<< verify:20270122_31_founder_notes
+-- >>> verify:20270122_40_card_record_space
+-- verify:card_record_space (owner v10, 19 Dec 2026, R30 Q17). Read-only. Before 20270122_40: f. After it: t.
+-- Docker: supabase/tests/rls/r33d_card_record_space.test.sql
+select 'card_record_space: a case, a consultation, a contract and its parties name a client card of their own space (run 20270122_40)' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and pg_catalog.strpos(p.prosrc, 'v_space is distinct from v_firm') > 0
+                        and pg_catalog.strpos(p.prosrc, 'can_access_case_row(v_owner, v_space)') > 0
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.card_record_space()')), false)
+       -- before, for each row, on insert and update, of the card (and of a party's contract)
+       and (select count(*) = 4 from pg_catalog.pg_trigger g
+             where g.tgname = 'trg_06_card_record_space' and not g.tgisinternal and g.tgenabled in ('O', 'A')
+               and g.tgfoid = to_regprocedure('public.card_record_space()') and g.tgtype = 23
+               and g.tgrelid in (to_regclass('public.service_requests'), to_regclass('public.consultations'),
+                                 to_regclass('public.contracts'), to_regclass('public.contract_parties'))
+               and (select pg_catalog.array_agg(a.attname::text order by a.attname) from pg_catalog.pg_attribute a
+                     where a.attrelid = g.tgrelid and a.attnum = any (g.tgattr::int2[]))
+                   = case when g.tgrelid = to_regclass('public.contract_parties') then array['contract_id', 'lawyer_client_id'] else array['lawyer_client_id'] end) as ok;
+-- <<< verify:20270122_40_card_record_space
+-- >>> verify:20270122_41_member_rows_space
+-- verify:member_rows_space (owner v10, 19 Dec 2026, R30 Q17). Read-only. Before 20270122_41: f. After it: t.
+-- A later re-run of 20270121_30 puts the older bodies back: f again — run 20270122_41 again.
+-- Docker: supabase/tests/rls/r33d_member_rows_space.test.sql
+select 'member_rows_space: a private row takes the office''s firm only with the office''s case, and a removed firm leaves its cards (run 20270122_41)' as check,
+       coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and pg_catalog.strpos(p.prosrc, 'private_row_office_space') > 0
+                        and pg_catalog.strpos(p.prosrc, 'c.id = v_contract and c.firm_id is null') > 0
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                        and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.private_case_row_no_firm()')), false)
+       and (select count(*) = 1 from pg_catalog.pg_trigger g
+             where g.tgrelid = to_regclass('public.deadlines') and g.tgname = 'trg_05_private_case_row' and g.tgenabled in ('O', 'A')
+               and g.tgfoid = to_regprocedure('public.private_case_row_no_firm()') and g.tgtype = 23
+               and (select pg_catalog.array_agg(a.attname::text order by a.attname) from pg_catalog.pg_attribute a
+                     where a.attrelid = g.tgrelid and a.attnum = any (g.tgattr::int2[])) = array['case_request_id', 'contract_id', 'firm_id'])
+       and coalesce((select p.prosecdef
+                        and pg_catalog.strpos(p.prosrc, 'f.id = (v_old ->> ''firm_id'')::uuid') > 0
+                        and pg_catalog.strpos(p.prosrc, 'office_scope_capped(v_user, v_firm)') > 0
+                        and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                   from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.solo_lawyer_client_cap()')), false) as ok;
+-- <<< verify:20270122_41_member_rows_space
+-- >>> verify:20270122_42_deadline_rules_firm
+-- verify:deadline_rules_firm (owner v10, 19 Dec 2026, R30 Q17). Read-only. Before 20270122_42: f. After it: t.
+-- Docker: supabase/tests/rls/r33d_deadline_rules_firm.test.sql
+select 'deadline_rules_firm: the firm a deadline rule is filed under is the writer''s own (run 20270122_42)' as check,
+       (select count(*) = 2 from pg_catalog.pg_policies p
+         where p.schemaname = 'public' and p.tablename = 'deadline_rules' and p.permissive = 'RESTRICTIVE'
+           and p.policyname in ('firm_id is the writer''s firm (insert)', 'firm_id is the writer''s firm (update)')
+           and p.cmd in ('INSERT', 'UPDATE') and p.with_check like '%can_write_firm_row(firm_id)%')
+       and coalesce((select c.relrowsecurity from pg_catalog.pg_class c where c.oid = to_regclass('public.deadline_rules')), false) as ok;
+-- <<< verify:20270122_42_deadline_rules_firm
+-- >>> verify:20270122_50_member_removal_returns_work
+-- verify:member_removal_returns_work (owner v10, 19 Dec 2026). Read-only. Before 20270122_50: f. After it: t.
+-- A later re-run of 20261030_12, 20270121_30 or 20270122_41 puts older bodies back: f again — run 20270122_50 again.
+-- Docker: supabase/tests/rls/r33e_member_removal_returns_work.test.sql
+select 'member_removal_returns_work: a member who leaves gives his office work back to the office, whatever its plan (run 20270122_50)' as check,
+       (select count(*) = 4 from pg_catalog.pg_proc p
+         where p.oid in (to_regprocedure('public.solo_lawyer_case_cap()'), to_regprocedure('public.solo_lawyer_client_cap()'),
+                         to_regprocedure('public.transfer_firm_assets(uuid,uuid,text,boolean)'), to_regprocedure('public.check_task_assignee_changes()'))
+           and pg_catalog.strpos(p.prosrc, 'nzamy.firm_work_returns') > 0
+           and (p.proname = 'check_task_assignee_changes'
+                or (p.prosecdef and not has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE'))))
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'office_scope_capped(v_user, v_firm)') > 0
+                        and pg_catalog.strpos(p.prosrc, 'f.id = (v_old ->> ''firm_id'')::uuid') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.solo_lawyer_client_cap()')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, '''canvas_boards''') > 0 and pg_catalog.strpos(p.prosrc, '''contract_party_national_ids''') > 0
+                        and pg_catalog.strpos(p.prosrc, '''payments''') > 0 and pg_catalog.strpos(p.prosrc, '''assignee_user_id'', ''t.firm_id''') > 0
+                        and pg_catalog.strpos(p.prosrc, 'firm_court_rows_stay_with_member') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.firm_asset_specs()')), false)
+       and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
+                        and has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.firm_member_handover(uuid,uuid)')), false) as ok;
+-- <<< verify:20270122_50_member_removal_returns_work
+-- >>> verify:20270122_51_account_deletion_keeps_records
+-- verify:account_deletion_keeps_records (owner v10, 19 Dec 2026). Read-only. Before 20270122_51: f. After it: t.
+-- A later re-run of 20261017_30, 20261026_70, 20261126_40 or 20270119_25 puts older bodies back: f again — run 20270122_51 again.
+-- Docker: supabase/tests/rls/r33e_account_deletion_keeps_records.test.sql
+select 'account_deletion_keeps_records: an account with money or activity records is deleted and the records stay (run 20270122_51)' as check,
+       (select count(*) = 2 from pg_catalog.pg_proc p
+         where p.oid in (to_regprocedure('public.finance_row_guard()'), to_regprocedure('public.business_delegations_guard_update()'))
+           and pg_catalog.strpos(p.prosrc, 'public.row_link_gone(tg_relid, to_jsonb(old), to_jsonb(new))') > 0
+           and pg_catalog.strpos(p.prosrc, 'nzamy.account_deletion') > 0)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'a voided row never changes') > 0
+                        and pg_catalog.strpos(p.prosrc, 'a trust ledger entry cannot be edited') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.finance_row_guard()')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'ACCOUNT_DELETE_ENTITY_OWNER') > 0 and pg_catalog.strpos(p.prosrc, 'ACCOUNT_DELETE_FIRM_ASSETS_LEFT') > 0
+                        and pg_catalog.strpos(p.prosrc, '''lawyer_clients''') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_delete_keep_rules()')), false)
+       and (select count(*) = 4 from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.row_link_gone(oid,jsonb,jsonb)'), to_regprocedure('public.account_keep_rules(uuid,text)'),
+                             to_regprocedure('public.account_delete_keep_rules()'), to_regprocedure('public.account_purge_storage_paths(uuid)'))
+               and p.prosecdef and p.proconfig @> array['search_path=""']
+               and not has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
+               and has_function_privilege('service_role', p.oid, 'EXECUTE')) as ok;
+-- <<< verify:20270122_51_account_deletion_keeps_records
+-- >>> verify:20270122_52_public_entity_members
+-- verify:public_entity_members (owner v10, 19 Dec 2026). Read-only. Before 20270122_52: f. After it: t.
+-- Docker: supabase/tests/rls/r33e_public_entity_members.test.sql
+select 'public_entity_members: government bodies and associations invite their members; the government plan holds the number of users (run 20270122_52)' as check,
+       exists (select 1 from pg_catalog.pg_trigger g join pg_catalog.pg_proc p on p.oid = g.tgfoid
+                where g.tgrelid = to_regclass('public.government_members') and g.tgname = 'trg_government_seat_cap' and not g.tgisinternal
+                  and g.tgenabled <> 'D' and p.proname = 'government_seat_cap_guard')
+       and (select count(*) = 2 from pg_catalog.pg_trigger g
+             where g.tgrelid in (to_regclass('public.government_members'), to_regclass('public.ngo_members'))
+               and g.tgname in ('trg_government_members_invitation_answer', 'trg_ngo_members_invitation_answer') and not g.tgisinternal and g.tgenabled <> 'D')
+       and coalesce((select has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                        and p.prosecdef and p.proconfig @> array['search_path=""']
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.leave_public_entity(text,uuid)')), false)
+       and (select count(*) = 3 from pg_catalog.pg_proc p
+             where p.oid in (to_regprocedure('public.government_users_cap(uuid)'), to_regprocedure('public.public_entity_member_status(text,uuid)'),
+                             to_regprocedure('public.government_seat_cap_guard()'))
+               and p.prosecdef and p.proconfig @> array['search_path=""']
+               and not has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')) as ok;
+-- <<< verify:20270122_52_public_entity_members
