@@ -97,6 +97,8 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
       { href: "/dashboard/admin/memo-usage", label: "استهلاك المذكرات", labelEn: "Memo Usage", icon: "Files" },
       { href: "/dashboard/admin/marketplace/orders", label: "طلبات السوق", labelEn: "Marketplace Orders", icon: "Storefront" },
       { href: "/dashboard/admin/tickets", label: "تذاكر الدعم", labelEn: "Support Tickets", icon: "Ticket" },
+      // r33 (owner v10, A 2.16 + 2.27): the client and company founders' notes, and the team's replies
+      { href: "/dashboard/admin/founder-notes", label: "ملاحظات المؤسسين", labelEn: "Founder Notes", icon: "Crown" },
       { href: "/dashboard/admin/library-issue-reports", label: "بلاغات المكتبة", labelEn: "Library Reports", icon: "Flag" },
       { href: "/dashboard/admin/feature-requests", label: "طلبات الميزات", labelEn: "Feature Requests", icon: "Lightbulb" },
       { href: "/dashboard/admin/broadcasts", label: "البث والإشعارات", labelEn: "Broadcasts", icon: "Megaphone" },

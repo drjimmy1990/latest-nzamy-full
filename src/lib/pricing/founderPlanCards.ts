@@ -25,6 +25,7 @@
  */
 import { signInHrefForNext, signupHrefForNext } from "../auth/signupNext.ts";
 import { amountAr } from "../founder/landingCopy.ts";
+import { FOUNDER_NOTES_LINE_AR } from "../membership/founderNotes.ts";
 import { FOUNDER_PLAN_CAMPAIGNS, FOUNDER_PLAN_CAMPAIGN_IDS, FOUNDER_PLAN_GRACE_DAYS, isFounderPlanCampaignId, type FounderPlanCampaignId, type FounderPlanSeats, type FounderPlanState } from "../membership/founderCampaigns.ts";
 import { annualTopupPct } from "../payments/annualTopupDiscount.ts";
 import { quote } from "../payments/catalog.ts";
@@ -121,6 +122,7 @@ export const FOUNDER_PLAN_CARDS: Readonly<Record<FounderPlanCampaignId, FounderP
       "إجابة عملية واضحة دون نصوص المواد، مع إحالتك إلى محامٍ مرخّص عبر نظامي عند الحاجة",
       "شارة «عميل مؤسس» في حسابك ما دام اشتراكك السنوي مستمراً",
       "أولوية تجربة المزايا الجديدة عند إطلاقها",
+      FOUNDER_NOTES_LINE_AR,
     ],
   }),
   "business-founder-2026": card("business-founder-2026", {
@@ -173,6 +175,7 @@ export const FOUNDER_PLAN_CARDS: Readonly<Record<FounderPlanCampaignId, FounderP
     benefitsAr: [
       "الباقة الاحترافية السنوية للشركات لخمسة مستخدمين",
       "شارة «شركة مؤسسة» في حسابك، وأولوية تجربة المزايا الجديدة عند إطلاقها",
+      FOUNDER_NOTES_LINE_AR,
       "شركة بلا إدارة قانونية: مخرجات الأدوات توجيهية وتنظيمية عامة، مع الوصول إلى محامين مرخّصين عبر نظامي",
       "شركة تحقّق فريق نظامي من إدارتها القانونية أو مستشارها المرخّص: إجابات الأدوات المتاحة لحسابها كاملة بنصوصها ومراجعها",
     ],

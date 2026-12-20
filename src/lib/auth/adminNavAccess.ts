@@ -76,6 +76,7 @@ export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.f
   "/dashboard/admin/disputes": "orders.manage",
   "/dashboard/admin/tickets": "tickets.manage",
   "/dashboard/admin/feature-requests": "tickets.manage",
+  "/dashboard/admin/founder-notes": "tickets.manage",
   "/dashboard/admin/library-issue-reports": "tickets.manage",
   // q372: operations lift library locks («قفل المكتبة» tab). The page's other
   // writes (opening a lock, the monitor's numbers) stay settings.write on the

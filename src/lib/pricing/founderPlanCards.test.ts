@@ -101,9 +101,10 @@ test("owner v10 (A 2.4): the company card says what works today, what the worksh
     for (const g of [today, workshop]) assert.ok(!`${g.shortAr}\n${g.linesAr.join("\n")}`.includes(word), `${g.titleAr}: ${word}`);
   }
   assert.match(soon.linesAr.join("\n"), /دون موعد محدد/);
-  // the owner's brochure: numbers and features that do not exist are said nowhere
+  // the owner's brochure: numbers and features that do not exist are said nowhere (the founders' notes channel left
+  // this list with owner v10, 19 Dec 2026, A 2.27: it exists — /founder/notes, founderNotes.test.ts)
   const page = src("app/founder/business/page.tsx");
-  for (const word of ["جيجا", "GB", "١٥ مهمة", "رادار", "الامتثال", "الالتزامات", "تنبيهات", "وقناة لملاحظاتك"]) assert.ok(!`${JSON.stringify(c)}${page}`.includes(word), word);
+  for (const word of ["جيجا", "GB", "١٥ مهمة", "رادار", "الامتثال", "الالتزامات", "تنبيهات"]) assert.ok(!`${JSON.stringify(c)}${page}`.includes(word), word);
   assert.deepEqual(FOUNDER_PLAN_CARDS[CLIENT].scopeAr, [], "the client plan has no workshop");
   // both screens draw the groups
   assert.match(src("app/founder/_components/FounderPlanLanding.tsx"), /card\.scopeAr\.map\(/);

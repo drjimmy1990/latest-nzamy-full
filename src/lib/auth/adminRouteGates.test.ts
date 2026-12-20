@@ -388,6 +388,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   { file: "tickets/[id]/route.ts", method: "DELETE", action: "tickets.manage", logs: 1 },
   // l9 row 53: the support reply
   { file: "tickets/[id]/reply/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
+  // r33 (owner v10, A 2.16 + 2.27): the team's reply to a founder's note
+  { file: "founder-notes/[id]/reply/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "teams/route.ts", method: "PATCH", action: "staff.manage", logs: 1 },
   // v9 OWN16-02: one member's switches; staff_permissions_change writes the audit row in its own transaction
   { file: "teams/permissions/route.ts", method: "PUT", action: "staff.manage", logs: 0 },

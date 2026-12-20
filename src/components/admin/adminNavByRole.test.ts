@@ -48,7 +48,7 @@ const SUPER_ONLY = [
 
 // ─── The console's own sidebar (AdminSidebar.tsx) ─────────────────────────────
 
-test("super_admin sees all 44 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات, التقييمات الموثّقة; l23: + نصوص المراحل; outreach: + حملات واتساب للمحامين; r33: + معاينة الورك فلوز والأدوات)", () => {
+test("super_admin sees all 45 items of the console sidebar (l16: − the four invented or closed pages; l20: + روابط السداد; l21: + استهلاك المذكرات, التقييمات الموثّقة; l23: + نصوص المراحل; outreach: + حملات واتساب للمحامين; r33: + معاينة الورك فلوز والأدوات, ملاحظات المؤسسين)", () => {
   const all = hrefsOf(NAV);
   // l9 row 54: one list for both navs — 37, plus إضافة مستخدم, الأدوار والصلاحيات,
   // سجل المدفوعات and إدارة الأسعار from the old ADMIN_SIDEBAR, minus the
@@ -60,8 +60,9 @@ test("super_admin sees all 44 items of the console sidebar (l16: − the four in
   // + التقييمات الموثّقة (l21 counter: real platform reviews, owner file 04 §2) = 41;
   // + الصائغ القانوني: نصوص المراحل (l23 sayegh, owner س١٢, settings.write: super admin only) = 42;
   // + حملات واتساب للمحامين (outreach 2026-12-07, outreach.manage: super admin and marketing) = 43;
-  // + معاينة الورك فلوز والأدوات (r33, owner v10 OWN19-01, settings.write: super admin only) = 44.
-  assert.equal(all.length, 44, "the console sidebar has 44 items");
+  // + معاينة الورك فلوز والأدوات (r33, owner v10 OWN19-01, settings.write: super admin only),
+  // + ملاحظات المؤسسين (r33, owner v10 A 2.16 + 2.27, tickets.manage) = 45.
+  assert.equal(all.length, 45, "the console sidebar has 45 items");
   assert.equal(new Set(all).size, all.length, "no href is listed twice");
   assert.deepEqual(adminNavForRole("super_admin"), NAV);
 });
@@ -96,6 +97,7 @@ test("operations keeps its own day-to-day tools and the read pages", () => {
     "/dashboard/admin/service-orders",
     "/dashboard/admin/tickets",
     "/dashboard/admin/feature-requests",
+    "/dashboard/admin/founder-notes",
     "/dashboard/admin/library-issue-reports",
     "/dashboard/admin/community/moderation",
     "/dashboard/admin/community/reports",
@@ -279,9 +281,9 @@ test("filterNavGroupsByRole keeps the group's own fields", () => {
 
 // ─── ADMIN_SIDEBAR (SharedSidebar / GlobalSearch) ─────────────────────────────
 
-// l9 row 54: ADMIN_SIDEBAR is the console list (44 since r33) plus the personal /settings.
-test("ADMIN_SIDEBAR: super_admin and a null role see all 45 items", () => {
-  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 45, "ADMIN_SIDEBAR has 45 items");
+// l9 row 54: ADMIN_SIDEBAR is the console list (45 since r33) plus the personal /settings.
+test("ADMIN_SIDEBAR: super_admin and a null role see all 46 items", () => {
+  assert.equal(hrefsOf(ADMIN_SIDEBAR).length, 46, "ADMIN_SIDEBAR has 46 items");
   assert.deepEqual(adminSidebarForRole("super_admin"), ADMIN_SIDEBAR);
   assert.deepEqual(adminSidebarForRole(null), ADMIN_SIDEBAR);
 });
