@@ -64,10 +64,30 @@ test("prices come from the registry; none where it depends on the work or the to
 test("the cost tab says what is true of a failed run, a retry, and reading this guide", () => {
   for (const id of GUIDE_IDS) {
     const cost = toolGuide(id, { professional: true, priced: true }).cost.join(" ");
-    assert.match(cost, /أُعيد ما خُصم لها/, id);
+    assert.match(cost, /أُعيد ما خُصم/, id);
     assert.match(cost, /إعادة المحاولة/, id);
     assert.match(cost, /فتح الأداة وهذا الدليل والمثال لا يخصم شيئاً/, id);
   }
+});
+
+test("the retry rule is each tool's own: free where the server charges nothing, never both on one tab", () => {
+  const cost = (id: GuideId) => toolGuide(id, { professional: true, priced: true }).cost.join(" ");
+  const ONE_SHOT = /إعادة المحاولة بعدها عملية جديدة بسعرها/;
+  // a failed message is not a turn (runCore counts running, review, succeeded): the first is paid again, a later one is free
+  assert.equal(AI_TOOLS.assistant.price({}, { pages: null, turn: 0 }), 30);
+  assert.equal(AI_TOOLS.assistant.price({}, { pages: null, turn: 4 }), 0);
+  assert.match(read("./runCore.ts"), /\.in\("status", \["running", "review", "succeeded"\]\)/);
+  assert.match(cost("advisor-chat"), /وإن كانت بعدها فإعادة المحاولة دون خصم/);
+  // the analysis is paid, the writing after it is not
+  assert.ok(AI_TOOLS["legal-drafter"].price({ phase: "issues", kind: "claim" }, { pages: null, turn: 0 }) > 0);
+  assert.equal(AI_TOOLS["legal-drafter"].price({ phase: "draft", kind: "claim" }, { pages: null, turn: 1 }), 0);
+  assert.match(cost("drafter"), /وإن تعذّرت الكتابة بعد تحليل مكتمل فإعادة المحاولة دون خصم/);
+  for (const id of GUIDE_IDS) {
+    if (id === "advisor-chat" || id === "drafter") assert.doesNotMatch(cost(id), ONE_SHOT, id);
+    else assert.match(cost(id), ONE_SHOT, id);
+  }
+  // the drafter's price follows the pleading kind alone (draftKindPrice)
+  assert.doesNotMatch(toolGuide("drafter", { professional: true, priced: true }).start.join(" "), /منها يُعرف السعر/);
 });
 
 test("the conversation facts match the server's: messages per price, turns remembered", () => {
