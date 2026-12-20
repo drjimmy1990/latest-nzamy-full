@@ -248,6 +248,8 @@ const WRITE_MARKERS = [
   "dispatchOrderNotice(",
   "adjustPointsWith(",
   "refundOrderWith(", "recordProviderRefundReasonWith(",
+  // r33 (owner v10 R30 Q19): the provider's share of a receipt (receiptShare.ts)
+  "classifyReceiptWith(",
   "freezeAccountWith(",
   "cancelAccountFreezeWith(",
   "purgeAccountWith(",
@@ -382,6 +384,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // r30 OWN16-23: an entity's verified legal department; entity_full_answers_set (20270119_55) writes the audit row itself
   { file: "users/[id]/full-answers/route.ts", method: "POST", action: "verifications.decide", logs: 0 },
   { file: "receipts/route.ts", method: "POST", action: "orders.manage", logs: 1 },
+  // r33 (owner v10 R30 Q19): the provider's share of a receipt issued before, or its correction
+  { file: "receipts/route.ts", method: "PATCH", action: "orders.manage", logs: 1 },
   { file: "tickets/route.ts", method: "POST", action: "tickets.manage", logs: 1 },
   { file: "tickets/[id]/route.ts", method: "PATCH", action: "tickets.manage", logs: 1 },
   // l9 row 53: delete a (fake) ticket, the whole row kept in the audit log
@@ -401,6 +405,8 @@ const GATES: Array<{ file: string; method: string; action: StaffAction | "per-fi
   // settings.write AND role super_admin (founderPlansAdmin.test.ts); the database functions write the audit row themselves (20270119_10)
   { file: "founder/plans/manual/route.ts", method: "POST", action: "settings.write", logs: 0 },
   { file: "founder/plans/manual/route.ts", method: "DELETE", action: "settings.write", logs: 0 },
+  // r33 (owner v10 R30 Q2): subscriptions.write AND role super_admin; founder_bank_renewal writes the audit row itself
+  { file: "founder/plans/renewal/route.ts", method: "POST", action: "subscriptions.write", logs: 0 },
   // S6-T7 (R18): an admin edits one client-catalogue price row (one audited update)
   { file: "pricing-catalog/[serviceId]/route.ts", method: "PATCH", action: "settings.write", logs: 1 },
   // Legal GraphRAG admin controls: switch_model, trigger_sync, set_feqh_vectors (3 audited arms)

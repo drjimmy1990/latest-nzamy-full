@@ -6,6 +6,7 @@ import { STAFF_ONLY_AR, subscriptionChangeGrants } from "@/lib/auth/staffDecisio
 import { staffCan } from "@/lib/auth/staffRoles";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { pickPlanRow } from "@/lib/payments/pickPlanRow";
+import { founderSubscriptionRefusal } from "@/lib/membership/founderBankRenewal";
 
 /**
  * PATCH /api/v1/admin/subscriptions/[id] — Update a subscription
@@ -20,6 +21,8 @@ import { pickPlanRow } from "@/lib/payments/pickPlanRow";
  *
  * - If tier changes, also updates auth metadata tier
  * - If status changes to 'cancelled', sets cancelled_at = now()
+ * - A client / company founder's plan is not extended, changed or reactivated
+ *   here (owner v10, 19 Dec 2026, R30 Q2); cancelling it stays possible
  *
  * Requires: a staff role with subscriptions.write (owner ٢١٠)
  */
@@ -70,6 +73,11 @@ export async function PATCH(
     // v9 OWN16-02: raising, reactivating or extending a plan is a free grant.
     if (subscriptionChangeGrants(existing, body) && !staffCan(gate.access, "entitlements.grant")) {
       return NextResponse.json({ error: STAFF_ONLY_AR }, { status: 403 });
+    }
+
+    if (body.tier || body.plan_id || body.period_months || (body.status && body.status !== "cancelled")) {
+      const founder = await founderSubscriptionRefusal(adminClient, existing.user_id as string);
+      if (founder) return NextResponse.json({ error: founder.error }, { status: founder.status });
     }
 
     // ── Build update payload ───────────────────────────────────────────────

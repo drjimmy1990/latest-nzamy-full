@@ -105,10 +105,10 @@ test("MoyasarCheckout POSTs the checkout from the click, never from an effect", 
   // (checkoutRequestBody, checkoutView.test.ts); the founder terms consent (owner ١٦) when ticked
   // S6b: and this attempt's Turnstile token (founder membership only)
   // release 30 (track B): and the count of extra named library seats the page priced
-  assert.match(form, /JSON\.stringify\(checkoutRequestBody\(itemId, billing, couponCode, founderTermsVersion, turnstileToken, seatCount\)\)/);
+  assert.match(form, /JSON\.stringify\(checkoutRequestBody\(itemId, billing, couponCode, founderTermsVersion, turnstileToken, seatCount, renewSeatId\)\)/);
   // the refresh near its expiry sends the same coupon, the same consent and the same seat count, never dropping any
   assert.equal(
-    form.match(/startCheckout\(itemId, billing, couponCode\.current, termsVersion\.current, (turnstileToken|spent\.token), seatCount\)/g)?.length,
+    form.match(/startCheckout\(itemId, billing, couponCode\.current, termsVersion\.current, (turnstileToken|spent\.token), seatCount, renewSeatId\)/g)?.length,
     2,
   );
   assert.match(form, /onClick=\{onStart\}/);
@@ -215,7 +215,7 @@ test("S6b: the founder checkout carries a Turnstile token per attempt, spends it
   assert.match(form, /if \(!captchaReady\) return;/);
   // one token per attempt: spent in finally (any answer) and after the refresh POST
   assert.match(form, /\} finally \{\s*if \(captchaRequired\) captcha\.spend\(\);\s*inFlight\.current = false;/);
-  assert.match(form, /spent\.token, seatCount\);\s*if \(captchaRequired\) spent\.spend\(\);/);
+  assert.match(form, /spent\.token, seatCount, renewSeatId\);\s*if \(captchaRequired\) spent\.spend\(\);/);
   // a captcha 403 is checked before the audience mapping, and is not final
   const captchaAt = form.indexOf("=== CHECKOUT_CAPTCHA_CODE");
   const audienceAt = form.indexOf("audience: res.status === 403");

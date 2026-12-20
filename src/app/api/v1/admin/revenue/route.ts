@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { requireStaff } from "@/lib/access-control";
 import { buildMonthlyBuckets, type LedgerRow } from "@/lib/services/revenueMath";
+import { isMissingShareColumn, readUnclassifiedReceipts, splitReceipts } from "@/lib/services/receiptShare";
 import { isTestAccountId, isTestAccountLink, readTestAccountIds } from "@/lib/testAccounts/testAccountIds";
 
 /**
@@ -15,6 +16,14 @@ import { isTestAccountId, isTestAccountLink, readTestAccountIds } from "@/lib/te
  * collected for their own account: it is answered apart, as `collectionsTotal`
  * / `collectionsCount`, and is never part of the revenue or its refunds. The
  * older paragraphs below that count payments as revenue are superseded by it.
+ *
+ * Owner v10 (19 Dec 2026, R30 Q19): «عمولة المنصة ورسومها فقط هي إيراد للمنصة». A
+ * staff receipt counts for the platform's part only; the provider's part
+ * (receipts.provider_share) is answered beside the collections
+ * (`receiptSharesTotal` / `receiptSharesCount`). A receipt that does not say its
+ * share is in neither: `unclassifiedReceipts` gives their number and total, whatever
+ * their date, until a person classifies each. Before 20270122_12 the receipts count
+ * whole, as they did, and `unclassifiedReceipts` is null.
  *
  * The page used to render a hardcoded six-month series and four invented
  * KPIs («٣٠١٬٠٠٠ ر.س», «١٢٤٧» عميل مدفوع, …). This route answers with the
@@ -81,7 +90,7 @@ export async function GET() {
         .gte("created_at", windowStart),
       admin
         .from("receipts")
-        .select("amount, issued_at")
+        .select("amount, issued_at, provider_share")
         .gte("issued_at", windowStart),
       admin
         .from("subscriptions")
@@ -109,9 +118,23 @@ export async function GET() {
       console.error("[admin/revenue] payments read failed:", paymentsRes.error.message);
       return NextResponse.json({ error: "تعذّرت قراءة سجل المدفوعات." }, { status: 500 });
     }
-    if (receiptsRes.error) {
+    let receipts: ReturnType<typeof splitReceipts>;
+    let unclassifiedReceipts: { count: number; total: number } | null = null;
+    if (isMissingShareColumn(receiptsRes.error?.code)) {
+      // 20270122_12 has not run: as before it
+      const whole = await admin.from("receipts").select("amount, issued_at").gte("issued_at", windowStart);
+      if (whole.error) {
+        console.error("[admin/revenue] receipts read failed:", whole.error.message);
+        return NextResponse.json({ error: "تعذّرت قراءة سندات القبض." }, { status: 500 });
+      }
+      receipts = splitReceipts((whole.data ?? []).map((r) => ({ amount: r.amount, issued_at: r.issued_at as string, provider_share: 0 })));
+    } else if (receiptsRes.error) {
       console.error("[admin/revenue] receipts read failed:", receiptsRes.error.message);
       return NextResponse.json({ error: "تعذّرت قراءة سندات القبض." }, { status: 500 });
+    } else {
+      receipts = splitReceipts(receiptsRes.data ?? []);
+      unclassifiedReceipts = await readUnclassifiedReceipts(admin);
+      if (!unclassifiedReceipts) return NextResponse.json({ error: "تعذّرت قراءة سندات القبض." }, { status: 500 });
     }
     if (subscriptionsRes.error) {
       console.error("[admin/revenue] subscriptions read failed:", subscriptionsRes.error.message);
@@ -142,7 +165,7 @@ export async function GET() {
     const ledgerRows: LedgerRow[] = [
       ...(linksRes.error ? [] : linksRes.data ?? []).filter((r) => !isTestAccountLink(testAccounts.ids, r)).map((r) => ({ amount: Number(r.total_halalas) / 100, occurredAt: r.paid_at as string })),
       ...(ordersRes.data ?? []).filter((r) => !isTestAccountId(testAccounts.ids, r.user_id)).map((r) => ({ amount: Number(r.total_halalas) / 100, occurredAt: r.paid_at as string })),
-      ...(receiptsRes.data ?? []).map((r) => ({ amount: Number(r.amount), occurredAt: r.issued_at as string })),
+      ...receipts.platform,
     ];
 
     const months = buildMonthlyBuckets(ledgerRows, reference, MONTHS);
@@ -159,6 +182,9 @@ export async function GET() {
       refundsCount: orderRefunds.length,
       collectionsTotal,
       collectionsCount: (paymentsRes.data ?? []).length,
+      receiptSharesTotal: receipts.providerTotal,
+      receiptSharesCount: receipts.providerCount,
+      unclassifiedReceipts,
       testAccountsExcluded: testAccounts.ids.size,
       testAccountsComplete: testAccounts.complete,
     });

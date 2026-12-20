@@ -33,6 +33,7 @@ import {
   type LibrarySeatRate,
 } from "../pricing/librarySeats.ts";
 import { formatSarAmount } from "../pricing/priceBook.ts";
+import { SEAT_RENEWAL_CHANGED_AR, seatDayAr } from "./librarySeatRenewal.ts";
 
 export const LIBRARY_SEATS_NO_COUPON_AR = "لا تُطبَّق القسائم على مقاعد المكتبة بالاسم";
 export const LIBRARY_SEATS_NO_ENTITY_AR = "أكمل ملف الجهة أولاً من لوحة التحكم، ثم اشترِ مقاعد المكتبة لها";
@@ -94,6 +95,8 @@ export function seatReserveRefusal(answer: unknown, rate: LibrarySeatRate = "lad
   if (answer === "pending") return { status: 409, error: LIBRARY_SEATS_PENDING_AR };
   if (answer === "changed") return { status: 409, error: LIBRARY_SEATS_CHANGED_AR };
   if (answer === "above_limit") return { status: 409, error: librarySeatAboveMaxAr(rate) };
+  // release 33: the seat a renewal names is no longer due (20270122_11)
+  if (answer === "not_renewable") return { status: 409, error: SEAT_RENEWAL_CHANGED_AR };
   return { status: 503, error: LIBRARY_SEATS_UNAVAILABLE_AR };
 }
 
@@ -231,13 +234,23 @@ const OFFICE_CYCLE_AR: Readonly<Record<string, string>> = { quarterly: "٣ أش�
  *     the legal-department notice here and again after paying;
  *   - a firm bundle: its office plan and users, the number of named seats
  *     (never «the library for everyone»), the seat's period, an extra seat's
- *     price while the bundle runs.
+ *     price while the bundle runs;
+ *   - a renewed extra seat (owner v10, R30 Q9): its price and why, the day its
+ *     next year starts, its holder stays.
  * Any other item: nothing.
  */
 export function librarySeatCheckoutNotes(
   item: Pick<PayableItem, "id" | "kind" | "namedLibrarySeats">,
-  ctx: { billing: string; entityKind?: string | null; lines?: ReadonlyArray<{ position: number; sar: number }> },
+  ctx: { billing: string; entityKind?: string | null; lines?: ReadonlyArray<{ position: number; sar: number }>; renewal?: { endsAt: string; lowered: boolean } | null },
 ): string[] {
+  if (item.kind === "seats" && ctx.renewal) {
+    const why = ctx.renewal.lowered ? "سعر المقعد الإضافي لمكتب باقته سارية" : "السعر الذي اشتُري به المقعد";
+    return [
+      ...(ctx.lines ?? []).map((l) => `تجديد المقعد رقم ${seatNumberAr(l.position)}: ${formatSarAmount(l.sar, "ar")} ر.س قبل الضريبة، وهو ${why}`),
+      `المدة الجديدة ${seatNumberAr(LIBRARY_SEAT_TERM_MONTHS)} شهراً، تبدأ يوم انتهاء مدته (${seatDayAr(ctx.renewal.endsAt)}). وإن انتهت مدته قبل الدفع بدأت يوم الدفع`,
+      "يبقى المقعد لصاحبه ما دام عضواً مؤهلاً في الجهة، وإلا كان غير مسند حتى تربطه بغيره",
+    ];
+  }
   if (item.kind === "seats") {
     const notes = (ctx.lines ?? []).map((l) => `المقعد رقم ${seatNumberAr(l.position)}: ${formatSarAmount(l.sar, "ar")} ر.س قبل الضريبة`);
     notes.push(`مدة كل مقعد ${seatNumberAr(LIBRARY_SEAT_TERM_MONTHS)} شهراً من تاريخ الدفع`);

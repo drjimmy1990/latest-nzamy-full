@@ -13,6 +13,9 @@
  *   - reads beside them which price more seats take (owner v10, 19 Dec 2026):
  *     `seatRate` "firm_bundle" | "ladder", the checkout's own answer, or null
  *     when it could not be read — the screen then shows no price;
+ *   - and, for the account that buys, the extra seats due for renewal with the
+ *     price the checkout will charge (release 33; owner v10, R30 Q9): `renewals`,
+ *     null when it could not be read;
  *   - staff read any entity owner's seats (payments.read).
  *
  * Before 20270119_60 runs every answer is «not available yet» (503); any other
@@ -21,6 +24,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readFirmOnRunningBundle } from "./librarySeatCheckout.ts";
+import { readSeatRenewals, seatRenewalPriceSar } from "./librarySeatRenewal.ts";
 
 export const SEATS_UNAVAILABLE_AR = "صفحة مقاعد المكتبة غير متاحة الآن، حاول مرة أخرى بعد قليل";
 export const SEATS_NOT_MANAGER_AR = "إدارة مقاعد المكتبة لمدير الجهة وحده";
@@ -72,6 +76,15 @@ const isReply = (v: unknown): v is SeatReply => typeof v === "object" && v !== n
 /** `testMode`: the gateway is in test mode, where a test-mode bundle counts (readFirmOnRunningBundle). */
 export type SeatPriceCtx = { testMode: boolean };
 
+/** The extra seats due for renewal and their price; [] before 20270122_11 runs, null when they cannot be read. */
+async function dueRenewals(admin: SupabaseClient, entity: { kind: string; id: string }, onBundle: boolean | null) {
+  const read = await readSeatRenewals(admin, entity);
+  if (!read.ok) return read.missing ? [] : null;
+  const due = read.seats.filter((s) => s.state === "due" || s.state === "no_price");
+  if (due.length > 0 && onBundle === null) return null;
+  return due.map((s) => ({ seatId: s.seatId, priceSar: seatRenewalPriceSar(s, onBundle === true), closesOn: s.closesOn }));
+}
+
 /** GET: the manager's seats, holders and eligible members. */
 export async function readManagedSeats(admin: SupabaseClient, actorId: string, ctx: SeatPriceCtx = { testMode: false }): Promise<SeatReply> {
   try {
@@ -84,7 +97,8 @@ export async function readManagedSeats(admin: SupabaseClient, actorId: string, c
     if (reply.status !== 200) return reply;
     const onBundle = await readFirmOnRunningBundle(admin, entity, ctx);
     const seatRate = onBundle === null ? null : onBundle ? "firm_bundle" : "ladder";
-    return { status: 200, body: { ...reply.body, canBuy: entity.ownerId === actorId, seatRate } };
+    const canBuy = entity.ownerId === actorId;
+    return { status: 200, body: { ...reply.body, canBuy, seatRate, renewals: canBuy ? await dueRenewals(admin, entity, onBundle) : [] } };
   } catch (err) {
     console.error("[library-seats] read threw:", err instanceof Error ? err.name : "unknown");
     return unavailable();

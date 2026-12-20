@@ -59,6 +59,7 @@ export function fakeDb(handler: FakeHandler) {
       not(c: string, op: string, v: unknown) { q.filters.push(["not", `${c}.${op}`, v]); return chain; },
       order() { return chain; },
       limit() { return chain; },
+      range(from: number, to: number) { q.filters.push(["range", "", [from, to]]); return chain; },
       single() { return chain; },
       maybeSingle() { return chain; },
       then<A, B>(resolve: (v: { data: unknown; error: FakeError }) => A, reject?: (e: unknown) => B) {

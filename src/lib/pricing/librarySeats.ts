@@ -18,6 +18,9 @@
  *     government bodies, associations and firms with no running bundle keep the
  *     ladder. Which of the two applies is the server's answer
  *     (readFirmOnRunningBundle, librarySeatCheckout.ts), never the browser's.
+ *   - An extra seat is RENEWED at the price it was bought at, for its holder
+ *     (owner v10, 19 Dec 2026 — R30 Q9; librarySeatRenewal.ts, 20270122_11), from
+ *     60 days before its end to 30 days after; later it is a new seat.
  *   - The firm bundles (firm-bundle-5 / firm-bundle-15, priceBook.ts) bring 1 /
  *     2 named seats for the bundle's period.
  *
@@ -153,7 +156,7 @@ export const LIBRARY_SEAT_RULES_AR: readonly string[] = Object.freeze([
   "لكل مقعد صاحب واحد باسمه، ولا يحمل الشخص الواحد مقعدين في الجهة نفسها في وقت واحد. لا تُستعمل الحسابات المشتركة.",
   "صاحب المقعد عضو في الجهة قَبِل دعوتها بنفسه: محامٍ أو مستشار قانوني، أو موظف في الإدارة القانونية لجهة وثّق الفريق إدارتها القانونية. وفي مكتب المحاماة يجوز أن يحمل حساب المكتب نفسه مقعداً.",
   `يمكن تغيير صاحب المقعد مرتين خلال مدته، ويُحتسب كل تغيير ولو كان صاحبه موقوفاً. ولا يُحتسب إذا أُزيل صاحبه من الجهة أو حُذف حسابه، ما لم يكن صاحبه الجديد قد حمل المقعد من قبل.`,
-  "يُغلق وصول صاحب المقعد فوراً عند سحبه أو خروجه من الجهة أو انتهاء المدة أو استرداد المبلغ. والمقعد غير المسند لا يفتح المكتبة لأحد. وعند تجديد باقة المكتب ينتقل صاحب مقعدها إلى مدتها الجديدة.",
+  "يُغلق وصول صاحب المقعد فوراً عند سحبه أو خروجه من الجهة أو انتهاء المدة أو استرداد المبلغ. والمقعد غير المسند لا يفتح المكتبة لأحد. وعند تجديد باقة المكتب ينتقل صاحب مقعدها إلى مدتها الجديدة. ويُجدَّد المقعد الإضافي لصاحبه بالسعر الذي اشتُري به، من ٦٠ يوماً قبل نهايته إلى ٣٠ يوماً بعدها.",
 ]);
 
 /** OWN16-15: the notice before and after a company, government body or association pays. */
@@ -230,9 +233,9 @@ export function firmBundleCards(): FirmBundleCard[] {
   return FIRM_BUNDLE_IDS.map((id) => bundleCard(PRICE_BOOK[id]));
 }
 
-/** The checkout link of `count` extra seats (the server prices them). */
-export function librarySeatsCheckoutHref(count: number): string {
-  return `/checkout?item=${LIBRARY_SEAT_ITEM_ID}&billing=yearly&seats=${count}`;
+/** The checkout link of `count` extra seats, or of one seat's renewal (the server prices them). */
+export function librarySeatsCheckoutHref(count: number, renewSeatId?: string | null): string {
+  return `/checkout?item=${LIBRARY_SEAT_ITEM_ID}&billing=yearly&seats=${count}${renewSeatId ? `&renew=${encodeURIComponent(renewSeatId)}` : ""}`;
 }
 
 /** The seat screen of each entity's dashboard. */
@@ -253,14 +256,30 @@ export function librarySeatsPageFor(entityKind: unknown): string {
 /**
  * The notice after an extra-seat order is paid (the notification and the
  * payment result). OWN16-15: a company, government body or association reads
- * the legal-department notice again after paying.
+ * the legal-department notice again after paying. A renewal (owner v10, R30 Q9)
+ * keeps its holder, so neither «unassigned» nor that notice is said of it; a
+ * second payment for a seat already renewed (`refundReview`) added nothing.
  */
-export function librarySeatsPaidNoticeAr(input: { count: unknown; receiptNumber: string | null; entityKind: unknown }): {
+export function librarySeatsPaidNoticeAr(input: { count: unknown; receiptNumber: string | null; entityKind: unknown; renewal?: boolean; refundReview?: boolean }): {
   title: string;
   body: string;
   href: string;
 } {
   const receipt = input.receiptNumber ? ` رقم الإيصال: ${input.receiptNumber}.` : "";
+  if (input.refundReview) {
+    return {
+      title: "دفعتك قيد المراجعة",
+      body: `استلمنا دفعتك مقابل «تجديد مقعد المكتبة القانونية بالاسم — سنوي».${receipt} جُدّد هذا المقعد بدفعة أخرى من قبل، فلم يُضف بهذه الدفعة شيء، وستراجع الإدارة استرداد المبلغ.`,
+      href: "/dashboard/billing",
+    };
+  }
+  if (input.renewal) {
+    return {
+      title: "تم الدفع وجُدّد مقعد المكتبة",
+      body: `تم الدفع مقابل «تجديد مقعد المكتبة القانونية بالاسم — سنوي».${receipt} تجد مدته الجديدة وصاحبه في صفحة «مقاعد المكتبة». وإن كان غير مسند فاربطه بصاحبه من الصفحة نفسها.`,
+      href: librarySeatsPageFor(input.entityKind),
+    };
+  }
   const entity = input.entityKind === "firm" ? "" : ` ${LIBRARY_SEAT_ENTITY_NOTICE_AR}`;
   return {
     title: "تم الدفع وأُضيفت مقاعد المكتبة",

@@ -268,7 +268,7 @@ export default async function PaymentResultPage({ searchParams }: { searchParams
   const { data, error } = await admin
     .from("payment_orders")
     // release 30: an extra-seat order's count and entity (its notice names them); credited_key: the order took a credit off a lower plan
-    .select("id, kind, item_id, billing, status, receipt_number, moyasar_payment_id, seat_count:metadata->library_seats->count, seat_entity:metadata->library_seats->>entity_kind, credited_key:metadata->proration->>key")
+    .select("id, kind, item_id, billing, status, receipt_number, moyasar_payment_id, seat_count:metadata->library_seats->count, seat_entity:metadata->library_seats->>entity_kind, seat_renewal:metadata->library_seats->>renews_seat_id, credited_key:metadata->proration->>key")
     .eq("id", orderId)
     .eq("user_id", user.id)
     .maybeSingle();
