@@ -219,7 +219,9 @@ const GUARDED_RE = /^\/api\/(?:v1\/)?library(?:\/|$)/;
 /**
  * Paths under the library prefixes the guard does NOT count: the challenge
  * itself (it is how a visitor gets past the guard), the reader's own state
- * and devices (polled by the app, no library text), and private folders.
+ * and devices (polled by the app, no library text), private folders, and the
+ * export log (owner v10, 19 Dec 2026, R30 Q22: it answers nothing, and a copy
+ * must never spend the reader's budget or bring the challenge).
  */
 const NOT_COUNTED: readonly RegExp[] = [
   /^\/api\/library\/challenge$/,
@@ -227,6 +229,7 @@ const NOT_COUNTED: readonly RegExp[] = [
   /^\/api\/v1\/library\/devices(?:\/|$)/,
   /^\/api\/v1\/library\/my-grant$/,
   /^\/api\/library\/folders(?:\/|$)/,
+  /^\/api\/library\/export-log$/,
 ];
 
 /** True when this library request is counted by the public guard. */

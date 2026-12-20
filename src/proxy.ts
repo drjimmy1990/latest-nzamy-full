@@ -936,7 +936,7 @@ const PROTECTED = [
   "/academy/my-courses",
   "/academy/certificates",
   // Owner v10 (19 Dec 2026, A 2.16 + 2.27): a founder's own notes to the team.
-  "/founder/notes",
+  "/founder-notes",
 ];
 
 // ─── Deprecated route redirects ────────────────────────────────────────────────

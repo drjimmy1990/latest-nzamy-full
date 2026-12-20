@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EXPORT_KIND_AR, EXPORT_KINDS, EXPORT_SOURCES, exportDocFromPath, exportDocHref, exportRowDto, parseExportLogBody } from "./exportLog.ts";
+import { isLibraryGuardedRequest } from "./publicGuard.ts";
 import { libraryQuotaTarget } from "./readQuota.ts";
 
 const root = new URL("../../../", import.meta.url);
@@ -69,6 +70,10 @@ test("the endpoint: the account is the session's, a guest and a failure change n
   assert.doesNotMatch(route, /body\.user|userId:/, "never an account named by the browser");
   assert.equal(route.match(/status: 204/g)?.length ?? 0, 1, "one quiet answer");
   assert.equal(libraryQuotaTarget("POST", "/api/library/export-log"), null, "a log call is not a read: it costs no quota");
+  // …and spends none of the visitor's request budget: copying must never bring the robot check or a refusal
+  assert.equal(isLibraryGuardedRequest("POST", "/api/library/export-log"), false);
+  assert.equal(isLibraryGuardedRequest("POST", "/api/library/export-log/x"), true, "that one path only");
+  assert.equal(isLibraryGuardedRequest("POST", "/api/library/draft-export"), true, "the file itself is still counted");
   const server = read("src/lib/library/exportLogServer.ts");
   assert.match(server, /library_export_record/);
   assert.doesNotMatch(server, /throw /, "recording never breaks the copy");

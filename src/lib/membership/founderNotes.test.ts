@@ -17,6 +17,7 @@ import { FOUNDER_PLAN_CARDS } from "../pricing/founderPlanCards.ts";
 import { FOUNDER_PLAN_CAMPAIGN_IDS } from "./founderCampaigns.ts";
 import { isPrivatePath } from "../publicSeo/privatePages.ts";
 import { ADMIN_PAGE_ACTION } from "../auth/adminNavAccess.ts";
+import { isAnalyticsRoute, isClarityRoute } from "../analytics/analytics.ts";
 
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
@@ -85,10 +86,13 @@ test("the team's route: tickets.manage, the function, the audit without the text
 
 test("the founder's page: signed in only, never indexed, reached from his badge and promised on both cards", () => {
   assert.equal(isPrivatePath(FOUNDER_NOTES_PATH), true);
-  assert.match(read("src/proxy.ts"), /^ {2}"\/founder\/notes",$/m);
+  // a private page of notes: no analytics and no screen recording (both cover /founder and everything under it)
+  assert.equal(isAnalyticsRoute(FOUNDER_NOTES_PATH), false);
+  assert.equal(isClarityRoute(FOUNDER_NOTES_PATH), false);
+  assert.match(read("src/proxy.ts"), /^ {2}"\/founder-notes",$/m);
   assert.match(read("src/components/membership/FounderStatusBadge.tsx"), /href=\{FOUNDER_NOTES_PATH\}/);
   for (const id of FOUNDER_PLAN_CAMPAIGN_IDS) assert.ok(FOUNDER_PLAN_CARDS[id].benefitsAr.includes(FOUNDER_NOTES_LINE_AR), id);
-  const panel = read("src/app/founder/notes/FounderNotesPanel.tsx");
+  const panel = read("src/app/founder-notes/FounderNotesPanel.tsx");
   for (const state of [/role="alert"/, /role="status"/, /لم تكتب ملاحظة بعد/, /maxLength=\{FOUNDER_NOTE_MAX\}/, /htmlFor="founder-note"/]) assert.match(panel, state);
   assert.doesNotMatch(panel, /dangerouslySetInnerHTML|type="file"/, "plain text, no files in this version");
 });

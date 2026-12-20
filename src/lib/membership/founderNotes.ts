@@ -14,7 +14,8 @@
 import { toArabicDigits } from "../services/arabicCount.ts";
 import { founderPlanStatusAr } from "./founderCampaigns.ts";
 
-export const FOUNDER_NOTES_PATH = "/founder/notes";
+/** Not under /founder: that prefix carries analytics and screen recording (analytics.ts). */
+export const FOUNDER_NOTES_PATH = "/founder-notes";
 export const FOUNDER_NOTES_ADMIN_PATH = "/dashboard/admin/founder-notes";
 export const FOUNDER_NOTES_TITLE_AR = "قناة ملاحظات المؤسسين";
 /** The line on the two founder plan cards. */
