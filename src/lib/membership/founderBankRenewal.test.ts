@@ -33,7 +33,7 @@ test("riyals become halalas exactly, whatever the digits; anything else is refus
 
 test("the form: a founder seat, an amount, a reference, a day — each missing one named", () => {
   assert.deepEqual(parseBankRenewal(GOOD), {
-    ok: true, seatId: SEAT, amountHalalas: 2873620, reference: "ft-1234", transferDate: "2027-12-01", note: null,
+    ok: true, seatId: SEAT, amountHalalas: 2873620, reference: "ft-1234", transferDate: "2027-12-01", note: null, confirmAmount: false,
   });
   for (const [patch, word] of [
     [{ seatId: "x" }, /المؤسس/], [{ amountSar: "0" }, /المبلغ/], [{ reference: "ab" }, /المرجع/],
@@ -55,9 +55,47 @@ test("every state the database answers has its words; an unknown one is a failur
   assert.match(low.message, /٢٨٬٧٣٦٫٢٠ ر\.س/);
   const sql = readFileSync(new URL("../../../supabase/migrations/20270122_10_founder_bank_renewal.sql", import.meta.url), "utf8");
   const states = new Set([...sql.matchAll(/'state', '([a-z_]+)'/g)].map((m) => m[1]));
-  assert.ok(states.size >= 14, String(states.size));
+  assert.ok(states.size >= 15, String(states.size));
   for (const s of states) assert.notEqual(bankRenewalAnswer({ state: s }).status, 503, `${s} has no words`);
   for (const odd of [null, {}, { state: "constructor" }, "recorded"]) assert.equal(bankRenewalAnswer(odd).status, 503);
+});
+
+test("an amount that is not the price: the answer says the price and asks; only a plain yes is a yes", () => {
+  const a = bankRenewalAnswer({ state: "confirm_amount", expected_halalas: 41975 });
+  assert.equal(a.status, 409);
+  assert.equal(a.confirmAmount, true);
+  assert.match(a.message, /٤١٩٫٧٥ ر\.س/);
+  assert.match(a.message, /لم يُسجَّل شيء بعد/);
+  assert.equal(bankRenewalAnswer({ state: "below_price", min_halalas: 41975 }).confirmAmount, undefined);
+  // without the price there is nothing to confirm against: refused, and not asked
+  assert.equal(bankRenewalAnswer({ state: "confirm_amount" }).status, 409);
+  assert.equal(bankRenewalAnswer({ state: "confirm_amount" }).confirmAmount, undefined);
+  for (const v of ["true", 1, null, {}, undefined]) {
+    const r = parseBankRenewal({ ...GOOD, confirmAmount: v });
+    assert.equal(r.ok && r.confirmAmount, false, String(v));
+  }
+  const yes = parseBankRenewal({ ...GOOD, confirmAmount: true });
+  assert.equal(yes.ok && yes.confirmAmount, true);
+  const route = code("app/api/v1/admin/founder/plans/renewal/route.ts");
+  assert.match(route, /p_confirm_amount: parsed\.confirmAmount/);
+  assert.match(route, /confirmAmount: true/);
+  const panel = code("app/dashboard/admin/founder/FounderPlansPanel.tsx");
+  assert.match(panel, /تأكيد المبلغ والتسجيل/);
+  // the confirmation is for the amount and the founder it was asked about
+  assert.match(panel, /seatId: e\.target\.value, confirmAmount: false/);
+  assert.match(panel, /amountSar: e\.target\.value, confirmAmount: false/);
+});
+
+test("the form says it is for a bank transfer only: a payment link's renewal would count twice", () => {
+  const panel = code("app/dashboard/admin/founder/FounderPlansPanel.tsx");
+  assert.match(panel, /للتحويل البنكي وحده/);
+  assert.match(panel, /برابط دفع.*لا يُسجَّل هنا.*مرتين/);
+});
+
+test("a reference needs four letters or digits, whatever is typed around them", () => {
+  for (const [reference, ok] of [["FT/12", true], ["١٢٣٤", true], ["-- // --", false], ["1-2-3", false], ["9".repeat(65), false]] as const) {
+    assert.equal(parseBankRenewal({ ...GOOD, reference }).ok, ok, reference);
+  }
 });
 
 type Reply = { data: unknown; error: { code?: string } | null };

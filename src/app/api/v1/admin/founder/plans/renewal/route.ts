@@ -10,7 +10,9 @@ import { FOUNDER_PLAN_CAMPAIGNS, isFounderPlanCampaignId } from "@/lib/membershi
  * POST /api/v1/admin/founder/plans/renewal — release 33 track A (owner v10, 19
  * Dec 2026, R30 Q2): the super admin records a client / company founder's
  * yearly renewal that arrived by bank transfer.
- * Body: { seatId, amountSar, reference, transferDate, note? }.
+ * Body: { seatId, amountSar, reference, transferDate, note?, confirmAmount? }.
+ * An amount above the yearly price answers 409 with `confirmAmount: true` and the
+ * price; the same body with confirmAmount true records it, marked as confirmed.
  *
  * founder_bank_renewal (20270122_10) does it in one transaction: it checks the
  * role again, the window, the price and the one-time reference, writes the
@@ -48,6 +50,7 @@ export async function POST(request: NextRequest) {
       p_reference: parsed.reference,
       p_transfer_date: parsed.transferDate,
       p_note: parsed.note,
+      p_confirm_amount: parsed.confirmAmount,
     });
     if (error) {
       console.error("[admin/founder/plans/renewal] rpc failed:", error.code);
@@ -68,6 +71,7 @@ export async function POST(request: NextRequest) {
       });
     }
     const answer = bankRenewalAnswer(data);
+    if (answer.confirmAmount) return NextResponse.json({ error: answer.message, confirmAmount: true }, { status: answer.status, headers: { "Cache-Control": "private, no-store" } });
     return reply(answer.status, answer.message);
   } catch (err) {
     console.error("[admin/founder/plans/renewal] POST unexpected:", err instanceof Error ? err.name : "error");
