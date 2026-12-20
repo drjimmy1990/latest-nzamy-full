@@ -26,7 +26,7 @@ import { ExportButtons, useLetterheadScopes } from "./LetterheadExportBar";
 
 export const LETTERHEAD_TOGGLE_LABEL_AR = "على الورق المروّس الرسمي";
 
-export default function LetterheadToggleExport({ text, title, blocks, filename, plain }: {
+export default function LetterheadToggleExport({ text, title, blocks, filename, plain, onExport }: {
   /** The exported text: the document when the tool gives no blocks. */
   text: string;
   /** The letterhead document's heading and the printed page's title. */
@@ -35,6 +35,8 @@ export default function LetterheadToggleExport({ text, title, blocks, filename, 
   filename: string;
   /** The plain Word / print pair: OFF, for every other account, and whenever the letterhead cannot be used. */
   plain: ReactNode;
+  /** The letterhead's own Word / PDF / print, once done (the plain pair reports its own). */
+  onExport?: (kind: "word" | "pdf" | "print") => void;
 }) {
   const { isDark } = useTheme();
   const scopes = useLetterheadScopes();
@@ -70,6 +72,7 @@ export default function LetterheadToggleExport({ text, title, blocks, filename, 
           blocks={blocks ?? resultBlocks(text, title)}
           filename={safeFilename(filename)}
           plain={plain}
+          onExport={onExport}
         />
       ) : plain}
     </>

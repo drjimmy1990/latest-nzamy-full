@@ -13,6 +13,7 @@ import {
 } from "@/lib/library/monitorSettings";
 import Link from "next/link";
 import { ActivityBadge } from "@/components/admin/ActivityBadge";
+import LibraryExportsSection from "./LibraryExportsSection";
 import type { ActivityLabel } from "@/lib/admin/activityLabel";
 import { useUser } from "@/hooks/useUser";
 import { staffMaySee } from "@/lib/auth/adminNavAccess";
@@ -382,6 +383,9 @@ export default function LibraryActivityPanel({ isDark, card }: Props) {
           </div>
         )}
       </div>
+
+      {/* ── copies, prints and downloads (owner v10, R30 Q22) ── */}
+      <LibraryExportsSection isDark={isDark} card={card} />
 
       {/* ── review flags ── */}
       <div className={`${card} p-5`}>

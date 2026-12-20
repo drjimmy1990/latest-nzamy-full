@@ -573,6 +573,7 @@ export function MD({ text, isDark, isRTL = true, fontClass = "text-[13px]", high
 }
 
 import { type CartEntry } from "@/components/laws/DraftDrawer";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 
 // Mobile Safari/Chrome collapse the native text selection on touchstart as
 // soon as the user taps something outside the selected range — i.e. right
@@ -632,6 +633,7 @@ async function copyRich(html: string, plain: string) {
   } catch {
     navigator.clipboard.writeText(plain);
   }
+  logLibraryExport("copy", { chars: plain.length });
 }
 
 // ـــ تحويل Markdown Inline إلى HTML/Plain ـــــــــــــــــــــــــــــ
@@ -660,6 +662,7 @@ function PrincipleCard({ p, isDark, inCart, onToggle, locked, onLock, isRTL = tr
   const handleCopy = () => {
     if (locked) { onLock(); return; }
     navigator.clipboard.writeText(`المبدأ الصادر من: ${p.source}\nالمرجع: ${p.ref}\n\n${p.text}`);
+    logLibraryExport("copy", { chars: p.text.length });
     setCopied(true); setTimeout(() => setCopied(false), 1600);
   };
   return (
@@ -693,6 +696,7 @@ function PrecedentCard({ pr, isDark, inCart, onToggle, locked, onLock, isRTL = t
   const handleCopy = () => {
     if (locked) { onLock(); return; }
     navigator.clipboard.writeText(`المحكمة: ${pr.court}\nرقم القضية: ${pr.caseNum} (جلسة ${pr.year})\n\n${pr.summary}`);
+    logLibraryExport("copy", { chars: pr.summary.length });
     setCopied(true); setTimeout(() => setCopied(false), 1600);
   };
   return (

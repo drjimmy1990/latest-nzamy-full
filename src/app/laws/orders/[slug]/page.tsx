@@ -33,6 +33,7 @@ import { ResearchWorkspace } from "@/components/ResearchWorkspace";
 import { apiSlug } from '@/utils/apiSlug';
 import { HighlightProvider, Hl, SearchLegendBar, useScrollToFirstMark } from "@/components/search/MultiColorHighlight";
 import { readerArrival, withoutSearchQuery } from "@/lib/search/readerArrival";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 import { OfficialMetaLockedRow } from "../../components/OfficialMetaLockedRow";
 import { orderCopyPrefix, orderHeaderLine, orderMetaShown } from "../../orderMetaLabels";
 
@@ -190,6 +191,7 @@ export default function OrderReaderPage() {
         new ClipboardItem({ "text/html": new Blob([full], { type: "text/html" }), "text/plain": new Blob([plainParts], { type: "text/plain" }) }),
       ]);
     } catch { navigator.clipboard.writeText(plainParts); }
+    logLibraryExport("copy", { source: "draft", items: cart.length, chars: plainParts.length });
     setCopiedDraft(true); setTimeout(() => setCopiedDraft(false), 2000);
   };
 
@@ -329,6 +331,7 @@ export default function OrderReaderPage() {
     } catch {
       navigator.clipboard.writeText(plain);
     }
+    logLibraryExport("copy", { chars: plain.length });
   }
 
   const handleCopyArt = (art: string, idx: number, itemUniqueId: string) => {

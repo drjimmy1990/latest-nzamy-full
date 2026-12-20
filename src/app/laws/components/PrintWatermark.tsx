@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { useUser } from "@/hooks/useUser";
+import { watchReaderExports } from "@/lib/library/exportLogClient";
 import { formatPrintStamp, printFingerprintLines } from "./printFingerprint";
 
 /**
@@ -34,6 +35,9 @@ export function PrintWatermark({ isRTL }: { isRTL?: boolean }) {
       printQuery?.removeEventListener?.("change", onPrintQuery);
     };
   }, []);
+
+  // Owner v10 (19 Dec 2026, R30 Q22): a print and a selected copy are counted in the library monitor.
+  useEffect(() => watchReaderExports(), []);
 
   const lines = printFingerprintLines(
     { isLoggedIn: user.isLoggedIn, fullName: user.fullName, name: user.name, userId: user.userId },

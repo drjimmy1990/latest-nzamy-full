@@ -29,6 +29,7 @@ import { scanCitations, type CiteKind, type CiteScope } from "./_cite-links";
 import { lawStatusPill, pillClass, statusPill, type StatusPill } from "./_cite-status";
 import { scrollToReaderAnchor } from "./_reader-anchors";
 import { parseDecreeRef } from "@/lib/library/decreeRef";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 
 export interface CitationReaderContext {
   lawSlug: string;
@@ -80,6 +81,7 @@ function plainText(md: string): string {
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
+    logLibraryExport("copy", { chars: text.length });
     return true;
   } catch {
     return false;
