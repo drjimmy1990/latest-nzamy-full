@@ -7,6 +7,9 @@ import { MAX_OVERRIDE_REASON_CHARS, MIN_OVERRIDE_REASON_CHARS } from "@/lib/paym
 import { apiErrorText } from "@/lib/services/apiErrorText";
 import { toArabicDigits } from "@/lib/services/arabicCount";
 
+/** How many are opened at once; the button says how many are left. */
+const STEP = 20;
+
 function ReasonBox({ id, onSaved }: { id: string; onSaved: () => void }) {
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,6 +55,7 @@ export default function ProviderRefunds({ rows, canRefund, onSaved }: {
   canRefund: boolean;
   onSaved: () => void;
 }) {
+  const [shown, setShown] = useState(STEP);
   if (rows !== null && rows.length === 0) return null;
   return (
     <section aria-labelledby="provider-refunds" className="rounded-2xl border border-zinc-200 p-5 dark:border-zinc-800">
@@ -62,7 +66,7 @@ export default function ProviderRefunds({ rows, canRefund, onSaved }: {
         <>
           <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">رُدّ مبلغ هذه العمليات أو جزء منه من خارج المنصة، فلم يُسأل منفّذه عن السبب، ولم تُلغَ صلاحيات العملية تلقائيًا. راجع المبلغ المردود لدى مزوّد الدفع، وصلاحيات صاحب العملية من صفحة حسابه.</p>
           <ul className="mt-4 space-y-3 text-sm">
-            {rows.map((r) => (
+            {rows.slice(0, shown).map((r) => (
               <li key={`${r.kind}:${r.id}`} className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                 <p className="break-words font-bold">{r.kind === "link" ? `رابط دفع: ${r.item}` : billingItemAr(r.item)} — قيمة العملية {formatHalalas(r.total_halalas)}</p>
                 <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{r.at ? `وصلنا خبر الرد في ${billingDateAr(r.at)} — ` : ""}<bdi className="break-all">{r.receipt_number ?? r.id}</bdi></p>
@@ -76,6 +80,12 @@ export default function ProviderRefunds({ rows, canRefund, onSaved }: {
               </li>
             ))}
           </ul>
+          {rows.length > shown ? (
+            <button type="button" onClick={() => setShown((n) => n + STEP)}
+              className="mt-4 rounded-xl border border-zinc-300 px-4 py-2 text-sm font-bold dark:border-zinc-700 dark:hover:bg-zinc-800">
+              عرض المزيد (لم يُعرض بعد {toArabicDigits(rows.length - shown)})
+            </button>
+          ) : null}
         </>
       )}
     </section>
