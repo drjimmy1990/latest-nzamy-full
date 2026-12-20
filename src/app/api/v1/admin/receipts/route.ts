@@ -5,7 +5,7 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { isReceiptMethod } from "@/lib/services/receiptSerial";
 import { tafqit } from "@/lib/services/tafqit";
-import { classifyReceiptWith, isMissingShareColumn, parseProviderShare, sarToHalalas } from "@/lib/services/receiptShare";
+import { classifyReceiptWith, isMissingShareColumn, parseProviderShare, sarToHalalas, RECEIPT_SHARE_UNAVAILABLE_AR } from "@/lib/services/receiptShare";
 
 /**
  * سندات القبض — owner item ١٥.
@@ -178,9 +178,10 @@ export async function PATCH(request: NextRequest) {
  *
  * 100 because that is what this route has always returned, not because 100 is
  * a meaningful number of receipts — it was picked as "more than anyone will
- * ever scroll". Left where it is: the only caller passes `?requestId=`
- * (ReceiptPanel.tsx:51), and an order carries one receipt, or two when a fee
- * is collected in instalments. The unfiltered branch has no caller at all.
+ * ever scroll". Left where it is: ReceiptPanel passes `?requestId=`, and an
+ * order carries one receipt, or two when a fee is collected in instalments;
+ * the revenue page passes `?unclassified=1` and says how many are not shown
+ * (release 33). The unfiltered branch has no caller at all.
  *
  * What changes is that the cap is no longer silent. Before this, a hundredth
  * receipt was the last one that existed as far as any reader was concerned.
@@ -216,6 +217,7 @@ export async function GET(request: NextRequest) {
   if (params.get("unclassified") === "1") query = query.is("provider_share", null);
 
   const { data, count, error } = await query;
+  if (isMissingShareColumn(error?.code)) return NextResponse.json({ error: RECEIPT_SHARE_UNAVAILABLE_AR }, { status: 503 });
   if (error) return dbErrorJson("admin/receipts GET", error);
   return NextResponse.json({
     success: true,
