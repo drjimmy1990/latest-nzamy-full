@@ -73,6 +73,7 @@ import { articlesByNumber } from "./_cite-status";
 import { LawRefsBox, RefBox, RefBoxProvider, prefetchLawLinks, type RefBoxPageContext } from "./_ref-box";
 import { isPageNumberedDocument } from "@/lib/library/pageLocator";
 import { readFootnotes } from "@/lib/library/articleFootnotes";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 
 /**
  * Owner note ٠٦: on arrival — from the library search with `?q=` and maybe an
@@ -1135,6 +1136,7 @@ function LawSystemPageContent() {
         new ClipboardItem({ "text/html": new Blob([full], { type: "text/html" }), "text/plain": new Blob([plainParts], { type: "text/plain" }) }),
       ]);
     } catch { navigator.clipboard.writeText(plainParts); }
+    logLibraryExport("copy", { source: "draft", items: cart.length, chars: plainParts.length });
     setCopiedDraft(true); setTimeout(() => setCopiedDraft(false), 2000);
   };
 

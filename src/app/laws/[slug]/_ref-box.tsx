@@ -95,6 +95,7 @@ import {
   type RefItemOut,
 } from "@/app/api/library/laws/[slug]/citations/_shape";
 import { fetchJsonWithin, isLinksBusyError } from "@/app/api/library/laws/[slug]/citations/_bounded";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 import { buildCitation } from "./_citation";
 import { lawStatusPill, statusPill } from "./_cite-status";
 import { scrollToReaderAnchor } from "./_reader-anchors";
@@ -945,6 +946,7 @@ function plain(md: string): string {
 async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
+    logLibraryExport("copy", { chars: text.length });
     return true;
   } catch {
     return false;

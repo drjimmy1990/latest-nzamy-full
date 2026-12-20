@@ -29,6 +29,7 @@ import { paletteFor } from "@/lib/search/multiColorSearch";
 import { HighlightProvider, SearchLegendBar, useHighlight } from "@/components/search/MultiColorHighlight";
 import { cleanPrincipleText } from "@/app/precedents/[slug]/_principle-text";
 import SearchSyntaxHelp from "@/components/library/SearchSyntaxHelp";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 
 const PAGE_SIZE = 20;
 
@@ -89,6 +90,7 @@ async function copyRich(html: string, plain: string): Promise<void> {
   } catch {
     await navigator.clipboard.writeText(plain);
   }
+  logLibraryExport("copy", { chars: plain.length });
 }
 
 /** The text with the panel's query coloured (the nearest HighlightProvider: the panel's own). */

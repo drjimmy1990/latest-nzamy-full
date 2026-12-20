@@ -63,6 +63,7 @@ import {
 } from "./_collection-model";
 import { principleLabel } from "./_principle-label";
 import { LibrarySubscribeCard } from "@/components/library/LibrarySubscribeCard";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 
 /**
  * q390: principles per window — the API's cap (PRINCIPLES_MAX_LIMIT). The
@@ -209,6 +210,7 @@ export default function JudicialPrinciplesPage() {
     if (!activePrinciple) return;
     const refText = getReferenceForPrinciple(activePrinciple);
     navigator.clipboard.writeText(refText);
+    logLibraryExport("copy", { chars: refText.length });
     setCopiedCitation(true);
     setTimeout(() => setCopiedCitation(false), 2000);
   };
@@ -338,6 +340,7 @@ export default function JudicialPrinciplesPage() {
         new ClipboardItem({ "text/html": new Blob([full], { type: "text/html" }), "text/plain": new Blob([plainParts], { type: "text/plain" }) }),
       ]);
     } catch { navigator.clipboard.writeText(plainParts); }
+    logLibraryExport("copy", { source: "draft", items: cart.length, chars: plainParts.length });
     setCopiedDraft(true); setTimeout(() => setCopiedDraft(false), 2000);
   };
 
@@ -811,6 +814,7 @@ export default function JudicialPrinciplesPage() {
     } catch {
       navigator.clipboard.writeText(plain);
     }
+    logLibraryExport("copy", { chars: plain.length });
 
     setCopiedPrincipleId(p.id);
     setTimeout(() => setCopiedPrincipleId(""), 2000);

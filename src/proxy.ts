@@ -935,6 +935,8 @@ const PROTECTED = [
   // N05-A4 (owner package 13 Nov): personal academy pages — sign-in at the edge, not only client-side.
   "/academy/my-courses",
   "/academy/certificates",
+  // Owner v10 (19 Dec 2026, A 2.16 + 2.27): a founder's own notes to the team.
+  "/founder-notes",
 ];
 
 // ─── Deprecated route redirects ────────────────────────────────────────────────

@@ -68,6 +68,7 @@ import {
 } from "./_reader-model";
 import { legacyTarget } from "@/lib/library/legacyLibrarySlugs";
 import { bookNotice, type ReaderNotice } from "@/lib/library/readerNotice";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 
 /**
  * Owner note ٠٢ — the continuous stream. Blocks per request: the opening
@@ -655,6 +656,7 @@ export default function FeqhBookPage() {
     };
     if (block.locked) {
       navigator.clipboard.writeText(citation);
+      logLibraryExport("copy", { chars: citation.length });
       done();
       return;
     }
@@ -704,6 +706,7 @@ export default function FeqhBookPage() {
     } catch {
       navigator.clipboard.writeText(plain);
     }
+    logLibraryExport("copy", { chars: plain.length });
     done();
   }, [book, blockCitation, citeTitle, isRTL]);
 

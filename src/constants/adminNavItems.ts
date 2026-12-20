@@ -97,6 +97,8 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
       { href: "/dashboard/admin/memo-usage", label: "استهلاك المذكرات", labelEn: "Memo Usage", icon: "Files" },
       { href: "/dashboard/admin/marketplace/orders", label: "طلبات السوق", labelEn: "Marketplace Orders", icon: "Storefront" },
       { href: "/dashboard/admin/tickets", label: "تذاكر الدعم", labelEn: "Support Tickets", icon: "Ticket" },
+      // r33 (owner v10, A 2.16 + 2.27): the client and company founders' notes, and the team's replies
+      { href: "/dashboard/admin/founder-notes", label: "ملاحظات المؤسسين", labelEn: "Founder Notes", icon: "Crown" },
       { href: "/dashboard/admin/library-issue-reports", label: "بلاغات المكتبة", labelEn: "Library Reports", icon: "Flag" },
       { href: "/dashboard/admin/feature-requests", label: "طلبات الميزات", labelEn: "Feature Requests", icon: "Lightbulb" },
       { href: "/dashboard/admin/broadcasts", label: "البث والإشعارات", labelEn: "Broadcasts", icon: "Megaphone" },
@@ -122,6 +124,8 @@ export const ADMIN_NAV_SECTIONS: readonly AdminNavSection[] = [
       { href: "/dashboard/admin/ai-usage", label: "استخدام الذكاء الاصطناعي", labelEn: "AI Usage", icon: "Robot" },
       // l23 sayegh (owner س١٢): the stage texts — the super_admin alone (settings.write). l26: prompts only (the test memo is in /ai/draft)
       { href: "/dashboard/admin/sayegh", label: "الصائغ القانوني v2: نصوص المراحل", labelEn: "Drafter stage texts", icon: "Robot" },
+      // r33 (owner v10, OWN19-01): every AI tool with its stored state, opened with sample data — the super_admin alone
+      { href: "/dashboard/admin/ai-preview", label: "معاينة الورك فلوز والأدوات", labelEn: "Tools preview", icon: "Robot" },
     ],
   },
   {

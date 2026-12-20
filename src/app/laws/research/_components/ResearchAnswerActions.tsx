@@ -15,6 +15,7 @@ import { stripCitationMarkers } from "@/lib/ai/citationMarkers";
 import SendToDrafterNotesButton from "@/components/draft/SendToDrafterNotesButton";
 import ListenButton from "@/components/ai/ListenButton";
 import LetterheadToggleExport from "@/components/letterhead/LetterheadToggleExport";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 
 export const COPY_CONFIRM_MS = 2000;
 
@@ -37,6 +38,7 @@ export function ResearchAnswerActions({ text, question, isDark }: { text: string
     if (!navigator.clipboard) return flash("تعذّر النسخ في هذا المتصفح — ظلّل النص وانسخه.");
     navigator.clipboard.writeText(clean).then(
       () => {
+        logLibraryExport("copy", { source: "research", chars: clean.length });
         setCopied(true);
         window.setTimeout(() => setCopied(false), COPY_CONFIRM_MS);
       },
@@ -57,6 +59,7 @@ export function ResearchAnswerActions({ text, question, isDark }: { text: string
       a.href = url;
       a.download = `${safeFilename(`باحث-المكتبة-${question.slice(0, 40)}`, "nzamy-library-research")}.docx`;
       a.click();
+      logLibraryExport("word", { source: "research", chars: text.length });
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       flash("جُهّز ملف Word");
     } catch {
@@ -85,6 +88,7 @@ export function ResearchAnswerActions({ text, question, isDark }: { text: string
               {wordBusy ? "جارٍ تجهيز ملف Word…" : "تصدير Word"}
             </button>
           }
+          onExport={(kind) => logLibraryExport(kind, { source: "research", chars: text.length })}
         />
         {/* Q182: free — read aloud in the browser, nothing charged. */}
         <ListenButton text={text} isDark={isDark} />
