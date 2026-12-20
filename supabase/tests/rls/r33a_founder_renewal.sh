@@ -6,6 +6,9 @@
 # Env: PG_IMAGE (default postgres:15-alpine).
 #      NEGATIVE_CONTROL=price   the price floor is taken out: R4 must FAIL.
 #      NEGATIVE_CONTROL=ref     the one-time reference check is taken out: R7 must FAIL.
+#      NEGATIVE_CONTROL=confirm a different amount is recorded without asking: R15 must FAIL.
+#      NEGATIVE_CONTROL=digits  the reference is compared as typed: R19 must FAIL.
+#      NEGATIVE_CONTROL=other   a plan ending before the new start is replaced: R20 must FAIL.
 #
 # 1. the base chain of founder_plans_r30.sh, then 20270119_10, under production's
 #    search_path;
@@ -85,7 +88,7 @@ echo "base chain: ${#BASE[@]} files"
 run_file "$M/20270119_10_client_business_founder_plans.sql" > "$D/log" 2>&1 || { echo "20270119_10 FAILED"; tail -20 "$D/log"; exit 1; }
 MIG="$M/20270122_10_founder_bank_renewal.sql"
 if [ "$NEG" = price ]; then
-  LINE="  if p_amount_halalas < pg_catalog.ceil(v_price * 115) then"
+  LINE="  if p_amount_halalas < v_full then"
   [ "$(lf "$MIG" | grep -cxF "$LINE")" = 1 ] || { echo "the price line was not found once"; exit 2; }
   lf "$MIG" | awk -v l="$LINE" '$0 == l { print "  if false then"; next } { print }' > "$D/mig.sql"; MIG="$D/mig.sql"
   echo "NEGATIVE CONTROL: no price floor"
@@ -96,6 +99,13 @@ if [ "$NEG" = ref ]; then
   lf "$MIG" | awk -v l="$LINE" '$0 == l { print "    null;"; next } { print }' > "$D/mig.sql"; MIG="$D/mig.sql"
   echo "NEGATIVE CONTROL: a used reference is not refused"
 fi
+cut_rule() { # name, exact line, replacement
+  [ "$(lf "$MIG" | grep -cxF "$2")" = 1 ] || { echo "the $1 line was not found once"; exit 2; }
+  lf "$MIG" | awk -v l="$2" -v r="$3" '$0 == l { print r; next } { print }' > "$D/mig.sql"; MIG="$D/mig.sql"; echo "NEGATIVE CONTROL: $1"
+}
+[ "$NEG" = confirm ] && cut_rule "no question about the amount" "  if v_confirmed and not coalesce(p_confirm_amount, false) then" "  if false then"
+[ "$NEG" = digits ] && cut_rule "digits compared as typed" "                      pg_catalog.translate(v_typed, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789')," "                      v_typed,"
+[ "$NEG" = other ] && cut_rule "a plan ending before the new start is replaced" "                     or (s.current_period_end > pg_catalog.now()" "                     or (false"
 echo "── 20270122_10, run 1"; run_file "$MIG"
 echo "── 20270122_10, run 2"; run_file "$MIG"
 echo "── 20270122_10, run 3 (empty search_path)"; run_file "$MIG" "-c search_path="

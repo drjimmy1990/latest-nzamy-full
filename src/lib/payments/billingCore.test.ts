@@ -138,7 +138,7 @@ test("receipt: the order through RLS, then only metadata->payment_method, ->coup
   const meta = admin.log.find(q => q.table === "payment_orders");
   // L-09 (v3 12-11) + owner v9: the order's discount (coupon / founder / yearly subscriber) beside the card digits, never the whole metadata
   // release 30 (track B): + the count of named library seats an extra-seat order bought
-  assert.equal(meta?.columns, "payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count");
+  assert.equal(meta?.columns, "payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count,bank_reference:metadata->>bank_reference_typed");
   assert.ok(meta && has(meta, "eq", "user_id", USER) && has(meta, "eq", "id", CARD));
   assert.ok(admin.log.some(q => q.table === "platform_settings"));
   assert.ok(result.order);
@@ -177,7 +177,18 @@ test("L-09: the receipt carries the order's discount as numbers and the code onl
   const s = await readOrderAsStaffWith(staff.client, CARD);
   assert.deepEqual(s.discount, { kind: "founder", code: null, listNetHalalas: 379000, discountHalalas: 56850 });
   assert.ok(s.order && !("coupon" in s.order) && !("founder_discount" in s.order));
-  assert.match(staff.log.find(x => x.table === "payment_orders")?.columns ?? "", /,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count$/);
+  assert.match(staff.log.find(x => x.table === "payment_orders")?.columns ?? "", /,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count,bank_reference:metadata->>bank_reference_typed$/);
+});
+test("r33: a bank-transfer renewal's receipt carries the transfer's reference, for the customer and for staff", async () => {
+  const rls = fakeDb(() => ({ data: { id: CARD, status: "paid" } }));
+  const rows = (extra: object) => fakeDb(q => ({ data: q.table === "payment_orders" ? { id: CARD, status: "paid", ...extra } : { value: {} } }));
+  assert.equal((await readReceiptWith(rls.client, rows({ bank_reference: "FT-1" }).client, USER, CARD)).order?.bank_reference, "FT-1");
+  assert.equal((await readOrderAsStaffWith(rows({ bank_reference: "FT-1" }).client, CARD)).order?.bank_reference, "FT-1");
+  for (const none of [{}, { bank_reference: null }, { bank_reference: " " }]) {
+    const a = await readReceiptWith(rls.client, rows(none).client, USER, CARD);
+    const b = await readOrderAsStaffWith(rows(none).client, CARD);
+    assert.ok(a.order && b.order && !("bank_reference" in a.order) && !("bank_reference" in b.order));
+  }
 });
 test("receipt: an absent order stops at the RLS read; a failed card-details read degrades, not fails", async (t) => {
   const log = errors(t);
@@ -285,7 +296,7 @@ test("S1-d: the staff invoice shows the order's seller snapshot too, read in the
   assert.equal(r.order?.last_four, "2222");
   assert.ok(r.order && !("seller_snapshot" in r.order) && !("payment_method" in r.order));
   const q = admin.log.find(x => x.table === "payment_orders");
-  assert.match(q?.columns ?? "", /,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count$/);
+  assert.match(q?.columns ?? "", /,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count,bank_reference:metadata->>bank_reference_typed$/);
   const before = fakeDb(x => ({ data: x.table === "payment_orders" ? { id: CARD, status: "paid", seller_snapshot: null } : { value: NOW_B } }));
   assert.deepEqual((await readOrderAsStaffWith(before.client, CARD)).company, NOW_B);
 });

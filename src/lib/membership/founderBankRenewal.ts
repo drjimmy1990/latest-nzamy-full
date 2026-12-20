@@ -31,6 +31,8 @@ export function parseSarToHalalas(value: unknown): number | null {
 
 export type BankRenewalInput = {
   ok: true; seatId: string; amountHalalas: number; reference: string; transferDate: string; note: string | null;
+  /** The team pressed «تأكيد المبلغ والتسجيل» after the answer named the price. */
+  confirmAmount: boolean;
 };
 type Bad = { ok: false; error: string };
 const bad = (error: string): Bad => ({ ok: false, error });
@@ -41,14 +43,15 @@ export function parseBankRenewal(body: unknown): BankRenewalInput | Bad {
   const amountHalalas = parseSarToHalalas(b.amountSar);
   if (amountHalalas === null) return bad("اكتب المبلغ المحوّل بالريال، بمنزلتين عشريتين على الأكثر");
   const reference = typeof b.reference === "string" ? b.reference.trim() : "";
-  const bare = reference.replace(/\s+/g, "").length;
-  if (bare < BANK_REFERENCE_MIN || bare > BANK_REFERENCE_MAX) {
+  // what the function compares: letters and digits, without the spaces, hyphens and slashes around them
+  const bare = reference.replace(/[\s\u00A0\u061C\u200B-\u200F\u202A-\u202F\u2066-\u2069\u2010-\u2015\u2212/\\-]/g, "").length;
+  if (bare < BANK_REFERENCE_MIN || reference.length > BANK_REFERENCE_MAX) {
     return bad(`اكتب الرقم المرجعي للتحويل كما في كشف البنك (من ${BANK_REFERENCE_MIN} إلى ${BANK_REFERENCE_MAX} خانة)`);
   }
   if (!isCalendarDay(b.transferDate)) return bad("تاريخ التحويل غير صالح");
   const note = typeof b.note === "string" ? b.note.trim() : "";
   if (note.length > BANK_NOTE_MAX) return bad(`الملاحظة أطول من ${BANK_NOTE_MAX} حرف`);
-  return { ok: true, seatId: b.seatId, amountHalalas, reference, transferDate: b.transferDate, note: note || null };
+  return { ok: true, seatId: b.seatId, amountHalalas, reference, transferDate: b.transferDate, note: note || null, confirmAmount: b.confirmAmount === true };
 }
 
 export const BANK_RENEWAL_UNAVAILABLE_AR = "تسجيل التجديد بتحويل بنكي غير متاح بعد. لم يُسجَّل شيء.";
@@ -68,18 +71,23 @@ const ANSWERS: Readonly<Record<string, { status: number; message: string }>> = {
   too_late: { status: 409, message: "تاريخ التحويل بعد انتهاء مهلة التجديد." },
   below_price: { status: 409, message: "المبلغ أقل من سعر تجديد الباقة السنوي شاملاً الضريبة." },
   no_price: { status: 409, message: "السعر السنوي لهذه الباقة غير مضبوط في قائمة الباقات، فلم يُسجَّل شيء." },
-  other_plan: { status: 409, message: "لدى الحساب باقة أخرى تمتد بعد نهاية سنة المؤسس، فلم تُستبدل. راجع اشتراكه أولاً." },
+  other_plan: { status: 409, message: "لدى الحساب باقة أخرى سارية غير باقة المؤسس، فلم تُلغَ ولم يُسجَّل شيء. راجع اشتراكه أولاً، أو سجّل التجديد بعد انتهائها وقبل آخر مهلة التجديد." },
+  confirm_amount: { status: 409, message: "المبلغ المكتوب ليس سعر التجديد السنوي لهذه الباقة، ولم يُسجَّل شيء. راجع المبلغ." },
 };
 
 /** founder_bank_renewal's answer → the HTTP answer. */
-export function bankRenewalAnswer(data: unknown): { status: number; message: string } {
-  const a = typeof data === "object" && data !== null ? (data as { state?: unknown; min_halalas?: unknown }) : {};
+export function bankRenewalAnswer(data: unknown): { status: number; message: string; confirmAmount?: true } {
+  const a = typeof data === "object" && data !== null ? (data as { state?: unknown; min_halalas?: unknown; expected_halalas?: unknown }) : {};
   if (typeof a.state !== "string" || !Object.hasOwn(ANSWERS, a.state)) {
     return { status: 503, message: "تعذّر تسجيل التجديد. لم يتغيّر شيء، حاول مجددًا." };
   }
   const known = ANSWERS[a.state];
   if (a.state === "below_price" && typeof a.min_halalas === "number" && Number.isSafeInteger(a.min_halalas) && a.min_halalas > 0) {
     return { ...known, message: `المبلغ أقل من سعر تجديد الباقة السنوي، وهو ${formatHalalas(a.min_halalas)} شاملاً الضريبة.` };
+  }
+  // asked once, and only with the price in the question: the second press sends confirmAmount
+  if (a.state === "confirm_amount" && typeof a.expected_halalas === "number" && Number.isSafeInteger(a.expected_halalas) && a.expected_halalas > 0) {
+    return { ...known, confirmAmount: true, message: `المبلغ المكتوب يزيد على سعر التجديد السنوي، وهو ${formatHalalas(a.expected_halalas)} شاملاً الضريبة. لم يُسجَّل شيء بعد. إن كان هذا المبلغ هو ما وصل فعلاً في كشف البنك فاضغط «تأكيد المبلغ والتسجيل»، وإلا فصحّحه.` };
   }
   return known;
 }

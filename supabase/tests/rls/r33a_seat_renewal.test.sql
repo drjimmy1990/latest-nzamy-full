@@ -89,7 +89,21 @@ select pg_temp.pay('r1b');
 select pg_temp.expect('D7 a second payment makes no second seat', pg_temp.fulfil('r1b'), 'renewed');
 select pg_temp.expect('D8 one renewal', (select count(*)::text from public.library_seats where renews_seat_id = pg_temp.id('s1')), '1');
 select pg_temp.expect('D9 the running seat still opens the library to its holder', (select string_agg(x::text, ',') from public.library_seat_active_for(pg_temp.u(2)) x), 'true');
-update public.payment_orders set status = 'refunded' where id = pg_temp.id('r1b');
+
+-- ── the refund the admin presses (release 33 fix round, MONEY-review I2): the app claims
+-- the order, then finish_payment_refund ends what it made ──
+create or replace function pg_temp.refund(o text, m text default 'refund') returns text language plpgsql as $$
+declare r jsonb;
+begin
+  update public.payment_orders set metadata = metadata || jsonb_build_object('refund_job', jsonb_build_object('token', 'tok-' || o, 'method', m, 'state', 'processing', 'actor_id', pg_temp.u(1)))
+   where id = pg_temp.id(o);
+  r := public.finish_payment_refund(pg_temp.id(o), 'tok-' || o, m);
+  return (r ->> 'done') || ' ' || (select status from public.payment_orders where id = pg_temp.id(o));
+end $$;
+create or replace function pg_temp.seat(seat text) returns text language sql as $$
+  select coalesce(s.closed_reason, 'open') || ' ' || coalesce(l.points_left::text, 'no points') from public.library_seats s left join public.points_lots l on l.id = s.points_lot_id where s.id = pg_temp.id(seat) $$;
+select pg_temp.expect('D10 the second payment, which made no seat, is given back cleanly', pg_temp.refund('r1b'), 'true refunded');
+select pg_temp.expect('D11 the renewal made by the first payment is untouched', pg_temp.seat('n1'), 'open 100');
 
 -- ── after the end ──
 insert into ids select 'r2', pg_temp.ord(1, 'biz', pg_temp.renewal('s2', 2, 4990), 'created');
@@ -101,12 +115,37 @@ select pg_temp.expect('E3 it starts now, not five days ago, for twelve months, s
     from public.library_seats where order_id = pg_temp.id('r2')), 'true true true');
 
 -- ── a refunded renewal frees its place; a renewal is renewed at the same price ──
-update public.library_seats set closed_at = now(), closed_reason = 'refund' where id = pg_temp.id('n1');
-update public.payment_orders set status = 'refunded' where id = pg_temp.id('r1');
+update public.points_lots set points_left = 60 where id = (select points_lot_id from public.library_seats where id = pg_temp.id('n1'));
+select pg_temp.expect('F0 the renewal is refunded', pg_temp.refund('r1', 'void'), 'true voided');
+select pg_temp.expect('F0b its year is closed and the 60 unused points are taken back', pg_temp.seat('n1'), 'refund 0');
+select pg_temp.expect('F0c … by a ledger row of 60, the 40 used stay used', (select string_agg(delta::text, ',') from public.points_ledger
+  where reason = 'refund_revoke' and lot_id = (select points_lot_id from public.library_seats where id = pg_temp.id('n1'))), '-60');
+select pg_temp.expect('F0d the running seat keeps its holder''s library to its own end', pg_temp.seat('s1') || ' ' || (select string_agg(x::text, ',') from public.library_seat_active_for(pg_temp.u(2)) x), 'open 100 true');
 select pg_temp.expect('F1 due again', pg_temp.state('s1'), 'due 6990');
 insert into ids select 'n2', id from public.library_seats where order_id = pg_temp.id('r2');
 select pg_temp.ends('n2', 10);
 select pg_temp.expect('F2 the renewal''s own renewal keeps the price', pg_temp.state('n2'), 'due 4990');
+
+-- ── the price it was BOUGHT at (coordinator's ruling, MONEY-review I6): a year paid at 1,990
+-- while the firm's bundle ran keeps 4,990 aside, and the next year is asked from 4,990 ──
+insert into ids select 'r4', pg_temp.ord(1, 'biz', pg_temp.renewal('n2', 2, 1990) || '{"rate": "firm_bundle", "kept_sar": 4990}', 'created');
+select pg_temp.expect('K1 renewed at 1,990 during a bundle: reserved', public.library_seat_reserve(pg_temp.id('r4')), 'reserved');
+select pg_temp.pay('r4');
+select pg_temp.expect('K2 made', pg_temp.fulfil('r4'), 'created');
+insert into ids select 'n4', id from public.library_seats where order_id = pg_temp.id('r4');
+select pg_temp.ends('n4', 10);
+select pg_temp.expect('K3 the next renewal starts from the price it was bought at', pg_temp.state('n4'), 'due 4990');
+update public.payment_orders set metadata = metadata #- '{library_seats,kept_sar}' where id = pg_temp.id('r4');
+select pg_temp.expect('K4 a seat first bought at 1,990 stays 1,990', pg_temp.state('n4'), 'due 1990');
+update public.payment_orders set metadata = jsonb_set(metadata, '{library_seats,kept_sar}', '"4990 SAR"') where id = pg_temp.id('r4');
+select pg_temp.expect('K5 a kept price that cannot be read is never replaced by the lower line', pg_temp.state('n4'), 'no_price');
+
+-- ── the refund of a running extra seat ends its holder's library ──
+select pg_temp.ends('n4', 400); select pg_temp.ends('n2', 10);
+select pg_temp.expect('L1 before: the holder opens the library', (select string_agg(x::text, ',') from public.library_seat_active_for(pg_temp.u(3)) x), 'true');
+select pg_temp.expect('L2 refunded', pg_temp.refund('r2') || ' ' || pg_temp.refund('r4'), 'true refunded true refunded');
+select pg_temp.expect('L3 both years closed, every unused point back', pg_temp.seat('n2') || ' / ' || pg_temp.seat('n4'), 'refund 0 / refund 0');
+select pg_temp.expect('L4 after: closed to him', (select coalesce(string_agg(x::text, ','), 'false') from public.library_seat_active_for(pg_temp.u(3)) x), 'false');
 
 -- ── a holder who left; no price; a bundle's seat; an ordinary order ──
 select pg_temp.ends('s3', 30);

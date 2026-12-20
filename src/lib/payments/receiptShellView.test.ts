@@ -276,6 +276,13 @@ test("paid: unknown card digits are said, never invented; a top-up shows the poi
   assert.equal(m.ribbon[2].value, "+500 نقطة");
 });
 
+test("paid by bank transfer (r33): the channel is the transfer and its reference, never a card", () => {
+  const order = { ...ORDER, last_four: null, item_id: "ind-ai", billing: "yearly", bank_reference: "FT-1234 5678" };
+  const m = invoiceShell(receiptView(order, COMPANY)!, order, PERSON)!;
+  assert.equal(m.beneficiary.at(-1)?.value, "تحويل بنكي، مرجعه \u2066FT-1234 5678\u2069");
+  assert.doesNotMatch(JSON.stringify(m), /بطاقة|البطاقة/);
+});
+
 // ── credit note ────────────────────────────────────────────────────────────
 
 test("credit note: its own title, the original invoice, the refunded amounts and no QR", () => {

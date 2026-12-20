@@ -244,7 +244,7 @@ export function librarySeatCheckoutNotes(
   ctx: { billing: string; entityKind?: string | null; lines?: ReadonlyArray<{ position: number; sar: number }>; renewal?: { endsAt: string; lowered: boolean } | null },
 ): string[] {
   if (item.kind === "seats" && ctx.renewal) {
-    const why = ctx.renewal.lowered ? "سعر المقعد الإضافي لمكتب باقته سارية" : "السعر الذي اشتُري به المقعد";
+    const why = ctx.renewal.lowered ? "سعر المقعد الإضافي لمكتب باقته سارية، وإن جُدّد بعد انتهاء الباقة عاد إلى السعر الذي اشتُري به" : "السعر الذي اشتُري به المقعد";
     return [
       ...(ctx.lines ?? []).map((l) => `تجديد المقعد رقم ${seatNumberAr(l.position)}: ${formatSarAmount(l.sar, "ar")} ر.س قبل الضريبة، وهو ${why}`),
       `المدة الجديدة ${seatNumberAr(LIBRARY_SEAT_TERM_MONTHS)} شهراً، تبدأ يوم انتهاء مدته (${seatDayAr(ctx.renewal.endsAt)}). وإن انتهت مدته قبل الدفع بدأت يوم الدفع`,

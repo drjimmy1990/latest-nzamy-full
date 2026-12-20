@@ -39,3 +39,33 @@ test("P3: a paid membership can be refunded — the founder seat is revoked, no 
   assert.equal(refundDecision({ ...base, kind: "membership", status: "refunded" }, now, { pointsUsedFromOrderLot: 0, planPointsUsedPct: 0 }), null);
   assert.equal(refundDecision({ ...base, kind: "membership", paid_at: "2026-10-22T11:30:00Z" }, now, { pointsUsedFromOrderLot: 0, planPointsUsedPct: 0 })?.method, "void");
 });
+
+// Release 33 fix round (MONEY-review I2 and I3)
+const none = { pointsUsedFromOrderLot: 0, planPointsUsedPct: 0 };
+const seats = (library_seats: unknown, more: object = {}) => refundDecision({ ...base, kind: "seats", item_id: "library-seats", metadata: { library_seats, ...more } }, now, none);
+test("an extra-seat order can be refunded or voided; the warning names the seats and their holders' access", () => {
+  const one = seats({ count: 1, first_position: 2 });
+  assert.deepEqual(one?.reverse, ["close_seats"]);
+  assert.equal(one?.method, "refund");
+  assert.equal(one?.warnings.length, 1);
+  assert.match(one!.warnings[0], /مقعد المكتبة رقم ٢ .*ينتهي معه وصول حامله إلى المكتبة.*نقاطه غير المستخدمة/);
+  const three = seats({ count: 3, first_position: 2 });
+  assert.match(three!.warnings[0], /مقاعد المكتبة من رقم ٢ إلى رقم ٤ .*وصول حامليها إلى المكتبة/);
+  // an order that does not say which: the sentence still says what ends
+  assert.match(seats(null)!.warnings[0], /مقاعد المكتبة التي أضافتها هذه العملية.*وصول حامليها/);
+  assert.equal(refundDecision({ ...base, kind: "seats", paid_at: "2026-10-22T11:30:00Z" }, now, none)?.method, "void");
+  assert.equal(refundDecision({ ...base, kind: "seats", status: "refunded" }, now, none), null);
+});
+test("a renewal's refund ends the next year, not the running one; one that made no seat ends nothing", () => {
+  const renewal = seats({ count: 1, first_position: 2, renews_seat_id: "s" });
+  assert.deepEqual(renewal?.reverse, ["close_seats"]);
+  assert.match(renewal!.warnings[0], /تجديد مقعد المكتبة رقم ٢.*السنة التي أضافها التجديد.*وصول حامله إلى المكتبة.*سنته السابقة/);
+  const twice = seats({ count: 1, first_position: 2, renews_seat_id: "s" }, { already_entitled: true });
+  assert.deepEqual(twice?.reverse, []);
+  assert.equal(twice?.warnings.length, 1);
+  assert.match(twice!.warnings[0], /لم تُضف هذه العملية مقعداً/);
+});
+test("a bank transfer has no refund button: the bank returns it, not the card gateway", () => {
+  assert.equal(canOfferRefund({ status: "paid", merchant: "platform", live: true, source: "bank_transfer" }), false);
+  for (const source of ["checkout", "renewal", null, undefined]) assert.equal(canOfferRefund({ status: "paid", merchant: "platform", live: true, source }), true);
+});

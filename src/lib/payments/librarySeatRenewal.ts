@@ -11,6 +11,8 @@
  *
  * The price is the one the seat was bought at. A firm whose bundle runs now pays
  * 1,990 for EVERY extra seat (owner v10, R30 Q13): its renewal is never dearer.
+ * That lower year does not become the seat's price: the order keeps the bought one
+ * beside it (kept_sar) and the next renewal starts from it again.
  *
  * Until 20270122_11 runs the function is missing: no renewal is offered, and a
  * renewal link answers «not available yet». Relative imports only.
