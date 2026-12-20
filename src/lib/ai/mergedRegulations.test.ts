@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkCitations, documentRefs, regulationByName } from "./citationCheck.ts";
 import { BYLAW_HEADING } from "./graphRouting.ts";
-import { BYLAW_TEXT_MAX, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
+import { BYLAW_TEXT_MAX, dropPastVersions, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
 
 type Row = Record<string, unknown>;
 
@@ -141,18 +141,19 @@ test("the bylaw's part is bounded, and what answers the question goes first into
   try {
     const out = await withBylaws(lib().admin, found("big__art-1"), "ضوابط العمل عن بعد", go());
     assert.match(out.sources[0].text, /ضوابط العمل عن بعد/);
-    assert.ok(out.sources[0].text.length <= "نص النظام".length + BYLAW_HEADING.length + BYLAW_TEXT_MAX + 10);
+    assert.ok(out.sources[0].text.length <= "نص النظام".length + BYLAW_HEADING.length + BYLAW_TEXT_MAX + HR.length + 20);
   } finally {
     ROWS.splice(-extra.length);
   }
 });
 
-test("a source that has its bylaw whole is not read again; one cut short is completed; an item sent as its own source is not repeated", async () => {
-  const whole = found("civil-service-law__art-30");
-  whole.sources[0].text = `نص النظام\n\n${BYLAW_HEADING}\nالمادة (226) كاملة`;
-  const a = lib();
-  assert.equal(await withBylaws(a.admin, whole, "", go()), whole);
-  assert.deepEqual(a.reads, []);
+test("the graph's own bylaw part gives way to the library's, its amendment summary stays; an item sent as its own source is not repeated", async () => {
+  const fused = found("civil-service-law__art-30", "other__art-1");
+  for (const x of fused.sources) x.text = `نص النظام\n\n${BYLAW_HEADING}\nالمادة (226) من الجراف\n\n«ملخص التعديل»:\nعُدلت المدة.`;
+  const [read, unread] = (await withBylaws(lib().admin, fused, "", go())).sources;
+  assert.ok(!read.text.includes("من الجراف") && read.text.includes("المادة (231)"), read.text);
+  assert.ok(read.text.endsWith("«ملخص التعديل»:\nعُدلت المدة."));
+  assert.equal(unread.text, fused.sources[1].text, "no rows of its own in the library: as the graph wrote it");
   const cut = found("civil-service-law__art-30");
   cut.sources[0].text = `نص النظام\n\n${BYLAW_HEADING}\nالمادة (226) مقطوع…`;
   const done = (await withBylaws(lib().admin, cut, "", go())).sources[0].text;
@@ -160,6 +161,46 @@ test("a source that has its bylaw whole is not read again; one cut short is comp
   const own = await regulationItems(lib().admin, `المادة 226 من ${HR}`, [], 3, go());
   const text = (await withBylaws(lib().admin, found("civil-service-law__art-30"), "", go(), own)).sources[0].text;
   assert.ok(!text.includes("المادة (226)") && text.includes("المادة (227)"));
+});
+
+test("each bylaw part is under its regulation's name, said once for items that follow each other", async () => {
+  const text = (await withBylaws(lib().admin, found("civil-service-law__art-30"), "", go())).sources[0].text;
+  assert.ok(text.includes(`${BYLAW_HEADING}\nمن ${HR}:\nالمادة (226)`), text);
+  assert.equal(text.split(HR).length, 2);
+  const extra = [
+    item("5", "two__art-1", "**اللائحة التنفيذية:**\n#### المادة الخامسة:\nحكم أول."),
+    item("9", "two__art-1", "#### المادة التاسعة:\nحكم ثان.", { id: "t2", ref: "اللائحة التنفيذية لطرق الاعتراض على الأحكام" }),
+  ];
+  ROWS.push(...extra);
+  try {
+    const two = (await withBylaws(lib().admin, found("two__art-1"), "", go())).sources[0].text;
+    assert.ok(two.endsWith(`من ${HR}:\nالمادة الخامسة:\nحكم أول.\nمن اللائحة التنفيذية لطرق الاعتراض على الأحكام:\nالمادة التاسعة:\nحكم ثان.`), two);
+  } finally {
+    ROWS.splice(-extra.length);
+  }
+});
+
+test("an earlier version folded under an item is not sent as the rule in force; a folded guide is", async () => {
+  const past = "<details>\n<summary>📜 الإصدارات السابقة (يشمل نص اللائحة التنفيذية التاريخي)</summary>\n\nالمادة (1/115): نص تاريخي لم يعد سارياً.\n</details>";
+  const extra = [
+    item("1", "past__art-1", past),
+    item("2", "past__art-1", `المادة (2/115): الحكم الساري.\n</details>\n\n${past}\n\n<details><summary>📊 جدول المستندات المطلوبة</summary>صورة الرخصة.</details>\n<details>\n<summary>📜 النص السابق</summary>\nمقطوع بلا نهاية`, { id: "p2" }),
+    item("7", "gone__art-1", past, { id: "p3" }),
+  ];
+  ROWS.push(...extra);
+  try {
+    const before = found("past__art-1", "gone__art-1");
+    before.sources[1].text = `نص النظام\n\n${BYLAW_HEADING}\n${past}`;
+    const [live, gone] = (await withBylaws(lib().admin, before, "", go())).sources;
+    assert.match(live.text, /المادة \(2\/115\): الحكم الساري\.[\s\S]*صورة الرخصة/);
+    assert.doesNotMatch(live.text, /تاريخي|مقطوع|details|summary/);
+    assert.equal(gone.text, "نص النظام", "nothing in force under it: the graph's old text goes too");
+    const named = await regulationItems(lib().admin, `المادة 2 من ${HR}`, [], 3, go());
+    assert.ok(named.length > 0 && named.every((i) => !/تاريخي/.test(i.text)));
+  } finally {
+    ROWS.splice(-extra.length);
+  }
+  assert.equal(dropPastVersions("نص بلا طيّات"), "نص بلا طيّات");
 });
 
 test("an unreadable table, or no article at all, leaves the answer as it was", async () => {

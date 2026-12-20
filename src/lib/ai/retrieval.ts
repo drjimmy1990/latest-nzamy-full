@@ -38,7 +38,7 @@ import { articleBodyFromGraphText, articleRowBody, lawOwnText } from "./graphBui
 import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
 import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames, stripFraming } from "./questionRefs.ts";
-import { regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
+import { dropPastVersions, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import {
   anyQuery,
@@ -244,7 +244,7 @@ const clip = (raw: string) => {
 /** A graph article's text: the law's own words, then what the builder fused after them (the bylaw's articles, the amendment), each with its own room. */
 const clipGraphArticle = (raw: string) => {
   const own = lawOwnText(raw);
-  return [clip(own), clip(raw.slice(own.length))].filter(Boolean).join("\n\n");
+  return [clip(own), clip(dropPastVersions(raw.slice(own.length)))].filter(Boolean).join("\n\n");
 };
 
 /** Rows and law titles → the package texts and the run's source map, S1… in order. */
