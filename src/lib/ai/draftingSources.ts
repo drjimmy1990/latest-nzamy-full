@@ -1,6 +1,6 @@
 import { citedSourceIds } from "./citationMarkers.ts";
 import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
-import { namesNoLaw } from "./citationNames.ts";
+import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
 
 export const DOCUMENT_TOOLS = new Set([
   "contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator",
@@ -50,9 +50,10 @@ export type CitationRefusal =
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const emptyRow = (c: unknown) => isObject(c) && !String(c.law ?? "").trim() && !Number(c.article) && !String(c.as_written ?? "").trim();
-const clauseRow = (c: unknown) => isObject(c) && typeof c.law === "string" && namesNoLaw(c.law);
-/** The listed references that claim a law: the prompt's empty example row and the contract's own clauses are none. */
-const listedRefs = (cited: unknown): unknown[] => (Array.isArray(cited) ? cited.filter((c) => !emptyRow(c) && !clauseRow(c)) : []);
+/** The contract's own clause, a judicial principle, or «النظام ذاته»: no law is named, and the text itself is read for its references. */
+const lawlessRow = (c: unknown) => isObject(c) && typeof c.law === "string" && (namesNoLaw(c.law) || namesPrinciple(c.law) || backReference(c.law) !== null);
+/** The listed references that claim a law: the prompt's empty example row is none either. */
+const listedRefs = (cited: unknown): unknown[] => (Array.isArray(cited) ? cited.filter((c) => !emptyRow(c) && !lawlessRow(c)) : []);
 
 /** A marker this run never sent, or a listed reference that cannot be read; null when there is none. */
 export function unsupportedCitation(
@@ -134,7 +135,7 @@ export async function checkDocumentRefs(
   const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw), { contract, max: INPUT_REFS_MAX }) : []);
   const cited = named(own);
   const reported = REVIEW_TOOLS.has(run.tool) ? clientRefs.filter((r) => !refKeys(r).some((key) => cited.has(key))) : [];
-  const noted = documentRefs(notes, { contract }).filter((r) => !refKeys(r).some((key) => cited.has(key)));
+  const noted = documentRefs(notes, { contract, context: documentStrings(document) }).filter((r) => !refKeys(r).some((key) => cited.has(key)));
   const inNotes = named(noted);
   const refs = [...own, ...reported, ...noted].slice(0, MAX_CITATIONS);
 
@@ -147,6 +148,7 @@ export async function checkDocumentRefs(
   if (checks.some((c) => c.status === "not_found" && !c.origin)) {
     return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented" };
   }
-  if (checks.some((c) => c.status === "unchecked" && !c.origin)) return { ok: false, code: "citation_unavailable" };
+  // «المادة 12 من النظام» where no law is named: nothing to look up, so it is delivered as not checked (C2).
+  if (checks.some((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin)) return { ok: false, code: "citation_unavailable" };
   return { ok: true, checks: checks.filter((c) => c.origin !== "notes" || c.status === "not_found" || c.status === "unchecked") };
 }

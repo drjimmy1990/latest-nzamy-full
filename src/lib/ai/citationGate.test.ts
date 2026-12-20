@@ -169,6 +169,33 @@ test("(c) the client's clause number in `cited`, or an empty row, is not a citat
   assert.deepEqual([r.final, r.checks], ["succeeded", []]);
 });
 
+test("a judicial principle listed among the articles is no article: it neither breaks the list nor is looked up as a law", async () => {
+  const t = TOOL["sayegh-v2"]("وقائع الدعوى", "استناداً إلى المادة 80 من نظام العمل، وما استقر عليه القضاء [S1]");
+  const row = { law: "نظام العمل", article: 80, as_written: "المادة 80" };
+  for (const [law, article] of [
+    ["ديوان المظالم - مبدأ رقم 36", 0], ["أحكام ومبادئ ديوان المظالم 1439ه المجلد الأول", 0],
+    ["الأحكام والمبادئ الإدارية لديوان المظالم — 1402-1426ه — المجلد الثالث — المبدأ رقم 36", 36], ["مبادئ ديوان المظالم لعام 1428هـ المجلد الثاني، المبدأ رقم 101", 101],
+  ] as const) {
+    const r = await settle("sayegh-v2", t.input, { ...t.output, cited: [row, { law, article, as_written: "عدم اشتراط شكل خاص" }] });
+    assert.deepEqual([r.final, r.code, r.checks.map(brief)], ["succeeded", undefined, [["نظام العمل", 80, "ok", null]]], law);
+  }
+  const invented = await settle("sayegh-v2", t.input, { ...t.output, cited: [row, { law: "نظام المبادئ القضائية", article: 36, as_written: "" }] });
+  assert.equal(invented.code, "citation_invented", "a law whose name has the word is still a law");
+});
+
+test("a memo that refers back to the law it named is delivered; an article hidden behind the words is refused", async () => {
+  const write = (body: string, cited: unknown[] = []) => {
+    const t = TOOL["sayegh-v2"]("وقائع الدعوى", body);
+    return settle("sayegh-v2", t.input, { ...t.output, cited });
+  };
+  const good = await write("نصت المادة 80 من نظام العمل على ذلك. وتجيز المادة 77 من النظام ذاته التعويض.", [{ law: "النظام ذاته", article: 77, as_written: "" }]);
+  assert.deepEqual([good.final, good.checks.map(brief)], ["succeeded", [["نظام العمل", 80, "ok", null], ["نظام العمل", 77, "ok", null]]]);
+  assert.equal((await write("نصت المادة 80 من نظام العمل على ذلك. وتجيز المادة 999 من النظام ذاته التعويض.")).code, "citation_invented");
+  assert.equal((await write("نصت المادة 80 من نظام العمل على ذلك. والمادة 999 من النظام وإن طال الأجل تمنع ذلك.")).code, "citation_invented");
+  const unnamed = await write("وتجيز المادة 77 من النظام ذاته التعويض.");
+  assert.deepEqual([unnamed.final, unnamed.checks.map((c) => [c.article, c.status, c.missing])], ["succeeded", [[77, "unchecked", "law_name"]]]);
+});
+
 test("(d) one failed library read is tried again; two refuse the run with the temporary message", async () => {
   const input = { represented_party: "العامل", contract_text: "عقد عمل بين الطرفين لا يذكر أي نظام ولا مادة فيه." };
   const out = review("يخالف المادة 80 من نظام العمل");

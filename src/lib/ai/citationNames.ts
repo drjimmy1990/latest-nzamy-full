@@ -6,6 +6,7 @@
  *                     «… في المملكة العربية السعودية», «… الصادر بالمرسوم …» and «… ولائحته
  *                     التنفيذية» are «نظام العمل»; «نظام العمل التطوعي» is another law and stays one.
  *   lawNameLength     where a law's name ends in running text («نظام العمل | يستحق العامل …»).
+ *   backReference     «النظام ذاته», «اللائحة»: words that point at a law already named, and name none.
  *   withoutOwnClauses a line without the numbers that are the document's own («المادة 12: القانون
  *                     الواجب التطبيق», «المادة الثامنة من هذا العقد»), so none borrows the next law.
  *
@@ -21,6 +22,8 @@ const fold = (s: string) => s.replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").re
 // ── the same law under another name ──────────────────────────────────────────
 
 const SUFFIXES = [
+  // «نظام المرافعات أمام ديوان المظالم ولائحته التنفيذية والقرارات والتعاميم المرتبطة بهما».
+  / والقرارات والتعاميم المرتبطه ب(?:ه|ها|هما)$/u,
   / (?:في |ب|لل)(?:ال)?(?:مملكه(?: العربيه(?: السعوديه)?)?|سعوديه)$/u,
   /(?: العربيه?)? السعودي(?:ه)?$/u,
   / و(?:ال)?(?:لائح(?:ته|تها|ه)|لوائح(?:ه|ها)?)(?: التنفيذيه)?$/u,
@@ -51,12 +54,12 @@ const NAME_PREPOSITIONS = new Set(["امام", "لدي", "ضد", "في", "علي
 /** The ones the question parser stops a name at, whatever follows (questionRefs NAME_STOP). */
 const PARSER_STOPS = new Set(["في", "علي", "من", "عن"]);
 /** After such a preposition: plain prose, not the rest of a name. */
-const PROSE_AFTER_PREPOSITION = new Set(["حال", "حاله", "هذا", "هذه", "ذلك", "ان", "انه", "انها", "حق", "شان", "حين", "حيث", "ما", "كل", "اي", "اساس", "ضوء", "قبل", "خلال", "كون", "عدم", "وجوب", "ضروره"]);
+const PROSE_AFTER_PREPOSITION = new Set(["حال", "حاله", "هذا", "هذه", "ذلك", "ان", "انه", "انها", "حق", "شان", "حين", "حيث", "ما", "كل", "اي", "اساس", "ضوء", "قبل", "خلال", "كون", "عدم", "وجوب", "ضروره", "جواز", "غير", "النحو", "الوجه", "فقرته", "فقرتها"]);
 /** Definite, yet never part of a law's name: words about the reference, and the parties of a sentence. */
 const DEFINITE_PROSE = new Set([
-  "المذكور", "المذكوره", "المشار", "الوارد", "الوارده", "المستشهد", "المنصوص", "السابق", "السابقه", "الملغي", "الملغاه", "المعدل", "المعدله",
+  "المذكور", "المذكوره", "المشار", "الوارد", "الوارده", "المستشهد", "المتعلق", "المرسل", "المرفق", "المنصوص", "السابق", "السابقه", "الملغي", "الملغاه", "المعدل", "المعدله",
   "النافذ", "النافذه", "الساري", "الساريه", "الحالي", "الحاليه", "المعمول", "الصادر", "الصادره", "الجديد", "القديم", "الاتي", "الاتيه", "التالي", "التاليه",
-  "الذي", "التي", "الي", "الا", "الان",
+  "الذي", "التي", "اللذين", "اللذان", "اللتين", "اللتان", "الي", "الا", "الان",
   "العامل", "الموظف", "المنشاه", "الشركه", "المستاجر", "المؤجر", "المدعي", "المدين", "الدائن", "البائع", "المشتري", "الطرف", "الطرفين", "الطرفان",
   "القاضي", "المحكمه", "المتعاقد", "المتعاقدين", "المالك", "المقاول", "الزوج", "الزوجه", "الشريك", "الشركاء", "الحق", "الجهه",
 ]);
@@ -64,12 +67,16 @@ const DEFINITE_PROSE = new Set([
 const PARTICLE_PROSE = new Set([
   "لا", "لم", "لن", "لان", "لانه", "لانها", "لكن", "لذا", "لذلك", "لعدم", "ليس", "ليست", "كما", "كل", "كان", "كانت", "كذلك", "فان", "فلا", "فيكون", "فيما", "فقد", "فهو", "فهي",
   "بان", "بما", "بحيث", "بموجب", "بسبب", "بناء", "بعد", "بل", "بدلا", "باعتبار", "باعتباره", "باعتبارها", "بحق", "بند",
+  "بقوله", "بقولها", "بقولهما", "بنصه", "بنصها", "بنصهما", "بمضمونه", "بمضمونها", "بمقتضاه", "بمقتضاها", "بوصفه", "بوصفها", "بصفته", "بصفتها",
 ]);
 /** «و» + one of these, or + a present-tense verb in «ي», opens a new statement. */
-const AND_PROSE = /^و(?:ي\p{L}{2,}|ذلك|عليه|بناء|بالتالي|فقا?|وفقا?|حيث|ان|انه|هو|هي|قد|كذلك|كل|لا|لم|لكن|بموجب|ت(?:سري|لتزم|نص|كون|جيز|منع|قضي|وجب|عد|عتبر|ستحق|حدد|طبق|نطبق|شترط|لزم|خول|منح|جوز))$/u;
+const AND_PROSE = /^و(?:ي\p{L}{2,}|ردت?|نص(?:ه|ها)|في(?:ه|ها)|الي|ذلك|عليه|بناء|بالتالي|فقا?|وفقا?|حيث|ان|انه|هو|هي|قد|كذلك|كل|لا|لم|لكن|بموجب|ت(?:سري|لتزم|نص|كون|جيز|منع|قضي|وجب|عد|عتبر|ستحق|حدد|طبق|نطبق|شترط|لزم|خول|منح|جوز))$/u;
 /** A proper name may follow these without «ال»: «مدينة الملك عبدالله». */
 const BEFORE_PROPER_NAME = new Set(["الملك", "الامير", "الاميره", "الشيخ", "الامام"]);
 const DEFINITE = /^(?:[وفبك]?ال|و?لل)\p{L}/u;
+
+/** «… وتمويله», «… وفرزها»: the name may end here too. Read before folding, where «ه» is still not «ة». */
+const OWNED_END = /^و\p{L}{3,}(?:ه|ها|هم|هما)$/u;
 
 /** How many of `words` (a law's name and the words after it) are the name; «نظام» and one word at least. */
 export function lawNameLength(words: readonly string[]): number {
@@ -77,11 +84,12 @@ export function lawNameLength(words: readonly string[]): number {
     const before = fold(words[i - 1]);
     const word = fold(words[i]);
     // Until its last word is definite the name is not complete («نظام مكافحة غسل …»).
-    if (!DEFINITE.test(before) || DEFINITE_PROSE.has(before)) continue;
+    const definite = DEFINITE.test(before) && !DEFINITE_PROSE.has(before);
+    if (!definite && !OWNED_END.test(words[i - 1])) continue;
     if (DEFINITE_PROSE.has(word) || PARTICLE_PROSE.has(word) || AND_PROSE.test(word)) return i;
     // «… في الخدمة المدنية على ذلك», «… من هذا»: the sentence goes on, not the name.
     if (PARSER_STOPS.has(word) && PROSE_AFTER_PREPOSITION.has(fold(words[i + 1] ?? ""))) return i;
-    if (DEFINITE.test(word) || NAME_PREPOSITIONS.has(word) || BEFORE_PROPER_NAME.has(before)) continue;
+    if (!definite || DEFINITE.test(word) || NAME_PREPOSITIONS.has(word) || BEFORE_PROPER_NAME.has(before)) continue;
     // «ولوائح», «لدول مجلس التعاون», «بالتقسيط»: may well go on with the name.
     if (/^[ولبفك]/u.test(word)) continue;
     // An indefinite word after a definite one cannot continue it: «نظام العمل يستحق / صاحب / رقم».
@@ -90,12 +98,23 @@ export function lawNameLength(words: readonly string[]): number {
   return words.length;
 }
 
+/** May this word after a whole title be more of a name («… ذوي الإعاقة | الذهنية»)? */
+export const mayGoOn = (word: string): boolean => DEFINITE.test(fold(word)) && !DEFINITE_PROSE.has(fold(word));
+
 const wordsOf = (text: string) => text.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").split(/\s+/).filter(Boolean);
 
 /** The parser's name with the prose after it cut off. */
 export function shortLawName(name: string): string {
   const ws = name.split(" ");
   return ws.slice(0, lawNameLength(ws)).join(" ");
+}
+
+/** The name with the text that follows it, uncut: where a longer title stands whole, whatever the parser stopped at. */
+export function nameInText(name: string, text: string): string | undefined {
+  const [head, ...rest] = name.split(" ");
+  const ws = wordsOf(text);
+  const at = ws.findIndex((_, i) => rest.every((w, k) => ws[i + k] === w));
+  return at < 0 ? undefined : [head, ...ws.slice(at, at + 25)].join(" ");
 }
 
 /**
@@ -118,6 +137,38 @@ export function longLawName(name: string, text: string): string | undefined {
   const all = [...own, ...more];
   const long = all.slice(0, lawNameLength(all)).join(" ");
   return long === name ? undefined : long;
+}
+
+// ── words that point at a law already named ──────────────────────────────────
+
+const POINTING_HEAD = /^(?:النظام|اللائحه)$/u;
+const HEAD_ADJECTIVES = new Set(["التنفيذيه", "الداخليه", "التنظيميه"]);
+
+/**
+ * «النظام ذاته», «اللائحة المذكورة» («same»: the last one named) and a bare «النظام», «اللائحة التنفيذية»
+ * with prose after it («any» law the text names); null for a name of its own («النظام الأساسي للحكم»,
+ * «اللائحة التنفيذية لنظام العمل»).
+ */
+export function backReference(name: string): "same" | "any" | null {
+  const ws = wordsOf(name).map(fold);
+  if (!POINTING_HEAD.test(ws[0] ?? "")) return null;
+  const next = ws.slice(1).find((w) => !HEAD_ADJECTIVES.has(w));
+  if (next === undefined) return "any";
+  if (/^(?:(?:ذات|نفس)(?:ه|ها)|المذكوره?|المشار)$/u.test(next)) return "same";
+  if (DEFINITE_PROSE.has(next) || PARTICLE_PROSE.has(next) || AND_PROSE.test(next)) return "any";
+  return DEFINITE.test(next) || next.startsWith("ل") ? null : "any";
+}
+
+/** The word the text points back at («اللائحة التنفيذية وإلى» → «اللائحة التنفيذية»). */
+export function backReferenceHead(name: string): string {
+  const ws = wordsOf(name);
+  return ws.slice(0, 1 + (HEAD_ADJECTIVES.has(fold(ws[1] ?? "")) ? 1 : 0)).join(" ");
+}
+
+/** A listed «law» that is a judicial principle («ديوان المظالم — المبدأ رقم 36»): its number is no article's. */
+export function namesPrinciple(law: string): boolean {
+  const ws = wordsOf(law).map(fold);
+  return !/^[وب]?(?:ال)?(?:نظام|لائحه|قانون)$/u.test(ws[0] ?? "") && ws.some((w) => /^و?(?:ال)?(?:مبدا|مبادئ)$/u.test(w));
 }
 
 // ── the document's own numbers ───────────────────────────────────────────────

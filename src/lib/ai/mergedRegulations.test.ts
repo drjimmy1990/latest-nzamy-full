@@ -105,7 +105,9 @@ test("a citation of a merged regulation is checked against its own items, not re
   const none = await checkCitations(lib().admin, [{ law: "اللائحة التنفيذية لنظام العمل", article: 5, as_written: "المادة 5" }]);
   assert.deepEqual([none[0].status, none[0].missing], ["not_found", "law"], "a name two regulations begin with is neither");
   const cut = await checkCitations(lib().admin, [{ law: "اللائحة التنفيذية للموارد البشرية", article: 226, as_written: "المادة 226" }]);
-  assert.equal(cut[0].status, "not_found", "a check asks for the whole name: a doubt is never an «ok»");
+  assert.equal(cut[0].status, "ok", "cut where the parser stops («في»), and one regulation alone begins so");
+  const on = await checkCitations(lib().admin, [{ law: "اللائحة التنفيذية لنظام التنفيذ أمام", article: 5, as_written: "المادة 5" }, { law: `${HR} المعدلة`, article: 226, as_written: "المادة 226" }]);
+  assert.deepEqual(on.map((c) => c.status), ["not_found", "not_found"], "cut anywhere else, or longer than the stored name: a doubt is never an «ok»");
   const down = await checkCitations(lib({ fail: "article_regulations" }).admin, refs);
   assert.deepEqual(down.map((c) => c.status), ["unchecked", "unchecked"], "a failed read never says «not found»");
 });
