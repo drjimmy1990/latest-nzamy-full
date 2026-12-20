@@ -146,17 +146,20 @@ export interface PublicEntityMember {
  * A row for the owner's screen. The name and the e-mail of a person who has not
  * accepted are his: an invitation must not turn a number the owner typed into a
  * name. He sees a hint of what he typed, and the rest after the person's yes.
+ * The same hint again once the membership has ended: both are read live, and
+ * one who left is not followed.
  */
 export function publicEntityMemberDto(row: PublicEntityMemberRow, profile: PublicEntityMemberProfile | undefined): PublicEntityMember {
   const accepted = row.accepted_at !== null;
+  const named = accepted && row.status !== "removed";
   const byPhone = (row.metadata as { invited_by?: unknown } | null)?.invited_by === "phone";
   return {
     id: row.id,
     role: row.role,
     status: row.status as PublicEntityMemberStatus,
-    displayName: accepted ? (profile?.display_name ?? null) : null,
-    email: accepted ? realEmailOrNull(profile?.email) : null,
-    contactHint: accepted ? null : byPhone ? maskedMobile(mobileHint(profile?.phone)) : maskEmail(realEmailOrNull(profile?.email)),
+    displayName: named ? (profile?.display_name ?? null) : null,
+    email: named ? realEmailOrNull(profile?.email) : null,
+    contactHint: named ? null : byPhone ? maskedMobile(mobileHint(profile?.phone)) : maskEmail(realEmailOrNull(profile?.email)),
     // a row invited again keeps its created_at: the last write is the invitation
     invitedAt: accepted ? row.created_at : row.updated_at,
     acceptedAt: row.accepted_at,

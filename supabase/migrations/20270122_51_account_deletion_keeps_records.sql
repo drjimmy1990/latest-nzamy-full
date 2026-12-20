@@ -25,6 +25,12 @@
 --     the deletion request, and clears his written name from the activity rows
 --     that nobody else reads (his own cases, his own office). The office he
 --     worked in and the other party of a shared case keep who did what.
+--   * account_keep_rules() also empties what he wrote of himself on his requests
+--     (service_requests.requester: name, mobile, e-mail, account number) when
+--     nobody else is on them: no other lawyer, requester, office or company. Only
+--     the kind of account stays. The text of the request stays as it was
+--     written. On a request with another party the other party keeps whom he
+--     served.
 --   * account_purge_storage_paths(): the receipt of an expense that belongs to
 --     an office stays with that expense. A receipt of his own goes, as before.
 --
@@ -297,6 +303,17 @@ begin
                         and (coalesce(sr.requester_user_id, p_user) <> p_user or coalesce(sr.assigned_to, p_user) <> p_user
                              or exists (select 1 from public.firm_profiles f where f.id = sr.firm_id and f.owner_user_id is distinct from p_user)));
   end if;
+
+  -- what he wrote of himself on the requests nobody else is on: the kind of
+  -- account stays, the person goes. (requester is written by the order forms.)
+  update public.service_requests sr
+     set requester = coalesce((select jsonb_object_agg(k.key, k.value) from jsonb_each(sr.requester) k
+                                where k.key in ('role', 'tier', 'businessRole')), '{}'::jsonb)
+   where (sr.requester_user_id = p_user or sr.assigned_to = p_user)
+     and coalesce(sr.requester_user_id, p_user) = p_user and coalesce(sr.assigned_to, p_user) = p_user
+     and jsonb_typeof(sr.requester) = 'object' and sr.requester - array['role', 'tier', 'businessRole'] <> '{}'::jsonb
+     and not exists (select 1 from public.firm_profiles f where f.id = sr.firm_id and f.owner_user_id is distinct from p_user)
+     and not exists (select 1 from public.business_profiles b where b.id = sr.business_id and b.owner_user_id is distinct from p_user);
 
   -- f. 20270122_51: the money and activity records that stay without his name,
   -- counted for the report of the request. Their foreign keys clear the name.

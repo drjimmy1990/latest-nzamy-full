@@ -95,7 +95,6 @@ begin
   perform t.same('his place is free again', t.inv('g', 'OA'), 'done');
   perform t.same('inviting the one who declined again: full', t.set('g', t.own('g'), 'M', 'invited'), 'P0001');
   perform t.same('the owner suspends', t.set('g', t.own('g'), 'L', 'suspended'), 'done');
-  perform t.same('a suspended member does not leave', t.as(t.u('L'), format('select public.leave_public_entity(''government'', %L)', t.g())), 'P0002');
   perform t.plan(null, null);
   perform t.same('the plan ends: the members stay, and come back from a suspension', t.set('g', t.own('g'), 'L', 'active'), 'done');
   perform t.same('the plan ended: nobody new', t.inv('g', 'HR'), 'P0001');
@@ -103,7 +102,11 @@ begin
   perform t.same('and is out', t.st('g', 'C'), 'removed accepted');
   perform t.same('he cannot come back alone', t.set('g', t.u('C'), 'C', 'active') in ('no row', '42501'), true);
   perform t.same('the owner does not leave his own body', t.as(t.own('g'), format('select public.leave_public_entity(''government'', %L)', t.g())), '42501');
-  perform t.same('the owner removes a member', t.set('g', t.own('g'), 'L', 'removed'), 'done');
+  perform t.same('the owner suspends again', t.set('g', t.own('g'), 'L', 'suspended'), 'done');
+  perform t.same('a suspended member leaves too', t.as(t.u('L'), format('select public.leave_public_entity(''government'', %L)', t.g())), 'done');
+  perform t.same('and is out', t.st('g', 'L'), 'removed accepted');
+  perform t.same('once', t.as(t.u('L'), format('select public.leave_public_entity(''government'', %L)', t.g())), 'P0002');
+  perform t.same('the owner removes a member', t.set('g', t.own('g'), 'OA', 'removed'), 'done');
 end $$;
 
 -- 3) the library seats it paid for -------------------------------------------------------
@@ -117,6 +120,11 @@ begin
     select 'government', t.g(), t.own('g'), o, n, n, 'extra', 'lib-annual', now(), now() + interval '1 year' from generate_series(1, 2) n;
   set local session_replication_role = origin;
   perform t.same('two seats paid for: two people to invite', public.government_users_cap(t.g()), 3);
+  set local session_replication_role = replica;
+  insert into public.library_seats (entity_kind, entity_id, owner_user_id, order_id, slot, position, source, plan_ref, starts_at, ends_at)
+    select 'government', t.g(), t.own('g'), o, n, n, 'extra', 'lib-annual', now() + interval '1 year', now() + interval '2 years' from generate_series(3, 4) n;
+  set local session_replication_role = origin;
+  perform t.same('the same two renewed early: still two people', public.government_users_cap(t.g()), 3);
   perform t.same('the first', t.inv('g', 'C'), 'done');
   perform t.same('the second', t.inv('g', 'L'), 'done');
   perform t.same('not a third', t.inv('g', 'X'), 'P0001');

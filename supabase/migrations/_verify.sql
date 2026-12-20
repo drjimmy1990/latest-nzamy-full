@@ -11659,12 +11659,14 @@ select '20270122_13 a provider refund''s reason is recorded once' as check,
 -- <<< verify:20270122_13_provider_refund_reason_once
 -- >>> verify:library_export_log (owner v10, B 5.5 / R30 Q22: copies, prints and downloads of the library)
 -- Run 20270122_30 any time after 20261031_10. Before it: f, f. After it: t, t. Read-only.
-select 'library_export_log: the table exists with RLS on and no policy, service role only, and no column that could hold a text (run 20270122_30)' as check,
+select 'library_export_log: the table exists with RLS on and no policy, service role only, no column that could hold a text, and its rows go with the account (run 20270122_30)' as check,
        coalesce((select c.relrowsecurity
                         and not pg_catalog.has_table_privilege('anon', c.oid, 'SELECT')
                         and not pg_catalog.has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')
                         and pg_catalog.has_table_privilege('service_role', c.oid, 'INSERT')
                         and not exists (select 1 from pg_catalog.pg_policy p where p.polrelid = c.oid)
+                        and exists (select 1 from pg_catalog.pg_constraint k where k.conrelid = c.oid and k.contype = 'f'
+                                     and k.confrelid = to_regclass('auth.users') and k.confdeltype = 'c')
                         and (select pg_catalog.array_agg(a.attname::text order by a.attname::text)
                                from pg_catalog.pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped)
                             = array['chars', 'first_at', 'hour', 'id', 'items', 'kind', 'last_at', 'ref', 'source', 'times', 'user_id']
@@ -11757,7 +11759,7 @@ select 'deadline_rules_firm: the firm a deadline rule is filed under is the writ
 -- <<< verify:20270122_42_deadline_rules_firm
 -- >>> verify:20270122_50_member_removal_returns_work
 -- verify:member_removal_returns_work (owner v10, 19 Dec 2026). Read-only. Before 20270122_50: f. After it: t.
--- A later re-run of 20261030_12, 20270121_30 or 20270122_41 puts older bodies back: f again — run 20270122_50 again.
+-- A later re-run of 20261030_12, 20261125_40, 20270121_30 or 20270122_41 puts older bodies back: f again — run 20270122_50 again.
 -- Docker: supabase/tests/rls/r33e_member_removal_returns_work.test.sql
 select 'member_removal_returns_work: a member who leaves gives his office work back to the office, whatever its plan (run 20270122_50)' as check,
        (select count(*) = 4 from pg_catalog.pg_proc p
@@ -11775,7 +11777,20 @@ select 'member_removal_returns_work: a member who leaves gives his office work b
                        from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.firm_asset_specs()')), false)
        and coalesce((select p.prosecdef and p.proconfig @> array['search_path=""']
                         and has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
-                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.firm_member_handover(uuid,uuid)')), false) as ok;
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.firm_member_handover(uuid,uuid)')), false) as ok
+union all
+select 'member_removal_returns_work: the money and letters of an office are open to its people only, its reminders follow the date, and an invitation that ends moves nothing (run 20270122_50)',
+       (select count(*) = 7 from pg_catalog.pg_policies p
+         where p.schemaname = 'public' and p.tablename in ('time_entries', 'lawyer_expenses', 'client_trust_ledger', 'legal_ledger_entries')
+           and p.policyname in ('office row: its people only (select)', 'office row: its people only (update)') and p.permissive = 'RESTRICTIVE'
+           and pg_catalog.strpos(p.qual, 'is_active_firm_member(firm_id)') > 0)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'public.notification_outbox') > 0 and pg_catalog.strpos(p.prosrc, 'm.accepted_at is not null') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.transfer_firm_assets(uuid,uuid,text,boolean)')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'old.accepted_at is not null') > 0 and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.firm_member_removed_transfer()')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, '''suspended''') > 0 and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+                            and not has_function_privilege('anon', p.oid, 'EXECUTE')
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.leave_firm(uuid)')), false);
 -- <<< verify:20270122_50_member_removal_returns_work
 -- >>> verify:20270122_51_account_deletion_keeps_records
 -- verify:account_deletion_keeps_records (owner v10, 19 Dec 2026). Read-only. Before 20270122_51: f. After it: t.
@@ -11792,6 +11807,8 @@ select 'account_deletion_keeps_records: an account with money or activity record
        and coalesce((select pg_catalog.strpos(p.prosrc, 'ACCOUNT_DELETE_ENTITY_OWNER') > 0 and pg_catalog.strpos(p.prosrc, 'ACCOUNT_DELETE_FIRM_ASSETS_LEFT') > 0
                         and pg_catalog.strpos(p.prosrc, '''lawyer_clients''') > 0
                        from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_delete_keep_rules()')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'update public.service_requests sr') > 0 and pg_catalog.strpos(p.prosrc, '''businessRole''') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_keep_rules(uuid,text)')), false)
        and (select count(*) = 4 from pg_catalog.pg_proc p
              where p.oid in (to_regprocedure('public.row_link_gone(oid,jsonb,jsonb)'), to_regprocedure('public.account_keep_rules(uuid,text)'),
                              to_regprocedure('public.account_delete_keep_rules()'), to_regprocedure('public.account_purge_storage_paths(uuid)'))
@@ -11810,8 +11827,10 @@ select 'public_entity_members: government bodies and associations invite their m
              where g.tgrelid in (to_regclass('public.government_members'), to_regclass('public.ngo_members'))
                and g.tgname in ('trg_government_members_invitation_answer', 'trg_ngo_members_invitation_answer') and not g.tgisinternal and g.tgenabled <> 'D')
        and coalesce((select has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
-                        and p.prosecdef and p.proconfig @> array['search_path=""']
+                        and p.prosecdef and p.proconfig @> array['search_path=""'] and pg_catalog.strpos(p.prosrc, '''suspended''') > 0
                        from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.leave_public_entity(text,uuid)')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'l.starts_at <= now()') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.government_users_cap(uuid)')), false)
        and (select count(*) = 3 from pg_catalog.pg_proc p
              where p.oid in (to_regprocedure('public.government_users_cap(uuid)'), to_regprocedure('public.public_entity_member_status(text,uuid)'),
                              to_regprocedure('public.government_seat_cap_guard()'))

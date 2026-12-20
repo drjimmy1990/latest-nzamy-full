@@ -21,6 +21,19 @@ insert into public.service_requests (id, requester_user_id, assigned_to, type, t
   ('kr-l', t.u('L'), t.u('L'), 'business_case', 'x', '', '{}', 'lawyer', 'assigned', '{}', t.f(), '{}'),
   ('kr-o', t.u('O'), t.u('O'), 'business_case', 'x', '', '{}', 'lawyer', 'assigned', '{}', t.f(), '{}');
 
+-- what a person writes of himself on his requests: his order to the platform, his own case, a case with
+-- his lawyer, a request of another's company, and a case of the office
+insert into public.service_requests (id, requester_user_id, assigned_to, type, title, description, requester, receiver, status, payment, firm_id, business_id, metadata)
+  select id, req, asg, typ, 'x', 'as written', '{"name":"his name","phone":"+966500000000","email":"h@r30c.test","userId":"u","role":"individual","tier":"free"}', rcv, 'assigned', '{}', f, b, '{}'
+    from (values ('kw-order', t.u('C'), null::uuid, 'ai_draft', 'ai_workspace', null::uuid, null::uuid),
+                 ('kw-own',   t.u('X'), t.u('X'), 'business_case', 'lawyer', null, null),
+                 ('kw-led',   null,     t.u('X'), 'business_case', 'lawyer', null, null),
+                 ('kw-with',  t.u('C'), t.u('M'), 'business_case', 'lawyer', null, null),
+                 ('kw-firm',  t.u('C'), null,     'service',       'firm',   t.f(), null),
+                 ('kw-co',    t.u('C'), null,     'service',       'business_legal', null, '00000000-0000-4000-9600-000000000001'),
+                 ('kw-m',     t.u('M'), t.u('M'), 'business_case', 'lawyer', null, null)) v(id, req, asg, typ, rcv, f, b);
+insert into public.business_profiles (id, owner_user_id, company_name_ar) values ('00000000-0000-4000-9600-000000000001', t.u('BM'), 'kw');
+
 -- one full set of money and activity records of one person: p_tag names them
 create or replace function t.money(p text, p_tag text, p_case text, p_firm uuid) returns void language plpgsql as $$
 declare c uuid := gen_random_uuid(); o uuid := gen_random_uuid(); pid text := 'pay-' || p_tag; e bigint;
@@ -91,6 +104,10 @@ begin
   end loop;
   return tot;
 end $$;
+-- what each of those requests still says of who wrote it
+create or replace function t.wrote() returns text language sql stable as $$
+  select string_agg(substr(id, 4) || ':' || coalesce((select string_agg(k, ',' order by k) from jsonb_object_keys(requester) k), '-'), ' ' order by id)
+         || case when bool_and(description = 'as written') then '' else ' text changed' end from public.service_requests where id like 'kw-%' $$;
 -- the delete as the auth service does it. 'done', or the error.
 create or replace function t.del(p text) returns text language plpgsql as $$
 begin
@@ -160,6 +177,8 @@ begin
   perform t.same('the same for the events of the case', (select string_agg(event || ':' || actor_name, ' ' order by event) from public.request_events where event in ('own', 'shared')), 'own: shared:name of X');
   perform t.same('the company keeps the delegation he gave', (select count(*) from public.business_delegations d join public.business_profiles b on b.id = d.business_id where b.owner_user_id = t.u('B') and d.delegate_user_id = t.u('C') and d.granted_by is null and d.revoked_at is not null), 1::bigint);
   perform t.same('his own receipt file goes', public.account_purge_storage_paths(t.u('X'))::text like '%x1.pdf%', true);
+  perform t.same('his name and contact leave his own cases, and nobody else''s', t.wrote(),
+    'co:email,name,phone,role,tier,userId firm:email,name,phone,role,tier,userId led:role,tier m:email,name,phone,role,tier,userId order:email,name,phone,role,tier,userId own:role,tier with:email,name,phone,role,tier,userId');
 end $$;
 
 -- 3) a member of an office -----------------------------------------------------------
@@ -175,6 +194,18 @@ begin
   perform t.same('the office still reads who did what', (select count(*) from public.activity_events where summary like 'l1%' and actor_name = 'name of L'), 2::bigint);
   paths := public.account_purge_storage_paths(t.u('L'))::text;
   perform t.same('the receipt of the office''s expense stays, his loose file goes', (paths like '%/r/l1.pdf%')::text || ' ' || (paths like '%loose.pdf%'), 'false true');
+end $$;
+
+-- 3b) a client the office serves: undone, he is deleted again below ------------------
+do $$
+begin
+  begin
+    perform t.same('the client is deleted', t.del('C'), 'done');
+    perform t.same('his order is nameless; his lawyer, the office and the company keep whom they served', t.wrote(),
+      'co:email,name,phone,role,tier,userId firm:email,name,phone,role,tier,userId led:role,tier m:email,name,phone,role,tier,userId order:role,tier own:role,tier with:email,name,phone,role,tier,userId');
+    raise exception using errcode = 'R30CC';
+  exception when sqlstate 'R30CC' then null;
+  end;
 end $$;
 
 -- 4) an office whose account is the last one in it ------------------------------------
@@ -196,6 +227,8 @@ do $$
 begin
   perform t.same('the client is deleted', t.del('C'), 'done');
   perform t.same('no record names him', t.named('C'), 0::bigint);
+  perform t.same('the office has gone, so nobody is left on what he asked of it', t.wrote(),
+    'co:email,name,phone,role,tier,userId firm:role,tier led:role,tier m:email,name,phone,role,tier,userId order:role,tier own:role,tier with:email,name,phone,role,tier,userId');
   set local session_replication_role = replica;
   delete from public.business_members m using public.business_profiles b where b.id = m.business_id and b.owner_user_id = t.u('B') and m.user_id <> t.u('B');
   set local session_replication_role = origin;

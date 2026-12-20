@@ -5,11 +5,11 @@ import { PUBLIC_ENTITY, PUBLIC_ENTITY_KINDS, isPublicEntityKind, publicEntityRol
 
 /**
  * /api/v1/me/public-entities — the government bodies and associations this
- * person is an active member of, and his own way out (B 5.7, owner v10,
+ * person is a member of, active or suspended, and his own way out (B 5.7, owner v10,
  * 19 Dec 2026), as /api/v1/me/firm/leave is for an office.
  *
- * GET  200 { data: { kind, entityId, name, roleLabel }[] } · 500 a read failed
- * POST { kind, entityId } → 200 · 400 · 403 the account's owner · 404 no active
+ * GET  200 { data: { kind, entityId, name, roleLabel, suspended }[] } · 500 a read failed
+ * POST { kind, entityId } → 200 · 400 · 403 the account's owner · 404 no
  *      membership · 503 20270122_52 has not run · 500
  *
  * Both run with his own session. public.leave_public_entity sets his own row to
@@ -42,12 +42,12 @@ export async function GET() {
         const shape = PUBLIC_ENTITY[kind];
         return supabase
           .from(shape.table)
-          .select(`${shape.fk}, role, ${shape.profileTable}(${shape.nameColumn}, owner_user_id)`)
+          .select(`${shape.fk}, role, status, ${shape.profileTable}(${shape.nameColumn}, owner_user_id)`)
           .eq("user_id", user.id)
-          .eq("status", "active");
+          .in("status", ["active", "suspended"]);
       }),
     );
-    const data: { kind: string; entityId: string; name: string | null; roleLabel: string }[] = [];
+    const data: { kind: string; entityId: string; name: string | null; roleLabel: string; suspended: boolean }[] = [];
     for (const [i, { data: rows, error }] of reads.entries()) {
       const kind = PUBLIC_ENTITY_KINDS[i];
       const shape = PUBLIC_ENTITY[kind];
@@ -64,6 +64,7 @@ export async function GET() {
           entityId: String(row[shape.fk]),
           name: typeof name === "string" && name.trim() ? name.trim() : null,
           roleLabel: publicEntityRoleLabel(kind, String(row.role)),
+          suspended: row.status === "suspended",
         });
       }
     }
@@ -93,7 +94,7 @@ export async function POST(request: NextRequest) {
     const { error } = await supabase.rpc("leave_public_entity", { p_kind: kind, p_entity: entityId });
     if (error) {
       if (error.code === "42501") return fail("مالك الحساب لا يغادر فريقه.", 403);
-      if (error.code === "P0002") return fail("لست عضوًا نشطًا في هذا الفريق.", 404);
+      if (error.code === "P0002") return fail("لست عضوًا في هذا الفريق.", 404);
       if (error.code === "42883" || error.code === "PGRST202") return fail("إنهاء العضوية من هنا غير مفعّل بعد.", 503);
       console.error("[me/public-entities POST] rpc failed:", error.message, error.code);
       return fail(LEAVE_FAILED, 500);

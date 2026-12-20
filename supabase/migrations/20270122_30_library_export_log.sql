@@ -51,7 +51,7 @@ $pre$;
 
 create table if not exists public.library_export_log (
   id       bigint generated always as identity primary key,
-  user_id  uuid not null,
+  user_id  uuid not null references auth.users (id) on delete cascade,   -- a deleted account leaves no reading list
   hour     timestamptz not null,
   kind     text not null check (kind in ('copy', 'selection', 'word', 'pdf', 'print', 'image')),
   source   text not null check (source in ('law', 'order', 'book', 'precedent', 'draft', 'research', 'library')),

@@ -12,6 +12,8 @@ select 'account_deletion_keeps_records: an account with money or activity record
        and coalesce((select pg_catalog.strpos(p.prosrc, 'ACCOUNT_DELETE_ENTITY_OWNER') > 0 and pg_catalog.strpos(p.prosrc, 'ACCOUNT_DELETE_FIRM_ASSETS_LEFT') > 0
                         and pg_catalog.strpos(p.prosrc, '''lawyer_clients''') > 0
                        from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_delete_keep_rules()')), false)
+       and coalesce((select pg_catalog.strpos(p.prosrc, 'update public.service_requests sr') > 0 and pg_catalog.strpos(p.prosrc, '''businessRole''') > 0
+                       from pg_catalog.pg_proc p where p.oid = to_regprocedure('public.account_keep_rules(uuid,text)')), false)
        and (select count(*) = 4 from pg_catalog.pg_proc p
              where p.oid in (to_regprocedure('public.row_link_gone(oid,jsonb,jsonb)'), to_regprocedure('public.account_keep_rules(uuid,text)'),
                              to_regprocedure('public.account_delete_keep_rules()'), to_regprocedure('public.account_purge_storage_paths(uuid)'))

@@ -14,6 +14,7 @@ import {
   parseInviteContact,
   publicEntityMemberDto,
   publicEntityRoleLabel,
+  usersFull,
   type InviteContact,
   type PublicEntityKind,
   type PublicEntityMemberProfile,
@@ -202,6 +203,12 @@ export async function inviteMember(kind: PublicEntityKind, request: NextRequest)
     const users = await readUsers(service, kind, own.entity.id);
     if (users.state === "missing") return fail(AR.notReady, 503);
     if (users.state === "failed") return fail(AR.addFailed, 500);
+    if (usersFull(users.users)) {
+      // Before the look-up: a full plan gets one answer, whoever was typed. The
+      // trigger still decides the last free place.
+      const full = limitRefusal({ message: "government_seats_full" });
+      if (full) return NextResponse.json(limitRefusalBody(full), { status: full.status });
+    }
 
     const account = await findAccount(service, contact);
     if (account.error) {

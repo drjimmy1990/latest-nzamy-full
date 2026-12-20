@@ -27,20 +27,30 @@
 --      for the firm account, a managing partner and the HR manager: how many
 --      rows of each kind came back from a removed member, the last time he was
 --      removed. Numbers only: whoever manages the team may not read every case.
--- What he kept in his personal space (no firm on it) is never touched. Time,
--- expenses, trust lines and correspondence keep the name of who wrote them; the
--- office reads them already through their firm.
+--   4. THE OFFICE'S MONEY AND LETTERS ARE FOR ITS PEOPLE: time, expenses, trust
+--      lines and correspondence keep the name of who wrote them and stay with
+--      the office. A row of an office is open to its account and its active
+--      members; a row of his own stays his.
+--   5. THE REMINDERS THAT WAIT FOLLOW THE DATE to whoever holds it now; one he
+--      and the new holder both have is sent once.
+--   6. WHO NEVER WAS A MEMBER HANDS NOTHING OVER: an invitation taken back or
+--      declined moves no row of the person it was sent to.
+--   7. A SUSPENDED MEMBER MAY LEAVE by himself, as an active one does.
+-- What he kept in his personal space (no firm on it) is never touched.
 --
--- RUN ORDER: after 20261030_12, 20270121_30 and 20270122_41; before or after the
--- code of release 33 (without this file the page does not show the numbers).
--- Running one of those three files again puts older bodies back: run this file
--- again after it. Idempotent.
+-- RUN ORDER: after 20261030_12, 20261125_40, 20270121_30 and 20270122_41; before
+-- or after the code of release 33 (without this file the page does not show the
+-- numbers). Running one of those four files again puts older bodies back: run
+-- this file again after it. Idempotent.
 --
 -- ROLLBACK: put back transfer_firm_assets() from 20261026_70, firm_asset_specs()
 --   from 20261030_12, solo_lawyer_case_cap() from 20270121_30 and
 --   solo_lawyer_client_cap() from 20270122_41; drop function
 --   public.firm_member_handover(uuid, uuid); drop index
---   public.idx_firm_asset_transfers_firm_member.
+--   public.idx_firm_asset_transfers_firm_member; put back
+--   firm_member_removed_transfer() from 20261030_12 and leave_firm() from
+--   20261125_40; drop the policies
+--   "office row: its people only" of the four tables.
 -- =============================================================================
 
 set lock_timeout = '5s';
@@ -284,7 +294,7 @@ begin
       execute format(
         'select count(*) from public.%1$I t join public.firm_profiles fp on fp.id = %3$s
           where t.%2$I = $1 and fp.owner_user_id is distinct from $1 and ($2::uuid is null or fp.id = $2)
-            and exists (select 1 from public.firm_members m where m.firm_id = fp.id and m.user_id = $1) %4$s',
+            and exists (select 1 from public.firm_members m where m.firm_id = fp.id and m.user_id = $1 and (m.accepted_at is not null or m.status = ''active'' or $2 is not null)) %4$s',
         spec.tbl, spec.col, spec.firm_expr, spec.extra)
         into n using p_user, p_firm;
     else
@@ -301,7 +311,7 @@ begin
             where t.%2$I = $1 and fp.id = %3$s
               and fp.owner_user_id is distinct from $1
               and ($2::uuid is null or fp.id = $2)
-              and exists (select 1 from public.firm_members m where m.firm_id = fp.id and m.user_id = $1) %4$s
+              and exists (select 1 from public.firm_members m where m.firm_id = fp.id and m.user_id = $1 and (m.accepted_at is not null or m.status = ''active'' or $2 is not null)) %4$s
            returning t.%5$I::text as row_id, fp.id as firm_id, fp.owner_user_id as to_user)
          insert into public.firm_asset_transfers (firm_id, from_user_id, to_user_id, table_name, row_id, column_name, reason)
          select firm_id, $1, to_user, %6$L, row_id, %7$L, $3 from moved',
@@ -341,7 +351,7 @@ begin
              join public.firm_profiles fp
                on fp.owner_user_id is distinct from $1
               and ($2::uuid is null or fp.id = $2)
-              and exists (select 1 from public.firm_members m where m.firm_id = fp.id and m.user_id = $1)
+              and exists (select 1 from public.firm_members m where m.firm_id = fp.id and m.user_id = $1 and (m.accepted_at is not null or m.status = ''active'' or $2 is not null))
             where v.owner_user_id = $1 and v.request_id is null
               and (exists (select 1 from public.attachments o
                              join public.service_requests sr on sr.id = o.request_id
@@ -370,6 +380,25 @@ begin
       counts := counts || jsonb_build_object('attachments.owner_user_id (vault copies of firm files)', n);
       total := total + n;
     end if;
+  end if;
+
+  -- 20270122_50: the reminders that wait for him on the office's dates go to who
+  -- holds the date now. A kind the new holder has already is cancelled for him.
+  if not p_dry and to_regclass('public.notification_outbox') is not null then
+    with waits as (
+      select bell.id as bell_id, dl.owner_user_id as holder,
+             exists (select 1 from public.notification_outbox his
+                      where his.deadline_id = bell.deadline_id and his.recipient_user_id = dl.owner_user_id
+                        and his.channel = bell.channel and his.kind = bell.kind) as has_it
+        from public.notification_outbox bell
+        join public.deadlines dl on dl.id = bell.deadline_id and dl.owner_user_id <> p_user
+        join public.firm_profiles office
+          on office.id = coalesce(dl.firm_id, (select req.firm_id from public.service_requests req where req.id = dl.case_request_id))
+       where bell.recipient_user_id = p_user and bell.status = 'pending' and (p_firm is null or office.id = p_firm))
+    update public.notification_outbox bell
+       set recipient_user_id = case when waits.has_it then bell.recipient_user_id else waits.holder end,
+           status = case when waits.has_it then 'cancelled' else bell.status end
+      from waits where waits.bell_id = bell.id;
   end if;
 
   if not p_dry then
@@ -404,6 +433,73 @@ begin
   return jsonb_build_object('total', total, 'by_column', counts, 'refused', refused);
 end;
 $$;
+
+-- the trigger of the removal: the body of 20261030_12, and an invitation that
+-- ends is no removal
+
+create or replace function public.firm_member_removed_transfer()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.status = 'removed' and old.status <> 'removed' and (old.accepted_at is not null or old.status = 'active') then
+    -- ٣١٢: tells firm_asset_specs this is a removal, not an account deletion
+    perform set_config('nzamy.firm_transfer_reason', 'member_removed', true);
+    perform public.transfer_firm_assets(new.user_id, new.firm_id, 'member_removed');
+    perform set_config('nzamy.firm_transfer_reason', '', true);
+  end if;
+  return null;
+end;
+$$;
+
+-- the member's own way out: the body of 20261125_40, open to a suspended member too
+
+create or replace function public.leave_firm(p_firm uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'leave_firm: sign in' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.firm_profiles fp where fp.id = p_firm and fp.owner_user_id = v_uid) then
+    raise exception 'leave_firm: the firm owner cannot leave his own firm' using errcode = '42501';
+  end if;
+  update public.firm_members
+     set status = 'removed'
+   where firm_id = p_firm and user_id = v_uid and status in ('active', 'suspended');
+  if not found then
+    raise exception 'leave_firm: no membership in this firm' using errcode = 'P0002';
+  end if;
+  return true;
+end;
+$$;
+
+-- the office's money and letters: its account and its active members, beside every
+-- rule these tables have. A letter's UPDATE rule asks for the case's people already
+-- (case_row_scope_ok, 20261025_33).
+do $do$
+declare
+  t text;
+  c text;
+begin
+  foreach t in array array['time_entries', 'lawyer_expenses', 'client_trust_ledger', 'legal_ledger_entries'] loop
+    foreach c in array array['select', 'update'] loop
+      execute format('drop policy if exists %I on public.%I', 'office row: its people only (' || c || ')', t);
+      continue when t = 'legal_ledger_entries' and c = 'update';
+      execute format('create policy %I on public.%I as restrictive for %s to authenticated
+                        using (firm_id is null or public.is_firm_owner(firm_id) or public.is_active_firm_member(firm_id))',
+                     'office row: its people only (' || c || ')', t, c);
+    end loop;
+  end loop;
+end
+$do$;
 
 -- 4) what came back from a removed member --------------------------------------
 
@@ -450,7 +546,7 @@ declare
   f text;
 begin
   foreach f in array array['public.solo_lawyer_case_cap()', 'public.solo_lawyer_client_cap()', 'public.firm_asset_specs()',
-                           'public.transfer_firm_assets(uuid, uuid, text, boolean)'] loop
+                           'public.transfer_firm_assets(uuid, uuid, text, boolean)', 'public.firm_member_removed_transfer()'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);
   end loop;

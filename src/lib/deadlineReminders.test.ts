@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { enqueueDeadlineReminders, reminderScheduledForIso } from "./deadlineReminders.ts";
+import { readFileSync } from "node:fs";
+import {
+  enqueueDeadlineReminders,
+  isOfficePerson,
+  readReminderOffices,
+  reminderAddressee,
+  reminderScheduledForIso,
+  type ReminderOffice,
+} from "./deadlineReminders.ts";
 
 type ExistingRow = { kind: string; status: string; scheduled_for: string };
 
@@ -184,4 +192,65 @@ test("reminderScheduledForIso: N days before due at 06:00 Riyadh; null on a bad 
   assert.equal(reminderScheduledForIso("2026-09-24", 0), "2026-09-24T06:00:00+03:00");
   assert.equal(reminderScheduledForIso("not-a-date", 3), null);
   assert.equal(reminderScheduledForIso("2026-09-24", -1), null);
+});
+
+const office = (over: Partial<ReminderOffice> = {}): ReminderOffice => ({ ownerUserId: "O", consulting: false, activeMembers: new Set(["M"]), ...over });
+
+test("a reminder of an office goes to a person of the office, or else to its account", () => {
+  assert.equal(reminderAddressee("L", "L", null), "L", "his own deadline is his");
+  assert.equal(reminderAddressee("M", "M", office()), "M");
+  assert.equal(reminderAddressee("O", "M", office()), "O");
+  assert.equal(reminderAddressee("L", "L", office()), "O", "suspended: the office's account reads it");
+  assert.equal(reminderAddressee("L", "O", office()), "O", "left before his reminders moved with the date");
+  // owner ٣١٢: in a consulting office the court dates stay in the name of who leaves
+  assert.equal(reminderAddressee("L", "L", office({ consulting: true })), "L");
+  assert.equal(reminderAddressee("L", "O", office({ consulting: true })), "O");
+  assert.equal(isOfficePerson(office(), "O"), true);
+  assert.equal(isOfficePerson(office(), "M"), true);
+  assert.equal(isOfficePerson(office(), "L"), false);
+});
+
+/** `.from(t).select(c).in(k, ids)` and an optional `.eq(...)`, answered by table. */
+function fakeOffices(tables: Record<string, { data: unknown[] | null; error: { message: string } | null }>) {
+  const asked: string[] = [];
+  const client = {
+    from(table: string) {
+      const chain = {
+        select: () => chain,
+        in: (column: string, ids: string[]) => { asked.push(`${table}.${column}:${ids.join(",")}`); return chain; },
+        eq: (column: string, value: string) => { asked.push(`${table}.${column}=${value}`); return chain; },
+        then: (done: (r: unknown) => unknown) => Promise.resolve(tables[table]).then(done),
+      };
+      return chain;
+    },
+  };
+  return { client: client as unknown as Parameters<typeof readReminderOffices>[0], asked };
+}
+
+test("the offices are read once, with their active members only; a failed read is said", async () => {
+  const firms = { data: [{ id: "F", owner_user_id: "O", firm_kind: "consulting_office" }, { id: "G", owner_user_id: "P", firm_kind: null }], error: null };
+  const { client, asked } = fakeOffices({ firm_profiles: firms, firm_members: { data: [{ firm_id: "F", user_id: "M" }, { firm_id: "other", user_id: "M" }], error: null } });
+  const read = await readReminderOffices(client, ["F", "G", "F"], ["M", "L", "M"]);
+  assert.deepEqual([...(read?.keys() ?? [])], ["F", "G"]);
+  assert.deepEqual(read?.get("F"), { ownerUserId: "O", consulting: true, activeMembers: new Set(["M"]) });
+  assert.deepEqual(read?.get("G"), { ownerUserId: "P", consulting: false, activeMembers: new Set() });
+  assert.deepEqual(asked.sort(), ["firm_members.status=active", "firm_members.user_id:M,L", "firm_profiles.id:F,G"]);
+
+  const nothing = fakeOffices({});
+  assert.equal((await readReminderOffices(nothing.client, [], ["M"]))?.size, 0);
+  assert.deepEqual(nothing.asked, [], "no office in this run: nothing to read");
+
+  const failed = { data: null, error: { message: "x" } };
+  assert.equal(await readReminderOffices(fakeOffices({ firm_profiles: failed, firm_members: { data: [], error: null } }).client, ["F"], ["M"]), null);
+  assert.equal(await readReminderOffices(fakeOffices({ firm_profiles: firms, firm_members: failed }).client, ["F"], ["M"]), null);
+});
+
+test("the scheduler chooses the reader before it sends, and sends nothing of an office it could not read", () => {
+  const route = readFileSync(new URL("../app/api/v1/cron/deadlines/route.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const step = route.slice(route.indexOf("(b) DELIVER ──"), route.indexOf("(b2) HEARINGS ──"));
+  const choose = step.indexOf("reminderAddressee(");
+  assert.ok(choose > 0 && choose < step.indexOf("recordNotification("), "chosen before it is sent");
+  assert.ok(step.indexOf('error.code === "23505"') > 0, "the office's account has this reminder already: not sent twice");
+  assert.doesNotMatch(step.slice(choose), /userId: row\.recipient_user_id|recipientUserId: row\.recipient_user_id/);
+  assert.match(step, /if \(deadline\.firm_id && !office\) \{ skipped\+\+; continue; \}/);
 });

@@ -23,8 +23,10 @@ export interface PublicEntityTeamRead {
 export interface MyPublicEntity {
   kind: PublicEntityKind;
   entityId: string;
+  /** null also for a suspended member: the body's profile is closed to him. */
   name: string | null;
   roleLabel: string;
+  suspended: boolean;
 }
 
 const DEMO_AR = "إدارة الفريق غير متاحة في وضع العرض التجريبي";

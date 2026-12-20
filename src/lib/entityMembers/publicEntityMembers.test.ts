@@ -77,6 +77,10 @@ test("before he accepts, the owner sees only a hint of the contact he typed", ()
   assert.equal(active.displayName, "الاسم");
   assert.equal(active.email, "person@example.sa");
   assert.equal(active.contactHint, null);
+  const left = publicEntityMemberDto({ ...row, status: "removed", accepted_at: "2026-12-19", metadata: { invited_by: "email" } }, profile);
+  assert.equal(left.displayName, null, "one who left is no longer followed by name");
+  assert.equal(left.email, null);
+  assert.ok(left.contactHint?.includes("@") && !left.contactHint.includes("person@"));
   assert.equal(JSON.stringify(invited).includes("\"u\""), false, "no account id leaves the server");
 });
 
@@ -109,6 +113,8 @@ test("the server half: the owner under RLS first, a confirmed mobile only, an in
   const post = src.slice(src.indexOf("export async function inviteMember"), src.indexOf("export async function patchMember"));
   assert.ok(post.indexOf("readOwnEntity(") < post.indexOf("createServiceClient()"), "ownership is proved before the service key");
   assert.ok(post.indexOf("rateLimit(") > 0 && post.indexOf("rateLimit(") < post.indexOf("findAccount("), "a limit on look-ups");
+  const full = post.indexOf("if (usersFull(users.users))");
+  assert.ok(full > 0 && full < post.indexOf("findAccount("), "a full plan answers the same for every contact");
   assert.match(post, /status: "invited",\s*accepted_at: null/);
   assert.doesNotMatch(post, /status: "active"/);
   const find = src.slice(src.indexOf("async function findAccount"), src.indexOf("export async function listMembers"));
@@ -128,6 +134,8 @@ test("a member leaves by himself, from his own settings", () => {
   const route = read("src/app/api/v1/me/public-entities/route.ts");
   assert.match(route, /rpc\("leave_public_entity", \{ p_kind: kind, p_entity: entityId \}\)/);
   assert.match(route, /"PGRST202"\) return fail\("[^"]+", 503\)/);
+  assert.match(route, /\.in\("status", \["active", "suspended"\]\)/, "a suspended member is offered the way out too");
+  assert.match(sql52, /user_id = v_uid and status in \('active', 'suspended'\)/);
   const tab = read("src/app/settings/components/tabs/ProfileTab.tsx");
   assert.match(tab, /<LeavePublicEntityCard\s/);
 });

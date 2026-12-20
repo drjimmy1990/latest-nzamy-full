@@ -8,6 +8,7 @@ import { purgeCutoffIso } from "@/lib/services/attachmentPurge";
 import { storageObjectHeldByAnotherRow, storageObjectHeldByCaseDocument } from "@/lib/services/caseDocumentObject";
 import { isMissingFolderOwnerColumn, isRemovableWithRow } from "@/lib/storagePathOwnership";
 import { deliverHearingReminders, queueHearingReminders } from "@/lib/hearingReminders";
+import { isOfficePerson, readReminderOffices, reminderAddressee } from "@/lib/deadlineReminders";
 
 /**
  * POST /api/v1/cron/deadlines — the رادار المهل scheduler (Phase 5,
@@ -22,7 +23,10 @@ import { deliverHearingReminders, queueHearingReminders } from "@/lib/hearingRem
  *       `whatsapp` POST to `N8N_WEBHOOK_DEADLINE` (n8n owns the actual send)
  *       and are `failed` with `last_error: 'channel not configured'` when
  *       that env var is unset — this never pretends to have sent something
- *       it didn't.
+ *       it didn't. The reminder of an office's deadline goes to a person of
+ *       the office: when its recipient left or is suspended, to the office's
+ *       account (reminderAddressee). Offices that could not be read send
+ *       nothing this hour; their rows stay pending.
  *   (b2) HEARINGS — P4 N3.2 (20261025_30_hearing_reminders.sql): queue the
  *       in-app reminders of every scheduled hearing dated Riyadh today .. +8
  *       days (7d, 3d, the previous evening 20:00, the morning 07:00 —
@@ -84,6 +88,8 @@ interface OutboxDeliveryRow {
     title: string;
     due_date: string;
     case_request_id: string | null;
+    firm_id: string | null;
+    owner_user_id: string;
   } | null;
 }
 
@@ -187,7 +193,7 @@ export async function POST(request: NextRequest) {
   try {
     const { data: pendingRows, error: pendingError } = await admin
       .from("notification_outbox")
-      .select("id, deadline_id, recipient_user_id, channel, kind, attempts, deadlines(id, title, due_date, case_request_id)")
+      .select("id, deadline_id, recipient_user_id, channel, kind, attempts, deadlines(id, title, due_date, case_request_id, firm_id, owner_user_id)")
       .eq("status", "pending")
       // Deadline rows only. Hearing rows (deadline_id null, 20261025_30) are
       // the hearing step's; left here they would be skipped without an update
@@ -205,33 +211,66 @@ export async function POST(request: NextRequest) {
       const caseIds = Array.from(new Set(
         rows.map((r) => r.deadlines?.case_request_id).filter((v): v is string => typeof v === "string"),
       ));
-      const caseTitles = new Map<string, string>();
+      const cases = new Map<string, { title: string | null; firm_id: string | null }>();
       if (caseIds.length > 0) {
         const { data: caseRows, error: caseErr } = await admin
           .from("service_requests")
-          .select("id, title")
+          .select("id, title, firm_id")
           .in("id", caseIds);
         if (caseErr) {
           console.error("[cron/deadlines] case titles lookup failed:", caseErr.message, caseErr.code);
         } else {
           for (const c of caseRows ?? []) {
-            if (c.title) caseTitles.set(c.id as string, c.title as string);
+            cases.set(c.id as string, { title: c.title as string | null, firm_id: c.firm_id as string | null });
           }
         }
       }
+
+      // Who may still read what belongs to an office: its account and its active members.
+      const offices = await readReminderOffices(
+        admin,
+        [...rows.map((r) => r.deadlines?.firm_id), ...Array.from(cases.values(), (c) => c.firm_id)].filter((v): v is string => typeof v === "string"),
+        rows.map((r) => r.recipient_user_id),
+      );
 
       for (const row of rows) {
         try {
           const deadline = row.deadlines;
           if (!deadline) { skipped++; continue; }
 
-          const caseTitle = deadline.case_request_id ? caseTitles.get(deadline.case_request_id) ?? null : null;
+          const office = deadline.firm_id ? offices?.get(deadline.firm_id) ?? null : null;
+          if (deadline.firm_id && !office) { skipped++; continue; }
+          const recipientUserId = reminderAddressee(row.recipient_user_id, deadline.owner_user_id, office);
+          if (recipientUserId !== row.recipient_user_id) {
+            const { error } = await admin.from("notification_outbox")
+              .update({ recipient_user_id: recipientUserId })
+              .eq("id", row.id)
+              .eq("status", "pending");
+            if (error) {
+              if (error.code === "23505") {
+                // the office's account has this reminder already
+                await admin.from("notification_outbox").update({ status: "cancelled" }).eq("id", row.id);
+              } else {
+                console.error("[cron/deadlines] outbox recipient change failed:", row.id, error.message, error.code);
+              }
+              skipped++;
+              continue;
+            }
+          }
+
+          // The title of an office's case is for the people of that office, also
+          // when the deadline itself is a person's own.
+          const ofCase = deadline.case_request_id ? cases.get(deadline.case_request_id) ?? null : null;
+          const caseOffice = ofCase?.firm_id ? offices?.get(ofCase.firm_id) ?? null : null;
+          const readsCase = !ofCase?.firm_id || deadline.firm_id === ofCase.firm_id
+            || (caseOffice !== null && isOfficePerson(caseOffice, recipientUserId));
+          const caseTitle = readsCase ? ofCase?.title || null : null;
           const attempts = (row.attempts ?? 0) + 1;
 
           if (row.channel === "in_app") {
             const { title, body } = buildDeadlineCopy(row.kind, deadline, caseTitle, riyadhToday);
             await recordNotification({
-              userId: row.recipient_user_id,
+              userId: recipientUserId,
               title,
               body,
               href: "/dashboard/lawyer/deadlines",
@@ -266,7 +305,7 @@ export async function POST(request: NextRequest) {
                 ...(process.env.N8N_WEBHOOK_SECRET ? { "X-Webhook-Secret": process.env.N8N_WEBHOOK_SECRET } : {}),
               },
               body: JSON.stringify({
-                recipientUserId: row.recipient_user_id,
+                recipientUserId,
                 channel: row.channel,
                 kind: row.kind,
                 deadlineId: deadline.id,

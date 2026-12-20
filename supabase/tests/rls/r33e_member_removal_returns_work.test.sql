@@ -130,6 +130,88 @@ select t.eq('… the hearings, stages and dates stay in his name, nothing else',
   'case_stages.owner_user_id=1 deadlines.owner_user_id=1 hearings.assignee_user_id=1 hearings.owner_user_id=1');
 rollback to s;
 
+-- ── 1b. what he wrote in the office's money, and the reminders of its dates ─────
+savepoint s;
+set local session_replication_role = replica;
+insert into public.lawyer_expenses (created_by, firm_id, case_request_id, category, description, amount_halalas) select t.u('L'), firm, req, 'travel', 'xxx', 5000 from side;
+insert into public.client_trust_ledger (created_by, firm_id, lawyer_client_id, kind, amount_halalas, description) select t.u('L'), firm, t.id(n), 'deposit', 900000, 'xxx' from side;
+insert into public.legal_ledger_entries (case_request_id, firm_id, created_by, direction, channel, title) select req, firm, t.u('L'), 'in', 'email', 'xxx' from side;
+-- the reminders: 7d waits, 3d the office's account has already, 1d was sent
+insert into public.notification_outbox (deadline_id, recipient_user_id, kind, scheduled_for, status)
+  select d.id, t.u('L'), k, now() + interval '1 day', case k when 'r_1d' then 'sent' else 'pending' end
+    from public.deadlines d, unnest(array['r_7d', 'r_3d', 'r_1d']) k where d.owner_user_id = t.u('L');
+insert into public.notification_outbox (deadline_id, recipient_user_id, kind, scheduled_for) select id, t.u('O'), 'r_3d', now() + interval '1 day' from public.deadlines where owner_user_id = t.u('L') and firm_id = t.f();
+set local session_replication_role = origin;
+create or replace function t.money(p_who text) returns text language plpgsql as $$
+declare q text; out text := '';
+begin
+  foreach q in array array['time_entries', 'lawyer_expenses', 'client_trust_ledger', 'legal_ledger_entries'] loop
+    out := out || t.one(p_who, format('select count(*) filter (where firm_id is null) || ''+'' || count(*) filter (where firm_id is not null) from public.%I', q)) || ' ';
+  end loop;
+  return rtrim(out);
+end $$;
+create or replace function t.bells() returns text language sql as $$
+  select string_agg(case when d.firm_id is null then 'own' else 'office' end || ':' || o.kind || ':' || case o.recipient_user_id when t.u('L') then 'L' when t.u('O') then 'O' end || ':' || o.status, ' ' order by d.firm_id nulls first, o.kind, o.recipient_user_id)
+    from public.notification_outbox o join public.deadlines d on d.id = o.deadline_id $$;
+create or replace function t.void_trust(p_who text) returns text language sql as $$
+  select t.rows(p_who, 'update public.client_trust_ledger set voided_at = now(), void_reason = ''wrong entry'' where firm_id is not null') $$;
+select t.eq('a member reads the money rows he wrote, his own and the office''s', t.money('L'), '1+1 1+1 1+1 1+1');
+select t.eq('… and voids the trust line he wrote', t.void_trust('L'), '1');
+savepoint m;
+select t.eq('he is suspended', t.act('O', replace(t.remove_l(), 'removed', 'suspended')), 'done');
+select t.eq('… and reads his own only', t.money('L'), '1+0 1+0 1+0 1+0');
+select t.eq('he leaves by himself, suspended', t.act('L', format('select public.leave_firm(%L)', t.f())), 'done');
+select t.eq('… and is out', (select status from public.firm_members where user_id = t.u('L')), 'removed');
+select t.eq('… once', left(t.act('L', format('select public.leave_firm(%L)', t.f())), 9), 'ERR P0002');
+rollback to m;
+select t.eq('he is removed', t.act('O', t.remove_l()), 'done');
+select t.eq('he reads his own money rows, none of the office''s', t.money('L'), '1+0 1+0 1+0 1+0');
+select t.eq('he voids no trust line of the office', t.void_trust('L'), '0');
+select t.eq('… and edits no expense, time or letter of it', concat_ws(' ', t.rows('L', 'update public.time_entries set description = ''yyy'' where firm_id is not null'),
+  t.rows('L', 'update public.lawyer_expenses set description = ''yyy'' where firm_id is not null'), t.rows('L', 'update public.legal_ledger_entries set title = ''yyy'' where firm_id is not null')), '0 0 0');
+select t.eq('his own trust line stays his to void', t.rows('L', 'update public.client_trust_ledger set voided_at = now(), void_reason = ''wrong entry'''), '1');
+select t.eq('the office reads them all', t.money('O'), '0+1 0+1 0+1 0+1');
+select t.eq('… and voids the line', t.void_trust('O'), '1');
+select t.eq('the reminders that wait go to the office, once; his own stay his', t.bells(),
+  'own:r_1d:L:sent own:r_3d:L:pending own:r_7d:L:pending office:r_1d:L:sent office:r_3d:O:pending office:r_3d:L:cancelled office:r_7d:O:pending');
+select t.eq('the reminders are no work that moved', (select count(*)::text from public.firm_asset_transfers where table_name = 'notification_outbox'), '0');
+rollback to s;
+savepoint s;
+set local session_replication_role = replica;
+insert into public.notification_outbox (deadline_id, recipient_user_id, kind, scheduled_for) select id, t.u('L'), 'r_7d', now() + interval '1 day' from public.deadlines where owner_user_id = t.u('L') and firm_id is not null;
+set local session_replication_role = origin;
+delete from auth.users where id = t.u('L');
+select t.eq('his account is deleted: the office still gets its reminder', (select string_agg(case recipient_user_id when t.u('O') then 'O' else 'other' end || ':' || status, ' ') from public.notification_outbox), 'O:pending');
+rollback to s;
+savepoint s;
+set local session_replication_role = replica;
+insert into public.notification_outbox (deadline_id, recipient_user_id, kind, scheduled_for) select id, t.u('L'), 'r_7d', now() + interval '1 day' from public.deadlines where owner_user_id = t.u('L') and firm_id is not null;
+update public.firm_profiles set firm_kind = 'consulting_office' where id = t.f();
+set local session_replication_role = origin;
+select t.eq('a consulting office removes him', t.act('O', t.remove_l()), 'done');
+select t.eq('… the date stays his, and its reminder with it', (select string_agg(case recipient_user_id when t.u('L') then 'L' else 'other' end || ':' || status, ' ') from public.notification_outbox), 'L:pending');
+rollback to s;
+
+-- ── 1c. somebody who never was a member hands nothing over ───────────────────
+savepoint s;
+set local session_replication_role = replica;
+insert into public.firm_members (firm_id, user_id, role, status) values (t.f(), t.u('C'), 'lawyer', 'invited');
+set local session_replication_role = origin;
+create or replace function t.his() returns text language sql as $$ select (requester_user_id = t.u('C'))::text from public.service_requests where id = 'lv-c' $$;
+savepoint m;
+select t.eq('the office takes an invitation back', t.act('O', format('update public.firm_members set status = ''removed'' where firm_id = %L and user_id = %L', t.f(), t.u('C'))), 'done');
+select t.eq('the request of the person it was sent to stays his', t.his(), 'true');
+select t.eq('… also in the count for an account that is deleted', (public.transfer_firm_assets(t.u('C'), null, 'account_deleted', true) ->> 'total'), '0');
+select public.transfer_firm_assets(t.u('C'), null, 'account_deleted');
+select t.eq('… and when the account is deleted', t.his(), 'true');
+rollback to m;
+set local session_replication_role = replica;
+update public.firm_members set status = 'suspended' where user_id = t.u('C');
+set local session_replication_role = origin;
+select t.eq('an invitation that was suspended ends', t.act('O', format('update public.firm_members set status = ''removed'' where firm_id = %L and user_id = %L', t.f(), t.u('C'))), 'done');
+select t.eq('… and moves nothing either', t.his(), 'true');
+rollback to s;
+
 -- ── 2. an account that is deleted hands the same rows over ───────────────────
 savepoint s;
 select t.eq('his account is deleted: the same work returns under the same ended plan', (public.transfer_firm_assets(t.u('L'), null, 'account_deleted') ->> 'refused'), '{}');

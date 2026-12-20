@@ -19,8 +19,8 @@
 --      suspending and re-activating change nothing. Members of today stay.
 --   3. public_entity_member_status(kind, entity): {used, cap} for the team page.
 --      The association plans name no number of users: cap is null, no limit.
---   4. leave_public_entity(kind, entity): a member leaves by himself, as
---      leave_firm does for an office. The account's owner does not leave it.
+--   4. leave_public_entity(kind, entity): a member leaves by himself, suspended
+--      or not, as leave_firm does for an office. The account's owner does not leave it.
 --
 -- RUN ORDER: after 20270119_50 and 20270119_60. Until it runs, the team pages say
 --   that invitations are not active yet, and nothing is written. Idempotent.
@@ -79,7 +79,8 @@ begin
   select count(*) into v_seats
     from public.library_seats l
     join public.payment_orders o on o.id = l.order_id and o.status = 'paid'
-   where l.entity_kind = 'government' and l.entity_id = p_gov and l.closed_at is null and l.ends_at > now();
+   where l.entity_kind = 'government' and l.entity_id = p_gov and l.closed_at is null
+     and l.starts_at <= now() and l.ends_at > now();   -- a seat renewed early counts once
   return greatest(coalesce(v_users, 1), 1 + v_seats);
 end;
 $$;
@@ -168,17 +169,17 @@ begin
     if exists (select 1 from public.government_profiles g where g.id = p_entity and g.owner_user_id = v_uid) then
       raise exception 'leave_public_entity: the account''s owner does not leave it' using errcode = '42501';
     end if;
-    update public.government_members set status = 'removed' where gov_id = p_entity and user_id = v_uid and status = 'active';
+    update public.government_members set status = 'removed' where gov_id = p_entity and user_id = v_uid and status in ('active', 'suspended');
   elsif p_kind = 'ngo' then
     if exists (select 1 from public.ngo_profiles g where g.id = p_entity and g.owner_user_id = v_uid) then
       raise exception 'leave_public_entity: the account''s owner does not leave it' using errcode = '42501';
     end if;
-    update public.ngo_members set status = 'removed' where ngo_id = p_entity and user_id = v_uid and status = 'active';
+    update public.ngo_members set status = 'removed' where ngo_id = p_entity and user_id = v_uid and status in ('active', 'suspended');
   else
     raise exception 'leave_public_entity: unknown kind' using errcode = '22023';
   end if;
   if not found then
-    raise exception 'leave_public_entity: no active membership here' using errcode = 'P0002';
+    raise exception 'leave_public_entity: no membership here' using errcode = 'P0002';
   end if;
   return true;
 end;
