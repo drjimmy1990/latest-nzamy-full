@@ -21,6 +21,7 @@
 import { apiGet, apiMutate, isSupabaseMode } from "@/lib/services/api";
 import { listOk, listFailed, listFromApi, type ListRead } from "@/lib/services/listRead";
 import type { FirmRole } from "@/types/firmBackendReady";
+import type { MemberHandover } from "@/lib/firm/memberHandover";
 
 export type { FirmRole };
 export type FirmMemberStatus = "invited" | "active" | "suspended" | "removed";
@@ -37,6 +38,12 @@ export interface FirmMember {
   isOwner: boolean;
   acceptedAt: string | null;
   createdAt: string;
+  /**
+   * A removed member only: what came back to the office from him, in numbers.
+   * From the list: null = nothing on record, or it could not be read. Right
+   * after a removal: no items = nothing to hand over, null = not read.
+   */
+  handover?: MemberHandover | null;
 }
 
 const BASE = "/api/v1/firm/members";
