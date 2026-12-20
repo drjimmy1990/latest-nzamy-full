@@ -5,6 +5,7 @@ import { requireStaff } from "@/lib/access-control";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { isReceiptMethod } from "@/lib/services/receiptSerial";
 import { tafqit } from "@/lib/services/tafqit";
+import { classifyReceiptWith, isMissingShareColumn, parseProviderShare, sarToHalalas } from "@/lib/services/receiptShare";
 
 /**
  * سندات القبض — owner item ١٥.
@@ -33,6 +34,11 @@ import { tafqit } from "@/lib/services/tafqit";
  *
  * Owner ٢١٠: issuing a receipt needs a staff role with orders.manage, and each
  * one is audited.
+ *
+ * Owner v10 (19 Dec 2026, R30 Q19): only the platform's commission and fees are its
+ * revenue, so a receipt says how much of it is the service provider's
+ * (`providerShare`, 0 when none) and is refused without it. Before 20270122_12 the
+ * receipt is issued as before and `shareSaved` is false: it waits to be classified.
  */
 export async function POST(request: NextRequest) {
   const gate = await requireStaff("orders.manage");
@@ -41,6 +47,7 @@ export async function POST(request: NextRequest) {
   let body: {
     requestId?: string;
     amount?: number | string;
+    providerShare?: number | string;
     payerName?: string;
     method?: string;
     reference?: string;
@@ -66,6 +73,10 @@ export async function POST(request: NextRequest) {
   if (!amountWords) {
     return NextResponse.json({ error: "تعذّر تفقيط هذا المبلغ. راجع القيمة." }, { status: 400 });
   }
+
+  // measured against the amount as it is stored: to the halala
+  const share = parseProviderShare(body.providerShare, sarToHalalas(amount));
+  if (!share.ok) return NextResponse.json({ error: share.error }, { status: 400 });
 
   const admin = await createServiceClient();
 
@@ -97,23 +108,25 @@ export async function POST(request: NextRequest) {
     attachmentId = Number(raw);
   }
 
-  const { data: receipt, error } = await admin
-    .from("receipts")
-    .insert({
-      request_id: body.requestId ?? null,
-      // Rounded to the halala here as well as inside tafqit(), so the figure
-      // stored and the words stored can never describe different amounts.
-      amount: Math.round(amount * 100) / 100,
-      amount_words: amountWords,
-      payer_name: body.payerName?.trim() || null,
-      method: body.method,
-      reference: body.reference?.trim() || null,
-      notes: body.notes?.trim() || null,
-      attachment_id: attachmentId,
-      issued_by: gate.userId,
-    })
-    .select()
-    .single();
+  const row = {
+    request_id: body.requestId ?? null,
+    // Rounded to the halala here as well as inside tafqit(), so the figure
+    // stored and the words stored can never describe different amounts.
+    amount: Math.round(amount * 100) / 100,
+    amount_words: amountWords,
+    payer_name: body.payerName?.trim() || null,
+    method: body.method,
+    reference: body.reference?.trim() || null,
+    notes: body.notes?.trim() || null,
+    attachment_id: attachmentId,
+    issued_by: gate.userId,
+  };
+  let shareSaved = true;
+  let { data: receipt, error } = await admin.from("receipts").insert({ ...row, provider_share: share.halalas / 100 }).select().single();
+  if (error && isMissingShareColumn(error.code)) {
+    shareSaved = false;
+    ({ data: receipt, error } = await admin.from("receipts").insert(row).select().single());
+  }
 
   if (error) {
     console.error("[admin receipts] insert failed:", error.message);
@@ -128,12 +141,36 @@ export async function POST(request: NextRequest) {
     after: {
       request_id: body.requestId ?? null,
       amount: receipt?.amount ?? null,
+      provider_share: shareSaved ? share.halalas / 100 : null,
       method: body.method,
       serial: receipt?.serial ?? null,
     },
   });
 
-  return NextResponse.json({ success: true, data: receipt });
+  return NextResponse.json({ success: true, data: receipt, shareSaved });
+}
+
+/**
+ * PATCH /api/v1/admin/receipts { id, providerShare, previous } — release 33 (owner v10,
+ * R30 Q19): a person says what part of an older receipt is the service provider's, or
+ * corrects it. Nothing else of an issued receipt changes; each change is audited.
+ */
+export async function PATCH(request: NextRequest) {
+  const gate = await requireStaff("orders.manage");
+  if (!gate.ok) return gate.response;
+  const body = (await request.json().catch(() => null)) as { id?: unknown; providerShare?: unknown; previous?: unknown } | null;
+  const result = await classifyReceiptWith(await createServiceClient(), { id: body?.id, providerShare: body?.providerShare, previous: body?.previous });
+  if (result.audit) {
+    await logAdminAction({
+      actorId: gate.userId,
+      action: "receipt_share_classified",
+      targetType: "receipt",
+      targetId: String(body?.id),
+      before: { provider_share: result.audit.before },
+      after: { provider_share: result.audit.after, serial: result.audit.serial },
+    });
+  }
+  return NextResponse.json(result.body, { status: result.status });
 }
 
 /**
@@ -152,7 +189,8 @@ const RECEIPTS_PAGE = 100;
 
 /**
  * GET /api/v1/admin/receipts?requestId=… — the receipts issued against one
- * order, or the latest 100 when no order is named.
+ * order, or the latest 100 when no order is named; ?unclassified=1 — those
+ * whose provider share nobody has written yet (the revenue page, R30 Q19).
  *
  * `total` is the count of receipts matching the SAME filter this read applied
  * — `request_id` is a query predicate, not something derived afterwards, so
@@ -166,7 +204,8 @@ export async function GET(request: NextRequest) {
   const gate = await requireStaff("payments.read");
   if (!gate.ok) return gate.response;
 
-  const requestId = new URL(request.url).searchParams.get("requestId");
+  const params = new URL(request.url).searchParams;
+  const requestId = params.get("requestId");
   const admin = await createServiceClient();
   let query = admin
     .from("receipts")
@@ -174,6 +213,7 @@ export async function GET(request: NextRequest) {
     .order("id", { ascending: false })
     .limit(RECEIPTS_PAGE);
   if (requestId) query = query.eq("request_id", requestId);
+  if (params.get("unclassified") === "1") query = query.is("provider_share", null);
 
   const { data, count, error } = await query;
   if (error) return dbErrorJson("admin/receipts GET", error);
