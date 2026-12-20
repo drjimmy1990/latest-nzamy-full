@@ -168,7 +168,7 @@ test("wiring: the receipt pages read the discount beside the order and hand it t
     "the user's receipt and the staff invoice",
   );
   assert.match(core, /discount: orderDiscountFromMetadata\(masked\.error \? null : masked\.data, row\.net_halalas\)/);
-  assert.match(core, /const \{ payment_method: method, seller_snapshot: snapshot, coupon, founder_discount: founderDiscount, annual_discount: annualDiscount, seat_count: seatCount, \.\.\.row \}/);
+  assert.match(core, /const \{ payment_method: method, seller_snapshot: snapshot, coupon, founder_discount: founderDiscount, annual_discount: annualDiscount, seat_count: seatCount, bank_reference: bankReference, \.\.\.row \}/);
   assert.match(core, /discount: orderDiscountFromMetadata\(\{ coupon, founder_discount: founderDiscount, annual_discount: annualDiscount \}, row\.net_halalas\)/);
   const docs = read("components", "payments", "TaxDocuments.tsx");
   assert.match(docs, /const model = invoiceShell\(view, order, beneficiary, discount \?\? null\);/);

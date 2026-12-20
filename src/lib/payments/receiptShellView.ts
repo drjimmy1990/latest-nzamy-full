@@ -312,7 +312,10 @@ export function invoiceShell(view: InvoiceView, order: BillingOrder, person: Rec
     banner: view.testNotice,
     meta: metaRows(view.number ?? NOT_AVAILABLE_AR, order.paid_at),
     ...seller,
-    beneficiary: beneficiaryOf(person, lastFour ? `بطاقة تنتهي بـ ${lastFour}` : "تفاصيل البطاقة غير متاحة"),
+    beneficiary: beneficiaryOf(person, lastFour
+      ? `بطاقة تنتهي بـ ${lastFour}`
+      // release 33: no card was used; the reference is isolated so its digits keep their order in the Arabic line
+      : order.bank_reference ? `تحويل بنكي، مرجعه \u2066${order.bank_reference}\u2069` : "تفاصيل البطاقة غير متاحة"),
     ribbon: [
       { label: "الباقة / الخدمة", value: item },
       { label: "مدة الاشتراك", value: billing ?? DASH },

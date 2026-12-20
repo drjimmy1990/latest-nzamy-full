@@ -32,6 +32,8 @@ export interface BillingOrder {
   credit_note_number?: string | null;
   /** Release 30: an extra-seat order's count of named library seats (metadata, read with the service client on the receipt). */
   seat_count?: number | null;
+  /** Release 33: the bank's reference as typed, only on a renewal recorded from a bank transfer (metadata, service client). */
+  bank_reference?: string | null;
 }
 /** One payment_credit_notes row (20261127_30), as the user's RLS client or the service client reads it. */
 export interface BillingCreditNote {
