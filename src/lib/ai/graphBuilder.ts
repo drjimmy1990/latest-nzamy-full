@@ -25,7 +25,7 @@ import { libraryDocPath } from "../library/libraryMetadata.ts";
 import { isPageLocator, isPageNumberedDocument } from "../library/pageLocator.ts";
 import { linkBasisOf } from "../library/regulationSections.ts";
 import { markdownToPlain } from "../text/markdownToPlain.ts";
-import { classifyTrack, normalizeSectionCode } from "./graphRouting.ts";
+import { BYLAW_HEADING, classifyTrack, normalizeSectionCode } from "./graphRouting.ts";
 import {
   BARE_DOC_REF,
   OTHER_DOC_REF,
@@ -240,7 +240,7 @@ export function buildArticleGraphNodes(params: {
       bodySections.push(primaryBody);
     }
     if (activeRegs.length > 0) {
-      bodySections.push(`«اللائحة التنفيذية المرتبطة»:\n${activeRegs.join("\n")}`);
+      bodySections.push(`${BYLAW_HEADING}\n${activeRegs.join("\n")}`);
     }
     if (amendSummaries.length > 0) {
       bodySections.push(`«ملخص التعديل»:\n${amendSummaries[amendSummaries.length - 1]}`);
@@ -1163,7 +1163,7 @@ export interface ArticleRefCandidate {
 }
 
 /** Sections the builder fuses after an article's own text: they cite «هذه اللائحة», not the law. */
-const FUSED_SECTION_MARKERS = ["«اللائحة التنفيذية المرتبطة»", "«ملخص التعديل»"];
+const FUSED_SECTION_MARKERS = [BYLAW_HEADING.slice(0, -1), "«ملخص التعديل»"];
 
 /** The article's own words, without the fused regulation / amendment sections. */
 export function lawOwnText(displayText: string): string {

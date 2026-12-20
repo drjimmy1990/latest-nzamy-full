@@ -14,6 +14,7 @@ import { stripArticleAuditNotes } from "../library/lawPreambleBlocks.ts";
 import { regulationByName, regulationName } from "./citationCheck.ts";
 import { citedStatus } from "./citationStatus.ts";
 import { articleRefs, lawNames } from "./questionRefs.ts";
+import { BYLAW_HEADING } from "./graphRouting.ts";
 import { concepts, coverage, enough } from "./questionSearch.ts";
 import type { PackageSource, Retrieved } from "./retrieval.ts";
 
@@ -34,6 +35,10 @@ export interface RegulationItem {
 const REGULATIONS_MAX = 2;
 const NAMES_MAX = 6;
 const ITEM_TEXT_MAX = 3000;
+
+/** The longest bylaw text sent under one law article, and the wait for it. */
+export const BYLAW_TEXT_MAX = 1500;
+const BYLAW_READ_MS = 1500;
 
 /** The export's marks («####» before a heading, a last «>» and «***») are not the text. */
 const clean = (text: unknown): string =>
@@ -115,4 +120,57 @@ export function withRegulations(found: Retrieved, items: readonly RegulationItem
     map[sid] = found.map[s.sid];
   }
   return { sources, map };
+}
+
+/**
+ * Each law article with the bylaw's articles the library keeps under it (owner v11, GRAPH-03): the keyword
+ * search and a named article brought the law's text alone, and the graph's text was cut where the bylaw began.
+ * Read in one query, only for the articles that lack it or have it cut; the items nearest to the question fill
+ * the room, in the bylaw's order. Items already sent as their own sources (`own`) are not repeated, a
+ * repealed one is not sent, and a failed read changes nothing.
+ */
+export async function withBylaws(
+  admin: ServiceClient, found: Retrieved, question: string, signal: AbortSignal, own: readonly RegulationItem[] = [],
+): Promise<Retrieved> {
+  const lacks = (s: PackageSource) => s.kind === "article" && (!s.text.includes(BYLAW_HEADING) || s.text.endsWith("…"));
+  const ids = [...new Set(found.sources.filter(lacks).map((s) => found.map[s.sid]?.id).filter(Boolean))];
+  if (ids.length === 0) return found;
+  let rows: ItemRow[] = [];
+  try {
+    const { data, error } = await admin.schema("library").from("article_regulations").select("article_id, reg_num, status, text")
+      .in("article_id", ids).eq("is_secondary_display", false)
+      .order("sort_key", { ascending: true }).limit(500).abortSignal(AbortSignal.any([signal, AbortSignal.timeout(BYLAW_READ_MS)]));
+    if (error) throw new Error(`${error.code} ${error.message}`);
+    rows = (data ?? []) as ItemRow[];
+  } catch (e) {
+    if (!signal.aborted) console.warn("[ai/retrieval] bylaw articles", e instanceof Error ? e.message : e);
+    return found;
+  }
+  const terms = concepts(question);
+  const pinned = clean(found.sources.find((s) => s.pinned)?.text);
+  const parts = new Map<string, string>();
+  for (const id of ids) {
+    const items = rows
+      .filter((r) => r.article_id === id && r.status !== "repealed")
+      .map((r, n) => ({ n, text: clean(r.text) }))
+      // The item a reader pressed «اشرح لي» on already stands first in its article's text (pinnedArticle).
+      .filter((i) => i.text && !own.some((o) => o.article_id === id && o.text === i.text) && !pinned.includes(i.text.slice(0, 80)));
+    const score = (text: string) => { const c = coverage(text, terms); return c.words * 10 + c.near * 8; };
+    const kept: typeof items = [];
+    let room = BYLAW_TEXT_MAX;
+    for (const i of [...items].sort((a, b) => score(b.text) - score(a.text) || a.n - b.n)) {
+      if (room < 200 && kept.length > 0) break;
+      kept.push(i.text.length > room ? { n: i.n, text: `${i.text.slice(0, room - 1)}…` } : i);
+      room -= i.text.length + 1;
+    }
+    if (kept.length > 0) parts.set(id, kept.sort((a, b) => a.n - b.n).map((i) => i.text).join("\n"));
+  }
+  if (parts.size === 0) return found;
+  return {
+    map: found.map,
+    sources: found.sources.map((s) => {
+      const part = lacks(s) ? parts.get(found.map[s.sid]?.id ?? "") : undefined;
+      return part ? { ...s, text: `${s.text.split(BYLAW_HEADING)[0].trimEnd()}\n\n${BYLAW_HEADING}\n${part}` } : s;
+    }),
+  };
 }

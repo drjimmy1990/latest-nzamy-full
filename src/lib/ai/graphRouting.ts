@@ -329,3 +329,9 @@ export function mergeGoverningLaws(committee: readonly string[], learned: readon
   }
   return out;
 }
+
+/**
+ * The heading of the bylaw's part inside an article's text: written by the graph builder, completed by the
+ * AI's search (mergedRegulations.ts), read by the explorer. Here because the explorer runs in the browser.
+ */
+export const BYLAW_HEADING = "«اللائحة التنفيذية المرتبطة»:";

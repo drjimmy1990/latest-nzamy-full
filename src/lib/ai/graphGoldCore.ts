@@ -35,7 +35,7 @@ export interface GoldSet {
   items: GoldItem[];
 }
 
-/** The switch-on gate: the graph's own deadline in a live run (retrieval.ts GRAPH_BUDGET_MS). */
+/** The switch-on gate: how fast the graph must answer. Its deadline in a live run is longer (retrieval.ts GRAPH_BUDGET_MS). */
 export const GOLD_GATE_MS = 2500;
 
 const isStr = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
@@ -243,7 +243,7 @@ export function formatGoldReport(input: {
   // The AI path's call is each question's first: the database has not read
   // its pages yet (cold). The scope replays repeat it at once (warm).
   lines.push(
-    `AI path graph call (first, cold; cut at ${GOLD_GATE_MS} ms): p50 ${ms(input.aiGraph.p50)}  p95 ${ms(input.aiGraph.p95)}  max ${ms(input.aiGraph.max)}  failed or timed out ${input.aiGraph.failures}`,
+    `AI path graph call (first, cold): p50 ${ms(input.aiGraph.p50)}  p95 ${ms(input.aiGraph.p95)}  max ${ms(input.aiGraph.max)}  failed or timed out ${input.aiGraph.failures}`,
   );
   for (const [scope, t] of Object.entries(input.scopes)) {
     lines.push(`scope ${scope.padEnd(8)} (replay, warm) p50 ${ms(t.p50)}  p95 ${ms(t.p95)}  max ${ms(t.max)}  failures ${t.failures}`);

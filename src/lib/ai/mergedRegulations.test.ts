@@ -7,7 +7,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkCitations, documentRefs, regulationByName } from "./citationCheck.ts";
-import { regulationItems, withRegulations } from "./mergedRegulations.ts";
+import { BYLAW_HEADING } from "./graphRouting.ts";
+import { BYLAW_TEXT_MAX, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
 
 type Row = Record<string, unknown>;
 
@@ -110,4 +111,63 @@ test("a citation of a merged regulation is checked against its own items, not re
   assert.deepEqual(on.map((c) => c.status), ["not_found", "not_found"], "cut anywhere else, or longer than the stored name: a doubt is never an «ok»");
   const down = await checkCitations(lib({ fail: "article_regulations" }).admin, refs);
   assert.deepEqual(down.map((c) => c.status), ["unchecked", "unchecked"], "a failed read never says «not found»");
+});
+
+// Owner v11 (20 Dec 2026), GRAPH-03: «نظام الأحداث ولائحته التنفيذية» gave ten of the law's articles and none of
+// the bylaw's. The library keeps a bylaw's article beside the law's article, so whatever brings the one brings the other.
+const found = (...ids: string[]) => ({
+  sources: ids.map((id, n) => ({ sid: `S${n + 1}`, kind: "article" as const, title: `نظام الخدمة المدنية — ${id}`, text: "نص النظام" })),
+  map: Object.fromEntries(ids.map((id, n) => [`S${n + 1}`, { kind: "article" as const, id, title: id, url: `/laws/x#${id}` }])),
+});
+
+test("a law's article comes with the bylaw's articles the library keeps under it", async () => {
+  const { admin, reads } = lib();
+  const before = found("civil-service-law__art-30", "other__art-1");
+  const out = await withBylaws(admin, before, "إنهاء خدمة الموظف", go());
+  assert.deepEqual(reads, ["article_regulations"], "one read for all the sources");
+  const [first, second] = out.sources;
+  assert.ok(first.text.startsWith(`نص النظام\n\n${BYLAW_HEADING}\n`));
+  assert.match(first.text, /المادة \(226\)[\s\S]*المادة \(227\)[\s\S]*المادة \(231\)/, "in the bylaw's own order");
+  assert.ok(!first.text.includes("نص ملغى"), "a repealed item is not sent as the rule in force");
+  assert.ok(!first.text.includes("####"));
+  assert.equal(second.text, "نص النظام", "an article with no bylaw is as it was");
+  assert.deepEqual(out.map, before.map);
+});
+
+test("the bylaw's part is bounded, and what answers the question goes first into it", async () => {
+  const long = "حشو ".repeat(BYLAW_TEXT_MAX);
+  const extra = [item("300", "big__art-1", `المادة (300)\n${long}`), item("301", "big__art-1", "المادة (301)\nضوابط العمل عن بعد.")];
+  ROWS.push(...extra);
+  try {
+    const out = await withBylaws(lib().admin, found("big__art-1"), "ضوابط العمل عن بعد", go());
+    assert.match(out.sources[0].text, /ضوابط العمل عن بعد/);
+    assert.ok(out.sources[0].text.length <= "نص النظام".length + BYLAW_HEADING.length + BYLAW_TEXT_MAX + 10);
+  } finally {
+    ROWS.splice(-extra.length);
+  }
+});
+
+test("a source that has its bylaw whole is not read again; one cut short is completed; an item sent as its own source is not repeated", async () => {
+  const whole = found("civil-service-law__art-30");
+  whole.sources[0].text = `نص النظام\n\n${BYLAW_HEADING}\nالمادة (226) كاملة`;
+  const a = lib();
+  assert.equal(await withBylaws(a.admin, whole, "", go()), whole);
+  assert.deepEqual(a.reads, []);
+  const cut = found("civil-service-law__art-30");
+  cut.sources[0].text = `نص النظام\n\n${BYLAW_HEADING}\nالمادة (226) مقطوع…`;
+  const done = (await withBylaws(lib().admin, cut, "", go())).sources[0].text;
+  assert.ok(!done.includes("مقطوع") && done.includes("المادة (231)") && done.split(BYLAW_HEADING).length === 2);
+  const own = await regulationItems(lib().admin, `المادة 226 من ${HR}`, [], 3, go());
+  const text = (await withBylaws(lib().admin, found("civil-service-law__art-30"), "", go(), own)).sources[0].text;
+  assert.ok(!text.includes("المادة (226)") && text.includes("المادة (227)"));
+});
+
+test("an unreadable table, or no article at all, leaves the answer as it was", async () => {
+  const before = found("civil-service-law__art-30");
+  assert.equal(await withBylaws(lib({ fail: "article_regulations" }).admin, before, "", go()), before);
+  assert.equal(await withBylaws({ schema: () => { throw new Error("no"); } } as never, before, "", go()), before);
+  const none = { sources: [], map: {} };
+  const b = lib();
+  assert.equal(await withBylaws(b.admin, none, "", go()), none);
+  assert.deepEqual(b.reads, []);
 });

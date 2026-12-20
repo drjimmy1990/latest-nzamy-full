@@ -6,6 +6,7 @@ import { embedQueryWithin } from "@/lib/ai/graphRagSwitch";
 import {
   labLimits,
   deriveLabQueries,
+  labBylaw,
   explorerEdgeFilter,
   hideUnreviewedLinks,
   isExplorerNodeType,
@@ -247,12 +248,21 @@ export async function GET(request: NextRequest) {
           seed: h.seed === true,
           law_slug: typeof h.law_slug === "string" ? h.law_slug : null,
           status: typeof h.status === "string" ? h.status : null,
+          bylaw: typeof h.text === "string" && kind === "article" ? labBylaw(h.text) : null,
           url: typeof h.url === "string" ? h.url : "",
           text: typeof h.text === "string" ? h.text.slice(0, 600) : "",
         });
       }
     }
     hits.sort((a, b) => b.score - a.score);
+    // An article's own status says nothing in a repealed law: the law's is read beside it. Unreadable: the article's alone.
+    const lawSlugs = [...new Set(hits.filter((h) => h.kind === "article" && h.law_slug).map((h) => h.law_slug as string))];
+    if (lawSlugs.length > 0) {
+      const { data: laws, error: lawError } = await admin.schema("library").from("laws").select("slug, status").in("slug", lawSlugs);
+      if (lawError) console.warn("[admin/graph-explorer] law status", lawError.code, lawError.message);
+      const statusOf = new Map((laws ?? []).map((l) => [String(l.slug), l.status ? String(l.status) : null]));
+      for (const h of hits) if (h.kind === "article" && h.law_slug) h.law_status = statusOf.get(h.law_slug) ?? null;
+    }
     const routing = parseLabRouting(payload.routing);
     void logGraphCall(admin, labRow("graph", payload.ready !== true ? "not_ready" : hits.length === 0 ? "no_hits" : null, routing));
 

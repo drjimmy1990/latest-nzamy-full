@@ -193,7 +193,7 @@ test("graph path: a repealed article hit never takes an in-force one's place", a
 
 // ── 20 Dec 2026: a regulation kept inside its law's articles ────────────────
 
-test("a tool that asks for them gets the named regulation's articles first, by the graph and by the keyword search; another tool reads none", async () => {
+test("a tool that asks for them gets the named regulation's articles first, by the graph and by the keyword search; another tool gets them under the law's article", async () => {
   const REG = "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية";
   const regs: Row[] = [["226", "إنهاء خدمة الموظف للانقطاع عن العمل"], ["9", "لائحة الملابس"]].map(([reg_num, text], n) => ({
     id: `r${n}`, article_id: "cs-30", law_slug: "cs", ref: REG, reg_num, status: "active", is_secondary_display: false, text,
@@ -209,6 +209,7 @@ test("a tool that asks for them gets the named regulation's articles first, by t
       const c: Record<string, unknown> = { then: (ok: (x: unknown) => unknown) => Promise.resolve({ data: rows, error: null }).then(ok) };
       for (const m of ["select", "order", "abortSignal", "limit", "ilike"]) c[m] = () => c;
       c.eq = (k: string, v: unknown) => ((rows = rows.filter((r) => r[k] === v)), c);
+      c.in = (k: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[k]))), c);
       return c;
     };
     return { admin: { ...base.admin, schema: () => ({ ...inner, from }) } as never, reads: () => reads };
@@ -224,7 +225,11 @@ test("a tool that asks for them gets the named regulation's articles first, by t
     assert.ok(got.sources.some((s) => s.title.startsWith("نظام الخدمة المدنية")), "the law's own article stays, though both open it");
     const other = lib(g);
     const plain = await retrieveLibrary(other.admin, ["إنهاء الخدمة للانقطاع"], { laws: 5, principles: 0 }, { question }, 6000, g ? { useGraph: true } : undefined);
-    assert.equal(other.reads(), 0);
+    assert.equal(other.reads(), 1, "one read, by the law's article and not by the regulation's name");
     assert.ok(!plain.sources.some((s) => s.title.startsWith(REG)));
+    // Owner v11, GRAPH-03: the law's article brings what the bylaw says under it.
+    assert.match(plain.sources[0].text, /«اللائحة التنفيذية المرتبطة»:\n[\s\S]*إنهاء خدمة الموظف للانقطاع عن العمل/);
+    const law = got.sources.find((s) => s.title.startsWith("نظام الخدمة المدنية"));
+    assert.ok(!law!.text.includes("إنهاء خدمة الموظف للانقطاع عن العمل"), "not a second time under the article");
   }
 });

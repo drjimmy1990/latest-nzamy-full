@@ -11,7 +11,9 @@
 
 // ─── Types & labels ───────────────────────────────────────────────────────────
 
-import { COMMITTEE_FAMILIES, SECTION_LABELS, normalizeSectionCode } from "./graphRouting.ts";
+import { BYLAW_HEADING, COMMITTEE_FAMILIES, SECTION_LABELS, normalizeSectionCode } from "./graphRouting.ts";
+import { lawNames } from "./questionRefs.ts";
+import { subjectWords } from "./questionSearch.ts";
 import { isExplorerVisibleLinkType } from "../library/graphLinkTypes.ts";
 
 export const EXPLORER_NODE_TYPES = ["article", "principle", "decree", "feqh", "concept", "law", "chapter", "term"] as const;
@@ -921,25 +923,19 @@ export function mergeNeighborhoods(base: ExplorerGraph, extra: ExplorerGraph): E
 
 // ─── Retrieval lab ───────────────────────────────────────────────────────────
 
-const AR_STOPWORDS = new Set([
-  "من", "في", "على", "عن", "إلى", "الى", "مع", "هل", "ما", "ماذا", "كيف", "لماذا", "متى", "أين", "أن", "إن", "ان",
-  "التي", "الذي", "الذين", "هذا", "هذه", "ذلك", "تلك", "كل", "أو", "او", "ثم", "قد", "لا", "لم", "لن", "عند",
-  "بعد", "قبل", "بدون", "وبدون", "دون", "غير", "بين", "حتى", "إذا", "اذا", "لو", "كان", "كانت", "يكون", "عندي",
-  "لي", "لك", "هو", "هي", "انا", "أنا", "نحن", "فجأة", "يعني", "شي", "شيء",
-]);
+/** The searches a lab run makes, at most. */
+const LAB_QUERIES_MAX = 6;
 
-const TASHKEEL_RE = /[\u064B-\u065F\u0670\u0640]/g;
-
-/** Explicit keywords win (like n8n's lib-queries); else the question's 4 longest distinct content words. */
+/**
+ * Explicit keywords win (like n8n's lib-queries); else the question's subject (subjectWords), each word with the
+ * one after it. Alone, «تقرير» or «مناقشة» found university rules; «الخبير تقرير» found the evidence law
+ * (live graph, 20 Dec 2026), in under half the time.
+ */
 export function deriveLabQueries(question: string, keywords: readonly string[]): string[] {
-  const explicit = keywords.map((k) => k.trim()).filter(Boolean).slice(0, 6);
+  const explicit = keywords.map((k) => k.trim()).filter(Boolean).slice(0, LAB_QUERIES_MAX);
   if (explicit.length > 0) return explicit;
-  const words = question
-    .replace(TASHKEEL_RE, "")
-    .split(/[\s\p{P}\p{S}]+/u)
-    .map((w) => w.trim())
-    .filter((w) => w.length >= 3 && !AR_STOPWORDS.has(w));
-  return [...new Set(words)].sort((a, b) => b.length - a.length || a.localeCompare(b)).slice(0, 4);
+  const words = subjectWords(question, lawNames(question, 4), LAB_QUERIES_MAX);
+  return words.length < 2 ? words : words.slice(0, -1).map((w, i) => `${w} ${words[i + 1]}`);
 }
 
 export interface LabHit {
@@ -955,8 +951,49 @@ export interface LabHit {
   seed?: boolean;
   law_slug?: string | null;
   status?: string | null;
+  /** The whole law's status (library.laws), for an article. */
+  law_status?: string | null;
+  /** The bylaw articles fused into the node's text (labBylaw); null when it has none. */
+  bylaw?: string[] | null;
   url?: string;
   text?: string;
+}
+
+/** The status words of an article's and a law's own status (NodeInspector too). */
+export const ITEM_STATUS_AR: Readonly<Record<string, string>> = {
+  active: "ساري",
+  amended: "معدّل",
+  added: "مضاف",
+  repealed: "ملغى",
+  suspended: "موقوف",
+  deferred_effective: "لم يبدأ نفاذه",
+  partially_active: "سارٍ جزئيًا",
+  status_undeclared: "غير مصرّح بالحالة",
+};
+
+/**
+ * The status a lab result shows (owner v11, GRAPH-05). The graph answers with the article's own mark, which
+ * says nothing in a repealed law, so the law's status is read beside it: a repeal of either wins, then what
+ * stops the law, then the article's own change. Null for what has no status (a principle, a fiqh text).
+ */
+export function labStatus(item: string | null | undefined, law: string | null | undefined): { key: string; label: string } | null {
+  if (!item && !law) return null;
+  const said = (s: string | null | undefined) => s === "amended" || s === "added";
+  const key =
+    item === "repealed" || law === "repealed" ? "repealed"
+      : law && ["suspended", "deferred_effective", "partially_active"].includes(law) ? law
+        : said(item) ? (item as string)
+          : item === "active" || law === "active" ? "active"
+            : "status_undeclared";
+  return { key, label: ITEM_STATUS_AR[key] };
+}
+
+/** «المادة السادسة», «المادة السابعة»: the bylaw articles in a node's text; [] when they carry no number, null when there is no bylaw in it. */
+export function labBylaw(text: string): string[] | null {
+  const at = text.indexOf(BYLAW_HEADING);
+  if (at < 0) return null;
+  const part = text.slice(at).split("«ملخص التعديل»")[0];
+  return [...new Set([...part.matchAll(/^#+\s*(المادة[^\n:]{1,40})/gmu)].map((m) => m[1].trim()))].slice(0, 8);
 }
 
 /** The section and laws retrieve routed a question to (the answer's `routing` object). */
