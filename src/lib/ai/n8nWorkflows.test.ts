@@ -1421,13 +1421,12 @@ test("l26: every model call is tried again when it fails — a job 3 tries 3 s a
   const pro = (toWorkflow(def("contracts-pro")) as { nodes: Node[] }).nodes;
   assert.deepEqual(retryOf(pro.find((n) => n.name === "Outline")!), { retryOnFail: true, maxTries: 3, waitBetweenTries: 3000 });
   assert.equal(retryOf(pro.find((n) => n.name === "Write clause")!), null);
-  // Sayegh v2 (staging) builds its own: «Read» (files) and the Agent «Write».
+  // Sayegh v2 builds its own: «Read» (files) and «Write», each with its Claude twin.
   const v2 = toLegalDrafterV2Workflow() as { nodes: Node[] };
   const v2Models = v2.nodes.filter(isModelNode);
   assert.deepEqual(v2Models.map((n) => n.name).sort(), ["Read", "Write"]);
   for (const n of v2Models) assert.deepEqual(retryOf(n), wanted(JOB_RETRY), `legal-drafter-v2 / ${n.name}`);
-  // n8n's retry loop runs the node being executed: the Agent, never its chat-model sub-node.
-  assert.equal(retryOf(v2.nodes.find((n) => n.name === "Model")!), null);
+  for (const n of v2.nodes.filter((x) => String(x.name).endsWith("(Claude)"))) assert.deepEqual(retryOf(n), { ...wanted(JOB_RETRY), maxTries: 2 }, `legal-drafter-v2 / ${n.name}`);
 });
 
 test("l26: every retry is inside n8n's limits (2–5 tries, 1–5000 ms apart)", () => {

@@ -1558,7 +1558,10 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   if (spec.retrieval && deps.retrieve && !ctx.skipRetrieval) {
     const { from, pinFrom, pinRegulationFrom, scopeFrom, limitsFor } = spec.retrieval;
     // T14-Q485: the type chips choose the limits; no chip → the tool's own.
-    const limits = limitsFor?.(checked.input) ?? { laws: spec.retrieval.laws, principles: spec.retrieval.principles };
+    const limits = limitsFor?.(checked.input) ?? {
+      laws: spec.retrieval.laws, principles: spec.retrieval.principles,
+      ...(spec.retrieval.regulations ? { regulations: spec.retrieval.regulations } : {}),
+    };
     const pinned = pinFrom ? checked.input[pinFrom] : null;
     const pinnedRegulation = pinRegulationFrom ? checked.input[pinRegulationFrom] : null;
     const scope = scopeFrom ? checked.input[scopeFrom] : null;

@@ -257,6 +257,18 @@ test("T12: the stored usage keeps each stage's model and tokens", async () => {
   ]);
 });
 
+// ── 20 Dec 2026: the search v2 asks for ─────────────────────────────────────
+
+test("20 Dec: v2's search asks for the articles of a regulation the case names; a tool that does not ask sends no such limit", async () => {
+  const limits: Record<string, unknown>[] = [];
+  const deps = { ...sayeghDeps(), retrieve: async (_q: string[], l: object) => (limits.push({ ...l }), FOUND) } as StartRunDeps;
+  assert.equal((await startRunWith(sayeghDb().client as never, deps, ADMIN, body())).status, 202);
+  assert.deepEqual(limits, [{ laws: 12, principles: 6, regulations: 6 }]);
+  limits.length = 0;
+  await startRunWith(sayeghDb().client as never, deps, ADMIN, body({ tool: "quick-answer", input: { question: "ما مدة الاعتراض على الحكم الإداري؟" } }));
+  assert.ok(limits.length === 1 && !("regulations" in limits[0]), JSON.stringify(limits));
+});
+
 // ── TC-28: stage_done ───────────────────────────────────────────────────────
 
 test("TC-28: stage_done is stored server-side (ai_run_stages) and the screen gets one Arabic line, never the text", async () => {

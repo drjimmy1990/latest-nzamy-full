@@ -103,7 +103,38 @@ test("l27 P0 (owner item ٢): with files attached the facts may be left empty �
   assert.equal(spec.validateInput({ ...base, facts: "قصير" }).ok, false);
   const typed = spec.validateInput({ ...base, intake: true });
   assert.ok(typed.ok);
-  if (typed.ok) assert.equal(spec.retrieval?.seedFromFiles?.(typed.input), false, "typed facts are the search as before");
+  // 20 Dec: the owner's run of 10 Dec had typed facts AND the judgment attached; only the typed lines were
+  // searched, and the law the court applied was never found. The files lead the search whenever they are read.
+  if (typed.ok) assert.equal(spec.retrieval?.seedFromFiles?.(typed.input), true, "the files' facts lead the search beside the typed ones");
+  const none = spec.validateInput({ ...base });
+  assert.ok(none.ok);
+  if (none.ok) assert.equal(spec.retrieval?.seedFromFiles?.(none.input), false, "no files: the typed facts are the search");
+});
+
+test("20 Dec: the names, the branch and the judgment are kept (optional, never cut), and an empty one is not sent", () => {
+  const j = { court: " المحكمة الإدارية ", number: "88", date: "", text: "رفض الدعوى", reasons: "" };
+  const r = spec.validateInput({ ...base, branch: "إداري", plaintiff_name: " سالم ", defendant_name: "", judgment: j });
+  assert.ok(r.ok);
+  if (r.ok) {
+    assert.equal(r.input.branch, "إداري");
+    assert.equal(r.input.plaintiff_name, "سالم");
+    assert.ok(!("defendant_name" in r.input));
+    assert.deepEqual(r.input.judgment, { court: "المحكمة الإدارية", number: "88", text: "رفض الدعوى" });
+  }
+  const bare = spec.validateInput({ ...base });
+  assert.ok(bare.ok);
+  if (bare.ok) for (const k of ["branch", "plaintiff_name", "defendant_name", "judgment"]) assert.ok(!(k in bare.input), k);
+  for (const bad of [{ plaintiff_name: "س".repeat(201) }, { judgment: "نص" }, { judgment: { text: "ن".repeat(8001) } }, { branch: "ف".repeat(61) }]) {
+    assert.equal(spec.validateInput({ ...base, ...bad }).ok, false, JSON.stringify(bad).slice(0, 60));
+  }
+  // Files only: what the lawyer typed about the judgment is searched beside the files' facts.
+  const files = spec.validateInput({ ...base, facts: "", intake: true, judgment: { reasons: "رفضت المحكمة الدعوى لرفعها بعد الميعاد" } });
+  assert.ok(files.ok);
+  if (files.ok) assert.equal(files.input.search_text, "رفضت المحكمة الدعوى لرفعها بعد الميعاد");
+});
+
+test("20 Dec: v2 is sent more of the library than the two-step drafter", () => {
+  assert.deepEqual([spec.retrieval?.laws, spec.retrieval?.principles], [12, 6]);
 });
 
 const memo = { title: "لائحة", sections: [{ heading: "أ", body: "نص" }, { heading: "ب", body: "نص" }], requests: ["طلب"], cited: [] };

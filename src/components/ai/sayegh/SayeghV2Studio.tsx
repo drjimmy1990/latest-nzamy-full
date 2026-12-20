@@ -9,7 +9,7 @@ import { AiThinkingStage } from "@/components/ai/AiThinkingStage";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { DRAFT_FACTS_MIN } from "@/lib/ai/tools";
 import { DRAFT_KINDS, type DraftKindId } from "@/lib/ai/draftKinds";
-import { sayeghV2StudioBlock, sayeghV2StudioInput, sayeghV2StudioStages, type StudioStageState } from "@/components/ai/sayegh/sayeghV2View";
+import { sayeghV2StudioBlock, sayeghV2StudioInput, sayeghV2StudioStages, type StudioStageState, type StudioWizard } from "@/components/ai/sayegh/sayeghV2View";
 
 /**
  * SayeghV2Studio — the integrated drafter inside /ai/draft (l26, owner 4 Dec 2026):
@@ -37,6 +37,10 @@ interface Props {
   clientRole: string;
   facts: string;
   notes: string;
+  legalBranch: string;
+  plaintiffName: string;
+  defendantName: string;
+  judgment: StudioWizard["judgment"];
   /** The readable attachments of the wizard (splitAiReadable ids). */
   fileIds: string[];
   /** The wizard's fields, kept if a run is refused for points (useToolDraft "sayegh-v2"). */
@@ -52,7 +56,7 @@ const STATE_AR: Record<StudioStageState, string> = {
   waiting: "في الانتظار",
 };
 
-export default function SayeghV2Studio({ isDark, kind, clientRole, facts, notes, fileIds, draftState, preview }: Props) {
+export default function SayeghV2Studio({ isDark, kind, clientRole, facts, notes, legalBranch, plaintiffName, defendantName, judgment, fileIds, draftState, preview }: Props) {
   const ai = useAiRun();
   const router = useRouter();
   const opened = useRef<string | null>(null);
@@ -60,7 +64,7 @@ export default function SayeghV2Studio({ isDark, kind, clientRole, facts, notes,
   const working = ai.phase === "starting" || ai.phase === "running";
   const stages = sayeghV2StudioStages(ai.events, withIntake, working);
   // l27 P0 (owner item ٢): an attached case file stands for the typed facts.
-  const block = sayeghV2StudioBlock({ kind, clientRole, facts, notes, files: fileIds.length });
+  const block = sayeghV2StudioBlock({ clientRole, facts, files: fileIds.length });
   const factsShort = block === "facts";
   const roleMissing = block === "role";
   const blocked = block !== null;
@@ -82,7 +86,7 @@ export default function SayeghV2Studio({ isDark, kind, clientRole, facts, notes,
     if (blocked || ai.busy) return;
     void ai.start(
       "sayegh-v2",
-      sayeghV2StudioInput({ kind, clientRole, facts, notes, files: fileIds.length }),
+      sayeghV2StudioInput({ kind, clientRole, facts, notes, files: fileIds.length, legalBranch, plaintiffName, defendantName, judgment }),
       { fileIds },
       draftState,
     );

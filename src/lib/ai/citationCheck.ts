@@ -11,6 +11,8 @@
  *              law in force first)
  *   number   → library.articles of those laws → ok (in force) / amended /
  *              repealed / not_found (no such law, or no such article in it)
+ *   no such law → a regulation the library shows inside its law's articles
+ *              (library.article_regulations), by its whole name and its own number
  *
  * A library read that fails marks its citations `unchecked` rather than failing
  * a paid run.
@@ -19,7 +21,8 @@
  */
 import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch } from "../../utils/normalizeArabic.ts";
-import { articleRefs, bareArticleNumbers } from "./questionRefs.ts";
+import { articleRefs, bareArticleNumbers, isGenericLawName } from "./questionRefs.ts";
+import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import { lawKey, longLawName, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 
@@ -119,6 +122,86 @@ function articleStatus(rows: ArticleRow[]): { status: CitationStatus; row: Artic
   return { status: s === "repealed" ? "repealed" : s === "amended" ? "amended" : "ok", row: best };
 }
 
+/** A regulation the library keeps inside its law's articles (library.article_regulations): its stored name and that law. */
+export interface MergedRegulation { ref: string; law_slug: string }
+
+/** Rows read to tell one regulation's name from another's; the longest has 480. */
+const REGULATION_ROWS_READ = 1000;
+
+/**
+ * The merged regulation a name means: the whole name; else (unless `exact`) the longest one the text goes on
+ * after («… في الخدمة المدنية أجازت»), else the only one that begins with it («… للموارد البشرية»). Null when
+ * none, or when two begin with it; undefined when the library could not be read.
+ */
+export async function regulationByName(
+  admin: ServiceClient, name: string, opts: { exact?: boolean; signal?: AbortSignal } = {},
+): Promise<MergedRegulation | null | undefined> {
+  const ws = name.split(/\s+/).filter(Boolean);
+  const want = sameLawKey(name);
+  if (!want || /^نظام(?:\s|$)/u.test(want) || isGenericLawName(name)) return null;
+  let cut = Math.min(3, ws.length);
+  while (cut < ws.length && isGenericLawName(ws.slice(0, cut).join(" "))) cut++;
+  const read = await twice(() => {
+    const q = admin.schema("library").from("article_regulations").select("ref, law_slug")
+      .ilike("ref", lawNamePattern(ws.slice(0, cut).join(" "))).eq("is_secondary_display", false).limit(REGULATION_ROWS_READ);
+    return opts.signal ? q.abortSignal(opts.signal) : q;
+  });
+  if (read.error) {
+    if (!opts.signal?.aborted) console.warn("[ai/citations] regulation by name", read.error.code, read.error.message);
+    return undefined;
+  }
+  const all = [...new Map(((read.data ?? []) as MergedRegulation[]).map((r) => [`${r.law_slug}|${r.ref}`, { ref: r.ref, law_slug: r.law_slug }])).values()]
+    .map((r) => ({ r, key: sameLawKey(r.ref) }));
+  // Two editions of one name («… لعام 1428هـ»): the one whose year is asked for, else the one without a year.
+  const pick = (list: typeof all) => {
+    const year = /1[34]\d\d|20\d\d/.exec(name)?.[0];
+    return (list.find((x) => year && x.r.ref.includes(year)) ?? list.find((x) => !/\d{4}/.test(x.r.ref)) ?? list[0])?.r ?? null;
+  };
+  const whole = all.filter((x) => x.key === want);
+  if (whole.length > 0 || opts.exact) return pick(whole);
+  const before = all.filter((x) => want.startsWith(`${x.key} `)).sort((a, b) => b.key.length - a.key.length);
+  if (before.length > 0) return pick(before.filter((x) => x.key === before[0].key));
+  const begin = all.filter((x) => x.key.startsWith(`${want} `));
+  return new Set(begin.map((x) => x.key)).size === 1 ? pick(begin) : null;
+}
+
+/** The regulation's name as anyone may read it (its instrument's number and date are a subscriber's). */
+export const regulationName = (ref: string): string => regulationRefForViewer(ref, true) || "لائحة تنفيذية";
+
+/** The citations of a name the library has no law under, checked against a merged regulation's own items; null when it is none. */
+async function checkRegulation(
+  admin: ServiceClient, refs: readonly CitedRef[], base: (c: CitedRef) => CitationResult,
+): Promise<CitationResult[] | null> {
+  let reg: MergedRegulation | null = null;
+  for (const name of refs[0].long ? [refs[0].long, refs[0].law] : [refs[0].law]) {
+    const found = await regulationByName(admin, name, { exact: true });
+    if (found === undefined) return refs.map(base);
+    if (found) {
+      reg = found;
+      break;
+    }
+  }
+  if (!reg) return null;
+  const { ref, law_slug } = reg;
+  const law_title = regulationName(ref);
+  const read = await twice(() => admin.schema("library").from("article_regulations").select("id, article_id, reg_num, status")
+    .eq("law_slug", law_slug).eq("ref", ref).eq("is_secondary_display", false).in("reg_num", [...new Set(refs.map((c) => String(c.article)))]));
+  if (read.error) {
+    console.warn("[ai/citations] regulation items", read.error.code, read.error.message);
+    return refs.map((c) => ({ ...base(c), law_title }));
+  }
+  const items = ((read.data ?? []) as { id: string; article_id: string; reg_num: string | null; status: string | null }[])
+    .map((r) => ({ id: r.id, number: r.reg_num, status: r.status, law_slug, article_id: r.article_id }));
+  return refs.map((c) => {
+    const own = items.filter((r) => sameNumber(r, c.article));
+    if (own.length === 0) return { ...base(c), status: "not_found" as const, missing: "article" as const, law_title };
+    const { status, row } = articleStatus(own);
+    // Its link opens the law's article it hangs from; its own id keeps two items of one article apart.
+    const at = own.find((r) => r.id === row.id)!.article_id;
+    return { ...base(c), status, law_title, library_id: row.id, url: `/laws/${apiSlug(law_slug)}#${encodeURIComponent(at)}` };
+  });
+}
+
 /** The model's list of what the memo cites, cleaned: a law name, a whole article number, each pair once. */
 export function cleanCited(raw: unknown): CitedRef[] {
   if (!Array.isArray(raw)) return [];
@@ -177,6 +260,11 @@ export async function checkCitations(admin: ServiceClient, cited: CitedRef[]): P
         }
       }
       if (candidates.length === 0) {
+        const own = await checkRegulation(admin, refs, base);
+        if (own) {
+          refs.forEach((c, i) => results.set(c, own[i]));
+          return;
+        }
         for (const c of refs) results.set(c, { ...base(c), status: "not_found", missing: "law" });
         return;
       }

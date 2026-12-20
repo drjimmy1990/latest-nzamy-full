@@ -91,7 +91,7 @@ export const MODEL_EXPR = `={{ (${MODEL_PATTERN}.test(String(${SENT_MODEL} || ''
 export const CLAUDE_PATTERN = String.raw`/^models\/claude-[0-9a-z.-]+$/`;
 export const CLAUDE_EXPR = `={{ ${CLAUDE_PATTERN}.test(String(${SENT_MODEL} || '')) && String(${SENT_MODEL}).length <= ${MODEL_NAME_MAX} }}`;
 export const CLAUDE_THINKING_ROOM = { fast: 2048, job: 8000 };
-const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
+export const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
 
 /** The Claude twin of one Gemini text call. */
 function claudeCall(gem, { job, timeoutMs }) {
@@ -175,7 +175,7 @@ export function withClaudeBranches(wf, { job, timeoutMs }) {
  * out half-read. The app caps a run at 22 MB and 30 pages (tools.ts), inside
  * Claude's 32 MB request (base64 adds a third) and its PDF page limit.
  */
-export const CLAUDE_FILES = String.raw`const b = $('Webhook').first().json.body;
+const CLAUDE_FILE_READER = String.raw`const b = $('Webhook').first().json.body;
 const item = $input.first();
 const keys = String(item.json.fields || '').split(',').map((k) => k.trim()).filter(Boolean);
 const sent = Array.isArray(b.files) ? b.files : [];
@@ -196,9 +196,14 @@ for (let i = 0; i < keys.length; i++) {
   else if (mime.startsWith('text/')) blocks.push({ type: 'document', title, source: { type: 'text', media_type: 'text/plain', data: buf.toString('utf8') } });
   else throw new Error('file type not readable by Claude: ' + (mime || 'unknown'));
 }
-blocks.push({ type: 'text', text: String(item.json.prompt || '') });
+blocks.push({ type: 'text', text: String(item.json.prompt || '') });`;
+export const CLAUDE_FILES = CLAUDE_FILE_READER + String.raw`
 const model = String(b.model).replace(/^models\//, '');
 return [{ json: { claude: { model, max_tokens: __MAX__, messages: [{ role: 'user', content: blocks }], output_config: { effort: 'medium' } } } }];`;
+
+/** The same reader for a workflow whose item already carries its whole request (Sayegh v2: one model per stage). */
+export const CLAUDE_FILES_OF_ITEM = CLAUDE_FILE_READER + String.raw`
+return [{ json: { claude: { ...item.json.claude, messages: [{ role: 'user', content: blocks }] } } }];`;
 
 /** Every «Analyze document» node of a workflow behind a Claude switch (see above). */
 export function withClaudeReadBranches(wf) {

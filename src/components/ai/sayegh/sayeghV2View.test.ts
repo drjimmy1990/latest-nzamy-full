@@ -110,9 +110,10 @@ test("V3: the page gives a v2 memo its own view; export only when no blank is le
 //       internal word on screen, under ~250 lines.
 
 const FACTS_OK = "وقائع القضية كما رواها المحامي بالتفصيل الكافي";
+const NO_CASE = { legalBranch: "", plaintiffName: "", defendantName: "", judgment: { court: "", number: "", date: "", text: "", reasons: "" } };
 
 test("S1: the studio's input — intake only with files; the registry takes it as phase «draft»", () => {
-  const w = { kind: "appeal", clientRole: "plaintiff", facts: `  ${FACTS_OK}  `, notes: "  ملاحظة  ", files: 0 };
+  const w = { kind: "appeal", clientRole: "plaintiff", facts: `  ${FACTS_OK}  `, notes: "  ملاحظة  ", files: 0, ...NO_CASE };
   assert.deepEqual(sayeghV2StudioInput(w), { kind: "appeal", client_role: "plaintiff", facts: FACTS_OK, notes: "ملاحظة" });
   assert.deepEqual(sayeghV2StudioInput({ ...w, notes: " ", files: 2 }), { kind: "appeal", client_role: "plaintiff", facts: FACTS_OK, intake: true });
   const checked = AI_TOOLS["sayegh-v2"].validateInput(sayeghV2StudioInput({ ...w, files: 1 }));
@@ -123,8 +124,31 @@ test("S1: the studio's input — intake only with files; the registry takes it a
   }
 });
 
+test("20 Dec: the names, the branch and the judgment typed in the wizard reach the run (they used to stop at the screen)", () => {
+  const w = {
+    kind: "appeal", clientRole: "plaintiff", facts: FACTS_OK, notes: "", files: 0, legalBranch: " إداري ",
+    plaintiffName: " سالم التجريبي ", defendantName: "أمانة تجريبية",
+    judgment: { court: "المحكمة الإدارية", number: "88", date: "", text: "رفض الدعوى", reasons: "" },
+  };
+  const checked = AI_TOOLS["sayegh-v2"].validateInput(sayeghV2StudioInput(w));
+  assert.ok(checked.ok);
+  if (checked.ok) {
+    assert.equal(checked.input.branch, "إداري");
+    assert.equal(checked.input.plaintiff_name, "سالم التجريبي");
+    assert.equal(checked.input.defendant_name, "أمانة تجريبية");
+    assert.deepEqual(checked.input.judgment, { court: "المحكمة الإدارية", number: "88", text: "رفض الدعوى" });
+  }
+  // «أخرى» names no branch, as in the two-step drafter.
+  assert.ok(!("branch" in sayeghV2StudioInput({ ...w, legalBranch: "أخرى" })));
+  // The page and the studio hand them over.
+  const page = readFileSync(join(process.cwd(), "src/app/ai/draft/page.tsx"), "utf8");
+  const studioAt = page.indexOf("<SayeghV2Studio");
+  const mounted = page.slice(studioAt, page.indexOf("/>", studioAt));
+  for (const prop of ["legalBranch=", "plaintiffName=", "defendantName=", "judgment="]) assert.ok(mounted.includes(prop), prop);
+});
+
 test("l27 P0 (owner item ٢): «ابدأ الصياغة المتكاملة» opens with an attached case file even with no typed facts", () => {
-  const w = { kind: "appeal", clientRole: "plaintiff", facts: "", notes: "", files: 1 };
+  const w = { kind: "appeal", clientRole: "plaintiff", facts: "", notes: "", files: 1, ...NO_CASE };
   assert.equal(sayeghV2StudioBlock(w), null);
   assert.equal(sayeghV2StudioBlock({ ...w, files: 0 }), "facts");
   assert.equal(sayeghV2StudioBlock({ ...w, files: 0, facts: FACTS_OK }), null);

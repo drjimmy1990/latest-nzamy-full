@@ -1,0 +1,111 @@
+/**
+ * A regulation the library shows inside its law's articles (library.article_regulations): found by its name, its
+ * named and nearest items as sources, and its citations checked (Sayegh v2, 20 Dec 2026).
+ *
+ *   node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/mergedRegulations.test.ts
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkCitations, documentRefs, regulationByName } from "./citationCheck.ts";
+import { regulationItems, withRegulations } from "./mergedRegulations.ts";
+
+type Row = Record<string, unknown>;
+
+const HR = "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية";
+const item = (reg_num: string, article_id: string, text: string, over: Row = {}): Row => ({
+  id: `u-${reg_num}`, reg_num, article_id, law_slug: "civil-service-law", ref: HR, status: "active", is_secondary_display: false, text, ...over,
+});
+const ROWS: Row[] = [
+  item("1", "civil-service-law__art-39", "#### المادة الأولى: التعريفات\nالموظف: من يشغل وظيفة عامة.\n>\n***"),
+  item("141", "civil-service-law__art-28", "#### المادة (141): الإجازات المرضية\nتحتسب مدة التنويم داخل المستشفيات ضمن الإجازة المرضية."),
+  item("226", "civil-service-law__art-30", "#### المادة (226): حالات إنهاء خدمة الموظف لعدم المباشرة والانقطاع\nيجوز للجهة الحكومية إنهاء خدمة الموظف إذا انقطع عن عمله دون عذر مشروع مدة خمسة عشر يوماً متصلة.\n>\n***"),
+  item("227", "civil-service-law__art-30", "#### المادة (227): إبلاغ العذر عند الانقطاع عن العمل\nعلى الموظف الذي ينقطع عن عمله لعذر مشروع أن يبلغ بعذره خلال خمسة عشر يوماً."),
+  item("228", "civil-service-law__art-30", "إنهاء خدمة الموظف المنقطع عن العمل: نص ملغى.", { status: "repealed" }),
+  item("231", "civil-service-law__art-30", "#### المادة (231): الفصل للمصلحة العامة\nيجوز بأمر ملكي فصل الموظف."),
+  ...["اللائحة التنفيذية لنظام التنفيذ", "اللائحة التنفيذية لنظام التنفيذ أمام ديوان المظالم", "اللائحة التنفيذية لنظام العمل البحري", "اللائحة التنفيذية لنظام العمل الخيري"]
+    .map((ref, n) => item("5", `x${n}__art-1`, "نص", { id: `x${n}`, ref, law_slug: `x${n}` })),
+];
+
+/** laws / articles / article_regulations with the filters the code uses; `reads` counts the queries per table. */
+function lib(opts: { fail?: string; laws?: Row[]; articles?: Row[] } = {}) {
+  const reads: string[] = [];
+  const like = (p: string) => new RegExp(`^${p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".")}$`, "s");
+  const from = (table: string) => {
+    reads.push(table);
+    let rows = table === "article_regulations" ? ROWS : table === "laws" ? (opts.laws ?? []) : (opts.articles ?? []);
+    const c: Record<string, unknown> = {};
+    for (const m of ["select", "order", "abortSignal", "limit"]) c[m] = () => c;
+    c.eq = (k: string, v: unknown) => ((rows = rows.filter((r) => r[k] === v)), c);
+    c.in = (k: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[k]))), c);
+    c.ilike = (k: string, v: string) => ((rows = rows.filter((r) => like(v).test(String(r[k] ?? r.title)))), c);
+    c.then = (ok: (x: unknown) => unknown) => Promise.resolve(opts.fail === table ? { data: null, error: { code: "57014", message: "timeout" } } : { data: rows, error: null }).then(ok);
+    return c;
+  };
+  return { admin: { schema: () => ({ from }) } as never, reads };
+}
+const go = () => new AbortController().signal;
+const QUESTION = `استند الحكم إلى نظام المرافعات أمام ديوان المظالم (المادة الثامنة)، و${HR} (المادة 231)، في إنهاء خدمة موظف للانقطاع وهو منوم في المستشفى.`;
+const QUERIES = ["إنهاء خدمة الموظف للانقطاع عن العمل", "إبلاغ العذر عند الانقطاع", "الإجازة المرضية للموظف المنوم"];
+
+test("a merged regulation is found by its whole name, by the only one that begins so, and never by a guess", async () => {
+  const { admin } = lib();
+  assert.deepEqual(await regulationByName(admin, HR), { ref: HR, law_slug: "civil-service-law" });
+  assert.equal((await regulationByName(admin, "اللائحة التنفيذية للموارد البشرية"))?.ref, HR, "the name cut short, one regulation begins so");
+  assert.equal((await regulationByName(admin, `${HR} أجازت إنهاء الخدمة`))?.ref, HR, "the sentence going on after the name");
+  assert.equal((await regulationByName(admin, "اللائحة التنفيذية لنظام التنفيذ"))?.law_slug, "x0", "the exact name before a longer one");
+  assert.equal((await regulationByName(admin, "اللائحة التنفيذية لنظام التنفيذ أمام ديوان المظالم"))?.law_slug, "x1");
+  assert.equal(await regulationByName(admin, "اللائحة التنفيذية لنظام العمل"), null, "two regulations begin so: neither is it");
+  assert.equal(await regulationByName(admin, "اللائحة التنفيذية"), null);
+  assert.equal(await regulationByName(admin, "نظام الخدمة المدنية"), null, "a law is not a regulation");
+});
+
+test("the items a question needs: the number it names, then the nearest to each search, none repealed, at most the count asked", async () => {
+  const { admin } = lib();
+  const got = await regulationItems(admin, QUESTION, QUERIES, 4, go());
+  assert.deepEqual(got.map((i) => i.number), ["231", "226", "227", "141"]);
+  assert.equal(got[1].name, HR);
+  assert.equal(got[1].article_id, "civil-service-law__art-30");
+  assert.ok(got[1].text.startsWith("المادة (226): حالات إنهاء خدمة الموظف"), got[1].text);
+  assert.doesNotMatch(got[1].text, /[#>*]/, "the export's marks never reach the model");
+  assert.deepEqual((await regulationItems(admin, QUESTION, QUERIES, 2, go())).map((i) => i.number), ["231", "226"]);
+});
+
+test("no regulation named, or a failed read: no items, and the library is not scanned for nothing", async () => {
+  const plain = lib();
+  assert.deepEqual(await regulationItems(plain.admin, "ما مدة الاعتراض في نظام المرافعات أمام ديوان المظالم؟", QUERIES, 4, go()), []);
+  assert.deepEqual(plain.reads, []);
+  assert.deepEqual(await regulationItems(lib({ fail: "article_regulations" }).admin, QUESTION, QUERIES, 4, go()), []);
+});
+
+test("the items lead the sources under the regulation's own name; the law's article they hang from keeps its place", async () => {
+  const items = await regulationItems(lib().admin, QUESTION, QUERIES, 2, go());
+  const found = {
+    sources: [{ sid: "S1", kind: "article" as const, title: "نظام الخدمة المدنية — المادة 30", text: "تنهى خدمة الموظف…" }],
+    map: { S1: { kind: "article" as const, id: "civil-service-law__art-30", title: "نظام الخدمة المدنية — المادة 30", url: "/laws/civil-service-law#civil-service-law__art-30" } },
+  };
+  const out = withRegulations(found, items);
+  assert.deepEqual(out.sources.map((s) => [s.sid, s.title]), [
+    ["S1", `${HR} — المادة 231`], ["S2", `${HR} — المادة 226`], ["S3", "نظام الخدمة المدنية — المادة 30"],
+  ]);
+  assert.deepEqual(out.map.S2, { kind: "article", id: "civil-service-law__art-30", title: `${HR} — المادة 226`, url: "/laws/civil-service-law#civil-service-law__art-30", status: "active" });
+  assert.deepEqual(out.map.S3, found.map.S1);
+  assert.equal(withRegulations(found, []), found);
+});
+
+test("a citation of a merged regulation is checked against its own items, not reported as a law the library lacks", async () => {
+  const refs = documentRefs([`وقد نصت المادة (226) من ${HR} على ذلك. والمادة (999) من ${HR}.`]);
+  const out = await checkCitations(lib().admin, refs);
+  assert.deepEqual(out.map((c) => [c.article, c.status, c.missing, c.law_title]), [[226, "ok", undefined, HR], [999, "not_found", "article", HR]]);
+  assert.equal(out[0].url, "/laws/civil-service-law#civil-service-law__art-30");
+  // 226 and 227 hang from one article of the law: two citations, so two keys for the list that drops repeats.
+  const two = await checkCitations(lib().admin, documentRefs([`المادة (226) من ${HR}. والمادة (227) من ${HR}.`]));
+  assert.equal(new Set(two.map((c) => c.library_id)).size, 2);
+  const gone = await checkCitations(lib().admin, [{ law: HR, article: 228, as_written: "المادة 228" }]);
+  assert.equal(gone[0].status, "repealed");
+  const none = await checkCitations(lib().admin, [{ law: "اللائحة التنفيذية لنظام العمل", article: 5, as_written: "المادة 5" }]);
+  assert.deepEqual([none[0].status, none[0].missing], ["not_found", "law"], "a name two regulations begin with is neither");
+  const cut = await checkCitations(lib().admin, [{ law: "اللائحة التنفيذية للموارد البشرية", article: 226, as_written: "المادة 226" }]);
+  assert.equal(cut[0].status, "not_found", "a check asks for the whole name: a doubt is never an «ok»");
+  const down = await checkCitations(lib({ fail: "article_regulations" }).admin, refs);
+  assert.deepEqual(down.map((c) => c.status), ["unchecked", "unchecked"], "a failed read never says «not found»");
+});

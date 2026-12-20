@@ -37,7 +37,8 @@ import { parseArabicArticleNumber } from "../library/articleMentions.ts";
 import { articleBodyFromGraphText, articleRowBody } from "./graphBuilder.ts";
 import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
-import { articleRefs, bareArticleNumbers, lawNames, stripFraming } from "./questionRefs.ts";
+import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames, stripFraming } from "./questionRefs.ts";
+import { regulationItems, withRegulations } from "./mergedRegulations.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import {
   anyQuery,
@@ -72,6 +73,11 @@ export interface RetrievalLimits {
   decrees?: number;
   /** Fiqh jurisprudence blocks kept when GraphRAG matches (optional). */
   feqh?: number;
+  /**
+   * Articles of a regulation the question names, when the library keeps it inside its law's articles
+   * (mergedRegulations.ts), on top of `laws`; none unless a tool asks.
+   */
+  regulations?: number;
 }
 
 export interface RetrieveGraphOptions {
@@ -492,7 +498,11 @@ function pickLaw(candidate: string, ranked: NamedLaw[], year: number | undefined
   return merged ?? ranked[0];
 }
 
-/** A law's slug from its name in a question, longest name first («نظام العمل والعمال» → «نظام العمل»), or null. */
+/**
+ * A law's slug from its name in a question, longest name first («نظام العمل والعمال» → «نظام العمل»), or null.
+ * Never shortened to a name of no law in particular: «اللائحة التنفيذية للموارد البشرية» was read as the
+ * white-land fees' regulation, whose articles then led the sources (20 Dec 2026).
+ */
 async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSignal, year?: number): Promise<string | null> {
   const ws = name.split(/\s+/);
   const read = async (pattern: string): Promise<NamedLaw[] | null> => {
@@ -512,6 +522,7 @@ async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSi
   for (const loose of [false, true]) {
     for (let n = ws.length; n >= 2; n--) {
       const candidate = ws.slice(0, n).join(" ");
+      if (isGenericLawName(candidate)) break;
       // The looser spelling only for the whole name: a shortened one would match anything.
       if (loose && n < Math.min(ws.length, 3)) break;
       const data = await read(loose ? loosePattern(candidate) : lawNamePattern(candidate));
@@ -979,6 +990,9 @@ export async function retrieveLibrary(
     const direct = named.direct;
 
     const numberedP = principlesByNumber(admin, sentence, limits.principles, ctrl.signal);
+    const regulationsP = limits.regulations
+      ? regulationItems(admin, question, queries.length > 0 ? queries : [question], limits.regulations, ctrl.signal).catch(() => [])
+      : Promise.resolve([]);
 
     // Fetched once, shared by both paths.
     const pinnedP: Promise<Row | null> = limits.laws > 0 && pin.articleId ? pinnedArticle(admin, pin.articleId, ctrl.signal, pin.regulationId) : Promise.resolve(null);
@@ -1178,7 +1192,7 @@ export async function retrieveLibrary(
 
         if (sources.length > builtLead.sources.length || (supplemented && sources.length > 0)) {
           trace({ path: "graph", ...graphTrace });
-          return lawsFirst({ sources, map });
+          return withRegulations(lawsFirst({ sources, map }), await regulationsP);
         }
         // Only the named articles came back: the keyword search adds more.
         graphTrace = { ...graphTrace, graphMiss: "no_hits" };
@@ -1277,7 +1291,7 @@ export async function retrieveLibrary(
       /تعميم|تعاميم/.test(str(row.type) + " " + str(row.title)));
     const out = buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null);
     addDecrees(out, interleave([matches], limits.decrees ?? 0));
-    return addBooks(out, interleave(books, 120), intent.bookType, limits.feqh ?? 0);
+    return withRegulations(addBooks(out, interleave(books, 120), intent.bookType, limits.feqh ?? 0), await regulationsP);
   } finally {
     clearTimeout(timer);
   }

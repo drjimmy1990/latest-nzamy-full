@@ -152,10 +152,20 @@ export interface ArticleRef {
 }
 
 /**
+ * Whether nothing but the rest of the law's own name stands between it and `at`:
+ * a name is cut at «في» («… للموارد البشرية في الخدمة المدنية (المادة 231)»).
+ */
+function endsAt(ws: readonly string[], x: LawMention, at: number): boolean {
+  return x.to >= at || (at - x.to <= 4 && fold(ws[x.to] ?? "") === "في");
+}
+
+/**
  * Every article the text names, with the law it belongs to (null when the text
  * names no law). The law is the one right after the numbers («المادة 81 من / في
  * نظام العمل»), else the one right before («نظام العمل المادة 81»), else the
  * next one named («المادة 80 والمادة 81 من نظام العمل»), else the last one.
+ * In brackets right after a law's name («نظام العمل (المادة 81)، ونظام …») it is
+ * that law's, whatever follows.
  */
 function allRefs(text: string): Array<{ article: number; law: LawMention | null }> {
   const src = normalizeForRefs(text);
@@ -169,7 +179,9 @@ function allRefs(text: string): Array<{ article: number; law: LawMention | null 
     const ws = [...before, "مادة", ...words(after)];
     const afterStart = before.length + 1 + words(after.slice(0, end)).length;
     const mentions = lawMentions(ws);
+    const bracketed = /\(\s*$/.test(src.slice(0, m.index ?? 0)) && /^[^(]*\)/.test(after);
     const law =
+      (bracketed ? mentions.filter((x) => x.from < before.length && endsAt(ws, x, before.length)).pop() : undefined) ??
       mentions.find((x) => x.from >= afterStart && x.from <= afterStart + 2) ??
       mentions.filter((x) => x.from < before.length && x.to >= before.length - 1).pop() ??
       mentions.find((x) => x.from > before.length) ??
@@ -201,6 +213,14 @@ export function articleRefs(text: string, max = MAX_REFS): ArticleRef[] {
  */
 export function bareArticleNumbers(text: string, max = MAX_REFS): number[] {
   return allRefs(text).filter((r) => !r.law).slice(0, max).map((r) => r.article);
+}
+
+/** Words that name no law by themselves: «اللائحة التنفيذية», «اللائحة التنفيذية لنظام» fit hundreds of titles. */
+const GENERIC_NAME = new Set(["اللائحه", "لائحه", "اللوائح", "لوائح", "التنفيذيه", "تنفيذيه", "الداخليه", "التنظيميه", "نظام", "النظام", "لنظام", "للنظام"]);
+
+/** Whether a name (or what is left of it once shortened) says only «لائحة تنفيذية», of no law in particular. */
+export function isGenericLawName(name: string): boolean {
+  return name.split(/\s+/).filter(Boolean).every((w) => GENERIC_NAME.has(fold(w)));
 }
 
 /** The laws a question names («… في نظام الضمان الاجتماعي»), in order, at most `max`. */

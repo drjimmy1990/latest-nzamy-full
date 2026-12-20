@@ -124,7 +124,7 @@ function builtInput(tool: string, d: Record<string, unknown>): Record<string, un
         judgment: { court: "", number: "", date: "", text: "", reasons: "" }, readableFiles: 0,
       });
     case "sayegh-v2":
-      return sayeghV2StudioInput({ kind: draftKindFromMemo(s("memoType"), s("memoSubType")) ?? "", clientRole: s("clientRole"), facts: s("caseText"), notes: s("lawyerNotes"), files: 0 });
+      return sayeghV2StudioInput({ kind: draftKindFromMemo(s("memoType"), s("memoSubType")) ?? "", clientRole: s("clientRole"), facts: s("caseText"), notes: s("lawyerNotes"), files: 0, legalBranch: s("legalBranch"), plaintiffName: s("plaintiffName"), defendantName: s("defendantName"), judgment: { court: "", number: "", date: "", text: "", reasons: "" } });
     default: return d;
   }
 }

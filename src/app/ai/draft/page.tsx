@@ -504,6 +504,10 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
             clientRole={s.clientRole}
             facts={s.caseText}
             notes={[s.notesText, s.lawyerNotes].filter(Boolean).join("\n\n")}
+            legalBranch={s.legalBranch}
+            plaintiffName={s.plaintiffName}
+            defendantName={s.defendantName}
+            judgment={{ court: s.judgmentCourt, number: s.judgmentNumber, date: s.judgmentDate, text: s.judgmentText, reasons: s.judgmentReasons }}
             fileIds={files.ids}
             draftState={wizardDraft}
             preview={user.userType === "admin"}

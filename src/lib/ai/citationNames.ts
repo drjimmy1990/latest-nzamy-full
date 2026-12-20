@@ -79,6 +79,8 @@ export function lawNameLength(words: readonly string[]): number {
     // Until its last word is definite the name is not complete («نظام مكافحة غسل …»).
     if (!DEFINITE.test(before) || DEFINITE_PROSE.has(before)) continue;
     if (DEFINITE_PROSE.has(word) || PARTICLE_PROSE.has(word) || AND_PROSE.test(word)) return i;
+    // «… في الخدمة المدنية على ذلك», «… من هذا»: the sentence goes on, not the name.
+    if (PARSER_STOPS.has(word) && PROSE_AFTER_PREPOSITION.has(fold(words[i + 1] ?? ""))) return i;
     if (DEFINITE.test(word) || NAME_PREPOSITIONS.has(word) || BEFORE_PROPER_NAME.has(before)) continue;
     // «ولوائح», «لدول مجلس التعاون», «بالتقسيط»: may well go on with the name.
     if (/^[ولبفك]/u.test(word)) continue;
