@@ -54,7 +54,7 @@ test("a note for the screen: its replies oldest first, and nothing that says who
   const dto = founderNoteDto({
     id: "n1", campaign_id: "client-founder-2026", body: "ملاحظة", created_at: "2026-12-20T08:00:00Z",
     founder_note_replies: [
-      { id: "r2", body: "الثاني", created_at: "2026-12-20T10:00:00Z", staff_id: "secret" },
+      { id: "r2", body: "الثاني", created_at: "2026-12-20T10:00:00Z", ...{ staff_id: "secret" } },
       { id: "r1", body: "الأول", created_at: "2026-12-20T09:00:00Z" },
     ],
   });
