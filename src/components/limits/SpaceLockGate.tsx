@@ -8,6 +8,7 @@
  *
  *   SpaceLockGate   stands in for the whole form.
  *   SpaceLockLine   one line inside a form part of which stays open.
+ *   SpaceLockNotice the same line above something he keeps and no longer changes.
  *   SpaceLockChip   🔒 on the button that opens the form.
  */
 import type { ReactNode } from "react";
@@ -83,6 +84,18 @@ export function SpaceLockLine({ lock, what, isDark, children }: { lock: SpaceLoc
       {text}{children ? <> {children}</> : null}
       {links.map((l) => <span key={l.href}>{" "}<Link href={l.href} className="font-bold underline">{l.label}</Link></span>)}
     </p>
+  );
+}
+
+/** SpaceLockLine for the page's own space, with nothing in its place while that space is open. */
+export function SpaceLockNotice({ what, isDark, children }: { what: SpaceRecord; isDark: boolean; children?: ReactNode }) {
+  const { space } = useWorkSpace();
+  const lock = useSpaceLock(space);
+  if (lock.state !== "locked") return null;
+  return (
+    <div role="note" className={`mb-3 rounded-xl border px-3 py-2 ${isDark ? "border-amber-500/20 bg-amber-500/10" : "border-amber-200 bg-amber-50"}`}>
+      <SpaceLockLine lock={lock} what={what} isDark={isDark}>{children}</SpaceLockLine>
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, privateRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { isoDate, parseIsoDate } from "@/lib/services/deadlineEngine";
@@ -91,6 +91,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const current = currentData as unknown as ContractRow;
     const readOnly = await refuseConsultationWrite(supabase, user.id, current.request_id);
     if (readOnly) return readOnly;
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await privateRowRefusal(supabase, { id: user.id, userType: auth.userType }, "contracts", { firmId: current.firm_id });
+    if (closed) return closed;
 
     const body = (await request.json()) as UpdateBody;
 

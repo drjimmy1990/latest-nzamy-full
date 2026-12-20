@@ -1,4 +1,4 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, privateRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
@@ -65,6 +65,9 @@ export async function PUT(request: NextRequest, context: Ctx) {
       await officePlanRefusal(o.auth.supabase, "cases", o.auth.userType),
       o.auth.supabase, o.auth.user.id, [o.caseId]);
     if (officeLocked) return officeLocked;
+    // R30 Q17 (owner v10, 19 Dec 2026): the saved map of his private case follows his own plan.
+    const closed = await privateRowRefusal(o.auth.supabase, { id: o.auth.user.id, userType: o.auth.userType }, "cases", { firmId: null, caseId: o.caseId });
+    if (closed) return closed;
     const { user, supabase } = o.auth;
     const body = (await request.json().catch(() => null)) as { nodes?: unknown; edges?: unknown; viewport?: unknown; baseUpdatedAt?: unknown } | null;
     if (!body || !Array.isArray(body.nodes) || !Array.isArray(body.edges)) {
@@ -110,6 +113,9 @@ export async function PATCH(request: NextRequest, context: Ctx) {
       await officePlanRefusal(o.auth.supabase, "cases", o.auth.userType),
       o.auth.supabase, o.auth.user.id, [o.caseId]);
     if (officeLocked) return officeLocked;
+    // R30 Q17 (owner v10, 19 Dec 2026): the saved map of his private case follows his own plan.
+    const closed = await privateRowRefusal(o.auth.supabase, { id: o.auth.user.id, userType: o.auth.userType }, "cases", { firmId: null, caseId: o.caseId });
+    if (closed) return closed;
     const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
     const checked = checkBoardName(body?.name);
     if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });

@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, storedRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { TRUST_SELECT, parseVoidReason, toTrustDto, type TrustRow } from "@/lib/financeLedger/financeLedgerRules";
@@ -25,6 +25,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     if (!UUID_RE.test(id)) return NextResponse.json({ error: "الحركة غير موجودة." }, { status: 404 });
     const readOnly = await refuseEntryWrite(supabase, user.id, "client_trust_ledger", id);
     if (readOnly) return readOnly;
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await storedRowRefusal(supabase, { id: user.id, userType: auth.userType }, "finance", "client_trust_ledger", id);
+    if (closed) return closed;
 
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     if (!body || body.void !== true) {

@@ -26,6 +26,9 @@ import { createExpense, listExpenses, patchExpense, receiptUrl, uploadExpenseRec
 import { openPendingTab } from "@/lib/ui/pendingTab";
 import { PickersNotice, TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
+import { SpaceLockLine } from "@/components/limits/SpaceLockGate";
+import { useSpaceLock } from "@/hooks/useSpaceLock";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
 
 const KINDS: RechargeKind[] = ["supplier_recharge", "paid_on_behalf"];
 /** Charged to the client, still open, and nobody has said which kind it is. */
@@ -35,6 +38,9 @@ const courtFeeOpen = (r: ExpenseDto) => r.canClassify && r.category === "court_f
 
 export default function ExpensesPanel({ isDark, caseId, compact = false, readOnly = false }: { isDark: boolean; caseId?: string; compact?: boolean; /** Free side (A-11): the rows stay readable; adding, voiding and receipts are refused by the server, so they are not offered. */ readOnly?: boolean }) {
   const t = themeCls(isDark);
+  // R30 Q17 (owner v10, 19 Dec 2026): a member's personal space follows his own plan; said before the form is filled.
+  const { space } = useWorkSpace();
+  const spaceLock = useSpaceLock(space);
   const [rows, setRows] = useState<ExpenseDto[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -196,6 +202,13 @@ export default function ExpensesPanel({ isDark, caseId, compact = false, readOnl
 
       {formOpen && !readOnly && (
         <form onSubmit={submit} className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl p-3 ${isDark ? "bg-white/[0.03]" : "bg-slate-50"}`}>
+          {!caseId && spaceLock.state === "locked" && (
+            <div className="sm:col-span-2">
+              <SpaceLockLine lock={spaceLock} what="expense" isDark={isDark}>
+                {space === "personal" && "ويبقى لك هنا أن تسجّل المصروف على قضية أو موكل من المكتب، أو على قضية وصلتك من المنصة."}
+              </SpaceLockLine>
+            </div>
+          )}
           <TargetFields isDark={isDark} pickers={pickers} caseId={fCase} clientId={fClient} onCase={setFCase} onClient={setFClient} fixedCase={!!caseId} />
           <div>
             <label className={t.label}>التصنيف</label>

@@ -1,4 +1,4 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal, privateRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { DB_ERROR_AR } from "@/lib/api/dbError";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
@@ -167,6 +167,9 @@ export async function PUT(
     );
 
     if (typeof baseUpdatedAt === "string") {
+      // R30 Q17 (owner v10, 19 Dec 2026): the saved map of his private case follows his own plan.
+      const closed = await privateRowRefusal(supabase, { id: user.id, userType: auth.userType }, "cases", { firmId: null, caseId });
+      if (closed) return closed;
       const { data: updated, error: updateError } = await supabase
         .from(store.graph)
         .update({ nodes, edges, viewport: vp, updated_by: user.id })

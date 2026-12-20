@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, storedRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, type NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
@@ -144,6 +144,9 @@ export async function PUT(request: NextRequest, context: { params: Promise<{ id:
     // Owner ق٢٦-٤: «contracts» is «إدارة المكتب» — refused on the free side.
     const officeLocked = await officePlanRefusal(gate.supabase, "contracts", gate.userType);
     if (officeLocked) return officeLocked;
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await storedRowRefusal(gate.supabase, { id: gate.uid, userType: gate.userType }, "contracts", "contracts", id);
+    if (closed) return closed;
 
     const parsed = parsePartyNationalId(await request.json().catch(() => null));
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400, headers: NO_STORE });

@@ -1,4 +1,4 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, privateRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { dbWriteErrorJson } from "@/lib/api/dbError";
@@ -82,6 +82,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const current = currentRow as HearingRow;
     const readOnly = await refuseConsultationWrite(supabase, user.id, current.case_request_id);
     if (readOnly) return readOnly;
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await privateRowRefusal(supabase, { id: user.id, userType: auth.userType }, "hearings", { firmId: current.firm_id, caseId: current.case_request_id });
+    if (closed) return closed;
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» changes none of his firm's rows.
     const currentFirmId = current.firm_id ?? null;
     const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, currentFirmId);
@@ -139,6 +142,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           nextFirmId = rowFirm.firmId;
         }
       }
+    }
+    // … nor is one moved into his personal space without it.
+    if (change.caseRequestId !== undefined && !nextFirmId) {
+      const closedThere = await privateRowRefusal(supabase, { id: user.id, userType: auth.userType }, "hearings", { firmId: null, caseId: change.caseRequestId });
+      if (closedThere) return closedThere;
     }
     const firmMoved = nextFirmId !== (current.firm_id ?? null);
     if (firmMoved && nextFirmId !== null) {
