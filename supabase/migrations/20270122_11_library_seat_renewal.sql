@@ -16,7 +16,10 @@
 --        too_early (more than 60 days before its last day, Riyadh)
 --        too_late  (more than 30 days after it: a new seat at today's price)
 --        no_price  (its order does not say what it cost: never a guess)
---      price_sar: before VAT, read from the line of the order that bought it.
+--      price_sar: before VAT, the price the seat was BOUGHT at: the order's kept_sar when
+--      it carries one (a year paid at 1,990 while the firm's bundle ran keeps the bought
+--      price aside), else the line of its position (fix round, MONEY-review I6). The app
+--      still asks the lower of it and 1,990 while a bundle runs.
 --   3. library_seat_renewals(kind, entity): the same for every extra seat of an entity
 --      (the seats screen and the checkout read this one answer).
 --   4. library_seat_reserve / library_seat_fulfil: re-created from 20270119_60 (their
@@ -91,12 +94,19 @@ begin
   elsif v_today > v_last + 30 then
     v_state := 'too_late';
   else
-    -- whole riyals before VAT, from the line of this seat's position in the order that bought it
+    -- whole riyals before VAT: the bought price a renewal kept aside (one that cannot be
+    -- read gives no price, never the lower line), else the line of this seat's position
+    if o.metadata -> 'library_seats' ? 'kept_sar' then
+      if (o.metadata -> 'library_seats' ->> 'kept_sar') ~ '^[1-9][0-9]{0,5}$' then
+        v_price := (o.metadata -> 'library_seats' ->> 'kept_sar')::int;
+      end if;
+    else
     select (l.line ->> 'sar')::int into v_price
       from pg_catalog.jsonb_array_elements(case when pg_catalog.jsonb_typeof(o.metadata -> 'library_seats' -> 'lines') = 'array'
                                                 then o.metadata -> 'library_seats' -> 'lines' else '[]'::jsonb end) as l(line)
      where l.line ->> 'position' = s.position::text and (l.line ->> 'sar') ~ '^[1-9][0-9]{0,5}$'
      limit 1;
+    end if;
     v_state := case when v_price is null then 'no_price' else 'due' end;
   end if;
   return pg_catalog.jsonb_build_object('seat_id', s.id, 'state', v_state, 'position', s.position, 'price_sar', v_price,
@@ -382,7 +392,7 @@ begin
 end $grants$;
 
 comment on function public.library_seat_renewal_of(uuid) is
-  '20270122_11 (owner v10, R30 Q9): may this extra library seat be renewed now (60 days before its last day to 30 after, Riyadh), and at the price its own order bought it at. Service role only.';
+  '20270122_11 (owner v10, R30 Q9): may this extra library seat be renewed now (60 days before its last day to 30 after, Riyadh), and the price it was bought at (kept_sar of its order, else the line). Service role only.';
 
 -- ── self-check ────────────────────────────────────────────────────────────────
 do $verify$
