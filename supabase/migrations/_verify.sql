@@ -11657,7 +11657,6 @@ select '20270122_13 a provider refund''s reason is recorded once' as check,
        exists (select 1 from pg_catalog.pg_indexes i where i.schemaname = 'public' and i.indexname = 'admin_audit_refund_reason_once'
                  and i.indexdef like 'CREATE UNIQUE INDEX%(target_id) WHERE %action = ''payment_refund_reason_recorded''%') as ok;
 -- <<< verify:20270122_13_provider_refund_reason_once
--- >>> verify:20270122_30_library_export_log
 -- >>> verify:library_export_log (owner v10, B 5.5 / R30 Q22: copies, prints and downloads of the library)
 -- Run 20270122_30 any time after 20261031_10. Before it: f, f. After it: t, t. Read-only.
 select 'library_export_log: the table exists with RLS on and no policy, service role only, and no column that could hold a text (run 20270122_30)' as check,
@@ -11681,8 +11680,6 @@ select 'library_export_log: library_export_record and library_export_top are sec
          where p.oid in (to_regprocedure('public.library_export_record(uuid,text,text,text,integer,integer)'),
                          to_regprocedure('public.library_export_top(timestamptz,integer)')));
 -- <<< verify:library_export_log
--- <<< verify:20270122_30_library_export_log
--- >>> verify:20270122_31_founder_notes
 -- >>> verify:founder_notes (owner v10, A 2.16 + 2.27 / R30 Q7: «قناة ملاحظات المؤسسين»)
 -- Run 20270122_31 any time after 20270119_10. Before it: f, f. After it: t, t. Read-only.
 -- («uid()», not «auth.uid()»: production has auth on the search_path, and the policy prints without it.)
@@ -11706,7 +11703,6 @@ select 'founder_notes: founder_note_add and founder_note_reply are security defi
           from pg_catalog.pg_proc p
          where p.oid in (to_regprocedure('public.founder_note_add(uuid,text)'), to_regprocedure('public.founder_note_reply(uuid,text)')));
 -- <<< verify:founder_notes
--- <<< verify:20270122_31_founder_notes
 -- >>> verify:20270122_40_card_record_space
 -- verify:card_record_space (owner v10, 19 Dec 2026, R30 Q17). Read-only. Before 20270122_40: f. After it: t.
 -- Docker: supabase/tests/rls/r33d_card_record_space.test.sql
