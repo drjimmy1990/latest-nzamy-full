@@ -10,6 +10,9 @@
  *     streams, page content, fonts) counts toward one total; on each, one
  *     FlateDecode at most, alone or under one ASCII85Decode (the text form
  *     several PDF libraries write by default); a bounded number of objects.
+ *   readWithinLimits — while pdf-lib reads the file: the same measure on each
+ *     part it is about to unpack, and a bounded number of values and object
+ *     numbers (release 33).
  *   checkPageContentSize — page 1's content, once pdf-lib has found the page
  *     and before it unpacks it, whatever the content's dictionary says it is.
  *
@@ -18,14 +21,22 @@
  * Every server read of an uploaded letterhead goes through the two functions
  * at the end (the upload, the margins, the export). Server only (node:zlib).
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { constants, inflateRawSync } from "node:zlib";
-import { decodePDFRawStream, PDFArray, PDFContext, PDFName, PDFRawStream, PDFRef, type PDFPage } from "pdf-lib";
+import {
+  decodePDFRawStream, PDFArray, PDFContext, PDFCrossRefSection, PDFName, PDFObjectParser, PDFObjectStreamParser, PDFPageTree,
+  PDFRawStream, PDFRef, PDFXRefStreamParser, type PDFPage,
+} from "pdf-lib";
 import { readLetterheadPdf, stampOnLetterhead, type LetterheadPdfGuard } from "./letterheadPdf.ts";
 
 export const LETTERHEAD_PDF_LIMITS = Object.freeze({
   /** Unpacked bytes of everything but images, for the whole file; the same again for page 1's content. */
   inflatedBytes: 32 * 1024 * 1024,
   objects: 20_000,
+  /** What pdf-lib makes of the file: every number, name, array… it reads, and every page-tree entry it visits. */
+  values: 500_000,
+  /** Object numbers: in object streams, in cross-reference data, and the different ones referred to. */
+  numbers: 100_000,
 });
 
 export const PDF_TOO_LARGE_AR =
@@ -135,7 +146,94 @@ export function checkLetterheadPdfSize(bytes: Uint8Array): { ok: true } | { ok: 
   return objects > LETTERHEAD_PDF_LIMITS.objects ? refuse : { ok: true };
 }
 
-/** Page 1's content, as pdf-lib is about to unpack it: one FlateDecode at most, alone or under ASCII85Decode, within the limit. */
+/** What pdf-lib unpacking this part takes from `budget`, or null to refuse: one FlateDecode at most, alone or under ASCII85Decode. */
+function partCost(part: PDFRawStream, budget: number): number | null {
+  const filter = part.dict.get(PDFName.of("Filter"));
+  const names = filter instanceof PDFArray ? filter.asArray() : filter === undefined ? [] : [filter];
+  if (names.length === 0) return 0;
+  const text = names.length === 2 && names[0] === PDFName.of("ASCII85Decode");
+  if (names.length > (text ? 2 : 1) || names[names.length - 1] !== PDFName.of("FlateDecode")) return null;
+  const size = unpackedCost(text ? "ascii85" : "flate", part.contents, budget);
+  return size === null || size > budget ? null : size;
+}
+
+/** What is left of the limits while one file is read. `spent`: it asked for more, and is refused. */
+interface Allowance { bytes: number; values: number; numbers: number; refs: Set<PDFRef>; spent: boolean }
+
+const reading = new AsyncLocalStorage<Allowance>();
+
+function spend(left: Allowance, what: "bytes" | "values" | "numbers", amount: number | null): void {
+  if (!left.spent && amount !== null && amount <= left[what]) left[what] -= Math.max(0, amount);
+  else {
+    left.spent = true;
+    throw new Error(PDF_TOO_LARGE_AR);
+  }
+}
+
+type Method = (this: unknown, ...args: never[]) => unknown;
+
+/** Puts `rule` around one of pdf-lib's own methods, for the files read under an allowance only. */
+function around(owner: object, name: string, rule: (left: Allowance, call: () => unknown, self: never, args: never[]) => unknown): void {
+  const methods = owner as Record<string, Method | undefined>;
+  const own = methods[name];
+  if (typeof own !== "function") throw new Error(`pdf-lib has no ${name}`);
+  methods[name] = function (...args) {
+    const left = reading.getStore();
+    const call = () => own.apply(this, args);
+    return left ? rule(left, call, this as never, args) : call();
+  };
+}
+
+let limited = false;
+function limitReader(): void {
+  if (limited) return;
+  limited = true;
+  const unpack = (left: Allowance, part: PDFRawStream) => spend(left, "bytes", partCost(part, left.bytes));
+  around(PDFObjectStreamParser, "forStream", (left, call, _self, args) => {
+    unpack(left, args[0]);
+    const parser = call() as { objectCount: number };
+    spend(left, "numbers", parser.objectCount);
+    return parser;
+  });
+  around(PDFXRefStreamParser, "forStream", (left, call, _self, args) => {
+    unpack(left, args[0]);
+    const parser = call() as { subsections: { length: number }[] };
+    for (const part of parser.subsections) spend(left, "numbers", part.length);
+    return parser;
+  });
+  for (const add of ["addEntry", "addDeletedEntry"]) {
+    around(PDFCrossRefSection.prototype, add, (left, call) => { spend(left, "numbers", 1); return call(); });
+  }
+  around(PDFObjectParser.prototype, "parseObject", (left, call) => {
+    spend(left, "values", 1);
+    const value = call();
+    if (value instanceof PDFRef && !left.refs.has(value)) { spend(left, "numbers", 1); left.refs.add(value); }
+    return value;
+  });
+  around(PDFPageTree.prototype, "Kids", (left, call) => {
+    const kids = call() as PDFArray;
+    spend(left, "values", 1 + kids.size());
+    return kids;
+  });
+  // pdf-lib keeps an object it could not read as raw bytes and goes on: past the allowance it stops here
+  around(PDFContext.prototype, "assign", (left, call) => { spend(left, "values", 0); return call(); });
+}
+
+/** Runs pdf-lib's reading of one file under the limits; the Arabic refusal when it asks for more. */
+async function readWithinLimits<T>(open: () => Promise<T>): Promise<T | string> {
+  limitReader();
+  const { inflatedBytes: bytes, values, numbers } = LETTERHEAD_PDF_LIMITS;
+  const left: Allowance = { bytes, values, numbers, refs: new Set(), spent: false };
+  try {
+    const read = await reading.run(left, open);
+    return left.spent ? PDF_TOO_LARGE_AR : read;
+  } catch (err) {
+    if (left.spent) return PDF_TOO_LARGE_AR;
+    throw err;
+  }
+}
+
+/** Page 1's content, as pdf-lib is about to unpack it, within the limit. */
 export function checkPageContentSize(page: PDFPage): string | null {
   const raw = page.node.get(PDFName.of("Contents"));
   const target = raw instanceof PDFRef ? page.doc.context.lookup(raw) : raw;
@@ -143,21 +241,16 @@ export function checkPageContentSize(page: PDFPage): string | null {
   let budget = LETTERHEAD_PDF_LIMITS.inflatedBytes;
   for (const part of parts) {
     if (!(part instanceof PDFRawStream)) continue; // pdf-lib refuses it as unreadable
-    const filter = part.dict.get(PDFName.of("Filter"));
-    const names = filter instanceof PDFArray ? filter.asArray() : filter === undefined ? [] : [filter];
-    if (names.length === 0) continue;
-    const text = names.length === 2 && names[0] === PDFName.of("ASCII85Decode");
-    if (names.length > (text ? 2 : 1) || names[names.length - 1] !== PDFName.of("FlateDecode")) return PDF_TOO_LARGE_AR;
-    const size = unpackedCost(text ? "ascii85" : "flate", part.contents, budget);
+    const size = partCost(part, budget);
     if (size === null) return PDF_TOO_LARGE_AR;
     budget -= size;
-    if (budget < 0) return PDF_TOO_LARGE_AR;
   }
   return null;
 }
 
 const fileLimit = (bytes: Uint8Array) => (checkLetterheadPdfSize(bytes).ok ? null : PDF_TOO_LARGE_AR);
-const LIMITED: LetterheadPdfGuard = { file: fileLimit, page: checkPageContentSize };
+const READ: LetterheadPdfGuard = { read: readWithinLimits, page: checkPageContentSize };
+const LIMITED: LetterheadPdfGuard = { file: fileLimit, ...READ };
 
 /** readLetterheadPdf under the size limit: the upload and the margins call this. */
 export function readLetterheadPdfLimited(bytes: Uint8Array) {
@@ -166,5 +259,5 @@ export function readLetterheadPdfLimited(bytes: Uint8Array) {
 
 /** stampOnLetterhead under the size limit. `fileChecked`: the caller has just run checkLetterheadPdfSize. */
 export function stampOnLetterheadLimited(content: Uint8Array, letterhead: Uint8Array, opts: { fileChecked?: boolean } = {}) {
-  return stampOnLetterhead(content, letterhead, opts.fileChecked ? { page: checkPageContentSize } : LIMITED);
+  return stampOnLetterhead(content, letterhead, opts.fileChecked ? READ : LIMITED);
 }
