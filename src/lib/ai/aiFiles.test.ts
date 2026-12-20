@@ -10,9 +10,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { strToU8, zipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
-import { AI_IMAGE_MAX_BYTES, countPages, FILE_COPY, parseFileIds, resolveAiFiles, SIGNED_URL_SECONDS } from "./aiFiles.ts";
+import { AI_IMAGE_MAX_BYTES, AI_PDF_LIMITS, countPages, FILE_COPY, parseFileIds, resolveAiFiles, SIGNED_URL_SECONDS } from "./aiFiles.ts";
 import { READ_LINK_SECONDS } from "../attachments/cappedRead.ts";
 import { FILE_TEXT_TTL_MS, verifyFileTextToken } from "./fileTextToken.ts";
 import { aiTextFilesConfig } from "./textFilesConfig.ts";
@@ -86,6 +87,42 @@ test("countPages: a PDF's pages, one for an image, null for a broken PDF", async
   assert.equal(await countPages(await pdf(3), "pdf"), 3);
   assert.equal(await countPages(new Uint8Array([1, 2, 3]), "image"), 1);
   assert.equal(await countPages(new TextEncoder().encode("%PDF-1.7 not really"), "pdf"), null);
+});
+
+/** A one-page PDF written by hand, with one packed part holding `body`. */
+function packedPdf(body: string, dict = "/Type /ObjStm /First 4 /N 1 /Filter /FlateDecode"): Uint8Array {
+  const data = deflateSync(body, { level: 9 });
+  return new Uint8Array(Buffer.concat([
+    Buffer.from(
+      "%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n" +
+        `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>\nendobj\n50 0 obj\n<< ${dict} /Length ${data.length} >>\nstream\n`,
+    ),
+    data,
+    Buffer.from("\nendstream\nendobj\ntrailer\n<< /Root 1 0 R /Size 10 >>\nstartxref\n0\n%%EOF\n"),
+  ]));
+}
+
+test("countPages reads within an allowance: a file past it is too_large at once, an ordinary one is counted", async () => {
+  const { values, numbers, inflatedBytes } = AI_PDF_LIMITS;
+  const past: Record<string, Uint8Array> = {
+    values: packedPdf(`7 0 [${"0 ".repeat(values + 1)}]`),
+    numbers: packedPdf("x", `/Type /XRef /Size 1 /Index [0 ${numbers + 1}] /W [0 0 0] /Root 1 0 R`),
+    bytes: packedPdf(`7 0 ${" ".repeat(inflatedBytes)}`),
+  };
+  for (const [what, file] of Object.entries(past)) {
+    const t = performance.now();
+    assert.equal(await countPages(file, "pdf"), "too_large", what);
+    assert.ok(performance.now() - t < 4000, `${what}: answered in ${Math.round(performance.now() - t)} ms`);
+  }
+  // ten times the letters and numbers of the largest ordinary file tried (6 pages, 98,000) is the allowance
+  assert.equal(await countPages(packedPdf(`7 0 [${"0 ".repeat(200_000)}]`), "pdf"), 1);
+  assert.equal(await countPages(await pdf(150), "pdf"), 150);
+});
+
+test("a PDF past the allowance is refused before the charge, with its own answer", async () => {
+  const file = packedPdf(`7 0 [${"0 ".repeat(AI_PDF_LIMITS.values + 1)}]`);
+  const got = await resolveAiFiles(fakeAdmin([row(A, "application/pdf")], { [`u-1/${A}.bin`]: file }).admin as never, "u-1", [A], RULES);
+  assert.deepEqual(got, { ok: false, error: FILE_COPY.pdfTooLarge, code: "file_too_large" });
 });
 
 test("parseFileIds: the vault's numeric ids (bigserial, a JSON number), as strings", () => {

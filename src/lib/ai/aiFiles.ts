@@ -10,8 +10,9 @@
  *   2. refuses a type the model cannot open, more files than the tool takes,
  *      or a total over the tool's byte cap;
  *   3. downloads each file and counts its pages (pdf-lib for a PDF, one for an
- *      image) — an encrypted or broken PDF cannot be counted and is refused —
- *      and refuses a total over the tool's page cap;
+ *      image) — an encrypted or broken PDF cannot be counted and is refused,
+ *      as is one past AI_PDF_LIMITS — and refuses a total over the tool's page
+ *      cap;
  *   4. signs a 15-minute link per file for n8n, which downloads them.
  * The page total is what the tool's price is read from (L7: 30 / 150).
  *
@@ -26,6 +27,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PDFDocument } from "pdf-lib";
+import { readWithinLimits, type PdfReadLimits } from "../branding/letterheadPdfLimits.ts";
 import { READ_LINK_SECONDS, readCapped } from "../attachments/cappedRead.ts";
 import { AI_FILES_BUCKET, FILE_TEXT_TTL_MS, signFileTextToken, storagePathInOwnFolder } from "./fileTextToken.ts";
 import { TEXT_FILE_MAX_CHARS, extractText, textKindOf, textPages, type TextKind } from "./textExtract.ts";
@@ -76,6 +78,11 @@ export const SIGNED_URL_SECONDS = 15 * 60;
  * document and keeps only the tool's own caps.
  */
 export const AI_IMAGE_MAX_BYTES = 7.5 * 1024 * 1024;
+/**
+ * What pdf-lib may make of one PDF while its pages are counted (release 33).
+ * About ten times the largest ordinary file tried.
+ */
+export const AI_PDF_LIMITS: PdfReadLimits = Object.freeze({ inflatedBytes: 64 * 1024 * 1024, values: 1_000_000, numbers: 200_000 });
 const BUCKET = AI_FILES_BUCKET;
 // `attachments.id` is a bigserial: PostgREST hands it to the browser as a JSON
 // number (prod: 37, 38, 39…). A UUID is still taken, lower-cased, for any
@@ -104,18 +111,19 @@ export const FILE_COPY = {
   size: (mb: number) => `حجم الملفات أكبر من ${mb.toLocaleString("ar-SA")} ميغابايت`,
   imageTooLarge: "حجم إحدى الصور أكبر من ٧٫٥ ميغابايت — صغّر حجمها أو أرفقها داخل ملف PDF",
   unreadable: "تعذّر قراءة أحد ملفات PDF (قد يكون محمياً بكلمة مرور أو تالفاً)",
+  pdfTooLarge: "أحد ملفات PDF أكبر من المسموح به بعد فكّ ضغطه — احفظه من جديد بصيغة PDF عادية أو قسّمه ثم أرفقه",
   pages: (n: number) => `عدد الصفحات أكثر من ${n.toLocaleString("ar-SA")} صفحة — قسّم الملفات على طلبين`,
   unavailable: "تعذّر تجهيز الملفات الآن — حاول بعد قليل",
 } as const;
 
-/** Pages in one file, or null when a PDF cannot be opened (encrypted, corrupt). */
-export async function countPages(bytes: Uint8Array, kind: "pdf" | "image"): Promise<number | null> {
+/** Pages in one file; null when a PDF cannot be opened (encrypted, corrupt); "too_large" past AI_PDF_LIMITS. */
+export async function countPages(bytes: Uint8Array, kind: "pdf" | "image"): Promise<number | "too_large" | null> {
   if (kind === "image") return 1;
   try {
     // An encrypted PDF throws here (ignoreEncryption stays false): the model
     // could not read it either.
-    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
-    const n = doc.getPageCount();
+    const n = await readWithinLimits(async () => (await PDFDocument.load(bytes, { updateMetadata: false })).getPageCount(), AI_PDF_LIMITS);
+    if (typeof n === "string") return "too_large";
     return n > 0 ? n : null;
   } catch {
     return null;
@@ -256,6 +264,7 @@ export async function resolveAiFiles(
 
     const n = await countPages(body, kind);
     if (n === null) return { ok: false, error: FILE_COPY.unreadable, code: "file_unreadable" };
+    if (n === "too_large") return { ok: false, error: FILE_COPY.pdfTooLarge, code: "file_too_large" };
     pages += n;
     if (pages > rules.maxPages) return { ok: false, error: FILE_COPY.pages(rules.maxPages), code: "too_many_pages" };
 

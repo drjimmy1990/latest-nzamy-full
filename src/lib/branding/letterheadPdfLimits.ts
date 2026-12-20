@@ -39,6 +39,9 @@ export const LETTERHEAD_PDF_LIMITS = Object.freeze({
   numbers: 100_000,
 });
 
+/** The allowance of one reading: unpacked bytes, values, object numbers. */
+export type PdfReadLimits = Readonly<Record<"inflatedBytes" | "values" | "numbers", number>>;
+
 export const PDF_TOO_LARGE_AR =
   "ملف PDF أكبر من المسموح به بعد فكّ ضغطه، أو مضغوط بطريقة غير مدعومة. صدّره من جديد من برنامج التصميم بصيغة PDF عادية ثم ارفعه.";
 
@@ -219,10 +222,10 @@ function limitReader(): void {
   around(PDFContext.prototype, "assign", (left, call) => { spend(left, "values", 0); return call(); });
 }
 
-/** Runs pdf-lib's reading of one file under the limits; the Arabic refusal when it asks for more. */
-async function readWithinLimits<T>(open: () => Promise<T>): Promise<T | string> {
+/** Runs pdf-lib's reading of one file under the limits; the Arabic refusal when it asks for more. The AI tools' page count uses it too, with its own limits. */
+export async function readWithinLimits<T>(open: () => Promise<T>, limits: PdfReadLimits = LETTERHEAD_PDF_LIMITS): Promise<T | string> {
   limitReader();
-  const { inflatedBytes: bytes, values, numbers } = LETTERHEAD_PDF_LIMITS;
+  const { inflatedBytes: bytes, values, numbers } = limits;
   const left: Allowance = { bytes, values, numbers, refs: new Set(), spent: false };
   try {
     const read = await reading.run(left, open);
@@ -249,7 +252,7 @@ export function checkPageContentSize(page: PDFPage): string | null {
 }
 
 const fileLimit = (bytes: Uint8Array) => (checkLetterheadPdfSize(bytes).ok ? null : PDF_TOO_LARGE_AR);
-const READ: LetterheadPdfGuard = { read: readWithinLimits, page: checkPageContentSize };
+const READ: LetterheadPdfGuard = { read: (open) => readWithinLimits(open), page: checkPageContentSize };
 const LIMITED: LetterheadPdfGuard = { file: fileLimit, ...READ };
 
 /** readLetterheadPdf under the size limit: the upload and the margins call this. */

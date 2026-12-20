@@ -21,8 +21,8 @@ import { FOUNDER_PLAN_CAMPAIGNS, isFounderPlanCampaignId } from "@/lib/membershi
 
 export const dynamic = "force-dynamic";
 
-const reply = (status: number, message: string) =>
-  NextResponse.json(status === 200 ? { message } : { error: message }, { status, headers: { "Cache-Control": "private, no-store" } });
+const reply = (status: number, message: string, ask: { confirmAmount?: true } = {}) =>
+  NextResponse.json(status === 200 ? { message } : { error: message, ...ask }, { status, headers: { "Cache-Control": "private, no-store" } });
 const MISSING = new Set(["42883", "PGRST202"]);
 
 export async function POST(request: NextRequest) {
@@ -71,8 +71,7 @@ export async function POST(request: NextRequest) {
       });
     }
     const answer = bankRenewalAnswer(data);
-    if (answer.confirmAmount) return NextResponse.json({ error: answer.message, confirmAmount: true }, { status: answer.status, headers: { "Cache-Control": "private, no-store" } });
-    return reply(answer.status, answer.message);
+    return reply(answer.status, answer.message, answer.confirmAmount ? { confirmAmount: true } : {});
   } catch (err) {
     console.error("[admin/founder/plans/renewal] POST unexpected:", err instanceof Error ? err.name : "error");
     return reply(500, "خطأ غير متوقع");
