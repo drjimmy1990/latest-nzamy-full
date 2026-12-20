@@ -138,7 +138,52 @@ begin
   perform t.same('an unknown kind', t.as(t.u('C'), format('select public.leave_public_entity(''firm'', %L)', t.n())), '22023');
 end $$;
 
--- 5) who may call what ---------------------------------------------------------------------------
+-- 5) the writes of the app's own routes, to the column (publicEntityMembersServer.ts) ---------------
+do $$
+declare k text; tab text; fk text; e uuid; r text; s text; ins text;
+begin
+  foreach k in array array['g', 'n'] loop
+    tab := case k when 'g' then 'government_members' else 'ngo_members' end;
+    fk := case k when 'g' then 'gov_id' else 'ngo_id' end;
+    e := case k when 'g' then t.g() else t.n() end;
+    r := case k when 'g' then 'counsel' else 'legal_advisor' end;
+    set local session_replication_role = replica;
+    execute format('delete from public.%I where %I = %L', tab, fk, e);
+    set local session_replication_role = origin;
+    ins := format($q$insert into public.%I (%I, user_id, role, status, accepted_at, metadata) values (%L, %L, %L, 'invited', null, '{"invited_by": "phone"}') returning id, user_id, role, status, metadata, accepted_at, created_at, updated_at$q$, tab, fk, e, t.u('C'), r);
+    perform t.same(k || ' the route invites', t.as(t.own(k), ins), 'done');
+    perform t.same(k || ' twice: the row is there', t.as(t.own(k), ins), '23505');
+    perform t.same(k || ' the person accepts', t.as(t.u('C'), format($q$update public.%I set status = 'active', accepted_at = now() where user_id = %L and status = 'invited'$q$, tab, t.u('C'))), 'done');
+    perform t.same(k || ' another role', t.as(t.own(k), format($q$update public.%I set role = 'admin' where user_id = %L$q$, tab, t.u('C'))), 'done');
+    foreach s in array array['suspended', 'removed'] loop
+      perform t.same(k || ' ' || s, t.set(k, t.own(k), 'C', s), 'done');
+      perform t.same(k || ' invited again from ' || s, t.as(t.own(k), format($q$update public.%I set role = %L, status = 'invited', accepted_at = null, metadata = '{"invited_by": "email"}' where user_id = %L and status in ('removed', 'suspended')$q$, tab, r, t.u('C'))), 'done');
+      perform t.same(k || ' waits for his answer', t.st(k, 'C'), 'invited');
+      perform t.same(k || ' he accepts again', t.set(k, t.u('C'), 'C', 'active'), 'done');
+    end loop;
+    perform t.same(k || ' the owner reads him', t.as(t.own(k), format('select 1 from public.%I where user_id = %L', tab, t.u('C'))), 'done');
+    perform t.same(k || ' a stranger does not', t.as(t.u('X'), format('select 1 from public.%I where user_id = %L', tab, t.u('C'))), 'no row');
+  end loop;
+end $$;
+
+-- 6) his library seat stops with the membership --------------------------------------------------------
+do $$
+declare o uuid := gen_random_uuid();
+begin
+  set local session_replication_role = replica;
+  insert into public.payment_orders (id, user_id, kind, item_id, billing, net_halalas, vat_halalas, total_halalas, vat_mode, status, live) values (o, t.own('g'), 'plan', 'x', 'yearly', 100, 15, 115, 'exclusive', 'paid', true);
+  delete from public.library_seats where entity_id = t.g();
+  delete from public.government_members where gov_id = t.g();
+  insert into public.government_members (gov_id, user_id, role, status, accepted_at) values (t.g(), t.u('X'), 'counsel', 'active', now());
+  insert into public.library_seats (entity_kind, entity_id, owner_user_id, order_id, slot, position, source, plan_ref, starts_at, ends_at, holder_user_id, holder_since)
+    values ('government', t.g(), t.own('g'), o, 1, 1, 'extra', 'lib-annual', now() - interval '1 day', now() + interval '1 year', t.u('X'), now());
+  set local session_replication_role = origin;
+  perform t.same('a member with a seat reads the library', public.library_seat_active_for(t.u('X')), true);
+  perform t.same('he leaves', t.as(t.u('X'), format('select public.leave_public_entity(''government'', %L)', t.g())), 'done');
+  perform t.same('and the seat stops', public.library_seat_active_for(t.u('X')), false);
+end $$;
+
+-- 7) who may call what ---------------------------------------------------------------------------
 do $$
 declare f text;
 begin
