@@ -2,6 +2,10 @@
 
 One self-contained workflow per AI tool. The plan is `docs/plans/2026-10-26-ai-services-n8n-plan.md`.
 
+## Release 33 (owner OWN18-07): «خطاب رسمي» writes a simplified outline for a court paper — re-apply `communicate`
+
+Only `communicate` changed: its **Build** node knows a new kind, `outline` (set by the app, never by the user), with its own rules (the idea and the structure only: no article numbers, no texts of laws, no pleading wording, no signature), and its **Parse result** node marks such a reply `outline: true`. Letters, replies, e-mails and the lawyer's short messages are written exactly as before. Until the workflow is re-applied, a court paper asked of «خطاب رسمي» ends as a failed run and its points are given back (the app delivers an outline only with the mark); nothing else is affected.
+
 ## Release 32 (owner CHAT-13): a reply cut at the length limit is refunded — re-apply 8 workflows
 
 The **Parse result** node changed in `assistant`, `quick-answer`, `library-assistant`, `canvas-card`, `communicate`, `najiz-optimizer`, `echo-fast` and `echo-job`: a reply the model stopped at its length limit now ends `output_truncated`, with or without text, and the app gives back what paid for it. Only that node changed; no prompt, model or token budget did. `lib-queries` keeps a partial list, as before. Any order with the deploy works: until a workflow is re-applied, a cut reply with text is still delivered as finished.

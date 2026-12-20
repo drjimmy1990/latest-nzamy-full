@@ -1,16 +1,23 @@
 /**
  * Owner v9 (16 Dec 2026), rule ح١٢ — «الخطاب الرسمي للشركات والمنشآت»: «مسار خطاب
  * إداري/تجاري مبسط فقط دون عرائض ترافع أو صلاحيات محامٍ».
+ * Owner v10 (19 Dec 2026), OWN18-07 / R29-R30 row ١٦, replaces the refusal: a
+ * court paper gets a simplified outline (no article texts, no pleading
+ * wording), stamped, with «حوّل طلبك لمحامٍ من نظامي»; still 5 points.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { AI_TOOLS } from "./tools.ts";
 import { toolRoleRefusal } from "./aiToolsConfig.ts";
+import { runQuestion } from "./aiHistory.ts";
 import { aiToolLabelAr, AI_TOOL_PAGES } from "./toolLabels.ts";
 import { isLawyerOnlyAiHref } from "./lawyerOnlyTools.ts";
 import { CORPORATE_SIDEBAR, MICRO_SIDEBAR } from "../../constants/navigation.sidebars.business.ts";
-import { asksForCourtPaper, BUSINESS_LETTER_COURT_REFUSAL_AR, BUSINESS_LETTER_PAGE, BUSINESS_LETTER_TYPES } from "./businessLetter.ts";
+import {
+  asksForCourtPaper, BUSINESS_LETTER_LAWYER_BUTTON_AR, BUSINESS_LETTER_OUTLINE_STAMP_AR, BUSINESS_LETTER_OUTLINE_TYPE, BUSINESS_LETTER_PAGE,
+  BUSINESS_LETTER_TYPES, outlinePleadingIssue,
+} from "./businessLetter.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const ok = { type: "letter", tone: "رسمي", recipient: "شركة التوريد", subject: "تأخر التسليم", body: "نطلب تسليم الدفعة الثانية خلال أسبوع" };
@@ -43,9 +50,9 @@ test("three kinds: a letter, a reply and an e-mail; the legal notice is refused"
   for (const type of ["notice", "wa", "", undefined]) assert.equal(check({ ...ok, type }).ok, false, String(type));
 });
 
-test("a court paper, a letter to a court and a lawyer's capacity are refused before the run", () => {
-  const check = AI_TOOLS["business-letter"].validateInput;
-  const refused = [
+test("OWN18-07: a court paper, a letter to a court and a lawyer's capacity become a simplified outline (no refusal), same price", () => {
+  const spec = AI_TOOLS["business-letter"];
+  const outlined = [
     { ...ok, body: "اكتب لائحة اعتراض على الحكم الابتدائي" },
     { ...ok, body: "اكتب صحيفة الدعوى ضد المورد" },
     { ...ok, subject: "مذكرة جوابية", body: "ردنا على المدعي" },
@@ -55,11 +62,60 @@ test("a court paper, a letter to a court and a lawyer's capacity are refused bef
     { ...ok, body: "بصفتي محامياً عن الشركة أطالبكم بالسداد" },
     { ...ok, body: "إن موكلي يطالبكم بالسداد" },
   ];
-  for (const input of refused) {
-    const r = check(input);
-    assert.equal(r.ok, false, JSON.stringify(input));
-    assert.equal((r as { error: string }).error, BUSINESS_LETTER_COURT_REFUSAL_AR);
+  for (const input of outlined) {
+    const r = spec.validateInput(input);
+    assert.equal(r.ok, true, JSON.stringify(input));
+    const checked = (r as { input: Record<string, unknown> }).input;
+    assert.equal(checked.type, BUSINESS_LETTER_OUTLINE_TYPE, "the server, not the browser, decides it is an outline");
+    assert.equal(spec.price(checked, { pages: null }), 5, "the letter's price (R29-R30 row ١٦: 5 points)");
   }
+  // the browser cannot pick the outline (or any other kind) itself
+  assert.equal(spec.validateInput({ ...ok, type: BUSINESS_LETTER_OUTLINE_TYPE }).ok, false);
+});
+
+test("OWN18-07: the outline's own output check — the workflow's mark, the owner's stamp, no article numbers or pleading wording", () => {
+  const check = AI_TOOLS["business-letter"].validateOutput;
+  const asked = { ...ok, type: BUSINESS_LETTER_OUTLINE_TYPE };
+  const text = "الأطراف: الشركة والمورد.\nالوقائع باختصار: تأخر التسليم.\nما تطلبه: تسليم الدفعة.\nالمستندات: العقد والفواتير.";
+  const good = check({ text, outline: true }, asked);
+  assert.ok(good);
+  assert.equal(good.outline, true);
+  assert.ok(String(good.text).startsWith(text));
+  assert.ok(String(good.text).endsWith(BUSINESS_LETTER_OUTLINE_STAMP_AR), "the stamp is added by the server, always");
+  assert.equal(
+    BUSINESS_LETTER_OUTLINE_STAMP_AR,
+    "هذه صياغة أولية مبسّطة لتوضيح الفكرة؛ ولصياغة قانونية احترافية قابلة للتقديم أمام القضاء تواصل مع محامٍ مرخّص من نظامي",
+    "OWN18-07, verbatim",
+  );
+  // a workflow that has not learnt the outline (no mark) is not delivered: refunded
+  assert.equal(check({ text }, asked), null);
+  // pleading wording or an article number is not an outline: refunded
+  for (const bad of [
+    "استناداً إلى المادة (٧٦) من نظام المرافعات الشرعية",
+    "وفقاً للمادة 12 من نظام المحاكم التجارية",
+    "أصحاب الفضيلة رئيس وأعضاء الدائرة",
+    "لذا نلتمس من فضيلتكم",
+    "ونطلب الحكم بإلزام المدعى عليه بالسداد",
+  ]) {
+    assert.ok(outlinePleadingIssue(bad), bad);
+    assert.equal(check({ text: `${text}\n${bad}`, outline: true }, asked), null, bad);
+  }
+  // an ordinary letter is unchanged: no mark needed, no stamp
+  const letter = check({ text: "السادة شركة التوريد المحترمين" }, ok);
+  assert.deepEqual(letter, { text: "السادة شركة التوريد المحترمين" });
+  assert.equal(BUSINESS_LETTER_LAWYER_BUTTON_AR, "حوّل طلبك لمحامٍ من نظامي");
+});
+
+test("OWN18-07: the page shows the outline's line and the button to the existing request form, with the run id only", () => {
+  const tool = read("../../app/ai/business-letter/_components/BusinessLetterTool.tsx");
+  assert.match(tool, /BUSINESS_LETTER_OUTLINE_NOTE_AR/);
+  assert.match(tool, /BUSINESS_LETTER_LAWYER_BUTTON_AR/);
+  assert.match(tool, /invitationHref\("general", run\.runId\)/);
+  assert.doesNotMatch(tool, /BUSINESS_LETTER_COURT_REFUSAL_AR/, "no refusal any more");
+  assert.match(tool, /\{!outline && isPracticalOutput\(run\.output\) && <PracticalInvitation/, "one lawyer button on an outline");
+  // the request form offers the run only when it has a question: a letter without a subject is its body
+  assert.equal(runQuestion({ type: "outline", tone: "رسمي", recipient: null, subject: null, body: "اكتب صحيفة دعوى" }), "اكتب صحيفة دعوى");
+  assert.equal(runQuestion({ type: "letter", subject: "تأخر التسليم", body: "نص" }), "تأخر التسليم");
 });
 
 test("ordinary business letters pass", () => {

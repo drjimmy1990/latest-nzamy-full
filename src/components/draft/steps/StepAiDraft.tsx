@@ -32,6 +32,7 @@ import {
 import { aiSkippedNote } from "@/components/ai/aiReadable";
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 
 /**
  * StepAiDraft — L14 الصائغ القانوني (plan §5 wave 5; owner LIVE-F02 and
@@ -226,8 +227,13 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
 
   const update = (patch: Partial<DraftAnalysis>) => { if (edited) setChanges({ ...edited, ...patch }); };
 
+  // OWN18-04 / row 1.2 (owner v10, 19 Dec 2026): the points are read again when any of the three runs starts or ends.
+  const pointsRecheck = `${analysis.phase}|${writing.phase}|${editing.phase}`;
+
   return (
     <div className="space-y-4" dir="rtl">
+      {/* OWN18-04: the quota, the points and this work's cost, from the server; no price when a founder credit pays. */}
+      <AiPointsBar tool="legal-drafter" query={`kind=${encodeURIComponent(kind)}`} paidByCredit={paidByCredit} recheck={pointsRecheck} />
       <div className={`${card} p-5 space-y-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -241,7 +247,7 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
           <span className="rounded-full border border-[#C8A762]/30 bg-[#C8A762]/10 px-3 py-1 text-[11px] font-bold text-[#C8A762]">
             {paidByCredit ? `${FOUNDER_DRAFTING_WORK_PRICE_TEXT}، تشمل التحليل والصياغة` : `${kindPrice.toLocaleString("ar-SA")} نقطة — تشمل التحليل والصياغة`}
           </span>
-          {!paidByCredit && <ToolPointsAvailable tool="legal-drafter" price={kindPrice} className="text-[11px]" />}
+          {!paidByCredit && <ToolPointsAvailable tool="legal-drafter" price={kindPrice} className="text-[11px]" recheck={pointsRecheck} />}
         </div>
 
         {/* ── 1. the analysis ─────────────────────────────────────────── */}

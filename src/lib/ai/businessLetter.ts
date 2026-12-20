@@ -7,8 +7,14 @@
  *    law firm has «الرأي الفصل» and its letters, which stay closed to these two.
  *  - Three kinds only: a letter, a reply and an official e-mail. The legal
  *    notice (`notice`) is a lawyer's letter and is not offered.
- *  - A request for a court paper, or a letter addressed to a court, is refused
- *    before the run starts, so before any point is charged.
+ *  - A request for a court paper, or a letter addressed to a court, is no
+ *    longer refused (owner v10, 19 Dec 2026, OWN18-07 and R29-R30 row ١٦,
+ *    replacing ح١٢'s refusal): the server turns it into a simplified outline
+ *    (`outline`), the idea and the structure only — no article texts, no
+ *    pleading wording (Law Practice Art. 18: a pleading stays a licensed
+ *    lawyer's work). Same price as the letter (5 points). Its own output
+ *    check: the workflow's `outline` mark, no article number or pleading
+ *    formula (else refunded), and the owner's stamp added by the server.
  *  - It runs the same writing workflow as the lawyer's short message
  *    (`communicate`), so nothing new has to be installed; the tool itself ships
  *    off until the admin turns it on.
@@ -19,8 +25,6 @@
 export const BUSINESS_LETTER_TOOL = "business-letter";
 export const BUSINESS_LETTER_PAGE = "/ai/business-letter";
 export const BUSINESS_LETTER_ROLES = ["corporate", "micro"] as const;
-/** Where a company orders a paper only a licensed lawyer writes. */
-export const BUSINESS_LETTER_SERVICES_HREF = "/dashboard/client/services";
 
 export const BUSINESS_LETTER_TYPES = [
   { id: "letter", label: "خطاب إداري أو تجاري", hint: "إلى عميل أو مورد أو موظف أو جهة إدارية" },
@@ -31,8 +35,17 @@ export type BusinessLetterType = (typeof BUSINESS_LETTER_TYPES)[number]["id"];
 
 export const BUSINESS_LETTER_NOTICE_AR =
   "خطاب إداري أو تجاري مبسّط. ليس رأياً قانونياً، ولا يصلح مذكرةً أو لائحةً تُقدَّم إلى محكمة. راجعه قبل إرساله.";
-export const BUSINESS_LETTER_COURT_REFUSAL_AR =
-  "هذا المسار للخطابات الإدارية والتجارية فقط. المذكرات واللوائح وما يُوجَّه إلى المحاكم يعدّه محامٍ مرخّص؛ اطلب الخدمة من «اطلب خدمة».";
+
+/** OWN18-07: the kind the server sets for a court paper; never chosen in the browser. */
+export const BUSINESS_LETTER_OUTLINE_TYPE = "outline";
+/** OWN18-07, verbatim: the stamp at the end of every outline (added by the server). */
+export const BUSINESS_LETTER_OUTLINE_STAMP_AR =
+  "هذه صياغة أولية مبسّطة لتوضيح الفكرة؛ ولصياغة قانونية احترافية قابلة للتقديم أمام القضاء تواصل مع محامٍ مرخّص من نظامي";
+/** The line above the result. */
+export const BUSINESS_LETTER_OUTLINE_NOTE_AR =
+  "طلبك ورقة تُقدَّم إلى جهة قضائية، فكتبنا صياغة أولية مبسّطة للفكرة والهيكل فقط؛ وليست لائحة أو مذكرة جاهزة للتقديم.";
+/** OWN18-07: the button to the existing request form. */
+export const BUSINESS_LETTER_LAWYER_BUTTON_AR = "حوّل طلبك لمحامٍ من نظامي";
 
 /** One spelling per letter, no diacritics: «لائحةُ الدعوى» → «لائحه الدعوي». */
 function plain(text: string): string {
@@ -56,4 +69,13 @@ export function asksForCourtPaper(input: { recipient?: string | null; subject?: 
 
 export function isBusinessLetterType(value: unknown): value is BusinessLetterType {
   return BUSINESS_LETTER_TYPES.some((t) => t.id === value);
+}
+
+/** An article number or a pleading formula: what an outline must not carry. */
+const PLEADING_IN_OUTLINE =
+  /ماده\s*(?:رقم\s*)?[(\[]?\s*[0-9٠-٩]|(?:اصحاب|صاحب)\s+الفضيله|فضيلتكم|(?:^|[\s،.:؛])[ونف]?[ني]لتمس|الحكم\s+بالزام/;
+
+/** OWN18-07: the reason an outline is refused (refunded), or null. */
+export function outlinePleadingIssue(text: string): string | null {
+  return PLEADING_IN_OUTLINE.test(plain(text)) ? "pleading wording or an article number" : null;
 }
