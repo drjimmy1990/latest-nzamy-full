@@ -15,7 +15,7 @@ import { startCheckoutWith, type CheckoutDeps, type CheckoutInput } from "./chec
 import { parseCheckoutBody } from "./checkoutRules.ts";
 import { checkoutRequestBody } from "./checkoutView.ts";
 import { LIBRARY_SEATS_BAD_COUNT_AR, LIBRARY_SEATS_PENDING_AR, LIBRARY_SEATS_READ_FAILED_AR, librarySeatCheckoutNotes } from "./librarySeatCheckout.ts";
-import { SEAT_RENEWAL_CHANGED_AR, SEAT_RENEWAL_UNAVAILABLE_AR, parseRenewSeatQuery } from "./librarySeatRenewal.ts";
+import { SEAT_RENEWAL_CHANGED_AR, SEAT_RENEWAL_UNAVAILABLE_AR, parseRenewSeatQuery, quoteSeatRenewal } from "./librarySeatRenewal.ts";
 import { grantPurchase, type GrantLibraryFn } from "./grantPurchase.ts";
 import { readManagedSeats } from "./librarySeatManage.ts";
 import { paymentResultView } from "./resultView.ts";
@@ -104,6 +104,18 @@ test("a firm whose bundle runs now never pays more to renew than for a new seat 
   const failed = run({ kind: "firm", bundleErr: "57014" });
   assert.deepEqual(await failed.reply, { status: 503, body: { error: LIBRARY_SEATS_READ_FAILED_AR } });
   assert.equal(inserted(failed.fake.log), undefined);
+});
+
+test("fix round (I6): after the bundle the seat returns to the price it was bought at; one bought at 1,990 stays there", () => {
+  const seat = (keptSar: number) => [{ seatId: SEAT, state: "due", position: 2, keptSar, endsAt: "2028-01-05T08:00:00Z", opensOn: "", closesOn: "" }];
+  const price = (keptSar: number, onBundle: boolean) => { const q = quoteSeatRenewal(seat(keptSar), SEAT, { onBundle }); return q.ok ? [q.lines[0].sar, q.meta.kept_sar ?? null] : null; };
+  // the database answers 4,990 again after a year at 1,990 (r33a_seat_renewal.test.sql K3)
+  assert.deepEqual(price(4990, true), [1990, 4990]);
+  assert.deepEqual(price(4990, false), [4990, null]);
+  assert.deepEqual([price(1990, true), price(1990, false)], [[1990, null], [1990, null]]);
+  const note = (lowered: boolean) => librarySeatCheckoutNotes({ id: "library-seats", kind: "seats" }, { billing: "yearly", entityKind: "firm", lines: [{ position: 2, sar: 1990 }], renewal: { endsAt: "2028-01-05T08:00:00Z", lowered } }).join(" ");
+  assert.match(note(true), /وإن جُدّد بعد انتهاء الباقة عاد إلى السعر الذي اشتُري به/);
+  assert.doesNotMatch(note(false), /عاد إلى/);
 });
 
 test("not due, not his, no price, two seats, the SQL not run: a clear refusal and nothing written", async () => {
