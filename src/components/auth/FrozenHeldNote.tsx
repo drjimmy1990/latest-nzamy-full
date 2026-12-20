@@ -35,7 +35,7 @@ export function FrozenHeldNote({
   const text =
     kind === "phone" ? (isAr ? FROZEN_HELD_PHONE_AR : FROZEN_HELD_PHONE_EN) : isAr ? FROZEN_HELD_ACCOUNT_AR : FROZEN_HELD_ACCOUNT_EN;
   return (
-    <p dir={isAr ? "rtl" : "ltr"} className={`text-xs leading-6 text-slate-600 dark:text-slate-300 ${className}`}>
+    <p dir={isAr ? "rtl" : "ltr"} className={`text-xs leading-6 text-slate-600 dark:text-zinc-300 ${className}`}>
       {text}
       {/* "phone" sits under PhoneTakenNotice, whose own «تواصل معنا» signs a
           held account out first (/contact would send it back to /verify-phone).

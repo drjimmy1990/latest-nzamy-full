@@ -24,6 +24,13 @@ export const ALREADY_ENTITLED_CODE = "already_entitled";
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
+const SEAT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Release 33: the id of the extra library seat an order renews — absent → null, not an id → "bad". */
+export function parseRenewSeatId(raw: unknown): string | null | "bad" {
+  if (raw === undefined || raw === null) return null;
+  return typeof raw === "string" && SEAT_UUID.test(raw) ? raw : "bad";
+}
+
 /**
  * The body is `{ itemId, billing }` (+ an optional `couponCode`, P7) and
  * nothing else is read: the price is the catalog's (quote), never the
@@ -34,7 +41,7 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
  */
 export function parseCheckoutBody(
   body: unknown,
-): { ok: true; itemId: string; billing: Billing; couponCode?: string; seatCount?: number } | { ok: false } {
+): { ok: true; itemId: string; billing: Billing; couponCode?: string; seatCount?: number; renewSeatId?: string } | { ok: false } {
   if (!isPlainObject(body)) return { ok: false };
   const { itemId, billing } = body;
   if (typeof itemId !== "string" || itemId.length === 0 || itemId.length > 64) return { ok: false };
@@ -44,11 +51,15 @@ export function parseCheckoutBody(
   // Release 30 (track B): the number of extra named library seats — a count
   // only, never a price (the server prices it from the positions held).
   const rawSeats = body.seatCount;
-  let seats: { seatCount?: number } = {};
+  let seats: { seatCount?: number; renewSeatId?: string } = {};
   if (rawSeats !== undefined && rawSeats !== null) {
     if (typeof rawSeats !== "number" || !Number.isSafeInteger(rawSeats) || rawSeats < 1 || rawSeats > 99) return { ok: false };
     seats = { seatCount: rawSeats };
   }
+  // Release 33 (owner v10, R30 Q9): the extra seat this order renews — its id only
+  const renewSeatId = parseRenewSeatId(body.renewSeatId);
+  if (renewSeatId === "bad") return { ok: false };
+  if (renewSeatId) seats = { ...seats, renewSeatId };
   const rawCoupon = body.couponCode;
   if (rawCoupon === undefined || rawCoupon === null || rawCoupon === "") return { ok: true, itemId, billing, ...seats };
   const couponCode = normalizeCouponCode(rawCoupon);

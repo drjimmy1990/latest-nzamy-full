@@ -68,6 +68,7 @@ import {
 } from "@/lib/services/firmMembersService";
 import { type ListRead, listViewState, itemsOf } from "@/lib/services/listRead";
 import { toArabicDigits, countPhraseAr } from "@/lib/services/arabicCount";
+import { handoverLineAr, type MemberHandover } from "@/lib/firm/memberHandover";
 import LimitRefusalLink from "@/components/limits/LimitRefusalLink";
 import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
 import { getEntityGuardDecision } from "@/constants/entityRouteAccess";
@@ -271,26 +272,30 @@ function AddMemberModal({ isDark, roleOptions, onClose, onAdd }: AddMemberModalP
 /**
  * «إزالة عضو» writes `status: 'removed'` through PATCH /api/v1/firm/members/[id]
  * (the firm owner only). It never deletes the account. In the database the
- * removal fires `firm_member_removed_transfer` (20261026_70 / 20261030_12):
- * the firm rows he owns or wrote move to the firm owner, and every firm policy
- * keys on an ACTIVE membership, so he stops seeing the office's data at once.
- * The dialog says both before anything is written.
+ * removal fires `firm_member_removed_transfer` (20261026_70 / 20261030_12 /
+ * 20270122_50): the firm rows he owns or wrote move to the firm owner, whether
+ * the office's plan runs or has ended, and every firm policy keys on an ACTIVE
+ * membership, so he stops seeing the office's data at once. The dialog says
+ * both before anything is written, and what moved once it is done (owner v10,
+ * 19 Dec 2026).
  */
 function RemoveMemberDialog({ m, isDark, onClose, onConfirm }: {
   m: FirmMember;
   isDark: boolean;
   onClose: () => void;
-  onConfirm: () => Promise<void>;
+  onConfirm: () => Promise<FirmMember>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** Set once he is removed: what came back (null = the numbers could not be read). */
+  const [done, setDone] = useState<{ handover: MemberHandover | null } | null>(null);
 
   const confirm = async () => {
     setBusy(true);
     setError("");
     try {
-      await onConfirm();
-      onClose();
+      const removed = await onConfirm();
+      setDone({ handover: removed.handover ?? null });
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذّرت إزالة العضو.");
     } finally {
@@ -315,13 +320,36 @@ function RemoveMemberDialog({ m, isDark, onClose, onConfirm }: {
             <UserMinus size={18} weight="duotone" className="text-red-500" />
           </div>
           <h2 id="remove-member-title" className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-800"}`}>
-            إزالة {m.displayName} من فريق المكتب؟
+            {done ? <>أُزيل {m.displayName} من فريق المكتب</> : <>إزالة {m.displayName} من فريق المكتب؟</>}
           </h2>
         </div>
+        {done ? (
+          <>
+            <div role="status" className={`text-[12px] leading-6 ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>
+              {done.handover === null ? (
+                <p>انتقل عمله في المكتب إلى حساب المكتب، وتعذّر عرض الأعداد الآن. تظهر في «أعضاء سابقون» بعد تحديث الصفحة.</p>
+              ) : done.handover.items.length === 0 ? (
+                <p>لم يكن لديه عمل في المكتب لينتقل.</p>
+              ) : (
+                <>
+                  <p>انتقل إلى حساب المكتب، ولم يُحذف منه شيء:</p>
+                  <p className="font-semibold">{handoverLineAr(done.handover)}</p>
+                </>
+              )}
+            </div>
+            <button
+              onClick={onClose}
+              className="w-full py-2.5 rounded-xl bg-[#0B3D2E] text-white font-bold text-[13px] hover:bg-[#0d5238] transition-colors cursor-pointer"
+            >
+              تم
+            </button>
+          </>
+        ) : (
+        <>
         <ul className={`text-[12px] leading-6 list-disc pr-5 space-y-1 ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>
           <li>لن يرى بعد الآن أي شيء من بيانات المكتب: القضايا والجلسات والمهام والعملاء.</li>
           <li>ما يملكه أو كتبه من ملفات المكتب ينتقل إلى صاحب المكتب، ولا يعود إليه هذا النقل لاحقاً.</li>
-          <li>لا يُحذف حسابه على المنصّة؛ يبقى حساباً مستقلاً بملفاته الشخصية.</li>
+          <li>لا يُحذف حسابه على المنصّة؛ يبقى حساباً مستقلاً، وما حفظه في مساحته الشخصية يبقى له وحده.</li>
         </ul>
         {error && (
           <p className="text-[12px] text-red-500 flex items-center gap-1"><Warning size={12} /> {error}</p>
@@ -342,6 +370,8 @@ function RemoveMemberDialog({ m, isDark, onClose, onConfirm }: {
             إلغاء
           </button>
         </div>
+        </>
+        )}
       </motion.div>
     </motion.div>
   );
@@ -644,6 +674,14 @@ export default function FirmTeamPage() {
       : prev);
   };
 
+  const handleRemove = async (memberId: string) => {
+    const updated = await updateFirmMember(memberId, { status: "removed" });
+    setRead(prev => prev && prev.ok
+      ? { ...prev, items: prev.items.map(m => (m.id === memberId ? updated : m)) }
+      : prev);
+    return updated;
+  };
+
   const retryLoad = useCallback(() => setReloadKey(k => k + 1), []);
 
   const subtitle = viewState === "loading"
@@ -793,12 +831,19 @@ export default function FirmTeamPage() {
           {showFormer && (
             <ul className="mt-3 space-y-2">
               {formerMembers.map(m => (
-                <li key={m.id} className={`flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-[12px] ${isDark ? "bg-white/[0.03] text-zinc-400" : "bg-slate-50 text-slate-500"}`}>
-                  <span className="min-w-0 truncate">
-                    <span className={`font-semibold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{m.displayName}</span>
-                    {" · "}{ROLE_CONFIG[m.role]?.label ?? m.role}
-                  </span>
-                  <span dir="ltr" className="truncate text-[11px]">{m.email ?? "—"}</span>
+                <li key={m.id} className={`rounded-xl px-3 py-2 text-[12px] ${isDark ? "bg-white/[0.03] text-zinc-400" : "bg-slate-50 text-slate-500"}`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="min-w-0 truncate">
+                      <span className={`font-semibold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>{m.displayName}</span>
+                      {" · "}{ROLE_CONFIG[m.role]?.label ?? m.role}
+                    </span>
+                    <span dir="ltr" className="truncate text-[11px]">{m.email ?? "—"}</span>
+                  </div>
+                  {m.handover && m.handover.items.length > 0 && (
+                    <p className="mt-1 leading-5">
+                      انتقل منه إلى حساب المكتب في {formatDate(m.handover.movedAt)}: {handoverLineAr(m.handover)}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -816,7 +861,7 @@ export default function FirmTeamPage() {
             m={removing}
             isDark={isDark}
             onClose={() => setRemoving(null)}
-            onConfirm={() => handleToggleStatus(removing.id, "removed")}
+            onConfirm={() => handleRemove(removing.id)}
           />
         )}
       </AnimatePresence>

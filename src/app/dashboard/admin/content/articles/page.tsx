@@ -465,7 +465,7 @@ export default function AdminArticlesPage() {
                 filteredArticles.map((article) => (
                   <tr key={article.id} className={`border-b last:border-0 ${isDark ? "border-white/5 hover:bg-white/[0.02]" : "border-gray-100 hover:bg-gray-50"}`}>
                     <td className="px-6 py-5">
-                      <p className={`text-sm font-bold max-w-[360px] ${isDark ? "text-gray-200" : "text-gray-900"}`}>{article.title}</p>
+                      <p className={`text-sm font-bold max-w-[360px] ${isDark ? "text-zinc-200" : "text-gray-900"}`}>{article.title}</p>
                       <p className={`text-xs font-mono ${muted}`}>{article.slug || article.id}</p>
                     </td>
                     <td className={`px-6 py-5 text-sm ${isDark ? "text-gray-300" : "text-gray-700"}`}>{article.author}</td>

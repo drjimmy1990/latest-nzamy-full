@@ -6,6 +6,9 @@ import { Receipt as ReceiptIcon } from "@phosphor-icons/react";
 import { uploadDocumentFile } from "@/lib/services/documentService";
 import { RECEIPT_METHODS, receiptMethodLabel } from "@/lib/services/receiptSerial";
 import { tafqit } from "@/lib/services/tafqit";
+import { formatSarAr } from "@/lib/services/revenueMath";
+import { parseProviderShare, sarToHalalas } from "@/lib/services/receiptShare";
+import { ReceiptShare } from "./ReceiptShare";
 
 /**
  * «سند قبض» — owner item ١٥, the half that is buildable today.
@@ -28,6 +31,8 @@ interface ReceiptRow {
   serial: string;
   amount: number | string;
   amount_words: string;
+  /** The provider's part (owner v10, R30 Q19); null: not classified; absent: the column is not there yet. */
+  provider_share?: number | string | null;
   method: string;
   payer_name: string | null;
   reference: string | null;
@@ -39,6 +44,8 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
   const [rows, setRows] = useState<ReceiptRow[]>([]);
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
+  const [share, setShare] = useState("");
+  const [notice, setNotice] = useState("");
   const [payer, setPayer] = useState("");
   const [method, setMethod] = useState<string>(RECEIPT_METHODS[0].id);
   const [reference, setReference] = useState("");
@@ -66,9 +73,12 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
   const numericAmount = Number(amount);
   const preview = amount.trim() && Number.isFinite(numericAmount) ? tafqit(numericAmount) : "";
 
+  const shareOf = preview && share.trim() ? parseProviderShare(share, sarToHalalas(numericAmount)) : null;
+
   async function issue() {
     setBusy(true);
     setErr("");
+    setNotice("");
     try {
       let attachmentId: string | undefined;
       if (paper) {
@@ -83,6 +93,7 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
         body: JSON.stringify({
           requestId: orderId,
           amount: numericAmount,
+          providerShare: share,
           payerName: payer,
           method,
           reference,
@@ -97,8 +108,9 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
         setErr(typeof body.error === "string" && body.error ? body.error : "تعذّر إصدار السند.");
         return;
       }
+      if (body.shareSaved === false) setNotice("صدر السند، ولم تُحفظ حصة مقدم الخدمة منه بعد. سيظهر ضمن الإيصالات التي تحتاج تصنيفاً.");
       setOpen(false);
-      setAmount(""); setPayer(""); setReference(""); setNotes(""); setPaper(null);
+      setAmount(""); setShare(""); setPayer(""); setReference(""); setNotes(""); setPaper(null);
       await load();
     } catch {
       setErr("تعذّر إصدار السند. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.");
@@ -124,6 +136,8 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
         </button>
       </div>
 
+      {notice && <p role="status" className={`text-[11px] font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>{notice}</p>}
+
       {rows.length === 0 ? (
         <p className={`text-[11px] ${isDark ? "text-zinc-500" : "text-zinc-500"}`}>
           لم يصدر أي سند على هذا الطلب بعد.
@@ -142,6 +156,7 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
                 {new Date(r.issued_at).toLocaleDateString("ar-SA")}
                 {r.reference ? ` · مرجع: ${r.reference}` : ""}
               </p>
+              <ReceiptShare receipt={r} isDark={isDark} onSaved={() => void load()} />
             </li>
           ))}
         </ul>
@@ -163,6 +178,12 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
               المبلغ غير صالح — لا يُصدر السند حتى يُكتب المبلغ بالحروف. اكتبه أرقاماً موجبة (مثل 1150 أو 1150.50).
             </p>
           )}
+          {/* owner v10 (19 Dec 2026, R30 Q19): what is not the platform's is never counted as its revenue */}
+          <input value={share} onChange={(e) => setShare(latinAmountInput(e.target.value))}
+            inputMode="decimal" dir="ltr" aria-label="حصة مقدم الخدمة من المبلغ بالريال" placeholder="حصة مقدم الخدمة بالريال" className={field} />
+          <p className={`text-[11px] ${shareOf && !shareOf.ok ? (isDark ? "text-rose-300" : "text-rose-700") : isDark ? "text-zinc-400" : "text-zinc-600"}`}>
+            {shareOf ? (shareOf.ok ? `إيراد المنصة من هذا السند: ${formatSarAr((sarToHalalas(numericAmount) - shareOf.halalas) / 100)}` : shareOf.error) : "اكتب صفراً إن كان المبلغ كله رسوماً أو عمولة للمنصة."}
+          </p>
           <input value={payer} onChange={(e) => setPayer(e.target.value)}
             placeholder="اسم الدافع (اختياري)" className={field} />
           <select value={method} onChange={(e) => setMethod(e.target.value)} className={field}>
@@ -196,7 +217,7 @@ export function ReceiptPanel({ orderId, isDark }: { orderId: string; isDark: boo
           </p>
 
           <button type="button" onClick={issue}
-            disabled={busy || !amount.trim() || !preview}
+            disabled={busy || !amount.trim() || !preview || !shareOf?.ok}
             className="rounded-xl bg-[#0B3D2E] px-4 py-2 text-[12px] font-bold text-white disabled:opacity-40">
             {busy ? "جارٍ الإصدار…" : "إصدار السند"}
           </button>

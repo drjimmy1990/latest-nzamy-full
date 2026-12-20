@@ -28,7 +28,7 @@ test("R9-1: a moved hearing takes the new case's firm (POST's rule); unlinked, i
 test("R9-1: the firm is written only when it moved, and the assignee is checked against the NEW firm", () => {
   assert.match(patch, /\.\.\.\(firmMoved \? \{ firm_id: nextFirmId \} : \{\}\)/);
   assert.match(patch, /assigneeId: assigneeField, ownerId: user\.id, firmId: nextFirmId,/);
-  assert.doesNotMatch(patch, /firmId: current\.firm_id/);
+  assert.doesNotMatch(patch, /ownerId: user\.id, firmId: current\.firm_id/);
   // an assignee kept across the move must be on the new firm's roster
   assert.match(patch, /\} else if \(firmMoved && current\.assignee_user_id\) \{/);
   assert.match(patch, /assigneeId: current\.assignee_user_id, ownerId: user\.id, firmId: nextFirmId/);

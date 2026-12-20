@@ -4,6 +4,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { BUSINESS_ROLE_LABEL, type BusinessRole } from "@/lib/auth/businessMembershipAccess";
 import { FIRM_ROLE_LABEL } from "@/constants/firmProfileReadiness";
 import type { FirmRole } from "@/types/firmBackendReady";
+import { publicEntityRoleLabel } from "@/lib/entityMembers/publicEntityMembers";
 import { INVITATION_TABLE, type InvitationKind } from "./_answer";
 
 /**
@@ -40,12 +41,11 @@ import { INVITATION_TABLE, type InvitationKind } from "./_answer";
  * lookup failing is not a reason to throw away an invitation the caller is
  * entitled to answer.
  *
- * ── WHY `kind` IS A STRING AND NOT FOUR ────────────────────────────────────
- * `government_members` and `ngo_members` carry the same `invited` status and
- * got the same accept arm in 20260922_02, but nothing in the product writes
- * an invitation to either (there is no government/NGO roster route), so
- * listing them here would be listing a state that cannot occur. When such a
- * route appears, add the kind here and in `_answer.ts`'s table map.
+ * ── THE FOUR KINDS ─────────────────────────────────────────────────────────
+ * Owner v10 (19 Dec 2026, B 5.7): government bodies and associations invite
+ * too (/api/v1/government/members, /api/v1/ngo/members). Their member tables
+ * have no `invited_at` column: an unanswered row's last write is its
+ * invitation, so `updated_at` is read in its place.
  */
 
 interface MemberInvitationRow {
@@ -71,10 +71,10 @@ const AR = {
   loadFailed: "تعذّرت قراءة دعوات الانضمام الخاصة بك.",
 } as const;
 
-/** The per-kind shape: the FK column, the names table and its one name column. */
+/** The per-kind shape: the FK column, the names table and its one name column, the invitation's date. */
 const KIND_SHAPE: Record<
   InvitationKind,
-  { fk: string; profilesTable: string; nameColumn: string; label: (role: string) => string }
+  { fk: string; profilesTable: string; nameColumn: string; invitedAt?: string; label: (role: string) => string }
 > = {
   business: {
     fk: "business_id",
@@ -87,6 +87,20 @@ const KIND_SHAPE: Record<
     profilesTable: "firm_profiles",
     nameColumn: "name_ar",
     label: (role) => FIRM_ROLE_LABEL[role as FirmRole] ?? role,
+  },
+  government: {
+    fk: "gov_id",
+    profilesTable: "government_profiles",
+    nameColumn: "entity_name_ar",
+    invitedAt: "invited_at:updated_at",
+    label: (role) => publicEntityRoleLabel("government", role),
+  },
+  ngo: {
+    fk: "ngo_id",
+    profilesTable: "ngo_profiles",
+    nameColumn: "org_name_ar",
+    invitedAt: "invited_at:updated_at",
+    label: (role) => publicEntityRoleLabel("ngo", role),
   },
 };
 
@@ -102,7 +116,7 @@ export async function GET(_request: NextRequest) {
       kinds.map((kind) =>
         supabase
           .from(INVITATION_TABLE[kind])
-          .select(`id, user_id, role, status, invited_at, created_at, ${KIND_SHAPE[kind].fk}`)
+          .select(`id, user_id, role, status, ${KIND_SHAPE[kind].invitedAt ?? "invited_at"}, created_at, ${KIND_SHAPE[kind].fk}`)
           .eq("user_id", user.id)
           .eq("status", "invited"),
       ),

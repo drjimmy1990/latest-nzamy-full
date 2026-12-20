@@ -3,7 +3,9 @@ import { assertRole } from "@/lib/auth/assertRole";
 
 /**
  * _answer.ts — the shared half of
- * `POST /api/v1/me/invitations/{kind}/{id}/accept` and `…/decline`.
+ * `POST /api/v1/me/invitations/{kind}/{id}/accept` and `…/decline`. Four kinds
+ * since the owner's v10 (19 Dec 2026): a company, an office, a government body,
+ * an association.
  *
  * Review 2026-09-21 A5 / F03. Until this endpoint a company or firm owner who
  * knew an e-mail address put that person on the roster as `active` and the
@@ -39,13 +41,15 @@ import { assertRole } from "@/lib/auth/assertRole";
  * `removed` row later.
  */
 
-export const INVITATION_KINDS = ["business", "firm"] as const;
+export const INVITATION_KINDS = ["business", "firm", "government", "ngo"] as const;
 export type InvitationKind = (typeof INVITATION_KINDS)[number];
 
-/** kind → the membership table it names. The only two with an app surface. */
+/** kind → the membership table it names. */
 export const INVITATION_TABLE: Record<InvitationKind, string> = {
   business: "business_members",
   firm: "firm_members",
+  government: "government_members",
+  ngo: "ngo_members",
 };
 
 export function isInvitationKind(value: unknown): value is InvitationKind {

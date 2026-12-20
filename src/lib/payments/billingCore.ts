@@ -158,11 +158,14 @@ export async function deleteCardWith(deps: CardDeleteDeps, userId: string, cardI
   }
 }
 
+/** Only a renewal recorded from a bank transfer carries the key (founder_bank_renewal); any other order adds nothing. */
+const bankReferenceOf = (v: unknown): { bank_reference?: string } => (typeof v === "string" && v.trim() ? { bank_reference: v.trim() } : {});
+
 /**
  * The order through the user's RLS client; then a service read of only
  * metadata->payment_method (the masked last four) and metadata->seller_snapshot
  * (S1-d: the seller the invoice was issued with, 20270106_20; today's
- * billing_company only when there is none). Metadata itself is never granted
+ * billing_company only when there is none), and a bank transfer's reference (release 33). Metadata itself is never granted
  * to authenticated and never reaches React.
  */
 export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient, userId: string, orderId: string): Promise<{ order: BillingOrder | null; company: unknown; unavailable?: boolean; discount?: OrderDiscount | null }> {
@@ -173,7 +176,7 @@ export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient
     if (result.error) { logBillingError(`receipt_order:${result.error.code}`); return { order: null, company: null, unavailable: true }; }
     if (!result.data) return { order: null, company: null };
     // L-09 (v3 12-11): the order's discount (metadata.coupon / .founder_discount / .annual_discount) beside the card digits
-    const masked = await admin.from("payment_orders").select("payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count").eq("id", orderId).eq("user_id", userId).maybeSingle();
+    const masked = await admin.from("payment_orders").select("payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count,bank_reference:metadata->>bank_reference_typed").eq("id", orderId).eq("user_id", userId).maybeSingle();
     // A failed read shows «تفاصيل البطاقة غير متاحة» rather than failing the
     // receipt; the seller then falls back to today's settings (the pre-S1-d page).
     if (masked.error) logBillingError(`receipt_payment_method:${masked.error.code}`);
@@ -181,6 +184,7 @@ export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient
     const snapshot = (masked.data as { seller_snapshot?: unknown } | null)?.seller_snapshot;
     // release 30: an extra-seat order's receipt names its count of named seats
     const seatCount = (masked.data as { seat_count?: unknown } | null)?.seat_count;
+    const bankReference = bankReferenceOf((masked.data as { bank_reference?: unknown } | null)?.bank_reference);
     const lastFour = typeof method?.last_four === "string" && /^\d{4}$/.test(method.last_four) ? method.last_four : null;
     const company = await admin.from("platform_settings").select("value").eq("key", "billing_company").maybeSingle();
     // A failed company read produces the explicit incomplete-company notice.
@@ -189,7 +193,7 @@ export async function readReceiptWith(rls: SupabaseClient, admin: SupabaseClient
     const credited = row.item_id?.startsWith("topup-") ? await creditedByOrder(rls, userId, [row.id]) : new Map<string, number>();
     const notes = REVERSED.has(row.status) ? await creditNotesByOrder(rls, [row.id], userId) : new Map<string, string>();
     return {
-      order: { ...row, last_four: lastFour, ...(typeof seatCount === "number" ? { seat_count: seatCount } : {}), ...(credited.has(row.id) ? { credited_points: credited.get(row.id) } : {}), ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) },
+      order: { ...row, last_four: lastFour, ...(typeof seatCount === "number" ? { seat_count: seatCount } : {}), ...bankReference, ...(credited.has(row.id) ? { credited_points: credited.get(row.id) } : {}), ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) },
       company: sellerAtIssue(snapshot, company.error ? null : company.data?.value ?? null),
       // only the code and the halalas, and only when they add up to the order's net (orderDiscount.ts)
       discount: orderDiscountFromMetadata(masked.error ? null : masked.data, row.net_halalas),
@@ -247,15 +251,15 @@ export async function readCreditNoteWith(client: SupabaseClient, admin: Supabase
 export async function readOrderAsStaffWith(admin: SupabaseClient, orderId: string): Promise<{ order: BillingOrder | null; company: unknown; unavailable?: boolean; discount?: OrderDiscount | null }> {
   if (!UUID.test(orderId)) return { order: null, company: null };
   try {
-    const result = await admin.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},merchant,payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count`).eq("id", orderId).maybeSingle();
+    const result = await admin.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},merchant,payment_method:metadata->payment_method,coupon:metadata->coupon,founder_discount:metadata->founder_discount,annual_discount:metadata->annual_discount,seller_snapshot:metadata->seller_snapshot,seat_count:metadata->library_seats->count,bank_reference:metadata->>bank_reference_typed`).eq("id", orderId).maybeSingle();
     if (result.error) { logBillingError(`staff_receipt:${result.error.code}`); return { order: null, company: null, unavailable: true }; }
     if (!result.data) return { order: null, company: null };
-    const { payment_method: method, seller_snapshot: snapshot, coupon, founder_discount: founderDiscount, annual_discount: annualDiscount, seat_count: seatCount, ...row } = result.data as unknown as BillingOrder & { payment_method?: { last_four?: unknown } | null; seller_snapshot?: unknown; coupon?: unknown; founder_discount?: unknown; annual_discount?: unknown; seat_count?: unknown };
+    const { payment_method: method, seller_snapshot: snapshot, coupon, founder_discount: founderDiscount, annual_discount: annualDiscount, seat_count: seatCount, bank_reference: bankReference, ...row } = result.data as unknown as BillingOrder & { payment_method?: { last_four?: unknown } | null; seller_snapshot?: unknown; coupon?: unknown; founder_discount?: unknown; annual_discount?: unknown; seat_count?: unknown; bank_reference?: unknown };
     const lastFour = typeof method?.last_four === "string" && /^\d{4}$/.test(method.last_four) ? method.last_four : null;
     const notes = REVERSED.has(row.status) ? await creditNotesByOrder(admin, [row.id], null) : new Map<string, string>();
     // S1-d: the seller the invoice was issued with; today's settings only without a snapshot
     return {
-      order: { ...row, last_four: lastFour, ...(typeof seatCount === "number" ? { seat_count: seatCount } : {}), ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) },
+      order: { ...row, last_four: lastFour, ...(typeof seatCount === "number" ? { seat_count: seatCount } : {}), ...bankReferenceOf(bankReference), ...(notes.has(row.id) ? { credit_note_number: notes.get(row.id) } : {}) },
       company: sellerAtIssue(snapshot, await readCompany(admin)),
       // L-09: the discount, as on the user's receipt
       discount: orderDiscountFromMetadata({ coupon, founder_discount: founderDiscount, annual_discount: annualDiscount }, row.net_halalas),

@@ -26,6 +26,7 @@ import {
   AI_OPINION_TOOL, aiOpinionErrorText, asConsultAnswer, asLetterDraft, letterDraftBlocks, consultAnswerBlocks, consultAnswerText, type AiOpinionKind,
 } from "./aiOpinion";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 
 interface Props {
   kind: AiOpinionKind;
@@ -77,6 +78,8 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`${card} p-5 space-y-4`}>
+      {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this run's cost at the head of the automatic path; read again when the run starts or ends. */}
+      <AiPointsBar tool={AI_OPINION_TOOL[kind]} paidByCredit={useCredit} recheck={run.phase} />
       <div className="flex items-start gap-3">
         <div className="w-9 h-9 rounded-xl bg-[#C8A762]/10 flex items-center justify-center flex-shrink-0">
           <Sparkle size={17} weight="fill" className="text-[#C8A762]" />

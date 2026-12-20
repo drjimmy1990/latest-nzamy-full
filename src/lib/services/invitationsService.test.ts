@@ -15,6 +15,7 @@ import {
   answerPath,
   inviterNameAr,
   invitationKindLabelAr,
+  invitationConsentAr,
   type PendingInvitation,
 } from "./invitationsService.ts";
 import { listFromApi, listViewState, itemsOf } from "./listRead.ts";
@@ -28,13 +29,12 @@ const bannerSource = readFileSync(
   "utf8",
 ).replace(/\r\n/g, "\n");
 
-// ── the two kinds ───────────────────────────────────────────────────────────
+// ── the four kinds ───────────────────────────────────────────────────────────
 
-test("the kinds are exactly the two entity types with a roster route", () => {
-  // government_members / ngo_members took the same accept arm in 20260922_02,
-  // but nothing in the product writes an invitation to either, so listing them
-  // would be listing a state that cannot occur.
-  assert.deepEqual([...INVITATION_KINDS], ["business", "firm"]);
+test("the kinds are exactly the four entity types with a roster route", () => {
+  // Owner v10 (19 Dec 2026, B 5.7): government bodies and associations invite
+  // their members too (src/lib/entityMembers/publicEntityMembersServer.ts).
+  assert.deepEqual([...INVITATION_KINDS], ["business", "firm", "government", "ngo"]);
 });
 
 // ── answerPath ──────────────────────────────────────────────────────────────
@@ -101,6 +101,17 @@ test("both kind labels are Arabic and distinct", () => {
   assert.equal(invitationKindLabelAr("firm"), "مكتب محاماة");
   for (const kind of INVITATION_KINDS) {
     assert.ok(/[؀-ۿ]/.test(invitationKindLabelAr(kind)), kind);
+  }
+  assert.equal(new Set(INVITATION_KINDS.map(invitationKindLabelAr)).size, 4);
+});
+
+test("the banner says what a yes shows: the team feed for a company, the name and e-mail only for a public body", () => {
+  assert.match(bannerSource, /\{invitationConsentAr\(invitation\.kind\)\}/);
+  assert.equal(invitationConsentAr("business"), "لن يطّلع الفريق على طلباتك ومعاملاتك الخاصة إلا بعد قبولك.");
+  assert.equal(invitationConsentAr("firm"), invitationConsentAr("business"));
+  for (const kind of ["government", "ngo"] as const) {
+    assert.match(invitationConsentAr(kind), /ظهر اسمك وبريدك/);
+    assert.match(invitationConsentAr(kind), /لن يطّلع على طلباتك/);
   }
 });
 

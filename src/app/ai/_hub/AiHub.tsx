@@ -1,5 +1,6 @@
 "use client";
 
+import AiPointsBar from "@/components/ai/AiPointsBar";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 import {
@@ -590,6 +591,9 @@ function AiHubDashboard() {
             : "Your tailored suite of AI tools to accomplish legal tasks with precision and speed."}
         </p>
       </div>
+
+      {/* OWN18-04 (owner v10, 19 Dec 2026): the quota and the points at the head of the hub; each card names its own price. */}
+      <AiPointsBar tool="quick-answer" showCost={false} individual={user.userType === "individual"} className="mb-8" />
 
       {shownTools.length === 0 ? (
         <div className="text-center py-20 bg-slate-50 dark:bg-white/5 rounded-3xl border border-dashed border-slate-200 dark:border-white/10">

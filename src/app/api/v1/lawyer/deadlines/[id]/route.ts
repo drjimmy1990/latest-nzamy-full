@@ -1,4 +1,4 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, privateRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { assertCourtPractice } from "@/lib/auth/assertCourtPractice";
@@ -153,6 +153,11 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       ? await officeRefusalUnlessMarketCase(officeLocked, supabase, user.id, [existing.case_request_id])
       : officeLocked;
     if (stillLocked) return stillLocked;
+    // R30 Q17 (owner v10, 19 Dec 2026): one on his private case or contract follows his
+    // own plan; one on neither belongs to neither space, as when it is added.
+    const closed = existing.case_request_id || existing.contract_id
+      ? await privateRowRefusal(supabase, { id: user.id, userType: auth.userType }, "deadlines", { firmId: existing.firm_id, caseId: existing.case_request_id }) : null;
+    if (closed) return closed;
     // B-05 + rule ح٢٣: a role that does not open «جلسات المكتب» changes no deadline of his firm either.
     const firmRoleRefusal = await firmCourtWriteRefusal(supabase, user.id, auth.userType, existing.firm_id);
     if (firmRoleRefusal) return firmRoleRefusal;

@@ -28,6 +28,7 @@ import DensityToggle from "@/components/DensityToggle";
 import { PhoneTakenNotice } from "@/components/auth/PhoneTakenNotice";
 import { isPhoneTakenText } from "@/lib/phoneOtp/confirmedPhone";
 import LeaveFirmCard from "@/components/dashboard/firm/LeaveFirmCard";
+import LeavePublicEntityCard from "@/components/dashboard/entity/LeavePublicEntityCard";
 import { canLeaveFirm } from "@/lib/firm/leaveFirm";
 import { NO_EMAIL_LABEL_AR, realEmailOrNull } from "@/lib/auth/noEmail";
 import { isPlainEmail } from "@/lib/email/emailAddress";
@@ -831,6 +832,12 @@ export function ProfileTab() {
       {canLeaveFirm(user) && (
         <LeaveFirmCard
           isDark={isDark}
+          card="bg-white/80 dark:bg-[#161b22]/80 rounded-[2rem] border border-slate-200/50 dark:border-white/[0.06]"
+        />
+      )}
+      {/* B 5.7: the account types a government body or an association can invite. */}
+      {(user.userType === "individual" || user.userType === "lawyer") && (
+        <LeavePublicEntityCard
           card="bg-white/80 dark:bg-[#161b22]/80 rounded-[2rem] border border-slate-200/50 dark:border-white/[0.06]"
         />
       )}

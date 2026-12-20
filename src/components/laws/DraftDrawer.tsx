@@ -12,6 +12,7 @@ import { AI_TOOLS } from "@/lib/ai/tools";
 import { toolRoleRefusal } from "@/lib/ai/aiToolsConfig";
 import { sessionStorageOrNull } from "@/lib/ai/transcriptHandoff";
 import { DRAFTER_LIBRARY_URL, writeLibraryHandoff } from "@/lib/ai/libraryDrafterHandoff";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 import {
   DRAFT_LIMITS_DEFAULT,
   capForCopy,
@@ -160,6 +161,7 @@ export function DraftDrawer({ cart, onRemoveArticle, onClearAll, onClose, isDark
     const { kept, left } = capForCopy(entries, limits);
     const text = kept.map(e => buildEntryText(e, isRTL)).join("\n\n" + "─".repeat(40) + "\n\n");
     navigator.clipboard.writeText(text);
+    logLibraryExport("copy", { source: "draft", items: kept.length, chars: text.length });
     setCopyNote(left > 0
       ? (isRTL ? `نُسخ أول ${itemsPhraseAr(limits.maxItems)}، وهو حد النسخ؛ حدّد الباقي وانسخه على دفعة ثانية.` : `Copied the first ${limits.maxItems} items (the copy limit).`)
       : null);
@@ -173,6 +175,7 @@ export function DraftDrawer({ cart, onRemoveArticle, onClearAll, onClose, isDark
     const { kept } = capForCopy(grouped.get(lawName) ?? [], limits);
     const text = kept.map(e => buildEntryText(e, isRTL)).join("\n\n" + "─".repeat(30) + "\n\n");
     navigator.clipboard.writeText(text);
+    logLibraryExport("copy", { source: "draft", items: kept.length, chars: text.length });
   };
 
   // ── Word (server-built, server-counted) ──────────────────────────────────────
@@ -524,12 +527,14 @@ function DraftItem({ e, isSelected, onToggle, onRemove, isDark, isRTL }: { e: Ca
   const copyArticle = () => {
     if (!e.isArticleAdded) return;
     navigator.clipboard.writeText(`**${e.articleNum} من ${e.lawName}**\n\n${e.articleText}`);
+    logLibraryExport("copy", { source: "draft", chars: e.articleText.length });
     setCopiedArticle(true); setTimeout(() => setCopiedArticle(false), 2000);
   };
 
   const copyReg = () => {
     if (!e.execReg) return;
     navigator.clipboard.writeText(`**${e.execReg.ref}**\n\n${e.execReg.text}`);
+    logLibraryExport("copy", { source: "draft", chars: e.execReg.text.length });
     setCopiedReg(true); setTimeout(() => setCopiedReg(false), 2000);
   };
 

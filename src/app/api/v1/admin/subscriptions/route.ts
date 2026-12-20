@@ -6,6 +6,7 @@ import { STAFF_ONLY_AR, subscriptionChangeGrants } from "@/lib/auth/staffDecisio
 import { staffCan } from "@/lib/auth/staffRoles";
 import { logAdminAction } from "@/lib/auth/adminAudit";
 import { pickPlanRow } from "@/lib/payments/pickPlanRow";
+import { founderSubscriptionRefusal } from "@/lib/membership/founderBankRenewal";
 import { accountKindFields, readAccountKinds } from "@/lib/admin/accountKindServer";
 
 /**
@@ -117,6 +118,8 @@ export async function GET(request: NextRequest) {
  *   period_months: number
  * }
  *
+ * - Refuses a client / company founder (owner v10, 19 Dec 2026, R30 Q2): his
+ *   renewal is recorded on «حملة المؤسس», with the transfer behind it
  * - Cancels any existing active subscription for the user
  * - Creates a new subscription record
  * - CRITICAL: Updates user auth metadata tier
@@ -169,6 +172,10 @@ export async function POST(request: NextRequest) {
   }
 
   const adminClient = await createServiceClient();
+
+  // before anything is cancelled: a founder's paid year is never replaced from here
+  const founder = await founderSubscriptionRefusal(adminClient, user_id);
+  if (founder) return NextResponse.json({ error: founder.error }, { status: founder.status });
 
   // Resolve plan_id if not provided
   if (!plan_id) {

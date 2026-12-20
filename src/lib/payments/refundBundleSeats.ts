@@ -29,13 +29,14 @@ interface SeatOrderRow { id: string; live: boolean | null; net_halalas: unknown;
  * the entity held, so without the bundle every seat takes a place `own` lower.
  */
 function seatsAtBundlePrice(row: SeatOrderRow, own: number): { count: number; paid: number; ladder: number } | null {
-  const meta = row.metadata?.library_seats as { count?: unknown; lines?: unknown } | null | undefined;
+  const meta = row.metadata?.library_seats as { count?: unknown; lines?: unknown; kept_sar?: unknown } | null | undefined;
   const lines = Array.isArray(meta?.lines) ? (meta.lines as Array<{ position?: unknown; sar?: unknown } | null>) : [];
   if (lines.length === 0 || lines.length !== meta?.count) return null;
   let paid = 0;
   let ladder = 0;
   for (const line of lines) {
-    const price = typeof line?.position === "number" ? librarySeatPriceSar(line.position - own) : null;
+    // release 33: a renewal without this bundle keeps the price its seat was bought at
+    const price = typeof meta?.kept_sar === "number" ? meta.kept_sar : typeof line?.position === "number" ? librarySeatPriceSar(line.position - own) : null;
     if (price === null || typeof line?.sar !== "number" || !Number.isSafeInteger(line.sar)) return null;
     paid += line.sar * 100;
     ladder += price * 100;

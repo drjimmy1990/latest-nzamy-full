@@ -42,6 +42,8 @@ export interface ResultOrder {
   /** Release 30: an extra-seat order's count and entity kind (metadata.library_seats), when read. */
   seat_count?: number | null;
   seat_entity?: string | null;
+  /** Release 33: the extra seat this order renews (metadata.library_seats.renews_seat_id), when read. */
+  seat_renewal?: string | null;
   /** 19 Dec 2026: set when the order took a credit off a lower plan (metadata.proration), when read. */
   credited_key?: string | null;
 }
@@ -84,9 +86,9 @@ function labelOf(order: Pick<ResultOrder, "item_id" | "credited_points">): strin
 }
 
 /** Release 30: an extra-seat order's own notice (count + seat page), or null for any other order. */
-function seatsNotice(order: ResultOrder, receiptNumber: string | null): { title: string; body: string } | null {
+function seatsNotice(order: ResultOrder, receiptNumber: string | null, refundReview: boolean): { title: string; body: string } | null {
   if (order.kind !== "seats") return null;
-  return librarySeatsPaidNoticeAr({ count: order.seat_count, receiptNumber, entityKind: order.seat_entity });
+  return librarySeatsPaidNoticeAr({ count: order.seat_count, receiptNumber, entityKind: order.seat_entity, renewal: !!order.seat_renewal, refundReview });
 }
 
 function noticeKind(kind: string): "plan" | "library" | "topup" | "membership" {
@@ -94,11 +96,11 @@ function noticeKind(kind: string): "plan" | "library" | "topup" | "membership" {
 }
 
 /** /checkout for the order's own item and billing — only while that item is still sold so. */
-export function retryHrefFor(order: Pick<ResultOrder, "item_id" | "billing" | "seat_count">): string | undefined {
+export function retryHrefFor(order: Pick<ResultOrder, "item_id" | "billing" | "seat_count" | "seat_renewal">): string | undefined {
   // extra library seats have no listed price (the server prices the count), so sellableItem() never knows them
   if (order.item_id === LIBRARY_SEAT_ITEM_ID) {
     const count = order.seat_count;
-    return typeof count === "number" && Number.isSafeInteger(count) && count > 0 ? librarySeatsCheckoutHref(count) : undefined;
+    return typeof count === "number" && Number.isSafeInteger(count) && count > 0 ? librarySeatsCheckoutHref(count, order.seat_renewal) : undefined;
   }
   const sold = sellableItem(order.item_id);
   if (!sold || !Object.hasOwn(sold.prices, order.billing)) return undefined;
@@ -133,7 +135,7 @@ export function paymentResultView(result: ResultInput, order: ResultOrder): Resu
   const receiptNumber = result.receiptNumber ?? order.receipt_number ?? null;
   // l28 fix round 1 (review I2c): a laws-offer order in the refund review was claimed before (grantPurchase)
   const notice = (alreadyEntitled: boolean) =>
-    (!alreadyEntitled && seatsNotice(order, receiptNumber)) ||
+    seatsNotice(order, receiptNumber, alreadyEntitled) ||
     withBundleSeatSentence(
       fulfilmentNoticeAr({
         kind: noticeKind(order.kind),

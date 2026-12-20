@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatHalalas } from "@/lib/payments/catalog";
 import { ADMIN_REFUND_HREF, type FounderAdminSummary } from "@/lib/membership/founderAdmin";
 import { FOUNDER_PLAN_CAMPAIGNS, FOUNDER_PLAN_CAMPAIGN_IDS, type FounderPlanCampaignId, type FounderPlanSeats } from "@/lib/membership/founderCampaigns";
+import { BANK_NOTE_MAX, BANK_REFERENCE_MAX, BANK_REFERENCE_MIN } from "@/lib/membership/founderBankRenewal";
 import { founderPlanPauseAction, founderPlanStateAr, MANUAL_NOTE_MAX, MANUAL_NOTE_MIN, type FounderPlanMemberDto, type FounderPlanRefundDto } from "@/lib/membership/founderPlansAdmin";
 
 /**
@@ -12,12 +13,15 @@ import { founderPlanPauseAction, founderPlanStateAr, MANUAL_NOTE_MAX, MANUAL_NOT
  * each on its own — the lawyer's from the page's summary, the client's and the
  * company's from GET /api/v1/admin/founder/plans — with the pause, the seats
  * and the dates of the last two, their founders, the orders waiting for a
- * refund, and the super admin's written exception. Every right is checked
- * again by the routes; here it only hides a button.
+ * refund, the renewal that arrived by bank transfer (owner v10, 19 Dec 2026)
+ * and the super admin's written exception. Every right is checked again by the
+ * routes; here it only hides a button.
  */
 
 const PLANS_URL = "/api/v1/admin/founder/plans";
 const MANUAL_URL = "/api/v1/admin/founder/plans/manual";
+const RENEWAL_URL = "/api/v1/admin/founder/plans/renewal";
+const NO_RENEWAL = { seatId: "", amountSar: "", reference: "", transferDate: "", note: "", confirmAmount: false };
 const card = "rounded-2xl border border-white/[0.06] bg-zinc-900/60";
 const th = "p-3 text-right text-[11px] font-bold text-zinc-400";
 const td = "p-3 text-[12px] text-zinc-200";
@@ -108,6 +112,7 @@ export default function FounderPlansPanel({ lawyer, lawyerState }: { lawyer: Fou
   const [notice, setNotice] = useState<{ ok: boolean; msg: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [grant, setGrant] = useState<{ campaign: FounderPlanCampaignId; account: string; note: string }>({ campaign: "client-founder-2026", account: "", note: "" });
+  const [renewal, setRenewal] = useState(NO_RENEWAL);
 
   const apply = useCallback(({ ok, body }: { ok: boolean; body: Record<string, unknown> | null }) => {
     if (ok && body) setData(body as unknown as PlansReply);
@@ -119,13 +124,14 @@ export default function FounderPlansPanel({ lawyer, lawyerState }: { lawyer: Fou
     return () => { live = false; };
   }, [apply]);
 
-  async function run(label: string, url: string, method: string, payload: unknown): Promise<boolean> {
+  async function run(label: string, url: string, method: string, payload: unknown, onRefused?: (body: Record<string, unknown> | null) => void): Promise<boolean> {
     setBusy(label);
     setNotice(null);
     const { ok, body } = await call(url, method, payload);
     setNotice({ ok, msg: String(body?.message ?? body?.error ?? (ok ? "تم الحفظ." : "تعذّر الحفظ.")) });
     setBusy(null);
     if (ok) apply(await call(PLANS_URL));
+    else onRefused?.(body);
     return ok;
   }
 
@@ -140,6 +146,16 @@ export default function FounderPlansPanel({ lawyer, lawyerState }: { lawyer: Fou
     const name = FOUNDER_PLAN_CAMPAIGNS[grant.campaign].statusAr;
     if (!window.confirm(`تفعيل باقة «${name}» سنة كاملة للحساب ${grant.account.trim()} بلا دفع؟ يُحتسب مقعد ويُسجَّل السبب باسمك.`)) return;
     if (await run("grant", MANUAL_URL, "POST", grant)) setGrant((g) => ({ ...g, account: "", note: "" }));
+  }
+
+  async function submitRenewal(e: React.FormEvent) {
+    e.preventDefault();
+    const who = members.find((m) => m.seatId === renewal.seatId);
+    const unusual = renewal.confirmAmount ? "المبلغ يزيد على سعر التجديد السنوي وسيُسجَّل أنك أكّدته. " : "";
+    if (!window.confirm(`${unusual}تسجيل تجديد سنة كاملة لحساب ${who?.name ?? who?.email ?? "المؤسس"} بتحويل قدره ${renewal.amountSar.trim()} ر.س ومرجعه ${renewal.reference.trim()}؟ يصدر به إيصال باسم الحساب ولا يُحذف بعد تسجيله.`)) return;
+    // an amount above the price comes back once with the price in the notice; the next press confirms it
+    const asked = (body: Record<string, unknown> | null) => { if (body?.confirmAmount === true) setRenewal((r) => ({ ...r, confirmAmount: true })); };
+    if (await run("renewal", RENEWAL_URL, "POST", renewal, asked)) setRenewal(NO_RENEWAL);
   }
 
   function revoke(m: FounderPlanMemberDto) {
@@ -270,6 +286,48 @@ export default function FounderPlansPanel({ lawyer, lawyerState }: { lawyer: Fou
             </div>
           )}
         </div>
+      ) : null}
+
+      {seats && data?.superAdmin && members.some((m) => m.status === "active") ? (
+        <form onSubmit={(e) => void submitRenewal(e)} className={`${card} space-y-3 p-5`}>
+          <h3 className="text-[13px] font-bold text-white">تسجيل تجديد بتحويل بنكي (للمشرف العام وحده)</h3>
+          <p className="text-[12px] leading-relaxed text-zinc-400">
+            بعد وصول المبلغ إلى حساب المنصة. تُضاف سنة من نهاية السنة الحالية (أو من يوم التسجيل إن كانت قد انتهت) وتستمر صفة المؤسس، ويصدر إيصال بالمبلغ ويُسجَّل الإجراء باسمك. يُقبل التحويل من ٦٠ يوماً قبل نهاية السنة حتى آخر مهلة التجديد، وبما لا يقل عن سعر الباقة السنوي شاملاً الضريبة، وما زاد عليه يُطلب تأكيده. سجّله قبل انتهاء المهلة، ولا تُصدر له سند قبض منفصلاً حتى لا يُحتسب مرتين.
+          </p>
+          <p className="text-[12px] font-bold leading-relaxed text-amber-300">
+            هذا النموذج للتحويل البنكي وحده. التجديد المدفوع برابط دفع لا يُسجَّل هنا، لأن مبلغه يُحتسب عندئذ مرتين.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="text-[12px] text-zinc-300">
+              المؤسس
+              <select required value={renewal.seatId} onChange={(e) => setRenewal((r) => ({ ...r, seatId: e.target.value, confirmAmount: false }))} className={`${field} mt-1 w-full`}>
+                <option value="">اختر المؤسس</option>
+                {members.filter((m) => m.status === "active").map((m) => (
+                  <option key={m.seatId} value={m.seatId}>{m.name ?? m.email ?? m.seatId} · {FOUNDER_PLAN_CAMPAIGNS[m.campaignId].statusAr} · حتى {day(m.endsAt)}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-[12px] text-zinc-300">
+              المبلغ المحوّل شاملاً الضريبة (ر.س)
+              <input required dir="ltr" inputMode="decimal" value={renewal.amountSar} onChange={(e) => setRenewal((r) => ({ ...r, amountSar: e.target.value, confirmAmount: false }))} className={`${field} mt-1 w-full`} />
+            </label>
+            <label className="text-[12px] text-zinc-300">
+              الرقم المرجعي للتحويل
+              <input required dir="ltr" minLength={BANK_REFERENCE_MIN} maxLength={BANK_REFERENCE_MAX} value={renewal.reference} onChange={(e) => setRenewal((r) => ({ ...r, reference: e.target.value }))} className={`${field} mt-1 w-full`} />
+            </label>
+            <label className="text-[12px] text-zinc-300">
+              تاريخ التحويل
+              <input required type="date" dir="ltr" value={renewal.transferDate} onChange={(e) => setRenewal((r) => ({ ...r, transferDate: e.target.value }))} className={`${field} mt-1 w-full`} />
+            </label>
+          </div>
+          <label className="block text-[12px] text-zinc-300">
+            ملاحظة (اختيارية)
+            <input maxLength={BANK_NOTE_MAX} value={renewal.note} onChange={(e) => setRenewal((r) => ({ ...r, note: e.target.value }))} className={`${field} mt-1 w-full`} />
+          </label>
+          <button type="submit" disabled={busy !== null} className="rounded-lg bg-[#C8A762] px-4 py-2 text-[12px] font-bold text-[#0B3D2E] disabled:opacity-50">
+            {busy === "renewal" ? "جارٍ التسجيل…" : renewal.confirmAmount ? "تأكيد المبلغ والتسجيل" : "تسجيل التجديد"}
+          </button>
+        </form>
       ) : null}
 
       {seats && data?.superAdmin ? (

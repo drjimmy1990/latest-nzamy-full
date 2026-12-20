@@ -13,6 +13,8 @@
  *     ladder from the held positions; owner v10, 19 Dec 2026), and no price at
  *     all when it could not be read; the checkout prices it again on the
  *     server.
+ *   - renew (release 33; owner v10, R30 Q9): an extra seat that is due shows its
+ *     own price, as the checkout will charge it, and «تجديد».
  * Every decision is the server's (/api/v1/library-seats → 20270119_60).
  */
 import { useCallback, useEffect, useState } from "react";
@@ -48,10 +50,13 @@ type SeatRow = {
 type Member = { user_id: string; name: string | null; eligible: boolean };
 type Overview = { entity_kind: string; entity_id: string; held: number; seats: SeatRow[]; members: Member[] };
 
+/** An extra seat due for renewal and its price (null: not known, ask us); from the server. */
+type Renewal = { seatId: string; priceSar: number | null; closesOn: string };
+
 type Load =
   | { kind: "loading" }
   | { kind: "error"; message: string; forbidden?: boolean }
-  | { kind: "ready"; overview: Overview; canBuy: boolean; rate: LibrarySeatRate | null };
+  | { kind: "ready"; overview: Overview; canBuy: boolean; rate: LibrarySeatRate | null; renewals: Renewal[] | null };
 
 const CARD = "rounded-2xl border border-zinc-200 bg-white p-5 text-zinc-900 shadow-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 sm:p-6";
 const MUTED = "text-sm text-zinc-600 dark:text-zinc-400";
@@ -61,6 +66,8 @@ const FAILED_AR = "تعذّر تحميل مقاعد المكتبة، حاول م
 const LIBRARY_SEATS_PRICE_FAILED_AR = "تعذّر حساب سعر المقاعد الإضافية الآن، حاول مرة أخرى بعد قليل";
 /** The server's rate; anything else is «not read»: no price is shown. */
 const rateOf = (v: unknown): LibrarySeatRate | null => (v === "firm_bundle" || v === "ladder" ? v : null);
+
+const LIBRARY_SEATS_RENEWALS_FAILED_AR = "تعذّر الآن معرفة المقاعد التي يحين تجديدها، حدّث الصفحة بعد قليل";
 
 const DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const ar = (n: number) => String(n).replace(/\d/g, (d) => DIGITS[Number(d)]);
@@ -83,8 +90,8 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
   const refresh = useCallback(async () => {
     try {
       const res = await fetch("/api/v1/library-seats", { cache: "no-store" });
-      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; seatRate?: unknown; error?: string };
-      if (res.ok && body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false, rate: rateOf(body.seatRate) });
+      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; seatRate?: unknown; renewals?: Renewal[] | null; error?: string };
+      if (res.ok && body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false, rate: rateOf(body.seatRate), renewals: body.renewals ?? null });
       else setLoad({ kind: "error", message: body.error ?? FAILED_AR, forbidden: res.status === 403 });
     } catch {
       setLoad({ kind: "error", message: FAILED_AR });
@@ -109,12 +116,12 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(action === "assign" ? { action, seatId, holderUserId } : { action, seatId }),
       });
-      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; seatRate?: unknown; error?: string };
+      const body = (await res.json().catch(() => ({}))) as { overview?: Overview; canBuy?: boolean; seatRate?: unknown; renewals?: Renewal[] | null; error?: string };
       if (!res.ok) {
         setNotice({ tone: "error", text: body.error ?? FAILED_AR });
       } else {
         setNotice({ tone: "ok", text: action === "assign" ? "تم إسناد المقعد" : "تم سحب المقعد، وأُغلق وصول صاحبه" });
-        if (body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false, rate: rateOf(body.seatRate) });
+        if (body.overview) setLoad({ kind: "ready", overview: body.overview, canBuy: body.canBuy !== false, rate: rateOf(body.seatRate), renewals: body.renewals ?? null });
         else await refresh();
       }
     } catch {
@@ -148,7 +155,7 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
     );
   }
 
-  const { overview, canBuy, rate } = load;
+  const { overview, canBuy, rate, renewals } = load;
   const eligible = overview.members.filter((m) => m.eligible);
   const quote = librarySeatsQuote(overview.held, count, rate ?? "ladder");
   const aboveMaxAr = librarySeatAboveMaxAr(rate ?? "ladder");
@@ -196,6 +203,7 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
               const open = seat.state === "active" || seat.state === "upcoming";
               const left = Math.max(0, 2 - (seat.replacements_used ?? 0));
               const label = `المقعد رقم ${ar(seat.position)}`;
+              const due = renewals?.find((r) => r.seatId === seat.id);
               return (
                 <li key={seat.id} className="py-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -254,13 +262,28 @@ export default function LibrarySeatsManager({ backHref }: { backHref: string }) 
                       ) : null}
                     </div>
                   ) : null}
+                  {due ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-300 px-3 py-2 dark:border-zinc-600">
+                      {due.priceSar !== null ? (
+                        <>
+                          <p className="text-sm">
+                            تجديد سنة: <span className="font-bold text-[#0B3D2E] dark:text-[#C8A762]">{formatSarAmount(due.priceSar, "ar")} ر.س قبل الضريبة</span>، متاح حتى {dateAr(due.closesOn)}
+                          </p>
+                          <Link href={librarySeatsCheckoutHref(1, seat.id)} className={PRIMARY} aria-label={`تجديد ${label}`}>تجديد</Link>
+                        </>
+                      ) : (
+                        <p className="text-sm">حان تجديد هذا المقعد، وتعذّر تحديد السعر الذي اشتُري به. تواصل معنا لتجديده.</p>
+                      )}
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
           </ul>
         )}
+        {renewals === null && overview.seats.length > 0 ? <p className={`mt-3 ${MUTED}`} role="status">{LIBRARY_SEATS_RENEWALS_FAILED_AR}</p> : null}
         {overview.seats.length > 0 && eligible.length === 0 ? (
-          <p className={`mt-3 ${MUTED}`}>لا يظهر هنا إلا عضو نشط قَبِل دعوة الجهة ويحق له المقعد. ادعُ أعضاء الإدارة القانونية من صفحة الفريق.</p>
+          <p className={`mt-3 ${MUTED}`}>لا يظهر هنا إلا عضو نشط قَبِل دعوة الجهة ويحق له المقعد. ادعُ أعضاء الإدارة القانونية من <Link href={`/dashboard/${overview.entity_kind}/team`} className="font-semibold underline underline-offset-2">صفحة الفريق</Link>.</p>
         ) : null}
       </section>
 

@@ -9,6 +9,7 @@ import {
 import { taxonomyIcon } from "@/lib/icons/taxonomyIcons";
 import { type DemoPrinciple, type DemoPrecedent, type DemoOrder } from "../demo-data-access";
 import { LEGAL_TAXONOMY } from "@/constants/taxonomies";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 import { SECTION_30 } from "../lawsIndexFacets";
 import { principleYear } from "../principleCardFields";
 import { principleHref } from "../principleLink";
@@ -216,7 +217,7 @@ export function PrincipleRow({ p, isDark, idx, isRTL = true, q = "" }: { p: Cata
             <button
               type="button"
               aria-label="نسخ المبدأ"
-              onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigator.clipboard.writeText(`${p.ref}\n\n"${p.text}"`); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigator.clipboard.writeText(`${p.ref}\n\n"${p.text}"`); logLibraryExport("copy", { chars: p.text.length }); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
               className={`pointer-events-auto p-1.5 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-gray-600" : "hover:bg-slate-100 text-slate-400"}`}
             >
               {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <Copy size={13} />}
@@ -369,6 +370,7 @@ export function PrecedentRow({ pr, isDark, idx, isRTL = true, onClick, onHashtag
               onClick={(e) => {
                 e.stopPropagation();
                 navigator.clipboard.writeText(`${pr.court} - ${pr.caseNum}\n${pr.summary}`);
+                logLibraryExport("copy", { chars: pr.summary.length });
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1600);
               }}
@@ -635,7 +637,7 @@ export function PrincipleCard({ p, isDark, idx, isRTL = true, q = "" }: { p: Cat
           <button
             type="button"
             aria-label="نسخ المبدأ"
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigator.clipboard.writeText(`${p.ref}\n\n"${p.text}"`); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); navigator.clipboard.writeText(`${p.ref}\n\n"${p.text}"`); logLibraryExport("copy", { chars: p.text.length }); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
             className={`pointer-events-auto p-1.5 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-gray-600" : "hover:bg-slate-100 text-slate-400"}`}
           >
             {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <Copy size={13} />}
@@ -682,7 +684,7 @@ export function PrecedentCard({ pr, isDark, idx, isRTL = true, onClick, onHashta
         <div className="flex items-center justify-between gap-2 mb-3">
           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg ${isDark ? "bg-purple-900/20 text-purple-400" : "bg-purple-50 text-purple-800"}`}>{pr.court}</span>
           <button
-            onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${pr.court} - ${pr.caseNum} - ${pr.year}\n${pr.summary}`); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
+            onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(`${pr.court} - ${pr.caseNum} - ${pr.year}\n${pr.summary}`); logLibraryExport("copy", { chars: pr.summary.length }); setCopied(true); setTimeout(() => setCopied(false), 1600); }}
             className={`p-1.5 rounded-lg transition flex-shrink-0 ${isDark ? "hover:bg-white/[0.06] text-gray-600" : "hover:bg-slate-100 text-slate-400"}`}
           >
             {copied ? <CheckCircle size={13} className="text-emerald-500" /> : <Copy size={13} />}

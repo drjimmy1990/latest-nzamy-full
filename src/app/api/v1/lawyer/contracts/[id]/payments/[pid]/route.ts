@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, storedRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { assertRole } from "@/lib/auth/assertRole";
@@ -48,6 +48,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const { id, pid } = await context.params;
     const readOnly = await refuseContractWrite(supabase, user.id, id);
     if (readOnly) return readOnly;
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await storedRowRefusal(supabase, { id: user.id, userType: auth.userType }, "contracts", "contracts", id);
+    if (closed) return closed;
 
     const { contract, error: contractError } = await resolveContract(supabase, id);
     if (contractError) {

@@ -19,9 +19,15 @@ import {
 import { TrustNegativeError, createTrustEntry, listTrust, voidTrustEntry } from "@/lib/services/financeLedgerService";
 import { PickersNotice, TargetFields, VoidBox, sar, themeCls, useFinancePickers } from "./financeLedgerUi";
 import { latinAmountInput } from "@/lib/forms/latinDigits";
+import { SpaceLockLine } from "@/components/limits/SpaceLockGate";
+import { useSpaceLock } from "@/hooks/useSpaceLock";
+import { useWorkSpace } from "@/hooks/useWorkSpace";
 
 export default function TrustPanel({ isDark, caseId }: { isDark: boolean; caseId?: string }) {
   const t = themeCls(isDark);
+  // R30 Q17 (owner v10, 19 Dec 2026): a member's personal space follows his own plan; said before the form is filled.
+  const { space } = useWorkSpace();
+  const spaceLock = useSpaceLock(space);
   const [rows, setRows] = useState<TrustDto[] | null>(null);
   const [balances, setBalances] = useState<Record<string, number>>({});
   const [truncated, setTruncated] = useState(false);
@@ -147,6 +153,13 @@ export default function TrustPanel({ isDark, caseId }: { isDark: boolean; caseId
       {formOpen && (
         <form onSubmit={(e) => { e.preventDefault(); void save(false); }}
           className={`mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-xl p-3 ${isDark ? "bg-white/[0.03]" : "bg-slate-50"}`}>
+          {!caseId && spaceLock.state === "locked" && (
+            <div className="sm:col-span-2">
+              <SpaceLockLine lock={spaceLock} what="trust" isDark={isDark}>
+                {space === "personal" && "ويبقى لك هنا أن تسجّل أمانة لموكل من المكتب، أو على قضية وصلتك من المنصة."}
+              </SpaceLockLine>
+            </div>
+          )}
           <TargetFields isDark={isDark} pickers={pickers} caseId={fCase} clientId={fClient} onCase={setFCase} onClient={(v) => { setFClient(v); setNegative(null); }}
             fixedCase={!!caseId} requireClient />
           <div>

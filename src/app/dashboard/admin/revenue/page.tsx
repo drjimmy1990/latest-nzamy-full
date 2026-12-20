@@ -13,6 +13,7 @@ import {
 } from "@/lib/services/listRead";
 import { formatSarAr, monthGrowthPct, sumBuckets, type MonthlyBucket } from "@/lib/services/revenueMath";
 import { countTileAr, toArabicDigits } from "@/lib/services/arabicCount";
+import { ReceiptShare } from "../service-orders/_components/ReceiptShare";
 
 interface RevenueApiResponse extends ApiListResponse<MonthlyBucket> {
   activePaidSubscriptions?: number;
@@ -20,6 +21,9 @@ interface RevenueApiResponse extends ApiListResponse<MonthlyBucket> {
   refundsCount?: number;
   collectionsTotal?: number;
   collectionsCount?: number;
+  receiptSharesTotal?: number;
+  receiptSharesCount?: number;
+  unclassifiedReceipts?: { count: number; total: number } | null;
 }
 
 interface RevenueMeta {
@@ -29,6 +33,65 @@ interface RevenueMeta {
   /** Owner v9, rule ح٢٠: what lawyers and offices collected — never the platform's revenue. */
   collectionsTotal: number;
   collectionsCount: number;
+  /** Owner v10, R30 Q19: the providers' part of the staff receipts — not revenue either. */
+  receiptSharesTotal: number;
+  receiptSharesCount: number;
+  /** Receipts whose provider share nobody has written: outside the revenue, whatever their date. null: not known yet. */
+  unclassified: { count: number; total: number } | null;
+}
+
+interface UnclassifiedReceipt {
+  id: number; serial: string; amount: number | string; payer_name: string | null; request_id: string | null; issued_at: string;
+  provider_share?: number | string | null;
+}
+
+/** «إيصالات قديمة تحتاج تصنيفاً» — their number and total, and each one with its box (owner v10, R30 Q19). */
+function UnclassifiedReceipts({ count, total, isDark, card, muted, onSaved }: {
+  count: number; total: number; isDark: boolean; card: string; muted: string; onSaved: () => void;
+}) {
+  const [rows, setRows] = useState<UnclassifiedReceipt[] | null>(null);
+  const [state, setState] = useState<"closed" | "loading" | "failed" | "open">("closed");
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setState("loading");
+    try {
+      const res = await fetch("/api/v1/admin/receipts?unclassified=1", { cache: "no-store" });
+      const body = (await res.json().catch(() => null)) as { data?: UnclassifiedReceipt[] } | null;
+      if (!res.ok || !Array.isArray(body?.data)) return setState("failed");
+      setRows(body.data);
+      setState("open");
+    } catch {
+      setState("failed");
+    }
+  }, []);
+  return (
+    <section className={`${card} p-5`} aria-labelledby="unclassified-receipts">
+      <h2 id="unclassified-receipts" className={`text-sm font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>إيصالات قديمة تحتاج تصنيفاً</h2>
+      <p className={`mt-1 text-[12px] leading-6 ${isDark ? "text-gray-300" : "text-gray-700"}`}>
+        عددها {countTileAr(count)} وإجماليها <span className="font-bold">{formatSarAr(total)}</span>. صدرت من غير بيان حصة مقدم الخدمة، فهي لا تدخل في إيراد المنصة حتى تُصنَّف.
+      </p>
+      {state !== "open" && (
+        <button type="button" disabled={state === "loading"} onClick={() => void load()}
+          className="mt-3 rounded-xl bg-[#C8A762] px-4 py-2 text-[11px] font-bold text-black disabled:opacity-60">
+          {state === "loading" ? "جارٍ التحميل…" : state === "failed" ? "إعادة المحاولة" : "عرض الإيصالات وتصنيفها"}
+        </button>
+      )}
+      {state === "failed" && <p role="alert" className={`mt-2 text-[11px] ${isDark ? "text-rose-300" : "text-rose-700"}`}>تعذّرت قراءة الإيصالات الآن. حاول بعد قليل.</p>}
+      {state === "open" && rows && (
+        <ul className="mt-3 space-y-2">
+          {rows.map((r) => (
+            <li key={r.id} className={`rounded-xl border px-3 py-2 ${isDark ? "border-[#2d3748]" : "border-zinc-200"}`}>
+              <p className={`text-[12px] font-bold ${isDark ? "text-white" : "text-gray-900"}`}><bdi>{r.serial}</bdi> · {formatSarAr(Number(r.amount))}</p>
+              <p className={`break-words text-[11px] ${muted}`}>
+                {r.payer_name ? `${r.payer_name} · ` : ""}{new Date(r.issued_at).toLocaleDateString("ar-SA-u-ca-gregory-nu-arab", { timeZone: "Asia/Riyadh" })}{r.request_id ? <> · الطلب <bdi>{r.request_id}</bdi></> : null}
+              </p>
+              <ReceiptShare receipt={r} isDark={isDark} onSaved={() => { void load(true); onSaved(); }} />
+            </li>
+          ))}
+          {count > rows.length && <li className={`text-[11px] ${muted}`}>المعروض أحدث {countTileAr(rows.length)} من {countTileAr(count)}. يظهر الباقي بعد تصنيف هذه.</li>}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 /** Real rows only, downloaded as CSV — the reason the export button still exists. */
@@ -60,8 +123,9 @@ export default function AdminRevenuePage() {
 
   useEffect(() => setMounted(true), []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // quiet: the figures change under an open list (a receipt was classified) without closing it
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       const res = await fetch("/api/v1/admin/revenue");
       if (!res.ok) {
@@ -80,6 +144,9 @@ export default function AdminRevenuePage() {
               refundsCount: Number(json.refundsCount ?? 0),
               collectionsTotal: Number(json.collectionsTotal ?? 0),
               collectionsCount: Number(json.collectionsCount ?? 0),
+              receiptSharesTotal: Number(json.receiptSharesTotal ?? 0),
+              receiptSharesCount: Number(json.receiptSharesCount ?? 0),
+              unclassified: json.unclassifiedReceipts ?? null,
             },
       );
     } catch {
@@ -156,20 +223,27 @@ export default function AdminRevenuePage() {
           <div className={`${card} p-8 text-center`}>
             <ChartLine size={20} weight="duotone" className={`mx-auto mb-2 ${muted}`} />
             <p className={`text-[13px] font-bold ${isDark ? "text-zinc-200" : "text-slate-700"}`}>لا إيرادات مسجَّلة بعد</p>
-            <p className={`text-[11px] mt-1 ${muted}`}>لا سندات قبض ولا مدفوعات مسجّلة خلال الستة أشهر الماضية.</p>
+            <p className={`text-[11px] mt-1 ${muted}`}>{meta?.unclassified?.count ? "لا رسوم ولا عمولات مسجّلة للمنصة خلال الستة أشهر الماضية، وتوجد إيصالات تحتاج تصنيفاً." : "لا سندات قبض ولا مدفوعات مسجّلة خلال الستة أشهر الماضية."}</p>
           </div>
         )}
 
         {state === "ready" && (
           <div className={`${card} p-4 text-[11px] leading-6 ${muted}`}>
             <p>
-              الإيراد هنا رسوم المنصة وعمولاتها فقط: طلبات الدفع الحية، وروابط السداد، وسندات القبض التي يصدرها فريق المنصة.
+              الإيراد هنا رسوم المنصة وعمولاتها فقط: طلبات الدفع الحية، وروابط السداد، وحصة المنصة من سندات القبض التي يصدرها فريقها.
               {meta && meta.collectionsCount > 0 && (
                 <> تحصيلات المحامين والمكاتب عبر بيانات الأتعاب لحسابهم في الفترة نفسها: <span className="font-bold">{formatSarAr(meta.collectionsTotal)}</span> ({countTileAr(meta.collectionsCount)} عملية)، وهي ليست إيراداً للمنصة.</>
+              )}
+              {meta && meta.receiptSharesCount > 0 && (
+                <> حصص مقدمي الخدمة من سندات القبض في الفترة نفسها: <span className="font-bold">{formatSarAr(meta.receiptSharesTotal)}</span> ({countTileAr(meta.receiptSharesCount)} سند)، وهي ليست إيراداً للمنصة.</>
               )}
             </p>
             <p className="mt-1">هذه الأرقام للمتابعة الداخلية، وليست إقراراً ضريبياً.</p>
           </div>
+        )}
+
+        {state === "ready" && meta?.unclassified && meta.unclassified.count > 0 && (
+          <UnclassifiedReceipts count={meta.unclassified.count} total={meta.unclassified.total} isDark={isDark} card={card} muted={muted} onSaved={() => void load(true)} />
         )}
 
         {state === "ready" && hasLedgerData && (

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { refundOrderWith, REFUND_NOT_HERE_AR, REFUND_REASON_REQUIRED_AR, REFUND_NOTICE_AR, MONITORED_REASON_REQUIRED_AR, OVERRIDE_SUPER_ADMIN_ONLY_AR } from "./refundCore.ts";
+import { refundOrderWith, BANK_TRANSFER_REFUND_AR, REFUND_NOT_HERE_AR, REFUND_REASON_REQUIRED_AR, REFUND_NOTICE_AR, MONITORED_REASON_REQUIRED_AR, OVERRIDE_SUPER_ADMIN_ONLY_AR } from "./refundCore.ts";
 import { fakeDb } from "./fakeDb.test-helper.ts";
 import type { MoyasarPayment, MoyasarClient } from "./moyasarClient.ts";
 const order = { id: "o", user_id: "u", merchant: "platform", kind: "topup", status: "paid", total_halalas: 11500, paid_at: "2026-10-22T10:00:00Z", fulfilled_at: "2026-10-22T10:00:01Z", moyasar_payment_id: "p", live: false, metadata: {} };
@@ -425,4 +425,37 @@ test("v10: finishing a refund already at the provider asks for nothing (it must 
   assert.equal((review.body as { reasonRequired?: unknown }).reasonRequired, false);
   assert.equal((await refundOrderWith(deps, "o", "admin", true)).status, 200);
   assert.ok(!events.includes("admin_audit_events"));
+});
+
+// ── Release 33 fix round (MONEY-review I2, I3): extra library seats, and a bank transfer ──
+const SEATS = { kind: "seats", item_id: "library-seats", metadata: { library_seats: { count: 1, first_position: 2, renews_seat_id: "s" } } } as unknown as Partial<typeof order>;
+test("r33: a seat order is reviewed with what it ends, then refunded and finished in the database", async () => {
+  const look = await refundOrderWith(setup(SEATS).deps, "o", "admin", false);
+  assert.equal(look.status, 200);
+  assert.match((look.body as { warnings: string[] }).warnings.join(" "), /تجديد مقعد المكتبة رقم ٢/);
+  const { deps, events } = setup(SEATS);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, WHY)).status, 200);
+  assert.ok(events.indexOf("claim_payment_refund") < events.indexOf("gateway-refund") && events.indexOf("gateway-refund") < events.indexOf("finish_payment_refund"));
+  assert.ok(events.includes("issue_payment_credit_note") && !events.includes("tier") && !events.includes("founder_revoke"));
+});
+test("r33: the second payment of one renewal (no seat made) is refunded with no exception asked", async () => {
+  const twice = { ...SEATS, metadata: { ...(SEATS.metadata as object), already_entitled: true } } as Partial<typeof order>;
+  const look = await refundOrderWith(setup(twice).deps, "o", "admin", false, { enforceEligibility: true });
+  const body = look.body as { warnings: string[]; eligibility: { enforced: boolean } };
+  assert.match(body.warnings.join(" "), /لم تُضف هذه العملية مقعداً/);
+  assert.equal(body.eligibility.enforced, false);
+  const { deps, events } = setup(twice);
+  assert.equal((await refundOrderWith(deps, "o", "admin", true, { ...WHY, enforceEligibility: true })).status, 200);
+  assert.ok(events.includes("finish_payment_refund"));
+});
+test("r33: a bank transfer is refused in plain words, at the review too; nothing is read after the order", async () => {
+  for (const confirm of [false, true]) {
+    const { deps, events, log } = setup({ source: "bank_transfer", moyasar_payment_id: null, kind: "plan" } as unknown as Partial<typeof order>);
+    const r = await refundOrderWith(deps, "o", "admin", confirm, WHY);
+    assert.deepEqual(r, { status: 409, body: { error: BANK_TRANSFER_REFUND_AR } });
+    assert.deepEqual(events, ["payment_orders"]);
+    assert.match(log[0].columns ?? "", /(^|,)source(,|$)/);
+  }
+  assert.match(BANK_TRANSFER_REFUND_AR, /البنك/);
+  assert.match(BANK_TRANSFER_REFUND_AR, /الفريق التقني للمنصة/);
 });

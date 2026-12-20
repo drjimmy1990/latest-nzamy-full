@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   CARD_NOT_OFFICE_AR, CARD_NOT_PRIVATE_AR, cardSpaceRefusal,
-  firmForRecord, MEMBERSHIP_UNREAD_AR, privateStatementRefusal, PRIVATE_STATEMENT_AR, SCOPE_UNAUTHORIZED_AR,
+  firmForRecord, MEMBERSHIP_UNREAD_AR, privateRow, privateStatementRefusal, storedPrivateRow, PRIVATE_STATEMENT_AR, SCOPE_UNAUTHORIZED_AR,
 } from "./firmRecordScope.ts";
 
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -242,4 +242,110 @@ test("wiring: the client card, the contract and what hangs on a case ask, and ne
   assert.match(convert, /firm_id: cardFirmId,\n\s*client_user_id: plan\.clientUserId,/);
   assert.match(convert, /propagateLink\(supabase, \{ id: card\.id as string, firm_id: cardFirmId \}, plan\.clientUserId, userType\)/);
   assert.doesNotMatch(convert, /from\("firm_members"\)/);
+});
+
+// Release 33, track D, item 2 (owner v10, 19 Dec 2026, R30 Q17): an edit asks
+// the same question as an addition, of the row as it is stored.
+function tables(rows: Record<string, unknown>, failing?: string) {
+  const read: string[] = [];
+  const client = {
+    from(t: string) {
+      read.push(t);
+      const q = {
+        select() { return q; },
+        eq() { return q; },
+        maybeSingle: async () => t === failing ? { data: null, error: { message: "boom", code: "XX" } } : { data: rows[t] ?? null, error: null },
+      };
+      return q;
+    },
+  };
+  return { read, ...client } as never as Parameters<typeof firmForRecord>[0] & { read: string[] };
+}
+
+test("privateRow: no firm on it, and the case it is on, if any, is one he filed in no firm", async () => {
+  const mine = { firm_id: null, requester_user_id: "u" };
+  // an office row is never his private one, and nothing is read for it
+  const office = tables({ service_requests: mine });
+  assert.equal(await privateRow(office, "u", { firmId: "firm-1", caseId: "c" }), "no");
+  assert.deepEqual(office.read, []);
+  assert.equal(await privateRow(tables({}), "u", { firmId: null }), "yes", "a contract, a card or an appointment on no case");
+  assert.equal(await privateRow(tables({ service_requests: mine }), "u", { firmId: null, caseId: "c" }), "yes");
+  // a platform client's case, his or the firm account's, and an office case
+  assert.equal(await privateRow(tables({ service_requests: { firm_id: null, requester_user_id: "client" } }), "u", { firmId: null, caseId: "c" }), "no");
+  assert.equal(await privateRow(tables({ service_requests: { firm_id: "firm-1", requester_user_id: "u" } }), "u", { firmId: null, caseId: "c" }), "no");
+  // a case he does not read opens nothing, and a failed read is not a "no"
+  assert.equal(await privateRow(tables({}), "u", { firmId: null, caseId: "c" }), "yes");
+  assert.equal(await privateRow(tables({}, "service_requests"), "u", { firmId: null, caseId: "c" }), "unread");
+});
+
+test("storedPrivateRow: reads the stored row first; a row he does not read is the route's own 404", async () => {
+  const mine = { firm_id: null, requester_user_id: "u" };
+  assert.equal(await storedPrivateRow(tables({ time_entries: { firm_id: null, case_request_id: "c" }, service_requests: mine }), "u", "time_entries", "t"), "yes");
+  assert.equal(await storedPrivateRow(tables({ time_entries: { firm_id: "firm-1", case_request_id: "c" } }), "u", "time_entries", "t"), "no");
+  assert.equal(await storedPrivateRow(tables({ time_entries: { firm_id: null, case_request_id: null } }), "u", "time_entries", "t"), "yes", "on his private card");
+  assert.equal(await storedPrivateRow(tables({}), "u", "time_entries", "t"), "no");
+  assert.equal(await storedPrivateRow(tables({}, "time_entries"), "u", "time_entries", "t"), "unread");
+  // a contract is the plan's even on a platform client's case, as when it is added
+  const contracts = tables({ contracts: { firm_id: null, request_id: "c" }, service_requests: { firm_id: null, requester_user_id: "client" } });
+  assert.equal(await storedPrivateRow(contracts, "u", "contracts", "k"), "yes");
+  assert.deepEqual(contracts.read, ["contracts"]);
+});
+
+test("every route that changes a stored row asks for a private one, before it writes", () => {
+  const api = "app/api/v1/lawyer/";
+  const inOrder = (src: string, name: string, ...parts: string[]) => {
+    let at = 0;
+    for (const p of parts) { const i = src.indexOf(p, at); assert.ok(i >= at && i >= 0, `${name}: ${p}`); at = i + p.length; }
+  };
+  const from = (src: string, method: string) => src.slice(src.indexOf(`export async function ${method}(`));
+  const who = "{ id: user.id, userType: auth.userType }";
+  const closed = "if (closed) return closed;";
+  for (const [file, method, feature, table, write] of [
+    ["time-entries/[id]", "PATCH", "finance", "time_entries", ".update(patch)"],
+    ["expenses/[id]", "PATCH", "finance", "lawyer_expenses", ".update(patch)"],
+    ["expenses/[id]/receipt", "POST", "finance", "lawyer_expenses", ".upload("],
+    ["trust/[id]", "PATCH", "finance", "client_trust_ledger", ".update({"],
+    ["ledger/[id]", "PATCH", "finance", "legal_ledger_entries", ".update("],
+    ["contracts/[id]/parties", "POST", "contracts", "contracts", ".insert("],
+    ["contracts/[id]/parties/[pid]", "PATCH", "contracts", "contracts", ".update("],
+    ["contracts/[id]/obligations", "POST", "contracts", "contracts", ".insert("],
+    ["contracts/[id]/obligations/[oid]", "PATCH", "contracts", "contracts", ".update("],
+    ["contracts/[id]/payments", "POST", "contracts", "contracts", ".insert("],
+    ["contracts/[id]/payments/[pid]", "PATCH", "contracts", "contracts", ".update("],
+    ["contracts/[id]/versions", "POST", "contracts", "contracts", ".insert("],
+    ["clients/[id]/notes", "POST", "clients", "lawyer_clients", ".insert("],
+  ]) {
+    inOrder(from(read(`${api}${file}/route.ts`), method), file, "officePlanRefusal(",
+      `const closed = await storedRowRefusal(supabase, ${who}, "${feature}", "${table}", id);`, closed, write);
+  }
+  inOrder(from(read(`${api}contracts/[id]/party-id/route.ts`), "PUT"), "party-id", "officePlanRefusal(",
+    'const closed = await storedRowRefusal(gate.supabase, { id: gate.uid, userType: gate.userType }, "contracts", "contracts", id);', closed, ".upsert(");
+  // the routes that have read the row already
+  inOrder(from(read(`${api}contracts/[id]/route.ts`), "PATCH"), "contracts PATCH",
+    `const closed = await privateRowRefusal(supabase, ${who}, "contracts", { firmId: current.firm_id });`, closed, ".update(patch)");
+  inOrder(from(read(`${api}clients/[id]/route.ts`), "PATCH"), "clients PATCH",
+    `const closed = await privateRowRefusal(supabase, ${who}, "clients", { firmId: existingBase.firm_id });`, closed, ".update(");
+  // a deadline on no case and no contract belongs to neither space, as when it is added
+  inOrder(from(read(`${api}deadlines/[id]/route.ts`), "PATCH"), "deadlines PATCH", "if (stillLocked) return stillLocked;",
+    "const closed = existing.case_request_id || existing.contract_id",
+    `? await privateRowRefusal(supabase, ${who}, "deadlines", { firmId: existing.firm_id, caseId: existing.case_request_id }) : null;`, closed, ".update(patch)");
+  // a hearing: the space it is in, and the one it is moved to
+  inOrder(from(read(`${api}hearings/[id]/route.ts`), "PATCH"), "hearings PATCH",
+    `const closed = await privateRowRefusal(supabase, ${who}, "hearings", { firmId: current.firm_id, caseId: current.case_request_id });`, closed,
+    "if (change.caseRequestId !== undefined && !nextFirmId) {",
+    `await privateRowRefusal(supabase, ${who}, "hearings", { firmId: null, caseId: change.caseRequestId });`, ".update(");
+  // the case's quick board, its saved maps and its stages: the case's own space
+  const onCase = `const closed = await privateRowRefusal(supabase, ${who}, "cases", { firmId: null, caseId });`;
+  inOrder(from(read(`${api}case-board/[caseId]/route.ts`), "PUT"), "case-board", onCase, closed, ".update(");
+  inOrder(from(read(`${api}case-graph/[caseId]/route.ts`), "PUT"), "case-graph", onCase, closed, ".update(");
+  inOrder(from(read(`${api}case-stages/[caseId]/route.ts`), "PATCH"), "case-stages", onCase, closed, ".update(");
+  const board = read(`${api}case-graph/[caseId]/boards/[boardId]/route.ts`);
+  for (const m of ["PUT", "PATCH"]) {
+    inOrder(from(board, m), `board ${m}`, 'const closed = await privateRowRefusal(o.auth.supabase, { id: o.auth.user.id, userType: o.auth.userType }, "cases", { firmId: null, caseId: o.caseId });', closed, ".update(");
+  }
+  // the answer itself: the plan of his own space, 503 when a read failed
+  const helper = read("lib/auth/assertOfficePlan.ts");
+  assert.match(helper, /if \(answer === "no"\) return null;/);
+  assert.match(helper, /if \(answer === "unread"\) return NextResponse\.json\(\{ error: OFFICE_PLAN_UNAVAILABLE_AR \}, \{ status: 503,/);
+  assert.match(helper, /return officeScopeRefusal\(supabase, user, feature, null\);/);
 });

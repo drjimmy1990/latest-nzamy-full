@@ -37,6 +37,8 @@ import { LEGAL_CONSULT_PRICE, LEGAL_OPINION_QUESTION_MAX, LEGAL_OPINION_QUESTION
 import { AiOpinionPanel, TeamOrderDivider } from "./_components/AiOpinionPanel";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftText } from "@/lib/payments/topUpDraft";
+import AiPointsBar from "@/components/ai/AiPointsBar";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 import { consultRunInput } from "./_components/aiOpinion";
 import { ReservedLock, useConsultantReserved } from "@/components/ai/ConsultantReservedGate";
 import { useToolUsable } from "@/hooks/useToolUsable";
@@ -621,6 +623,13 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     }
   }
 
+  /** The guide's example: into the question box on the first step, the facts after it; never sent. */
+  function fillOpinion(text: string) {
+    if (currentStep === "type") { setQuestion(text); return; }
+    setDescription(text);
+    if (currentStep === "submit" && !consultRun.busy) setCurrentStep("context");
+  }
+
   // l28 item B (owner ٩): a letters view the address asked for — the four
   // options on their own («menu»), or one letter style's wizard on its type.
   // (The short message is drawn by LegalOpinionRoute, outside the reservation.)
@@ -668,6 +677,20 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
         </p>
       </div>
 
+      {!isLetterMode && (
+        <HowToUseGuide guide="legal-opinion" value={currentStep === "type" ? question : description} onFill={fillOpinion} />
+      )}
+
+      {/* OWN18-04: the points bar from the first screen. The AI step has its own with the exact cost
+          (a founder credit may pay), so has the letter; a path the team writes has no price in points. */}
+      {!isLetterMode && !(currentStep === "submit" && selectedType === "consult") && (
+        <AiPointsBar
+          tool="legal-opinion-consult"
+          showCost={selectedType === "" || selectedType === "consult" ? "later" : false}
+          recheck={consultRun.phase}
+        />
+      )}
+
       {/* Progress */}
       {currentStep !== "type" && !isLetterMode && (
         <div className={`${card} p-4`}>
@@ -711,7 +734,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                   {question.length} حرف {question.length > 0 && question.length < 20 && "— أضف مزيداً من التفاصيل (٢٠ حرفاً على الأقل)"}
                 </p>
                 <div className="flex items-center gap-2">
-                  <VoiceInput onTranscript={(t) => setQuestion(prev => prev ? prev + " " + t : t)} className="w-8 h-8 rounded-full" />
+                  <VoiceInput onTranscript={(t) => setQuestion(prev => prev ? prev + " " + t : t)} className="h-8" />
                   <button
                     disabled={question.trim().length < 20}
                     onClick={() => {

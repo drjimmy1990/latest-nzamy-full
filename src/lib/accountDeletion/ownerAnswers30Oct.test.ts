@@ -113,6 +113,20 @@ test("٣٠٧: the status route returns ownerBlock; Settings shows the refusal wi
   assert.match(adminPage, /موقوف حتى نقل الملكية، ولا شاشة لنقل الملكية بعد/);
 });
 
+// Owner v10 (19 Dec 2026): 20270122_51 keeps the money and activity records of
+// a deleted account without its name; the panel says so before he confirms.
+test("v10: the panel says the money and activity records stay, without his name", () => {
+  const panel = read("src/app/settings/components/tabs/AccountDeletionPanel.tsx");
+  const kept = panel.slice(panel.indexOf("ما يبقى بعد الحذف"));
+  assert.match(kept, /ساعات العمل والمصروفات وحركات أمانات الموكلين/);
+  assert.match(kept, /تبقى كما سُجّلت من غير اسمك/);
+  assert.match(kept, /يبقى اسمك في سجل النشاط حيث يقرؤه غيرك/);
+  const sql = read("supabase/migrations/20270122_51_account_deletion_keeps_records.sql");
+  for (const table of ["time_entries", "lawyer_expenses", "client_trust_ledger", "legal_ledger_entries", "receipts", "activity_events"]) {
+    assert.ok(sql.includes(`'${table}'`), table);
+  }
+});
+
 // ── ٣٠٨ the original author is the database's, no route sends it ──────────
 function filesUnder(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

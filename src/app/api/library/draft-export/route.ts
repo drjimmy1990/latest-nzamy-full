@@ -6,6 +6,7 @@ import { libraryGate } from "@/lib/library-gate";
 import { enforceLibraryDevice } from "@/lib/library/deviceLimitServer";
 import { libraryReadQuotaHit } from "@/lib/library/readQuotaServer";
 import { quotaRefusal } from "@/lib/library/readQuota";
+import { recordLibraryExport } from "@/lib/library/exportLogServer";
 import { isSupabaseMode } from "@/lib/runtimeMode";
 import { SITE_URL } from "@/lib/library/libraryMetadata";
 import { blocksToBodyXml, minimalDocx, DOCX_MIME } from "@/lib/docx/ooxml";
@@ -139,6 +140,8 @@ export async function POST(request: Request) {
     const bytes = minimalDocx(blocksToBodyXml(draftDocBlocks(entries, now, SITE_URL)));
     const locked = entries.filter((e) => e.text === null).length;
     const day = now.toISOString().slice(0, 10);
+    // Owner v10 (19 Dec 2026, R30 Q22): the monitor's export log — counts only, never waited for.
+    void recordLibraryExport(userId, { kind: "word", source: "draft", ref: "", items: entries.length, chars: entries.reduce((n, e) => n + (e.text?.length ?? 0), 0) });
     return new NextResponse(Buffer.from(bytes), {
       status: 200,
       headers: {

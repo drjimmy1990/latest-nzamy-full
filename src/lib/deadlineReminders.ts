@@ -156,3 +156,55 @@ export async function cancelPendingDeadlineReminders(supabase: SupabaseClient, d
     .eq("status", "pending");
   if (error) console.error("[deadlineReminders] outbox cancel failed:", error.message, error.code);
 }
+
+/** The people of one office, as the scheduler needs them to choose who reads a reminder. */
+export interface ReminderOffice {
+  ownerUserId: string;
+  /** Owner ٣١٢: a consulting office leaves the court dates in the name of a member who left. */
+  consulting: boolean;
+  /** Its active members among the recipients that were asked about. */
+  activeMembers: ReadonlySet<string>;
+}
+
+export function isOfficePerson(office: ReminderOffice, userId: string): boolean {
+  return userId === office.ownerUserId || office.activeMembers.has(userId);
+}
+
+/**
+ * Who reads the reminder of a deadline. `office` is the one the deadline
+ * belongs to, null for a person's own deadline. Somebody who left it or is
+ * suspended no longer reads its dates: its account does.
+ */
+export function reminderAddressee(recipientUserId: string, deadlineOwnerUserId: string, office: ReminderOffice | null): string {
+  if (!office || isOfficePerson(office, recipientUserId)) return recipientUserId;
+  if (office.consulting && recipientUserId === deadlineOwnerUserId) return recipientUserId;
+  return office.ownerUserId;
+}
+
+/** The offices by id, or null when they could not be read. `admin` is the service client. */
+export async function readReminderOffices(
+  admin: SupabaseClient,
+  firmIds: readonly string[],
+  userIds: readonly string[],
+): Promise<Map<string, ReminderOffice> | null> {
+  const offices = new Map<string, ReminderOffice>();
+  const ids = Array.from(new Set(firmIds));
+  if (ids.length === 0) return offices;
+  const [firms, members] = await Promise.all([
+    admin.from("firm_profiles").select("id, owner_user_id, firm_kind").in("id", ids),
+    admin.from("firm_members").select("firm_id, user_id").in("user_id", Array.from(new Set(userIds))).eq("status", "active"),
+  ]);
+  if (firms.error || members.error) {
+    console.error("[deadlineReminders] offices read failed:", (firms.error ?? members.error)?.message);
+    return null;
+  }
+  const memberships = (members.data ?? []) as { firm_id: string; user_id: string }[];
+  for (const firm of (firms.data ?? []) as { id: string; owner_user_id: string; firm_kind: string | null }[]) {
+    offices.set(firm.id, {
+      ownerUserId: firm.owner_user_id,
+      consulting: firm.firm_kind === "consulting_office",
+      activeMembers: new Set(memberships.filter((m) => m.firm_id === firm.id).map((m) => m.user_id)),
+    });
+  }
+  return offices;
+}

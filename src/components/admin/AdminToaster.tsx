@@ -33,7 +33,7 @@ export function AdminToaster() {
           t.kind === "error"
             ? "border-rose-500/40 bg-rose-950/90 text-rose-100"
             : t.kind === "success"
-              ? "border-emerald-500/40 bg-emerald-950/90 text-emerald-100"
+              ? "border-emerald-500/40 bg-emerald-950/90 text-emerald-300"
               : "border-white/15 bg-zinc-900/95 text-zinc-100";
         return (
           <div key={t.id} role={t.kind === "error" ? "alert" : "status"}

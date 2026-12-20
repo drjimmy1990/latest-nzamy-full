@@ -1,4 +1,4 @@
-import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, officeRefusalUnlessMarketCase, officeScopeRefusal, privateRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { dbWriteErrorJson, DB_ERROR_AR } from "@/lib/api/dbError";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -658,6 +658,9 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ c
     const { caseId } = await context.params;
     const readOnly = await refuseConsultationWrite(supabase, user.id, caseId);
     if (readOnly) return readOnly;
+    // R30 Q17 (owner v10, 19 Dec 2026): a stage of his private case follows his own plan.
+    const closed = await privateRowRefusal(supabase, { id: user.id, userType: auth.userType }, "cases", { firmId: null, caseId });
+    if (closed) return closed;
 
     const body = await request.json();
     const { id, outcome, closedOn, notes, triggerEvent, triggerDate, urgent } = body as {

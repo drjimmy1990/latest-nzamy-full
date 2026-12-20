@@ -10,6 +10,7 @@ import AiResultActions from "@/components/AiResultActions";
 import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/components/ai/CitedAnswer";
 import { useAiRun } from "@/hooks/useAiRun";
 import FollowupChips from "@/components/ai/FollowupChips";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
 import { AiThinkingStage } from "@/components/ai/AiThinkingStage";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
@@ -165,6 +166,12 @@ function QuickAnswerTool() {
     void run.start("quick-answer", { question: q });
   }
 
+  /** The guide's example: into «سؤالك», never sent. */
+  function fillQuestion(text: string) {
+    setQuestion(text.slice(0, QUICK_ANSWER_QUESTION_MAX));
+    requestAnimationFrame(() => document.getElementById("qa-question")?.focus());
+  }
+
   function askAnother() {
     run.reset();
     setQuestion("");
@@ -182,6 +189,7 @@ function QuickAnswerTool() {
           ? "سؤال محدد ← إجابة مختصرة من نصوص الأنظمة ومبادئ القضاء في مكتبة نظامي، مع رابط كل نص استندت إليه."
           : "سؤال محدد ← إجابة عملية مبسّطة مبنية على أنظمة المملكة ومبادئ القضاء."}
       </p>
+      <HowToUseGuide guide="quick-answer" value={question} onFill={fillQuestion} boxInView />
 
       {/* ── Question ── */}
       <div className={`${card} p-5 space-y-3`}>

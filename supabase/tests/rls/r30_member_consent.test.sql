@@ -60,6 +60,18 @@ insert into public.ngo_profiles (id, owner_user_id, org_name_ar, org_type) value
   ('30000000-0000-0000-0000-0000000000d1','00000000-0000-0000-0000-0000000030a1','جمعية','charity'),
   ('30000000-0000-0000-0000-0000000000d2','00000000-0000-0000-0000-0000000030a6','جمعية أخرى','charity');
 
+-- Release 33 (20270122_52): a government body invites within the number of users in
+-- its plan. On the full chain its owners hold a plan with room; consent is what is
+-- tested here. (On the short chain above there is no cap, so nothing is added.)
+do $$
+begin
+  if to_regprocedure('public.government_users_cap(uuid)') is not null then
+    insert into public.subscriptions (user_id, plan_id, tier, billing_cycle, status, current_period_end) values
+      ('00000000-0000-0000-0000-0000000030a1', 'government-pro', 'pro', 'yearly', 'active', now() + interval '1 year'),
+      ('00000000-0000-0000-0000-0000000030a6', 'government-pro', 'pro', 'yearly', 'active', now() + interval '1 year');
+  end if;
+end $$;
+
 create temp table r30_e(mtbl text, fk text, e1 text, e2 text, role_a text, role_b text);
 insert into r30_e values
   ('firm_members','firm_id','30000000-0000-0000-0000-0000000000f1','30000000-0000-0000-0000-0000000000f2','lawyer','trainee'),

@@ -164,3 +164,69 @@ test("the export's stamp refuses a stored file past the limit the same way", asy
   const ok = await stampOnLetterheadLimited(content, await page());
   assert.equal((await PDFDocument.load(ok)).getPageCount(), 1);
 });
+
+// ── the reader's own allowance (release 33) ──
+
+/** A one-page file written by hand around `part`, so every object is as the test says. */
+function written(part: (put: (text: string | Uint8Array) => void) => void, tree = "2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n"): Uint8Array {
+  const out: Buffer[] = [];
+  const put = (text: string | Uint8Array) => out.push(typeof text === "string" ? Buffer.from(text, "latin1") : Buffer.from(text));
+  put("%PDF-1.5\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+  put(tree);
+  put("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 4 0 R >>\nendobj\n");
+  put("4 0 obj\n<< /Length 3 >>\nstream\nq Q\nendstream\nendobj\n");
+  part(put);
+  put("trailer\n<< /Root 1 0 R /Size 10 >>\nstartxref\n0\n%%EOF\n");
+  return new Uint8Array(Buffer.concat(out));
+}
+const streamObject = (dict: string, data: Uint8Array, gap = "\n") => (put: (text: string | Uint8Array) => void) => {
+  put(`50 0 obj\n<< ${dict} /Length ${data.length} >>${gap}stream\n`);
+  put(data);
+  put("\nendstream\nendobj\n");
+};
+const flate = (text: string | Uint8Array) => new Uint8Array(deflateSync(text, { level: 9 }));
+const OBJSTM = "/Type /ObjStm /First 4 /Filter /FlateDecode";
+
+test("the reader stops at its own allowance", async () => {
+  const kids = (n: number) => Array.from({ length: 22 }, (_, i) => `${100 + i} 0 obj\n<< /Type /Pages /Parent 2 0 R /Count 1 /Kids [${i === 21 ? "3 0 R" : `${101 + i} 0 R `.repeat(n)}] >>\nendobj\n`).join("");
+  const files: Record<string, Uint8Array> = {
+    "unpacked bytes": written(streamObject(`${OBJSTM} /N 1`, blanks(40), " % 1\n")),
+    "other filters": written(streamObject("/Type /ObjStm /First 4 /N 1 /Filter [/LZWDecode /LZWDecode]", flate("x"), " % 1\n")),
+    "values": written(streamObject(`${OBJSTM} /N 1`, flate(`7 0 [${"0 ".repeat(600_000)}]`))),
+    "references": written(streamObject(`${OBJSTM} /N 1`, flate(`7 0 [${Array.from({ length: 120_000 }, (_, i) => `${i} 0 R`).join(" ")}]`))),
+    "packed objects": written(streamObject("/Type /ObjStm /First 0 /N 120000 /Filter /FlateDecode", flate("1 0 ".repeat(120_000)), " % 1\n")),
+    "cross-reference stream": written(streamObject("/Type /XRef /Size 1 /Index [0 120000] /W [0 0 0] /Root 1 0 R", flate("x"))),
+    "cross-reference table": written((put) => put(`xref\n0 1\n${"0 0 n ".repeat(120_000)}\n`)),
+    "page tree": written(() => {}, `2 0 obj\n<< /Type /Pages /Count 1 /Kids [100 0 R] >>\nendobj\n${kids(2)}`),
+  };
+  for (const [what, file] of Object.entries(files)) {
+    assert.ok(file.length < MB, what);
+    const { value, ms } = await timed(() => readLetterheadPdfLimited(file));
+    assert.deepEqual(value, { ok: false, error: PDF_TOO_LARGE_AR }, what);
+    assert.ok(ms < 1500, `${what}: answered in ${Math.round(ms)} ms`);
+  }
+  await assert.rejects(stampOnLetterheadLimited(await page(), files["unpacked bytes"], { fileChecked: true }), (err: Error) => err.message === PDF_TOO_LARGE_AR);
+  // a tree of the same depth with one branch is an ordinary page
+  assert.deepEqual(await readLetterheadPdfLimited(written(() => {}, `2 0 obj\n<< /Type /Pages /Count 1 /Kids [100 0 R] >>\nendobj\n${kids(1)}`)), { ok: true });
+});
+
+test("the allowance is one file's: two read at once do not share it, and nothing else that uses pdf-lib has one", async () => {
+  const big = written(streamObject(`${OBJSTM} /N 1`, flate(`7 0 [${"0 ".repeat(300_000)}]`)));
+  const refused = written(streamObject(`${OBJSTM} /N 1`, flate(`7 0 [${"0 ".repeat(600_000)}]`)));
+  const answers = await Promise.all([big, refused, big, big].map((f) => readLetterheadPdfLimited(f)));
+  assert.deepEqual(answers.map((a) => a.ok), [true, false, true, true]);
+  assert.equal((await PDFDocument.load(refused, { updateMetadata: false })).getPageCount(), 1);
+  assert.deepEqual(await readLetterheadPdf(refused), { ok: true });
+});
+
+test("a large ordinary file stays far from the allowance", async () => {
+  const doc = await PDFDocument.create();
+  for (let i = 0; i < 120; i++) {
+    const p = doc.addPage([A4_PT.width, A4_PT.height]);
+    p.drawRectangle({ x: 20, y: 20, width: 100, height: 20 });
+    for (let k = 0; k < 10; k++) doc.context.register(doc.context.obj({ Type: "StructElem", S: "P", P: p.ref, K: [k, k + 1], Pg: p.ref }));
+  }
+  for (const useObjectStreams of [true, false]) {
+    assert.deepEqual(await readLetterheadPdfLimited(await doc.save({ useObjectStreams })), { ok: true }, `object streams: ${useObjectStreams}`);
+  }
+});

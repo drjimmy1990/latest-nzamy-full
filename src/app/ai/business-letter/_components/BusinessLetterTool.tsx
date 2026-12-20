@@ -2,8 +2,11 @@
 
 /**
  * «خطاب رسمي» — owner v9 (16 Dec 2026), rule ح١٢: «مسار خطاب إداري/تجاري مبسط فقط دون
- * عرائض ترافع أو صلاحيات محامٍ». Three kinds, no legal notice; a court paper is
- * refused by the server before any point is charged (businessLetter.ts).
+ * عرائض ترافع أو صلاحيات محامٍ». Three kinds, no legal notice. Owner v10 (19 Dec
+ * 2026), OWN18-07: a court paper is no longer refused; the server writes a
+ * simplified outline, stamped, and this page adds «حوّل طلبك لمحامٍ من نظامي»
+ * to the existing request form (the run id only; the form asks before
+ * attaching it) — businessLetter.ts.
  */
 import Link from "next/link";
 import { useState } from "react";
@@ -19,9 +22,10 @@ import { useAiRun } from "@/hooks/useAiRun";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { isPracticalOutput } from "@/lib/ai/answerPresentation";
 import {
-  BUSINESS_LETTER_COURT_REFUSAL_AR, BUSINESS_LETTER_NOTICE_AR, BUSINESS_LETTER_SERVICES_HREF,
-  BUSINESS_LETTER_TYPES, type BusinessLetterType,
+  asksForCourtPaper, BUSINESS_LETTER_LAWYER_BUTTON_AR, BUSINESS_LETTER_NOTICE_AR, BUSINESS_LETTER_OUTLINE_AHEAD_AR,
+  BUSINESS_LETTER_OUTLINE_NOTE_AR, BUSINESS_LETTER_TYPES, type BusinessLetterType,
 } from "@/lib/ai/businessLetter";
+import { invitationHref } from "@/lib/ai/lawyerInvitation";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { aiToolPointRange, aiToolPriceText } from "@/lib/ai/toolPointsDisplay";
 import { COMMUNICATE_BODY_MAX, COMMUNICATE_TONES } from "@/lib/ai/tools";
@@ -61,6 +65,9 @@ function BusinessLetterForm() {
   });
   const run = useAiRun("business-letter");
   const output = run.phase === "done" && typeof run.output?.text === "string" ? run.output.text : null;
+  const outline = output !== null && run.output?.outline === true;
+  // The server's own check (businessLetterInput), said before the press: it costs the same.
+  const outlineAhead = body.trim() !== "" && asksForCourtPaper({ recipient, subject, body });
   const kind = BUSINESS_LETTER_TYPES.find((k) => k.id === type) ?? BUSINESS_LETTER_TYPES[0];
 
   function write() {
@@ -141,6 +148,11 @@ function BusinessLetterForm() {
               className={`${field} resize-none leading-relaxed`}
             />
           </div>
+          {outlineAhead && (
+            <p role="status" className={`rounded-xl border px-3 py-2 text-[12px] leading-relaxed ${isDark ? "border-amber-500/30 bg-amber-500/10 text-amber-300" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
+              {BUSINESS_LETTER_OUTLINE_AHEAD_AR}
+            </p>
+          )}
           <button
             type="button"
             onClick={write}
@@ -148,7 +160,7 @@ function BusinessLetterForm() {
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] py-2.5 text-[13px] font-bold text-white shadow-md disabled:opacity-40"
           >
             <Sparkle size={14} weight="fill" className="text-[#C8A762]" />
-            {run.busy ? "جارٍ الكتابة..." : "اكتب الخطاب"}
+            {run.busy ? "جارٍ الكتابة..." : outlineAhead ? "اكتب الصياغة الأولية" : "اكتب الخطاب"}
           </button>
           <p className={`text-[11px] ${muted}`}>
             {aiToolPriceText("business-letter", "ar")}
@@ -157,9 +169,6 @@ function BusinessLetterForm() {
           {run.phase === "error" && run.error && (
             <div role="alert" className={`text-[12px] leading-relaxed ${isDark ? "text-red-400" : "text-red-600"}`}>
               <p>{run.error}</p>
-              {run.error === BUSINESS_LETTER_COURT_REFUSAL_AR && (
-                <Link href={BUSINESS_LETTER_SERVICES_HREF} className="mt-1 inline-block font-bold underline">اطلب خدمة</Link>
-              )}
             </div>
           )}
           <p className={`text-[11px] leading-relaxed ${muted}`}>
@@ -168,24 +177,38 @@ function BusinessLetterForm() {
         </div>
 
         <div className={`${card} min-h-[320px] space-y-3 lg:col-span-3`}>
-          <p className={`text-[13px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{kind.label}</p>
+          <p className={`text-[13px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{outline ? "صياغة أولية مبسّطة" : kind.label}</p>
           <AiThinkingStage run={run} isDark={isDark} toolLabel={aiToolLabelAr("business-letter")} />
           {!output && !run.busy && (
             <p className={`py-16 text-center text-[13px] ${muted}`}>اختر نوع الخطاب واكتب ما تريد قوله، فيظهر الخطاب هنا.</p>
           )}
           {output && (
             <>
+              {outline && (
+                <p role="note" className={`rounded-xl border px-3 py-2 text-[12px] font-semibold leading-relaxed ${isDark ? "border-amber-500/30 bg-amber-500/10 text-amber-300" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
+                  {BUSINESS_LETTER_OUTLINE_NOTE_AR}
+                </p>
+              )}
               <pre className={`whitespace-pre-wrap break-words rounded-2xl border p-5 font-sans text-[14px] leading-relaxed ${isDark ? "border-white/[0.05] bg-zinc-800/40 text-zinc-200" : "border-zinc-100 bg-zinc-50 text-zinc-800"}`}>{output}</pre>
               <AiResultActions
                 text={output}
                 filename="nzamy-business-letter"
-                title={kind.label}
+                title={outline ? "صياغة أولية مبسّطة" : kind.label}
                 showCollector={false}
                 showSaveToCase={false}
                 runId={run.runId}
-                letterhead={{ title: kind.label }}
+                letterhead={{ title: outline ? "صياغة أولية مبسّطة" : kind.label }}
               />
-              {isPracticalOutput(run.output) && <PracticalInvitation tool="business-letter" runId={run.runId} isDark={isDark} />}
+              {outline && (
+                <Link
+                  href={invitationHref("general", run.runId)}
+                  className="inline-flex items-center justify-center rounded-xl bg-[#0B3D2E] px-4 py-2.5 text-[13px] font-bold text-white shadow-md hover:bg-[#0B3D2E]/90"
+                >
+                  {BUSINESS_LETTER_LAWYER_BUTTON_AR}
+                </Link>
+              )}
+              {/* One button on an outline: the owner's, above. */}
+              {!outline && isPracticalOutput(run.output) && <PracticalInvitation tool="business-letter" runId={run.runId} isDark={isDark} />}
               {run.chargedPoints > 0 && <p className={`text-[11px] ${muted}`}>خُصمت {run.chargedPoints} نقاط</p>}
             </>
           )}

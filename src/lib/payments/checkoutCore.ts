@@ -241,6 +241,7 @@ import {
   reserveSeatPositions,
   seatOrderLabelAr,
 } from "./librarySeatCheckout.ts";
+import { SEAT_RENEWAL_UNAVAILABLE_AR, quoteSeatRenewal, readSeatRenewals } from "./librarySeatRenewal.ts";
 import { librarySeatAboveMaxAr } from "../pricing/librarySeats.ts";
 import { CHECKOUT_CAPTCHA_CODE, CHECKOUT_CAPTCHA_REFUSED_AR } from "./checkoutCaptcha.ts";
 import type { Attribution } from "../attribution/utmAttribution.ts";
@@ -377,6 +378,8 @@ export interface CheckoutInput {
   couponCode?: string | null;
   /** Release 30 (track B): how many extra named library seats (parseCheckoutBody); read for `library-seats` only. */
   seatCount?: number | null;
+  /** Release 33 (owner v10, R30 Q9): the extra seat this order renews (parseCheckoutBody); read for `library-seats` only. */
+  renewSeatId?: string | null;
   /** Owner ١٦: the founder terms consent (parseFounderConsent); read for the founder membership only. */
   founderConsent?: FounderConsent | null;
   /** F13: the first-touch utm cookie (utmAttribution.ts), stored as metadata.attribution; null / absent → nothing stored. */
@@ -613,6 +616,7 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     if (input.couponCode) return fail(400, LIBRARY_SEATS_NO_COUPON_AR);
     if (input.billing !== "yearly") return fail(400, BILLING_NOT_OFFERED_AR);
     if (typeof input.seatCount !== "number" || !Number.isSafeInteger(input.seatCount) || input.seatCount < 1) return fail(400, LIBRARY_SEATS_BAD_COUNT_AR);
+    if (input.renewSeatId && input.seatCount !== 1) return fail(400, LIBRARY_SEATS_BAD_COUNT_AR);
   }
 
   // 0. a buyer who spent his coupon tries is answered before any read
@@ -801,7 +805,20 @@ export async function startCheckoutWith(deps: CheckoutDeps, input: CheckoutInput
     if (!read.ok) return fail(503, read.missing ? LIBRARY_SEATS_UNAVAILABLE_AR : CHECKOUT_FAILED_AR);
     const entity = read.entity;
     if (!entity || (known.kind !== "seats" && entity.kind !== "firm")) return fail(403, LIBRARY_SEATS_NO_ENTITY_AR);
-    if (known.kind === "seats") {
+    if (known.kind === "seats" && input.renewSeatId) {
+      // release 33 (owner v10, R30 Q9): the named seat's next year at the price it was bought at
+      const renewals = await readSeatRenewals(admin, entity);
+      if (!renewals.ok) return fail(503, renewals.missing ? SEAT_RENEWAL_UNAVAILABLE_AR : LIBRARY_SEATS_READ_FAILED_AR);
+      const onBundle = await readFirmOnRunningBundle(admin, entity, { testMode: input.gatewayMode === "test", now: deps.now?.() });
+      if (onBundle === null) return fail(503, LIBRARY_SEATS_READ_FAILED_AR);
+      const rq = quoteSeatRenewal(renewals.seats, input.renewSeatId, { onBundle, vatPercent: input.vatPercent, catalog });
+      if (!rq.ok) return fail(409, rq.error);
+      seatQuote = rq;
+      seatMeta = {
+        entity_kind: entity.kind, entity_id: entity.id, count: rq.count,
+        first_position: rq.firstPosition, last_position: rq.lastPosition, lines: rq.lines, ...rq.meta,
+      };
+    } else if (known.kind === "seats") {
       const held = await readSeatsHeld(admin, entity);
       if (held === null) return fail(503, CHECKOUT_FAILED_AR);
       const onBundle = await readFirmOnRunningBundle(admin, entity, { testMode: input.gatewayMode === "test", now: deps.now?.() });

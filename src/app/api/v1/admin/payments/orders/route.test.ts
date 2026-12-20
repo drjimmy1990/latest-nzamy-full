@@ -24,3 +24,9 @@ test("the orders page shows coupon_reused for review", () => {
   assert.match(PAGE, /coupon_reused\?: boolean/);
   assert.match(PAGE, /o\.flags\.coupon_reused \? <p>[^<]+<\/p> : null/);
 });
+
+test("r33: the page knows an order's source, so a bank transfer shows no refund button and says why", () => {
+  assert.match(ROUTE, /select\("id,user_id,merchant,source,item_id/);
+  assert.match(PAGE, /source\?: string \| null/);
+  assert.match(PAGE, /o\.source === "bank_transfer" \? <p[^>]*>تحويل بنكي: يُعاد مبلغه من البنك\.<\/p>/);
+});

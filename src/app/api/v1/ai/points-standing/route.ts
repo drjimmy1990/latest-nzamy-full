@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireApiUser } from "@/lib/auth/apiAuth";
 import { isPointsAvailableTool, isPointsStandingTool, standingFrom, toolPointsWith } from "@/lib/ai/pointsStanding";
-import { planAllowanceKindFor, planAllowanceStateWith } from "@/lib/ai/planAllowance";
+import { planAllowanceKindFor, planAllowanceStateWith, type PlanAllowanceKind } from "@/lib/ai/planAllowance";
+import { barPriceRequest, barShort } from "@/lib/ai/pointsBar";
+import { readRunPrice } from "@/lib/ai/runCore";
+import { AI_TOOLS } from "@/lib/ai/tools";
 
 /**
  * GET /api/v1/ai/points-standing?tool=<id> — the signed-in user's points for
@@ -15,6 +18,12 @@ import { planAllowanceKindFor, planAllowanceStateWith } from "@/lib/ai/planAllow
  *     admin, or charging off); available = the points this tool may spend now
  *     (library-assistant points only count for the library assistant), null
  *     when unread. Absent when the profile or the setting could not be read.
+ *   + bar: { price, short }   — only with `&bar=1` (owner OWN18-04, owner v10,
+ *     19 Dec 2026: the bar at the head of the AI screens), and only when the
+ *     run is charged: the cost of this press by readRunPrice, the reading the
+ *     run itself charges (the admin's price where he sets one); null when it
+ *     depends on what the user has not chosen (`&kind=` for the drafter) or
+ *     could not be read. `short` is compared here, not in the browser.
  *
  * No other route gives the points together with the charge rule:
  * /api/v1/billing has the balance but not points_enforcement or the admin
@@ -51,7 +60,7 @@ export async function GET(request: NextRequest) {
     // counter answered (left / used); when it could not, neither a count nor a
     // shortfall (the run itself is then refused, uncharged: planAllowance.ts).
     const kind = points?.charged ? planAllowanceKindFor(tool) : null;
-    let planAllowance: { kind: string; left: number; limit: number } | undefined;
+    let planAllowance: { kind: PlanAllowanceKind; left: number; limit: number } | undefined;
     if (kind) {
       const { data: profile } = await supabase.from("profiles").select("user_type").eq("id", auth.user.id).maybeSingle();
       if (profile?.user_type === "individual") {
@@ -60,6 +69,19 @@ export async function GET(request: NextRequest) {
         if (state.state === "left") planAllowance = { kind, left: state.left, limit: state.limit };
         if (state.state === "used") planAllowance = { kind, left: 0, limit: state.limit };
       }
+    }
+    // OWN18-04 (owner v10, 19 Dec 2026): the bar's price and shortfall, on request only.
+    const wantBar = request.nextUrl.searchParams.get("bar") === "1";
+    let bar: { price: number | null; short: boolean } | undefined;
+    if (wantBar && points?.charged) {
+      const ask = barPriceRequest(tool, request.nextUrl.searchParams);
+      let price: number | null = null;
+      if (ask) {
+        const read = await readRunPrice(admin, AI_TOOLS[tool], ask.input, { pages: null, turn: ask.turn });
+        if (read === "error") console.error("[ai/points-standing] bar price unread:", tool);
+        else if (Number.isSafeInteger(read) && read >= 0) price = read;
+      }
+      bar = { price, short: barShort({ ...points, ...(planAllowance ? { planAllowance } : {}) }, price) };
     }
     return NextResponse.json(
       points
@@ -70,6 +92,7 @@ export async function GET(request: NextRequest) {
             charged: points.charged,
             available: points.available,
             ...(planAllowance ? { planAllowance } : {}),
+            ...(bar ? { bar } : {}),
           }
         : standing,
       { headers: NO_STORE },

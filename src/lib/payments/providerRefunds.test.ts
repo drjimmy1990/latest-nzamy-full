@@ -114,3 +114,46 @@ test("wiring: the payments page lists them; the box and the route are the super 
   assert.ok(list.includes("السبب غير مسجّل"));
   assert.match(list, /canRefund \?/);
 });
+
+// Release 33 (MONEY-review R7 and R8, 19 Dec 2026)
+test("every notice is read: a refund older than a thousand notices is still listed, and its reason can be written", async () => {
+  const total = 1203;
+  const notices = Array.from({ length: total }, (_, i) => ({ payment_id: `pay-${i}`, received_at: new Date(Date.UTC(2026, 11, 18) - i * 60_000).toISOString() }));
+  const db = () => fakeDb((q: FakeQuery) => {
+    const range = q.filters.find(([k]) => k === "range")?.[2] as [number, number] | undefined;
+    if (q.table === "payment_webhook_events") return { data: range ? notices.slice(range[0], range[1] + 1) : notices.slice(0, 100) };
+    if (q.table === "payment_orders") {
+      const ids = q.filters.find(([k, c]) => k === "in" && c === "moyasar_payment_id")?.[2] as string[];
+      assert.ok(ids.length <= 100, "a short address for every read");
+      // the platform ran every refund but the oldest one
+      return { data: ids.map((p) => (p === `pay-${total - 1}` ? order({ moyasar_payment_id: p }) : order({ id: p, moyasar_payment_id: p, status: "refunded" }))) };
+    }
+    if (q.table === "admin_audit_events" && q.op === "insert") return {};
+    return { data: [] };
+  });
+  assert.deepEqual((await readProviderRefundsWith(db().client))?.map((r) => r.id), [ORDER]);
+  assert.equal((await recordProviderRefundReasonWith(db().client, { id: ORDER, actorId: "admin", reason: WHY })).status, 200);
+});
+
+test("two saves at the same moment: the table keeps the first, the second reads «already recorded»", async () => {
+  const db = fakeDb((q: FakeQuery) => {
+    if (q.op === "insert") return { error: { code: "23505" } };
+    if (q.table === "payment_webhook_events") return { data: [{ payment_id: "pay-1", received_at: "2026-12-18T10:00:00Z" }] };
+    if (q.table === "payment_orders") return { data: [order()] };
+    return { data: [] };
+  });
+  const r = await recordProviderRefundReasonWith(db.client, { id: ORDER, actorId: "admin", reason: WHY });
+  assert.equal(r.status, 409);
+  assert.match(String(r.body.error), /سُجّل سبب هذا الاسترداد من قبل/);
+});
+
+test("a refund that already has two reasons shows the first", async () => {
+  const rows = await readProviderRefundsWith(world({ audits: [{ target_id: ORDER, metadata: { reason: WHY } }, { target_id: ORDER, metadata: { reason: "سبب ثانٍ كُتب في اللحظة نفسها" } }] }).client);
+  assert.equal(rows?.[0].reason, WHY);
+});
+
+test("a long list says how many are still hidden and opens them", () => {
+  const list = readFileSync(join(import.meta.dirname, "..", "..", "app/dashboard/admin/subscriptions/orders/_components/ProviderRefunds.tsx"), "utf8");
+  assert.match(list, /rows\.slice\(0, shown\)/);
+  assert.match(list, /rows\.length - shown/);
+});

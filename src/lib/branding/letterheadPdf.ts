@@ -10,7 +10,8 @@
  *
  * pdf-lib only (browser and server); no React, no I/O. On the server every
  * read goes through letterheadPdfLimits.ts, which passes a `guard`: the size
- * limit, checked before pdf-lib reads the file and before it unpacks the page.
+ * limit, checked before pdf-lib reads the file, while it reads it, and before
+ * it unpacks the page.
  */
 import { degrees, PDFDocument, type PDFEmbeddedPage, type PDFPage } from "pdf-lib";
 import { A4_MM } from "./letterheadMargins.ts";
@@ -31,6 +32,8 @@ class LetterheadPdfError extends Error {}
 export interface LetterheadPdfGuard {
   /** Before pdf-lib reads the file. */
   file?: (bytes: Uint8Array) => string | null;
+  /** Around pdf-lib's reading of the file, up to page 1. */
+  read?: (open: () => Promise<PDFPage>) => Promise<PDFPage | string>;
   /** After page 1 is found, before its content is unpacked. */
   page?: (page: PDFPage) => string | null;
 }
@@ -44,8 +47,9 @@ interface LetterheadPage {
 async function embedLetterhead(target: PDFDocument, bytes: Uint8Array, guard: LetterheadPdfGuard = {}): Promise<LetterheadPage> {
   const refused = guard.file?.(bytes);
   if (refused) throw new LetterheadPdfError(refused);
-  const source = await PDFDocument.load(bytes, { updateMetadata: false });
-  const first = source.getPage(0);
+  const open = async () => (await PDFDocument.load(bytes, { updateMetadata: false })).getPage(0);
+  const first = guard.read ? await guard.read(open) : await open();
+  if (typeof first === "string") throw new LetterheadPdfError(first);
   const tooLarge = guard.page?.(first);
   if (tooLarge) throw new LetterheadPdfError(tooLarge);
   const turned = ((first.getRotation().angle % 360) + 360) % 360;

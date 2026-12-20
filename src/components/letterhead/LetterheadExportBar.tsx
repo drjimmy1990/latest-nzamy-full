@@ -44,7 +44,7 @@ interface BarProps {
   filename: string;
 }
 
-export function ExportButtons({ scope, scopes, onScope, title, blocks, filename, plain }: BarProps & {
+export function ExportButtons({ scope, scopes, onScope, title, blocks, filename, plain, onExport }: BarProps & {
   scope: BrandingScope;
   scopes: BrandingScope[];
   onScope: (scope: BrandingScope) => void;
@@ -54,6 +54,8 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
    * letterhead cannot be used.
    */
   plain?: ReactNode;
+  /** Called once a file was built or the print was asked for (the library's export log, owner v10 R30 Q22). */
+  onExport?: (kind: "word" | "pdf" | "print") => void;
 }) {
   const { isDark } = useTheme();
   const { state, identityFor } = useLetterhead(scope);
@@ -96,6 +98,7 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
       const { downloadDocx } = await import("./exportKit");
       const { note } = await downloadDocx({ scope, blocks: safe, identity, docxUrl: data?.letterheadDocxUrl ?? null, filename });
       setMessage(note);
+      onExport?.("word");
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "تعذّر إنشاء ملف Word — انسخ النص");
     } finally {
@@ -111,6 +114,7 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
       const { downloadOnUploadedLetterhead } = await import("./letterheadPdfKit");
       await downloadOnUploadedLetterhead({ scope, blocks: safe, filename });
       setPdfFailed(false);
+      onExport?.("pdf");
     } catch (err) {
       setPdfFailed(true);
       setMessage(err instanceof Error ? err.message : "تعذّر إنشاء ملف PDF على ورقك المرفوع.");
@@ -140,7 +144,7 @@ export function ExportButtons({ scope, scopes, onScope, title, blocks, filename,
         </button>
       )}
       {(!uploaded || pdfFailed) && (
-        <button type="button" onClick={() => setPrintRun((n) => n + 1)} disabled={disabled} className={button}>
+        <button type="button" onClick={() => setPrintRun((n) => n + 1)} onClickCapture={() => onExport?.("print")} disabled={disabled} className={button}>
           <Printer size={14} /> طباعة / حفظ PDF على الورق الرسمي
         </button>
       )}

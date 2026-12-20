@@ -28,6 +28,7 @@ import { createPortal } from "react-dom";
 import { Check, DownloadSimple, LinkSimple, ShareNetwork, X } from "@phosphor-icons/react";
 import { stripMarkdownMarks } from "@/lib/text/stripMarkdownMarks";
 import { BASE_URL } from "@/lib/seo";
+import { logLibraryExport } from "@/lib/library/exportLogClient";
 import {
   articleShareUrl, clampLines, shareCardFileName, shareCardFooter, shareCardText, shareQrSymbol, wrapText,
   SHARE_CARD_HEIGHT as H, SHARE_CARD_WIDTH as W, SHARE_QR_QUIET,
@@ -300,6 +301,7 @@ export function ArticleShareButton({
     if (!card) return;
     try {
       await navigator.share({ files: [card.file], title: `${lawName} — ${articleLabel}`, text: link() });
+      logLibraryExport("image", { chars: shareCardText(text, stripMarkdownMarks).length });
     } catch {
       // Cancelled by the reader, or refused: the download stays offered.
     }
@@ -313,6 +315,7 @@ export function ArticleShareButton({
     document.body.appendChild(a);
     a.click();
     a.remove();
+    logLibraryExport("image", { chars: shareCardText(text, stripMarkdownMarks).length });
   }
 
   const shareText = encodeURIComponent(`${lawName} — ${articleLabel}`);

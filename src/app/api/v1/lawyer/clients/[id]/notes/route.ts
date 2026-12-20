@@ -1,4 +1,4 @@
-import { officePlanRefusal } from "@/lib/auth/assertOfficePlan";
+import { officePlanRefusal, storedRowRefusal } from "@/lib/auth/assertOfficePlan";
 import { NextResponse, NextRequest } from "next/server";
 import { assertCaseWorker } from "@/lib/auth/assertCaseWorker";
 import { liveRowsOnly, isMissingColumnError } from "@/lib/services/archivedRows";
@@ -101,6 +101,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
     if (officeLocked) return officeLocked;
     const { user, supabase } = auth;
     const { id } = await context.params;
+    // R30 Q17 (owner v10, 19 Dec 2026): an old private row follows his own plan too.
+    const closed = await storedRowRefusal(supabase, { id: user.id, userType: auth.userType }, "clients", "lawyer_clients", id);
+    if (closed) return closed;
 
     const requestBody = await request.json();
     const { body, visibility } = requestBody as { body?: string; visibility?: string };

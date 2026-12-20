@@ -85,7 +85,8 @@ function clip(text: string, max: number): string {
   return `${cut.replace(/[\s،,.؛:]+$/u, "")}…`;
 }
 
-const QUESTION_KEYS = ["message", "question", "query", "facts", "text", "notes", "subject", "title", "claim", "description", "story"] as const;
+// «body» last (owner v10, 19 Dec 2026, OWN18-07): a letter without a subject is asked by its body.
+const QUESTION_KEYS = ["message", "question", "query", "facts", "text", "notes", "subject", "title", "claim", "description", "story", "body"] as const;
 const ANSWER_KEYS = ["reply", "answer", "summary", "text", "body", "result", "opinion", "story", "content"] as const;
 
 function firstText(obj: unknown, keys: readonly string[]): string {

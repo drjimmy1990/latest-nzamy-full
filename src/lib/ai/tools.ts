@@ -40,7 +40,10 @@ import {
   sectionEditsExhausted,
   type SectionEditCounts,
 } from "./sectionEdits.ts";
-import { asksForCourtPaper, BUSINESS_LETTER_COURT_REFUSAL_AR, BUSINESS_LETTER_ROLES, BUSINESS_LETTER_TOOL, isBusinessLetterType } from "./businessLetter.ts";
+import {
+  asksForCourtPaper, BUSINESS_LETTER_OUTLINE_STAMP_AR, BUSINESS_LETTER_OUTLINE_TYPE, BUSINESS_LETTER_ROLES, BUSINESS_LETTER_TOOL, isBusinessLetterType,
+  outlinePleadingIssue,
+} from "./businessLetter.ts";
 import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
 import { libraryIntent } from "./libraryIntent.ts";
 import { withFollowups } from "./followups.ts";
@@ -365,13 +368,32 @@ function communicateOutput(raw: unknown): Record<string, unknown> | null {
   return text ? { text } : null;
 }
 
-/** Owner v9 (16 Dec 2026), rule ح١٢: the message input, its three business kinds only, and no court paper. */
+/**
+ * Owner v9 (16 Dec 2026), rule ح١٢: the message input, its three business kinds only.
+ * Owner v10 (19 Dec 2026), OWN18-07: a court paper is no longer refused; the
+ * server sets the kind to the simplified outline (the browser cannot choose it).
+ */
 function businessLetterInput(raw: unknown): InputCheck {
   if (isPlainObject(raw) && !isBusinessLetterType(raw.type)) return { ok: false, error: "اختر نوع الخطاب" };
   const checked = communicateInput(raw);
   if (!checked.ok) return checked;
   const { recipient, subject, body } = checked.input as { recipient: string | null; subject: string | null; body: string };
-  return asksForCourtPaper({ recipient, subject, body }) ? { ok: false, error: BUSINESS_LETTER_COURT_REFUSAL_AR } : checked;
+  return asksForCourtPaper({ recipient, subject, body }) ? { ok: true, input: { ...checked.input, type: BUSINESS_LETTER_OUTLINE_TYPE } } : checked;
+}
+
+/**
+ * OWN18-07: an outline's own check. It must carry the workflow's `outline`
+ * mark (a workflow not yet re-imported writes a letter: refunded, not
+ * delivered), no article number and no pleading formula (refunded); the
+ * owner's stamp is added here, so it is always there. A letter is as before.
+ */
+function businessLetterOutput(raw: unknown, input?: Record<string, unknown>): Record<string, unknown> | null {
+  const checked = communicateOutput(raw);
+  if (!checked || input?.type !== BUSINESS_LETTER_OUTLINE_TYPE) return checked;
+  if (!isPlainObject(raw) || raw.outline !== true) return null;
+  const text = String(checked.text);
+  if (outlinePleadingIssue(text)) return null;
+  return { text: `${text}\n\n${BUSINESS_LETTER_OUTLINE_STAMP_AR}`, outline: true };
 }
 
 /**
@@ -2193,7 +2215,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     sendsDisplayName: true,
     validateInput: businessLetterInput,
-    validateOutput: communicateOutput,
+    validateOutput: businessLetterOutput,
   },
   "najiz-optimizer": {
     id: "najiz-optimizer",
