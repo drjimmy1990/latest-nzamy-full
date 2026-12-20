@@ -11,6 +11,7 @@ import AiResultActions from "@/components/AiResultActions";
 import { FOLLOWUPS_LABEL_AR, isUngroundedRun, UNGROUNDED_LABEL_AR, withUngroundedLabel } from "@/lib/ai/runOutputBlocks";
 import { memoExportRefusal } from "@/lib/ai/memoBlanks";
 import SayeghV2RunView from "@/components/ai/sayegh/SayeghV2RunView";
+import SayeghV2StagesPanel from "@/components/ai/sayegh/SayeghV2StagesPanel";
 import PracticalInvitation from "@/components/ai/PracticalInvitation";
 import { isPracticalOutput } from "@/lib/ai/answerPresentation";
 
@@ -186,6 +187,10 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
       )}
 
       {sayeghMemo && <SayeghV2RunView runId={run.id} output={out as Record<string, unknown>} cites={cites} isDark={isDark} />}
+
+      {/* owner 20 Dec 2026 (release T1): what each stage produced — any state, so a running run shows
+          its stages so far and a failed one the stages it reached. */}
+      {run.tool === "sayegh-v2" && <SayeghV2StagesPanel runId={run.id} cites={cites} isDark={isDark} />}
 
       {!sayeghMemo && view.blocks.length > 0 && (
         <div className={`${card} space-y-4`}>
