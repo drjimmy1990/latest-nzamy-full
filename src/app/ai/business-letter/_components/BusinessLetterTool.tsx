@@ -22,8 +22,8 @@ import { useAiRun } from "@/hooks/useAiRun";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { isPracticalOutput } from "@/lib/ai/answerPresentation";
 import {
-  BUSINESS_LETTER_LAWYER_BUTTON_AR, BUSINESS_LETTER_NOTICE_AR, BUSINESS_LETTER_OUTLINE_NOTE_AR,
-  BUSINESS_LETTER_TYPES, type BusinessLetterType,
+  asksForCourtPaper, BUSINESS_LETTER_LAWYER_BUTTON_AR, BUSINESS_LETTER_NOTICE_AR, BUSINESS_LETTER_OUTLINE_AHEAD_AR,
+  BUSINESS_LETTER_OUTLINE_NOTE_AR, BUSINESS_LETTER_TYPES, type BusinessLetterType,
 } from "@/lib/ai/businessLetter";
 import { invitationHref } from "@/lib/ai/lawyerInvitation";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
@@ -66,6 +66,8 @@ function BusinessLetterForm() {
   const run = useAiRun("business-letter");
   const output = run.phase === "done" && typeof run.output?.text === "string" ? run.output.text : null;
   const outline = output !== null && run.output?.outline === true;
+  // The server's own check (businessLetterInput), said before the press: it costs the same.
+  const outlineAhead = body.trim() !== "" && asksForCourtPaper({ recipient, subject, body });
   const kind = BUSINESS_LETTER_TYPES.find((k) => k.id === type) ?? BUSINESS_LETTER_TYPES[0];
 
   function write() {
@@ -146,6 +148,11 @@ function BusinessLetterForm() {
               className={`${field} resize-none leading-relaxed`}
             />
           </div>
+          {outlineAhead && (
+            <p role="status" className={`rounded-xl border px-3 py-2 text-[12px] leading-relaxed ${isDark ? "border-amber-500/30 bg-amber-500/10 text-amber-300" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
+              {BUSINESS_LETTER_OUTLINE_AHEAD_AR}
+            </p>
+          )}
           <button
             type="button"
             onClick={write}
@@ -153,7 +160,7 @@ function BusinessLetterForm() {
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B3D2E] py-2.5 text-[13px] font-bold text-white shadow-md disabled:opacity-40"
           >
             <Sparkle size={14} weight="fill" className="text-[#C8A762]" />
-            {run.busy ? "جارٍ الكتابة..." : "اكتب الخطاب"}
+            {run.busy ? "جارٍ الكتابة..." : outlineAhead ? "اكتب الصياغة الأولية" : "اكتب الخطاب"}
           </button>
           <p className={`text-[11px] ${muted}`}>
             {aiToolPriceText("business-letter", "ar")}

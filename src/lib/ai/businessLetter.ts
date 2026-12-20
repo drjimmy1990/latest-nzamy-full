@@ -44,6 +44,9 @@ export const BUSINESS_LETTER_OUTLINE_STAMP_AR =
 /** The line above the result. */
 export const BUSINESS_LETTER_OUTLINE_NOTE_AR =
   "طلبك ورقة تُقدَّم إلى جهة قضائية، فكتبنا صياغة أولية مبسّطة للفكرة والهيكل فقط؛ وليست لائحة أو مذكرة جاهزة للتقديم.";
+/** Before the press: the same price buys an outline, not a letter; and how to ask for the letter. */
+export const BUSINESS_LETTER_OUTLINE_AHEAD_AR =
+  "طلبك يذكر ورقة تُقدَّم إلى جهة قضائية أو خطاباً موجَّهاً إليها، فسنكتب لك صياغة أولية مبسّطة للفكرة والهيكل فقط، بالسعر نفسه. إن أردت خطاباً إدارياً عادياً فأعد صياغة طلبك بلا ذكرها.";
 /** OWN18-07: the button to the existing request form. */
 export const BUSINESS_LETTER_LAWYER_BUTTON_AR = "حوّل طلبك لمحامٍ من نظامي";
 

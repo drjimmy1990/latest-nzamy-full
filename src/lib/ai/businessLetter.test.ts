@@ -15,8 +15,8 @@ import { aiToolLabelAr, AI_TOOL_PAGES } from "./toolLabels.ts";
 import { isLawyerOnlyAiHref } from "./lawyerOnlyTools.ts";
 import { CORPORATE_SIDEBAR, MICRO_SIDEBAR } from "../../constants/navigation.sidebars.business.ts";
 import {
-  asksForCourtPaper, BUSINESS_LETTER_LAWYER_BUTTON_AR, BUSINESS_LETTER_OUTLINE_STAMP_AR, BUSINESS_LETTER_OUTLINE_TYPE, BUSINESS_LETTER_PAGE,
-  BUSINESS_LETTER_TYPES, outlinePleadingIssue,
+  asksForCourtPaper, BUSINESS_LETTER_LAWYER_BUTTON_AR, BUSINESS_LETTER_OUTLINE_AHEAD_AR, BUSINESS_LETTER_OUTLINE_STAMP_AR, BUSINESS_LETTER_OUTLINE_TYPE,
+  BUSINESS_LETTER_PAGE, BUSINESS_LETTER_TYPES, outlinePleadingIssue,
 } from "./businessLetter.ts";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8").replace(/\r\n/g, "\n");
@@ -116,6 +116,15 @@ test("OWN18-07: the page shows the outline's line and the button to the existing
   // the request form offers the run only when it has a question: a letter without a subject is its body
   assert.equal(runQuestion({ type: "outline", tone: "رسمي", recipient: null, subject: null, body: "اكتب صحيفة دعوى" }), "اكتب صحيفة دعوى");
   assert.equal(runQuestion({ type: "letter", subject: "تأخر التسليم", body: "نص" }), "تأخر التسليم");
+});
+
+test("OWN18-07: the page says before the press that a court paper gives an outline, by the server's own check", () => {
+  const tool = read("../../app/ai/business-letter/_components/BusinessLetterTool.tsx");
+  assert.match(tool, /const outlineAhead = body\.trim\(\) !== "" && asksForCourtPaper\(\{ recipient, subject, body \}\)/);
+  assert.match(tool, /\{outlineAhead && \(/);
+  assert.ok(tool.indexOf("{outlineAhead && (") < tool.indexOf("onClick={write}"), "above the button");
+  assert.match(tool, /outlineAhead \? "اكتب الصياغة الأولية" : "اكتب الخطاب"/);
+  assert.match(BUSINESS_LETTER_OUTLINE_AHEAD_AR, /صياغة أولية مبسّطة/);
 });
 
 test("ordinary business letters pass", () => {

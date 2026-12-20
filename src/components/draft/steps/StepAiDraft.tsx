@@ -232,8 +232,8 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
 
   return (
     <div className="space-y-4" dir="rtl">
-      {/* OWN18-04: the quota, the points and this work's cost, from the server; no price when a founder credit pays. */}
-      <AiPointsBar tool="legal-drafter" query={`kind=${encodeURIComponent(kind)}`} paidByCredit={paidByCredit} recheck={pointsRecheck} />
+      {/* OWN18-04: the quota, the points and this work's cost, from the server; no price when a founder credit pays, nor once the analysis is paid (the memo and its edits are in it). */}
+      <AiPointsBar tool="legal-drafter" query={`kind=${encodeURIComponent(kind)}`} paidByCredit={paidByCredit} alreadyPaid={edited !== null} recheck={pointsRecheck} />
       <div className={`${card} p-5 space-y-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -247,7 +247,7 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
           <span className="rounded-full border border-[#C8A762]/30 bg-[#C8A762]/10 px-3 py-1 text-[11px] font-bold text-[#C8A762]">
             {paidByCredit ? `${FOUNDER_DRAFTING_WORK_PRICE_TEXT}، تشمل التحليل والصياغة` : `${kindPrice.toLocaleString("ar-SA")} نقطة — تشمل التحليل والصياغة`}
           </span>
-          {!paidByCredit && <ToolPointsAvailable tool="legal-drafter" price={kindPrice} className="text-[11px]" recheck={pointsRecheck} />}
+          {!paidByCredit && <ToolPointsAvailable tool="legal-drafter" price={edited ? null : kindPrice} className="text-[11px]" recheck={pointsRecheck} />}
         </div>
 
         {/* ── 1. the analysis ─────────────────────────────────────────── */}

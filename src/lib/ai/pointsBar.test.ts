@@ -70,6 +70,14 @@ test("pointsBarView: the four parts, and no price where the run is free", () => 
     assert.equal(credit.short, false);
   }
 
+  // the drafter charges once, on the analysis: after it the next press is paid, whatever is left
+  const paidWork = pointsBarView({ charged: true, available: 0, price: 200, short: true }, { alreadyPaid: true });
+  if (paidWork.state === "ok") {
+    assert.equal(paidWork.cost, "مدفوعة ضمن هذا العمل — لا تُخصم نقاط أخرى");
+    assert.equal(paidWork.short, false);
+    assert.equal(paidWork.balance, "رصيد النقاط المتاح: ٠ نقطة");
+  }
+
   const plan = pointsBarView({ charged: true, available: 0, price: 5, short: false, planAllowance: { kind: "question", left: 47, limit: 60 } }, {});
   if (plan.state === "ok") {
     assert.equal(plan.quota, "المتبقي من باقتك: ٤٧ من ٦٠ سؤالاً");
@@ -121,6 +129,12 @@ test("the route sends the bar's price only when asked, from readRunPrice, and ne
 test("the sixth screen: the legal opinion's automatic path carries the bar, no price on a founder credit", () => {
   const panel = read("../../app/ai/legal-opinion/_components/AiOpinionPanel.tsx");
   assert.match(panel, /<AiPointsBar tool=\{AI_OPINION_TOOL\[kind\]\} paidByCredit=\{useCredit\} recheck=\{run\.phase\} \/>/);
+});
+
+test("the drafter's step: no second price once the analysis is paid (the bar and the chip beside the price)", () => {
+  const step = read("../../components/draft/steps/StepAiDraft.tsx");
+  assert.match(step, /<AiPointsBar tool="legal-drafter" [^>]*alreadyPaid=\{edited !== null\}/);
+  assert.match(step, /<ToolPointsAvailable tool="legal-drafter" price=\{edited \? null : kindPrice\}/);
 });
 
 test("the wizards carry the bar at their head too, one bar at a time, only where the tool may run", () => {
