@@ -22,7 +22,7 @@ insert into public.lawyer_clients (id, owner_user_id, firm_id, name) select ('00
 insert into public.contracts (id, title, owner_user_id, firm_id, request_id) select 'lv-k' || n, 'عقد', t.u('L'), firm, req from side;
 insert into public.contracts (id, title, owner_user_id, firm_id, request_id) select 'lv-k' || n || 'b', 'عقد بلا قضية', t.u('L'), firm, null from side;
 insert into public.case_stages (owner_user_id, firm_id, case_request_id) select t.u('L'), firm, req from side;
-insert into public.hearings (title, hearing_date, owner_user_id, firm_id, case_request_id) select 'ج', current_date, t.u('L'), firm, r from side, lateral (values (req), (null)) v(r);
+insert into public.hearings (title, hearing_date, owner_user_id, assignee_user_id, firm_id, case_request_id) select 'ج', current_date, t.u('L'), t.u('L'), firm, r from side, lateral (values (req), (null)) v(r);
 insert into public.deadlines (title, trigger_date, due_date, owner_user_id, firm_id, case_request_id) select 'د', current_date, current_date, t.u('L'), firm, r from side, lateral (values (req), (null)) v(r);
 insert into public.case_graphs (owner_user_id, firm_id, case_request_id) select t.u('L'), firm, req from side;
 insert into public.case_tracking_links (case_request_id, owner_user_id, firm_id, token_hash, expires_at) select req, t.u('L'), firm, repeat(n::text, 64), now() + interval '30 days' from side;
@@ -35,6 +35,10 @@ insert into public.case_notes (request_id, author_user_id, original_author_id, b
 insert into public.dashboard_notes (author_user_id, original_author_id, body, firm_id, case_request_id) select t.u('L'), t.u('L'), 'x', firm, req from side;
 insert into public.time_entries (created_by, firm_id, case_request_id, duration_min, description) select t.u('L'), firm, req, 5, 'xxx' from side;
 insert into public.lawyer_expenses (created_by, firm_id, case_request_id, category, description, amount_halalas) select t.u('L'), firm, req, 'other', 'xxx', 100 from side;
+-- the four columns 20270122_50 added to the hand-over
+insert into public.canvas_boards (owner_user_id, firm_id, case_request_id, name) select t.u('L'), firm, req, 'x' from side;
+insert into public.contract_party_national_ids (contract_id, author_user_id, id_hash) select 'lv-k' || n, t.u('L'), repeat(n::text, 64) from side;
+insert into public.payments (owner_user_id, firm_id, request_id, provider, amount, status, metadata) select t.u('L'), t.f(), req, 'manual', 100, 'requires_payment', '{"invoice":true}' from side;
 -- a file on each case, and his own copy of the same file in his vault
 insert into public.attachments (id, request_id, owner_user_id, file_name, storage_path) overriding system value
   select 190000 + n, req, t.u('L'), 'f.pdf', t.u('L') || '/lv' || n || '.pdf' from side
