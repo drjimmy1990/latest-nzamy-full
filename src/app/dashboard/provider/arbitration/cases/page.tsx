@@ -204,7 +204,7 @@ function ArbitrationCasesPageDemo() {
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
-                      <button className="flex items-center gap-1 text-xs font-medium text-royal dark:text-gold opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                      <button className="flex items-center gap-1 text-xs font-medium text-royal dark:text-gold whitespace-nowrap">
                         {isAr ? "التفاصيل" : "Details"}
                         <ArrowRight size={12} className={isAr ? "rotate-180" : ""} />
                       </button>

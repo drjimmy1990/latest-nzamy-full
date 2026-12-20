@@ -226,7 +226,7 @@ export default function WorkspacePage() {
                       {doc.uploadedBy === "me" ? "رُفع بواسطتي" : `رُفع بواسطة ${WS.partnerName}`} · {doc.date}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex items-center gap-1">
                     {doc.uploadedBy === "me" && <SealCheck size={14} weight="fill" className="text-[#C8A762]" />}
                     <button className={`p-2 rounded-xl ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}><Eye size={14} /></button>
                     <button className={`p-2 rounded-xl ${isDark ? "hover:bg-white/[0.06] text-zinc-400" : "hover:bg-slate-100 text-slate-500"}`}><Download size={14} /></button>

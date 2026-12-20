@@ -456,7 +456,7 @@ export function TaskCard({
                           {sub.title}
                         </span>
                         <button onClick={() => removeSubtask(sub.id)}
-                          className={`opacity-0 group-hover/sub:opacity-100 transition-opacity w-5 h-5 flex items-center justify-center rounded-lg ${isDark ? "hover:bg-red-500/10 text-zinc-600 hover:text-red-400" : "hover:bg-red-50 text-slate-300 hover:text-red-400"}`}>
+                          className={`w-5 h-5 flex items-center justify-center rounded-lg ${isDark ? "hover:bg-red-500/10 text-zinc-600 hover:text-red-400" : "hover:bg-red-50 text-slate-300 hover:text-red-400"}`}>
                           <X size={10} />
                         </button>
                       </div>

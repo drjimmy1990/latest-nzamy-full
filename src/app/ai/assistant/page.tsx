@@ -148,7 +148,7 @@ function MessageBubble({ msg, isDark, onFollowup }: { msg: Message; isDark: bool
         )}
 
         {/* Timestamp + actions */}
-        <div className={`flex items-center gap-2 px-1 opacity-0 group-hover:opacity-100 transition-opacity ${isUser ? "flex-row-reverse" : ""}`}>
+        <div className={`flex items-center gap-2 px-1 ${isUser ? "flex-row-reverse" : ""}`}>
           <span className={`text-[9px] ${isDark ? "text-zinc-700" : "text-slate-400"}`}>
             {msg.timestamp.toLocaleTimeString("ar-SA", { hour: "2-digit", minute: "2-digit" })}
           </span>

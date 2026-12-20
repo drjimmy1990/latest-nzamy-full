@@ -328,7 +328,7 @@ export default function LibraryTab() {
                   <td className="px-4 py-3">
                     {/* F-07 (audit 2026-12-10): only the delete stays here — the
                         library API approves, opens and edits no record. */}
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex gap-1">
                       {canDelete && (
                         <button
                           onClick={() => handleDelete(e.id, e.category)}
