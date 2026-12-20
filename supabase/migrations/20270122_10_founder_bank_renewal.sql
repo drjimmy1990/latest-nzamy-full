@@ -300,3 +300,5 @@ end
 $verify$;
 
 commit;
+
+notify pgrst, 'reload schema';
