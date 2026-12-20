@@ -153,7 +153,24 @@ begin
   update public.subscriptions set current_period_start = now() - interval '345 days', current_period_end = now() + interval '20 days' where user_id = u and status = 'active';
   update public.subscriptions set current_period_start = now() - interval '710 days', current_period_end = now() - interval '345 days' where user_id = u and metadata ? 'founder_seat_id';
   perform public.r33_is('R22 the next year after a bank renewal', public.r33_renew(u, full_price, 'OP-3002', public.r33_day(0)), 'recorded');
-  raise notice 'R20-R22 PASS: another running plan is never cancelled; the founder''s own rows are replaced';
+  -- R23 a founder who PAID for his seat by card, and one whose last year was renewed by card: both are their own rows
+  foreach days in array array[1, 2] loop
+    u := public.r33_founder('individual', 'client-founder-2026', 20);
+    insert into public.payment_orders (user_id, merchant, kind, item_id, billing, net_halalas, vat_halalas, total_halalas, vat_mode, status, live, source, paid_at, fulfilled_at)
+      values (u, 'platform', 'plan', case days when 1 then 'client-founder-2026' else 'ind-ai' end, 'yearly', 36500, 5475, 41975, 'exclusive', 'paid', true, 'checkout', now(), now())
+      returning id into own;
+    if days = 1 then
+      update public.founder_seats set order_id = own where user_id = u;
+      update public.subscriptions set metadata = jsonb_build_object('order_id', own::text, 'method', 'moyasar') where user_id = u;
+    else
+      update public.subscriptions set status = 'expired', current_period_start = now() - interval '710 days', current_period_end = now() - interval '345 days' where user_id = u;
+      insert into public.subscriptions (user_id, plan_id, tier, billing_cycle, status, started_at, current_period_start, current_period_end, metadata)
+        values (u, 'ind-ai', 'ai', 'yearly', 'active', now(), now() - interval '345 days', now() + interval '20 days', jsonb_build_object('order_id', own::text, 'method', 'moyasar'));
+    end if;
+    perform public.r33_is('R23 paid by card ' || days, public.r33_renew(u, full_price, 'OP-400' || days, public.r33_day(0)), 'recorded');
+    perform public.r33_is('R23 one running row, a year past the paid one ' || days, (select count(*) || ' ' || bool_and(current_period_end > now() + interval '380 days')::text from public.subscriptions where user_id = u and status = 'active'), '1 true');
+  end loop;
+  raise notice 'R20-R23 PASS: another running plan is never cancelled; the founder''s own rows are replaced';
 end $$;
 
 -- R14 the anon / authenticated roles cannot call it
