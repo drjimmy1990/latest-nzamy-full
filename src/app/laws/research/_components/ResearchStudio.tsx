@@ -51,6 +51,9 @@ import { conversationLabelAr } from "./researchHistory";
 import { ResearchSelectionBar } from "./ResearchSelectionBar";
 import { arabicDigits } from "./researchStages";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import { useToolDraft } from "@/hooks/useToolDraft";
+import { draftText } from "@/lib/payments/topUpDraft";
+import AdminPreviewNotice from "@/components/ai/AdminPreviewNotice";
 
 const ROYAL = "#0B3D2E";
 const GOLD = "#C8A762";
@@ -106,6 +109,12 @@ function Studio({ access, refusal = null, onRetry }: { access: Access; refusal?:
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  // OWN19-01 (owner v10, 19 Dec 2026): the super admin's sample question, put in the box and never sent.
+  useToolDraft(TOOL, (d) => {
+    const q = draftText(d, "question");
+    if (q) setInput((cur) => cur || q.slice(0, QUESTION_MAX));
+  });
 
   // The tour opens by itself once: any close of it is remembered (l26).
   useEffect(() => {
@@ -303,6 +312,7 @@ function Studio({ access, refusal = null, onRetry }: { access: Access; refusal?:
 
         {/* Reading column */}
         <main className="flex min-w-0 flex-1 flex-col">
+          <AdminPreviewNotice />
           <div ref={threadRef} className="flex-1 px-4 py-6 sm:px-6 xl:px-10">
             <div className={`${READING_COLUMN} ${ANSWER_MEASURE} space-y-6`}>
               {turns.length === 0 && (

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import AdminPreviewNotice from "@/components/ai/AdminPreviewNotice";
 import { useAdminToolsView } from "@/hooks/useAdminToolsView";
 
 /**
@@ -9,10 +10,14 @@ import { useAdminToolsView } from "@/hooks/useAdminToolsView";
  * also RUNS for him — no points are taken from his account, but each run calls
  * the model (a real provider cost) and is logged with its tokens on the AI
  * usage page. One line above every /ai page says so.
+ *
+ * Owner v10 (19 Dec 2026), OWN19-01: under it, the line of a tool opened with
+ * sample data from «معاينة الورك فلوز والأدوات» (draws nothing otherwise).
  */
 export default function AdminToolsNotice() {
-  if (!useAdminToolsView().showAll) return null;
+  if (!useAdminToolsView().showAll) return <AdminPreviewNotice />;
   return (
+    <>
     <p
       role="note"
       dir="rtl"
@@ -24,5 +29,7 @@ export default function AdminToolsNotice() {
       </Link>
       .
     </p>
+    <AdminPreviewNotice />
+    </>
   );
 }

@@ -112,6 +112,8 @@ export const ADMIN_PAGE_ACTION: Readonly<Record<string, StaffAction>> = Object.f
   "/dashboard/admin/payment-links": "payment_links.write",
   // l23 sayegh (owner س١٢): «الصائغ القانوني v2: نصوص المراحل» — the super_admin alone (its API adds role === super_admin)
   "/dashboard/admin/sayegh": "settings.write",
+  // r33 (owner v10, OWN19-01): «معاينة الورك فلوز والأدوات» — the same check
+  "/dashboard/admin/ai-preview": "settings.write",
 
   // ── Outreach (2026-12-07) ──────────────────────────────────────────────────
   // «حملات واتساب للمحامين»: every /api/v1/admin/outreach handler is
