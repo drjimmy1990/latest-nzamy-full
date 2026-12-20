@@ -52,7 +52,7 @@ export default function MarketPriorityStatus({ requestId }: { requestId: string 
 
   if (!releaseAt && !msg) return null;
   return (
-    <div dir="rtl" className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-[12px] leading-relaxed text-emerald-900 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-100">
+    <div dir="rtl" className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-[12px] leading-relaxed text-emerald-900 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300">
       {releaseAt && (
         <>
           <p>

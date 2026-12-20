@@ -1185,7 +1185,7 @@ export default function ConsultationRoomPage() {
                       <span className={`text-[12.5px] font-black ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>الرأي القانوني</span>
                     </div>
                     {consultationStatusRow.opinion_text && (
-                      <p className={`text-[12.5px] leading-relaxed whitespace-pre-wrap ${isDark ? "text-emerald-100/90" : "text-emerald-900"}`}>
+                      <p className={`text-[12.5px] leading-relaxed whitespace-pre-wrap ${isDark ? "text-emerald-300/90" : "text-emerald-900"}`}>
                         {consultationStatusRow.opinion_text}
                       </p>
                     )}

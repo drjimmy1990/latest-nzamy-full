@@ -39,7 +39,7 @@ export default function JournalTabs({ active }: { active: "issue" | "live" }) {
           <Link
             key={t.key}
             href={t.href}
-            className={`rounded-full px-4 py-1.5 font-bold ${isDark ? "text-slate-300 hover:text-white" : "text-slate-600 hover:text-slate-900"}`}
+            className={`rounded-full px-4 py-1.5 font-bold ${isDark ? "text-zinc-300 hover:text-white" : "text-slate-600 hover:text-slate-900"}`}
           >
             {t.label}
           </Link>

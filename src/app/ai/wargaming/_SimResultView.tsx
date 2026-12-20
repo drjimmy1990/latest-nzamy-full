@@ -255,7 +255,7 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
                             <p className={`mb-1 flex items-center gap-1 text-[11px] font-bold ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
                               <ShieldCheck size={12} weight="fill" aria-hidden="true" /> {view.reply}
                             </p>
-                            <p className={`text-[13px] leading-relaxed ${isDark ? "text-emerald-100/90" : "text-emerald-900"}`}>{p.counter}</p>
+                            <p className={`text-[13px] leading-relaxed ${isDark ? "text-emerald-300/90" : "text-emerald-900"}`}>{p.counter}</p>
                           </div>
                         )}
                       </div>

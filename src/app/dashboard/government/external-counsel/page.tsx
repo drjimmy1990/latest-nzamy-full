@@ -36,7 +36,7 @@ function GovernmentExternalCounselPageDemo() {
     ? "border-white/10 bg-white/5 hover:bg-white/10 text-slate-400"
     : "border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600";
   const headerBtnCls = isDark
-    ? "bg-white/5 border border-white/10 hover:bg-white/10 text-slate-300"
+    ? "bg-white/5 border border-white/10 hover:bg-white/10 text-zinc-300"
     : "bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700";
   const headerBtnPri = isDark
     ? "bg-white/5 border border-white/10 hover:bg-white/10 text-white"
@@ -93,10 +93,10 @@ function GovernmentExternalCounselPageDemo() {
               <div className={`flex items-center gap-3 text-xs ${textMuted}`}>
                 <span className="flex items-center gap-1">
                   <Star size={11} className="text-amber-400" weight="fill" />
-                  <span className={`font-mono ${isDark ? "text-slate-300" : "text-slate-700"}`}>{c.rating}</span>
+                  <span className={`font-mono ${isDark ? "text-zinc-300" : "text-slate-700"}`}>{c.rating}</span>
                 </span>
                 <span>
-                  <span className={`font-mono ${isDark ? "text-slate-300" : "text-slate-700"}`}>{c.cases}</span> قضية
+                  <span className={`font-mono ${isDark ? "text-zinc-300" : "text-slate-700"}`}>{c.cases}</span> قضية
                 </span>
               </div>
             </div>

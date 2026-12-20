@@ -196,7 +196,7 @@ export function SignupPhoneCheckBox({ control, isAr, phone }: { control: SignupP
       {/* owner v3 (L-27 reversed): a frozen account keeps its number — say so, with the next steps */}
       {takenNow && <FrozenHeldNote kind="phone" isAr={isAr} />}
       {control.rechecking && (
-        <p role="status" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+        <p role="status" className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
           {isAr ? "تعذّر إنشاء الحساب — نتحقق الآن من رقم الجوال…" : "The account could not be created — checking the mobile number…"}
         </p>
       )}

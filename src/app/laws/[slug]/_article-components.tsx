@@ -1218,7 +1218,7 @@ export function ArticleBlock({ article, lawName, lawType, isDark, entry, onAddAr
             title={isRTL ? "لا يعني هذا أن المادة سارية أو ملغاة" : "This does not mean the article is active or repealed"}
             className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex-shrink-0 ${
               isDark
-                ? "bg-slate-500/15 text-slate-300 border-slate-400/25"
+                ? "bg-slate-500/15 text-zinc-300 border-slate-400/25"
                 : "bg-slate-100 text-slate-700 border-slate-300"
             }`}
           >

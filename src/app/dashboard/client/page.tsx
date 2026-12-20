@@ -701,7 +701,7 @@ export default function ClientDashboard() {
                 It now describes what the dashboard offers rather than what the
                 account supposedly has, and the case half appears only when
                 ACTIVE_PHRASE proves there is a case to talk about. */}
-            <p className="text-emerald-100/60 text-sm mb-5 max-w-md leading-relaxed">
+            <p className="text-white/70 text-sm mb-5 max-w-md leading-relaxed">
               {/* This line must not repeat the buttons under it. Finding 144
                   counts «احجز استشارة» THREE times on this screen, and the
                   greeting copy written in an earlier batch was one of the
@@ -746,7 +746,7 @@ export default function ClientDashboard() {
               <Link href="/settings?tab=profile">
                 <motion.div
                   whileHover={{ scale: 1.04, y: -1 }} whileTap={{ scale: 0.97 }}
-                  className="flex items-center gap-2 text-emerald-100/75 hover:text-white font-semibold px-3 py-2.5 rounded-xl text-sm cursor-pointer transition-colors"
+                  className="flex items-center gap-2 text-white/80 hover:text-white font-semibold px-3 py-2.5 rounded-xl text-sm cursor-pointer transition-colors"
                 >
                   <UserCircle size={16} weight="fill" />
                   الملف الشخصي
@@ -1371,7 +1371,7 @@ export default function ClientDashboard() {
               value={aiInput}
               onChange={e => setAiInput(e.target.value)}
               placeholder="مثال: ما حقوقي لو الموظف شتمني؟"
-              className={`flex-1 rounded-xl border px-4 py-3 text-[13px] outline-none transition-colors ${
+              className={`min-w-0 flex-1 rounded-xl border px-4 py-3 text-[13px] outline-none transition-colors ${
                 isDark
                   ? "bg-zinc-800 border-white/[0.08] text-zinc-200 placeholder:text-zinc-600 focus:border-royal/40"
                   : "bg-zinc-50 border-zinc-200 text-zinc-800 placeholder:text-zinc-400 focus:border-royal/40"

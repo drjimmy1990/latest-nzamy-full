@@ -76,7 +76,7 @@ export function GovernmentRolesInfo({ isAr }: { isAr: boolean }) {
                 {role.tools.map((tool, i) => (
                   <div key={i} className="flex items-start gap-2">
                     <CheckCircle size={14} className="text-emerald-500 mt-0.5 shrink-0" weight="fill" />
-                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300 leading-tight">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-zinc-300 leading-tight">
                       {tool}
                     </span>
                   </div>

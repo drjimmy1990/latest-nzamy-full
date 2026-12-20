@@ -146,7 +146,7 @@ export default function PendingInvitationsBanner() {
                 دعوة للانضمام إلى فريق {invitationKindLabelAr(invitation.kind)}
               </p>
               <p className={`text-[12px] leading-6 ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
-                دعتك «{inviterNameAr(invitation)}» للانضمام بصفة «{invitation.roleLabel}».
+                دعتك «{inviterNameAr(invitation)}» للانضمام بصفة «{invitation.roleLabel}».{" "}
                 {invitationConsentAr(invitation.kind)}
               </p>
             </div>

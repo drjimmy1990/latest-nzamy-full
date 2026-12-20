@@ -34,7 +34,7 @@ export default function AdminPreviewNotice() {
     <div
       role="note"
       dir="rtl"
-      className="mx-auto mt-3 flex w-full max-w-4xl flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-2 text-[11.5px] leading-relaxed text-sky-900 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-100"
+      className="mx-auto mt-3 flex w-full max-w-4xl flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-2 text-[11.5px] leading-relaxed text-sky-900 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-300"
     >
       <span className="min-w-0 flex-1">
         <strong>{PREVIEW_BADGE_AR}:</strong> ما في الخانات بيانات تجريبية وُضعت من صفحة معاينة الأدوات، وليست قضية حقيقية. لا يبدأ أي تشغيل من تلقاء نفسه.

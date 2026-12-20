@@ -734,7 +734,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                   {question.length} حرف {question.length > 0 && question.length < 20 && "— أضف مزيداً من التفاصيل (٢٠ حرفاً على الأقل)"}
                 </p>
                 <div className="flex items-center gap-2">
-                  <VoiceInput onTranscript={(t) => setQuestion(prev => prev ? prev + " " + t : t)} className="w-8 h-8 rounded-full" />
+                  <VoiceInput onTranscript={(t) => setQuestion(prev => prev ? prev + " " + t : t)} className="h-8" />
                   <button
                     disabled={question.trim().length < 20}
                     onClick={() => {

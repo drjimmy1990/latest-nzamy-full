@@ -136,7 +136,7 @@ export default function AdminFeatureFlagsPage() {
           role="status"
           className={`flex items-start gap-2 text-sm p-4 rounded-2xl border ${
             notice.ok
-              ? isDark ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-100" : "border-emerald-100 bg-emerald-50 text-emerald-800"
+              ? isDark ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300" : "border-emerald-100 bg-emerald-50 text-emerald-800"
               : isDark ? "border-red-500/20 bg-red-500/10 text-red-100" : "border-red-100 bg-red-50 text-red-800"
           }`}
         >
