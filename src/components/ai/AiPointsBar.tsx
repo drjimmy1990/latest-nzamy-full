@@ -17,7 +17,8 @@ import { PLAN_ALLOWANCE_TOPUP_HREF } from "@/lib/ai/planAllowance";
  * `recheck` asks again when it changes: the page passes something that moves
  * after every answer and after a refused run. `query` adds what the price
  * depends on ("kind=claim" for the drafter). `paidByCredit`: the page chose a
- * founder credit, so no price is shown. `free`: the free questions the page
+ * founder credit, so no price is shown. `alreadyPaid`: this work was charged at
+ * its first step, so the next press costs nothing. `free`: the free questions the page
  * already read from /api/v1/ai/free-question.
  */
 export default function AiPointsBar({
@@ -25,6 +26,7 @@ export default function AiPointsBar({
   query = "",
   recheck = null,
   paidByCredit = false,
+  alreadyPaid = false,
   free = null,
   showCost = true,
   individual = false,
@@ -34,6 +36,7 @@ export default function AiPointsBar({
   query?: string;
   recheck?: unknown;
   paidByCredit?: boolean;
+  alreadyPaid?: boolean;
   free?: { left: number; total: number } | null;
   /** "later": the head of a wizard; the exact cost is shown beside its run button. */
   showCost?: boolean | "later";
@@ -75,7 +78,7 @@ export default function AiPointsBar({
       </p>
     );
   }
-  const view = pointsBarView(answer, { paidByCredit, free, showCost });
+  const view = pointsBarView(answer, { paidByCredit, alreadyPaid, free, showCost });
 
   if (view.state === "failed") {
     return (

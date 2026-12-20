@@ -11,7 +11,8 @@
  * reads the answer and words it. A failed read is «تعذّر عرض الرصيد», never 0.
  *
  * No price is shown where the run charges nothing: an admin or charging off
- * (`charged: false`), a founder credit the page chose, the plan's quota
+ * (`charged: false`), a founder credit the page chose, work already paid for
+ * (the drafter's analysis pays the memo and its edits), the plan's quota
  * (individual ind-ai) or a free question that is still left.
  *
  * Pure (no React, no fetch), so `node --test` runs it.
@@ -82,6 +83,8 @@ export type PointsBarView =
 export interface PointsBarOptions {
   /** The page chose a founder credit for this run (FounderCreditChoice): no price. */
   paidByCredit?: boolean;
+  /** This work was charged at its first step, so the next press costs nothing. */
+  alreadyPaid?: boolean;
   /** The free questions left, as the page read them from /api/v1/ai/free-question. */
   free?: { left: number; total: number } | null;
   /**
@@ -108,7 +111,8 @@ export function pointsBarView(answer: PointsBarAnswer | null, opts: PointsBarOpt
   let cost: string | null = null;
   let short = false;
   if (showCost) {
-    if (opts.paidByCredit) cost = "تُحتسب من رصيد باقة المؤسس — لا تُخصم نقاط";
+    if (opts.alreadyPaid) cost = "مدفوعة ضمن هذا العمل — لا تُخصم نقاط أخرى";
+    else if (opts.paidByCredit) cost = "تُحتسب من رصيد باقة المؤسس — لا تُخصم نقاط";
     else if (plan && plan.left > 0) cost = "مشمولة ضمن حصتك — ٠ نقطة إضافية";
     else if (free) cost = "مشمولة ضمن أسئلتك المجانية — ٠ نقطة إضافية";
     else if (answer.price === null || opts.showCost === "later") cost = "تظهر تكلفة العملية بجانب زر التشغيل";
