@@ -40,6 +40,7 @@ import {
   declineInvitation,
   inviterNameAr,
   invitationKindLabelAr,
+  invitationConsentAr,
   type PendingInvitation,
 } from "@/lib/services/invitationsService";
 import { type ListRead, listViewState, itemsOf } from "@/lib/services/listRead";
@@ -146,7 +147,7 @@ export default function PendingInvitationsBanner() {
               </p>
               <p className={`text-[12px] leading-6 ${isDark ? "text-zinc-400" : "text-slate-600"}`}>
                 دعتك «{inviterNameAr(invitation)}» للانضمام بصفة «{invitation.roleLabel}».
-                لن يطّلع الفريق على طلباتك ومعاملاتك الخاصة إلا بعد قبولك.
+                {invitationConsentAr(invitation.kind)}
               </p>
             </div>
             <div className="flex items-center gap-2">

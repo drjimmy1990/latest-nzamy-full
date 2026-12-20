@@ -82,11 +82,12 @@ test("the two route files are the same handler, differing only in the answer", (
   }
 });
 
-test("only the two kinds that can actually be invited are routable", () => {
-  assert.match(answerSource, /export const INVITATION_KINDS = \["business", "firm"\] as const;/);
+test("only the four kinds that can actually be invited are routable", () => {
+  // the last two: owner v10, 19 Dec 2026 (B 5.7)
+  assert.match(answerSource, /export const INVITATION_KINDS = \["business", "firm", "government", "ngo"\] as const;/);
   assert.match(
     answerSource,
-    /export const INVITATION_TABLE: Record<InvitationKind, string> = \{\s*\n\s*business: "business_members",\s*\n\s*firm: "firm_members",\s*\n\s*\};/,
+    /export const INVITATION_TABLE: Record<InvitationKind, string> = \{\s*\n\s*business: "business_members",\s*\n\s*firm: "firm_members",\s*\n\s*government: "government_members",\s*\n\s*ngo: "ngo_members",\s*\n\s*\};/,
   );
   // an unknown kind is «no such invitation», not a 500 and not a table name
   assert.match(answerSource, /if \(!isInvitationKind\(kind\)[\s\S]{0,120}?status: 404/);

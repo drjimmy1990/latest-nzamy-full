@@ -276,6 +276,10 @@ export const GOVERNMENT_SIDEBAR: SidebarGroup[] = [
   {
     items: [
       { label: "لوحة التحكم",        labelEn: "Dashboard",     href: "/dashboard/government",                 icon: "SquaresFour" },
+      // The owner's account has no professional role, and the section below is
+      // drawn by that role: his team and his library seats are here.
+      { label: "الفريق",             labelEn: "Team",          href: "/dashboard/government/team",            icon: "UsersThree" }, // B 5.7 (owner v10, 19 Dec 2026)
+      { label: "مقاعد المكتبة",      labelEn: "Library Seats", href: "/dashboard/government/library-seats",   icon: "BookOpen" }, // release 30 (track B)
     ],
   },
   {
@@ -286,7 +290,6 @@ export const GOVERNMENT_SIDEBAR: SidebarGroup[] = [
       { label: "الامتثال القانوني", labelEn: "Compliance",   href: "/dashboard/government/compliance",      icon: "ShieldCheck", gateKey: "gov-compliance", badge: "قريباً" },
       { label: "المستشارون الخارجيون", labelEn: "Counsel",   href: "/dashboard/government/external-counsel", icon: "UserCircle", gateKey: "gov-counsel", badge: "قريباً" },
       { label: "التقارير",          labelEn: "Reports",      href: "/dashboard/government/reports",         icon: "ChartBar", gateKey: "gov-reports", badge: "قريباً" },
-      { label: "مقاعد المكتبة",     labelEn: "Library Seats", href: "/dashboard/government/library-seats", icon: "BookOpen" }, // release 30 (track B)
     ],
   },
   {
@@ -347,6 +350,7 @@ export const NGO_SIDEBAR: SidebarGroup[] = [
   {
     title: "إدارة الجمعية", titleEn: "NGO Management",
     items: [
+      { label: "الفريق",              labelEn: "Team",        href: "/dashboard/ngo/team",         icon: "UsersThree" }, // B 5.7 (owner v10, 19 Dec 2026)
       { label: "المتطوعون",           labelEn: "Volunteers",  href: "/dashboard/ngo/volunteers",   icon: "Users", gateKey: "ngo-volunteers" },
       { label: "مقاعد المكتبة",       labelEn: "Library Seats", href: "/dashboard/ngo/library-seats", icon: "BookOpen" }, // release 30 (track B)
       { label: "العقود والاتفاقيات",  labelEn: "Contracts",   href: "/dashboard/ngo/contracts",    icon: "FileText", badge: "قريباً" },
