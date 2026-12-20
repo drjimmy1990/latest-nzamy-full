@@ -10,7 +10,7 @@ import { readRefundCreditWith, refundCreditLineAr, REFUND_CREDIT_UNREAD_AR, REFU
 import { buildAdminAuditRow } from "../auth/adminAuditRow.ts";
 import { isFounderPlanCampaignId } from "../membership/founderCampaigns.ts";
 import { syncFounderContinuity } from "../membership/founderPlanContinuity.ts";
-interface RefundRow { id: string; user_id: string | null; merchant: string; kind: string; item_id?: string | null; status: string; net_halalas: number; total_halalas: number; refunded_halalas?: number | null; paid_at: string | null; fulfilled_at: string | null; moyasar_payment_id: string | null; live: boolean | null; metadata: Record<string, unknown> }
+interface RefundRow { id: string; user_id: string | null; merchant: string; source?: string | null; kind: string; item_id?: string | null; status: string; net_halalas: number; total_halalas: number; refunded_halalas?: number | null; paid_at: string | null; fulfilled_at: string | null; moyasar_payment_id: string | null; live: boolean | null; metadata: Record<string, unknown> }
 interface RefundJob { token: string; state: string; method: "void" | "refund"; actor_id: string }
 export interface RefundDeps {
   admin: SupabaseClient;
@@ -23,6 +23,8 @@ const fail = (status: number, error: string) => ({ status, body: { error } });
 const unavailable = () => fail(503, "تعذّر إتمام الاسترداد مؤقتاً، حاول مرة أخرى");
 /** A permanent refusal: this order's money is not in the platform account. */
 export const REFUND_NOT_HERE_AR = "لا يمكن استرداد هذا الطلب من هنا؛ راجع حساب المكتب أو لوحة ميسّر";
+/** Release 33: a renewal recorded from a bank transfer (founder_bank_renewal) was never a card payment. */
+export const BANK_TRANSFER_REFUND_AR = "هذا المبلغ وصل بتحويل بنكي، فيُعاد من البنك لا من هنا. ولتصحيح تسجيله على المنصة تواصل مع الفريق التقني للمنصة.";
 /** Card refunds take days to reach the bank account; never claim it is done. */
 export const REFUND_NOTICE_AR = {
   title: "بدأ استرداد دفعتك",
@@ -65,10 +67,11 @@ export const OVERRIDE_SUPER_ADMIN_ONLY_AR = "هذه العملية غير مؤه
 /** An uncertain gateway outcome leaves the claim in place: never resend blindly. */
 export async function refundOrderWith(deps: RefundDeps, orderId: string, actorId: string, confirm: boolean, opts: RefundOptions = {}) {
   try {
-    const result = await deps.admin.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},user_id,merchant,kind,fulfilled_at,moyasar_payment_id,metadata`).eq("id", orderId).maybeSingle();
+    const result = await deps.admin.from("payment_orders").select(`${BILLING_ORDER_COLUMNS},user_id,merchant,source,kind,fulfilled_at,moyasar_payment_id,metadata`).eq("id", orderId).maybeSingle();
     if (result.error) return unavailable();
     const order = result.data as RefundRow | null;
     if (!order) return fail(404, "عملية الدفع غير موجودة");
+    if (order.source === "bank_transfer") return fail(409, BANK_TRANSFER_REFUND_AR);
     if (order.status !== "paid" || !order.fulfilled_at || !order.moyasar_payment_id) return fail(409, "هذه العملية غير متاحة للاسترداد؛ راجع حالة الدفع والتفعيل");
     if (order.merchant !== "platform" || typeof order.live !== "boolean") return fail(409, REFUND_NOT_HERE_AR);
     // A claim already in flight (money may have moved) is finished, never re-judged.
