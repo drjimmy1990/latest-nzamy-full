@@ -41,6 +41,17 @@ export const FILES_FACTS_PROMPT = [
   "إن لم تجد وقائع قضية فاكتب: لا وقائع.",
 ].join("\n");
 
+/** What the files are: a case (its facts lead the search), or a contract under review (its kind and its legal questions do). */
+export type FilesFactsKind = "case" | "contract";
+
+/** 21 Dec 2026: read as a case file, a contract answered «ليس ملف قضية», and its review was searched with that. */
+export const FILES_FACTS_CONTRACT_PROMPT = [
+  "المستند أعلاه عقد أو اتفاقية سعودية. اكتب ما يُبحث به عن النصوص النظامية التي تحكمه، في فقرة واحدة متصلة لا تتجاوز ١٢٠٠ حرف، بهذا الترتيب:",
+  "أولاً نوع العقد في جملة قصيرة (عمل، إيجار، بيع، مقاولة، خدمات، توريد…)؛ ثم المسائل النظامية التي تثيرها بنوده فعلاً، كل مسألة بمصطلحها في الأنظمة السعودية، وأشدها أثراً على أحد الطرفين أولاً. من هذه المصطلحات: تحديد مقدار التعويض مقدماً، الإعفاء من المسؤولية عن الغش والخطأ الجسيم، فسخ العقد بعد الإعذار، الشروط التعسفية في عقد الإذعان، مكافأة نهاية الخدمة.",
+  "لا تذكر إلا مسألة لها بند في هذا المستند، ولا تذكر أسماء الأطراف ولا المبالغ ولا بند النظام الواجب التطبيق والمحكمة المختصة، ولا تسمِّ نظاماً أو مادة لم يسمِّها العقد، ولا تبدِ رأياً.",
+  "إن لم يكن المستند عقداً فاكتب: لا وقائع.",
+].join("\n");
+
 /**
  * The model: GEMINI_FACTS_MODEL, else the licence check's (GEMINI_LICENCE_MODEL — the
  * model already probed on this backend), else its default.
@@ -52,12 +63,12 @@ export function filesFactsModel(env: Record<string, string | undefined>): string
 export type FilesFactsResult = { ok: true; text: string } | { ok: false; code: string };
 
 /** The generateContent request: the files inline in order, the instruction after them. */
-export function filesFactsRequest(parts: ReadonlyArray<{ mime: string; data: string }>, model: string): unknown {
+export function filesFactsRequest(parts: ReadonlyArray<{ mime: string; data: string }>, model: string, kind: FilesFactsKind = "case"): unknown {
   return {
     contents: [
       {
         role: "user",
-        parts: [...parts.map((p) => ({ inlineData: { mimeType: p.mime, data: p.data } })), { text: FILES_FACTS_PROMPT }],
+        parts: [...parts.map((p) => ({ inlineData: { mimeType: p.mime, data: p.data } })), { text: kind === "contract" ? FILES_FACTS_CONTRACT_PROMPT : FILES_FACTS_PROMPT }],
       },
     ],
     generationConfig: { temperature: 0, maxOutputTokens: 2048, ...noThinkingFor(model) },
@@ -81,7 +92,7 @@ export function factsFromReply(body: unknown): string | null {
 /** Reads the facts of the files a run was started with. Never throws. */
 export async function readFilesFacts(
   files: ReadonlyArray<AiFile>,
-  opts: { backend: GeminiChecksBackend | null; model: string; fetchImpl?: typeof fetch; timeoutMs?: number },
+  opts: { backend: GeminiChecksBackend | null; model: string; kind?: FilesFactsKind; fetchImpl?: typeof fetch; timeoutMs?: number },
 ): Promise<FilesFactsResult> {
   if (!opts.backend) return { ok: false, code: "off" };
   const readable = files.filter((f) => AI_FILE_MIMES[String(f.mime ?? "").toLowerCase()]);
@@ -114,7 +125,7 @@ export async function readFilesFacts(
   const called = await geminiGenerateContent({
     backend: opts.backend,
     model: opts.model,
-    request: filesFactsRequest(parts, opts.model),
+    request: filesFactsRequest(parts, opts.model, opts.kind),
     timeoutMs: left,
     fetchImpl,
   });

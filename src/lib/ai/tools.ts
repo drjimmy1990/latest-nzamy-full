@@ -20,6 +20,7 @@ import { DRAFT_KINDS, draftKindPrice, isDraftKind } from "./draftKinds.ts";
 import { measurePaste } from "./pageCount.ts";
 import type { RetrievalLimits } from "./retrieval.ts";
 import type { FileRules } from "./aiFiles.ts";
+import type { FilesFactsKind } from "./filesFacts.ts";
 import { normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
 import { courtReadiness } from "./memoBlanks.ts";
 import { V2_DONE_STAGES } from "./sayeghV2Platform.ts";
@@ -262,6 +263,8 @@ export interface AiToolSpec {
      * files only — runCore reads them (deps.readFilesFacts) and searches with them.
      */
     seedFromFiles?: (input: Record<string, unknown>) => boolean;
+    /** What those files are, so they are read as that; a case when absent. */
+    filesKind?: FilesFactsKind;
     /**
      * l27 P1 (owner ٥.٣): keep the court principles the search found and the answer
      * did not cite on the output (`consulted_sources`, runCore.consultedSources), so
@@ -2801,6 +2804,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
       from: "contract_text", laws: 5, principles: 0, optional: true,
       limitsFor: (input) => (input.stage === "clauses" ? { laws: 8, principles: 0 } : null),
       seedFromFiles: (input) => !input.contract_text && input.stage !== "clauses",
+      filesKind: "contract",
     },
     citationsOptional: () => true,
     validateInput: contractReviewInput,

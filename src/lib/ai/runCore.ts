@@ -63,7 +63,7 @@ import {
   type RetrieveGraphOptions,
 } from "./retrieval.ts";
 import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
-import type { FilesFactsResult } from "./filesFacts.ts";
+import type { FilesFactsKind, FilesFactsResult } from "./filesFacts.ts";
 import { answerPresentationFor, workflowRoleFor, type AnswerPresentation } from "./answerPresentation.ts";
 import { needsPracticalRewrite } from "./practicalAnswer.ts";
 import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, unsupportedCitation } from "./draftingSources.ts";
@@ -250,7 +250,7 @@ export interface StartRunDeps {
    * read before the search of a tool whose retrieval.seedFromFiles says its facts
    * are in the files. Best effort: a failure or a throw leaves the search as it was.
    */
-  readFilesFacts?: (files: AiFile[]) => Promise<FilesFactsResult>;
+  readFilesFacts?: (files: AiFile[], kind?: FilesFactsKind) => Promise<FilesFactsResult>;
   /**
    * Pasted text (AiToolSpec.pasteAsFile): the signed link n8n fetches it from.
    * Absent while NZAMY_AI_TEXT_FILES is off: a paste is then refused, uncharged.
@@ -1578,7 +1578,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     if (spec.retrieval.seedFromFiles?.(checked.input) && files.length > 0 && deps.readFilesFacts) {
       let got: FilesFactsResult;
       try {
-        got = await deps.readFilesFacts(files);
+        got = await deps.readFilesFacts(files, spec.retrieval.filesKind);
       } catch (err) {
         got = { ok: false, code: `threw ${errorName(err)}` };
       }

@@ -23,7 +23,7 @@ import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch } from "../../utils/normalizeArabic.ts";
 import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames } from "./questionRefs.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
-import { backReference, backReferenceHead, lawKey, longLawName, mayGoOn, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
+import { backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 
 /** The service-role client (the alias library-column-lock.test.ts recognises). */
@@ -376,9 +376,12 @@ export function documentRefs(
   const laws = new Map<string, LawName>();
   const last: { law?: LawName; regulation?: LawName } = {};
   const pointing: Array<{ ref: CitedRef; at: number }> = [];
+  let words: ReturnType<typeof markedWords> = [];
   const nameOf = (name: string, fragment: string): LawName => {
-    const long = longLawName(name, fragment);
     const text = nameInText(name, fragment);
+    const quoted = nameBeforeQuote(name, words);
+    if (quoted) return { law: shortLawName(quoted), ...(text ? { text } : {}) };
+    const long = longLawName(name, fragment);
     return { law: shortLawName(name), ...(long ? { long } : {}), ...(text ? { text } : {}) };
   };
   /** Takes in the names of `fragment` in order; what each «النظام ذاته» in it points at. */
@@ -396,7 +399,10 @@ export function documentRefs(
     }
     return same;
   };
-  for (const text of opts.context ?? []) for (const part of plain(text).split(/[.؛!؟\n]+/u)) read(part.slice(0, 1200));
+  for (const text of opts.context ?? []) {
+    words = markedWords(text);
+    for (const part of plain(text).split(/[.؛!؟\n]+/u)) read(part.slice(0, 1200));
+  }
   /** `refs`, each bare «النظام» with the laws it may mean: those named before it, the nearest first, then those after. */
   const settled = () => {
     const all = [...laws.values()];
@@ -408,6 +414,7 @@ export function documentRefs(
     return refs;
   };
   for (const text of texts) {
+    words = markedWords(text);
     for (const raw of plain(text).split(/[.؛!؟\n]+/u)) {
       const line = opts.contract || /ماد|مواد/u.test(raw) ? withoutOwnClauses(raw, opts.contract === true) : raw;
       if (!/ماد|مواد|م\s*[/(\d٠-٩۰-۹]/u.test(line)) continue;
