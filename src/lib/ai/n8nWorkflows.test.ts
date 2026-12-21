@@ -509,6 +509,39 @@ test("l28 D (owner ٩): contract-review asks for three short stances and a fallb
   assert.ok(p.indexOf("stances") < p.indexOf("لا تذكر نسبة مئوية"));
 });
 
+test("C1: contract-review rates six levels, flags mandatory rules with their article, and never writes the verdict", () => {
+  const body = { ...pkg("contract-review", { represented_party: "المستأجر" }), files: [{ url: "u1" }] };
+  const p = runAll(def("contract-review").prepare, body, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json.prompt as string;
+  assert.ok(p.includes('"level":"critical|high|medium|low|neutral|favourable"'), "the six levels");
+  assert.ok(p.includes('"mandatory":{"status":"breach|check","basis":"","note":""}'));
+  assert.ok(p.includes('"missing":[{"title":"","why":"","basis":"","wording":""}]'));
+  // The app of release 34 refuses a run whose `risk` is not one of three words, or with over 40 clauses:
+  // this prompt must pass it too, whichever of the two is installed first.
+  assert.ok(p.includes('"risk":"high|medium|low"'));
+  assert.match(p, /critical وhigh يقابلهما high/);
+  assert.match(p, /حتى ٢٠ بنداً/);
+  assert.match(p, /أهم البنود المحايدة والبنود التي في مصلحة هذا الطرف، حتى ١٠ بنود/);
+  assert.match(p, /ولا تكتب مادة من ذاكرتك/);
+  assert.match(p, /لا تكتب توصية بالتوقيع أو عدمه ولا درجة رقمية/, "the app computes the card and the score");
+  assert.match(p, /لا يزيد عدد المواد المختلفة في المراجعة كلها على ٢٠/, "over 30 references the app refuses the run");
+});
+
+test("C1: a reply in the prompt's own shape passes the validator with all its parts", () => {
+  const report = {
+    citation_passages: [], summary: "ملخص", overall_risk: "high",
+    clauses: [
+      { ref: "البند ٤", quote: "لا يتحمل المورد", category: "liability", risk: "high", level: "critical", issue: "إعفاء مطلق", defensive_edit: "سقف", negotiating_edit: "سقف متبادل",
+        stances: { firm: "أ", balanced: "ب", flexible: "ج" }, fallback: "د", mandatory: { status: "breach", basis: "المادة ١٧٣ من نظام المعاملات المدنية", note: "شرط باطل" } },
+      { ref: "البند ٧", quote: "", category: "confidentiality", risk: "low", level: "neutral", issue: "سرية متبادلة", defensive_edit: "", negotiating_edit: "" },
+    ],
+    missing: [{ title: "البيانات", why: "لا تنظيم", basis: "", wording: "يلتزم المورد" }], cited: [],
+  };
+  const r = runCode(def("contract-review").parse, pkg("contract-review", {}), { content: { parts: [{ text: JSON.stringify(report) }] } })[0].json;
+  const out = AI_TOOLS["contract-review"].validateOutput(r.output, {}) as { clauses: Array<Record<string, unknown>>; missing: unknown[] };
+  assert.deepEqual(out.clauses.map((c) => [c.level, (c.mandatory as { status?: string } | undefined)?.status]), [["critical", "breach"], ["neutral", undefined]]);
+  assert.deepEqual(out.missing, [{ title: "البيانات", why: "لا تنظيم", wording: "يلتزم المورد" }]);
+});
+
 test("contract-review prepare: a file that did not download fails the run at once (the app refunds it)", () => {
   const body = { ...pkg("contract-review", { represented_party: "المستأجر" }), files: [{ url: "u1" }] };
   const out = runAll(def("contract-review").prepare, body, [])[0].json;
@@ -528,8 +561,8 @@ test("contract-review parse: Gemini's reply becomes a report the app accepts, an
   const r = runCode(def("contract-review").parse, body, { content: { parts: [{ text: "```json\n" + JSON.stringify(report) + "\n```" }] } })[0].json;
   assert.equal(r.status, "succeeded");
   assert.ok(AI_TOOLS["contract-review"].validateOutput(r.output, {}));
-  // l28 D (owner ٩): 12000 → 24000 for the stances (the Ruling is in the def's comment).
-  assert.equal(def("contract-review").maxOutputTokens, 24000);
+  // l28 D (owner ٩): 12000 → 24000 for the stances; C1: → 32000 (the sums are in the def's comment).
+  assert.equal(def("contract-review").maxOutputTokens, 32000);
 });
 
 test("model error: a failed model call becomes a failed result, with the provider's reason kept", () => {
@@ -1029,7 +1062,7 @@ test("the two contract prompts ask for what their validators keep: no Arabic enu
     assert.match(prompt, /وفي summary لخّص[^']*\(حتى ١٥٠٠ حرف\)/, "summary: 3000 at the validator");
   }
   assert.match(review, /ref موضعه في العقد كما ورد \(حتى ١٠٠ حرف\)/, "ref: 200 at the validator");
-  assert.ok(review.includes("أما category وrisk وoverall_risk فبالإنجليزية كما وردت"));
+  assert.ok(review.includes("أما category وrisk وlevel وstatus وoverall_risk فبالإنجليزية كما وردت"));
   assert.ok(negotiator.includes("أما risk وstance فبالإنجليزية كما وردت"));
 });
 

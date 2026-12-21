@@ -16,6 +16,7 @@ import {
   REVIEW_FALLBACK_AR,
   REVIEW_STANCE_AR,
   REVIEW_STANCES_TITLE_AR,
+  reviewLevelMatrix,
   reviewRiskCounts,
   reviewRiskMatrix,
   type ContractReview,
@@ -137,6 +138,74 @@ test("l28 D: the copied text (and the Word file made from it) carries the stance
   assert.doesNotMatch(contractReviewText(review, {}), /مواقف التفاوض|الموقف الاحتياطي/);
 });
 
+// ── C1 (owner v10 contracts.html, Q9): the levels, the card and the user's decisions ──────────
+
+const LAW = "نظام المعاملات المدنية";
+const V2: Record<string, unknown> = {
+  summary: "ملخص العقد",
+  overall_risk: "high",
+  clauses: [
+    { ref: "البند ٤", quote: "لا يتحمل", category: "liability", risk: "high", level: "critical", issue: "إعفاء مطلق", defensive_edit: "دفاعي", negotiating_edit: "تفاوضي", mandatory: { status: "breach", basis: `المادة 173 من ${LAW}`, note: "شرط باطل" }, quote_in_text: false },
+    { ref: "البند ٥", quote: "", category: "payment", risk: "medium", level: "medium", issue: "مهلة قصيرة", defensive_edit: "دفاعي ثان", negotiating_edit: "تفاوضي ثان", quote_in_text: true },
+    { ref: "البند ٩", quote: "", category: "payment", risk: "low", level: "favourable", issue: "مدة سداد مناسبة", defensive_edit: "", negotiating_edit: "" },
+  ],
+  missing: [{ title: "حماية البيانات", why: "لا تنظيم", basis: "المادة 5 من نظام حماية البيانات الشخصية", wording: "يلتزم المورد بحماية البيانات" }],
+  citation_check: [{ cited: `المادة 173 من ${LAW}`, law: LAW, article: 173, status: "ok", law_title: LAW }],
+};
+const v2 = asContractReview(V2) as ContractReview;
+
+test("C1: asContractReview reads the level, the flag, the quote's match and the missing clause's wording; an older run has none", () => {
+  assert.deepEqual(v2.clauses.map((c) => c.level), ["critical", "medium", "favourable"]);
+  assert.deepEqual(v2.clauses[0].mandatory, { status: "breach", basis: `المادة 173 من ${LAW}`, note: "شرط باطل" });
+  assert.deepEqual(v2.clauses.map((c) => c.quote_in_text), [false, true, undefined]);
+  assert.equal(v2.missing[0].wording, "يلتزم المورد بحماية البيانات");
+  for (const c of review.clauses) assert.deepEqual(Object.keys(c).filter((k) => ["level", "mandatory", "quote_in_text"].includes(k)), []);
+  assert.deepEqual(Object.keys(review.missing[0]), ["title", "why"]);
+});
+
+test("C1: the matrix by level counts every clause once", () => {
+  assert.deepEqual(reviewLevelMatrix(v2), [
+    { category: "payment", counts: { critical: 0, high: 0, medium: 1, low: 0, neutral: 0, favourable: 1 } },
+    { category: "liability", counts: { critical: 1, high: 0, medium: 0, low: 0, neutral: 0, favourable: 0 } },
+  ]);
+});
+
+test("C1: the copied report opens with the card, the score and the two lists, as they stand after the user's decisions", () => {
+  const open = contractReviewText(v2, {});
+  assert.ok(open.includes("التوصية: لا توقّع قبل التعديل"));
+  assert.ok(open.includes("درجة المخاطر: ١١"));
+  assert.ok(open.includes("القرار للمحامي"));
+  assert.ok(open.includes("يجب تعديله:\n- البند ٤ — حرج — مخالف"));
+  assert.ok(open.includes("يُنصح بتعديله:\n- البند ٥ — متوسط"));
+  assert.ok(open.includes("قاعدة آمرة: مخالف — المادة 173 من نظام المعاملات المدنية — شرط باطل"));
+  assert.doesNotMatch(open, /الخطورة العامة/, "the model's word on the whole contract gives way to the computed card");
+  assert.ok(open.includes("صياغة مقترحة: يلتزم المورد بحماية البيانات"));
+
+  const decided = contractReviewText(v2, { 1: "صياغتي" }, { 0: "defensive", 1: "manual" }, { 0: "approved" });
+  assert.ok(decided.includes("التوصية: وقّع\n"));
+  assert.ok(decided.includes("- البند ٤ — حرج — مخالف (اعتُمد التعديل)"));
+  assert.ok(decided.includes("التعديل المعتمد: دفاعي"));
+  assert.ok(!decided.includes("تفاوضي\n"), "the edit not chosen stays out");
+  assert.ok(decided.includes("التعديل المعتمد: صياغتي"));
+  assert.ok(decided.includes("الصياغة المعتمدة: يلتزم المورد بحماية البيانات"));
+
+  const ignored = contractReviewText(v2, {}, { 0: "ignored" }, { 0: "ignored" });
+  assert.ok(ignored.includes("- البند ٤ — حرج — مخالف (تجاهلتَه)"));
+  assert.ok(ignored.includes("قرارك: تجاهل هذا البند"));
+  assert.ok(!ignored.includes("تعديل دفاعي: دفاعي\n"));
+  for (const t of [open, decided, ignored]) assert.doesNotMatch(t, /[%٪]/);
+});
+
+test("C1: an approved edit of the user's own that he then erased is no decision", () => {
+  assert.ok(contractReviewText(v2, { 0: "  " }, { 0: "manual" }).includes("التوصية: لا توقّع قبل التعديل"));
+});
+
+test("C1: a review made before the levels is copied as it was, with no card", () => {
+  const t = contractReviewText(review, {});
+  assert.ok(t.startsWith("مراجعة العقد — الخطورة العامة: مرتفعة"));
+  assert.doesNotMatch(t, /التوصية|درجة المخاطر|يجب تعديله/);
+});
+
 // ── what a run sends ─────────────────────────────────────────────────────────
 
 const file = (documentId: string, name: string) => ({ documentId, name, size: 1 });
@@ -232,6 +301,30 @@ test("l28 D: the report draws the stances beside the two edits, only for a claus
   assert.ok(raw.includes("REVIEW_STANCE_AR[stance]"));
   assert.ok(raw.includes("{REVIEW_FALLBACK_AR}"));
   assert.ok(raw.indexOf('title="تعديل تفاوضي"') < raw.indexOf("<NegotiationStances "), "after «تعديل تفاوضي»");
+});
+
+test("C1: the report shows the computed card first, for a review with levels only, and every decision goes to the copy", () => {
+  const raw = code(REPORT);
+  assert.match(raw, /const levels = hasLevels\(review\.clauses\);/);
+  assert.match(raw, /\{levels \? \(\s*<ContractReviewVerdict[\s\S]{0,400}\) : \(\s*<p[^>]*>\{NO_VERDICT_AR\}<\/p>/);
+  assert.ok(raw.includes("contractReviewText(review, manual, decisions, gaps)"));
+  assert.match(raw, /const decisions = standingDecisions\(review, chosen, manual\);/, "an own edit he erased is not an approval");
+  const verdict = code("components/contracts/ContractReviewVerdict.tsx");
+  for (const needle of ["RECOMMENDATION_AR[", "riskScore(", "SCORE_LEGEND_AR", "VERDICT_NOTE_AR", "worstOpenClause(", "changeLists(", "MANDATORY_AR["]) assert.ok(verdict.includes(needle), needle);
+  assert.doesNotMatch(verdict, /review\.overall_risk/, "the model's word never sits beside the computed card");
+  assert.doesNotMatch(readFileSync(join(SRC, "components/contracts/ContractReviewVerdict.tsx"), "utf8"), /[%٪]/);
+});
+
+test("C1: the wording is ours until the owner's arrives, and only the super admin is told", () => {
+  const raw = code(REPORT);
+  assert.match(raw, /user\.userType === "admin" && user\.staffRole === "super_admin"/);
+});
+
+test("C1: a stored review reopens in its own report on /ai/runs/<id>, not as raw words like «critical»", () => {
+  const page = code("app/ai/runs/[id]/page.tsx");
+  assert.match(page, /const contractReview = view\.kind === "output" && run\.tool === "contract-review" && !isPracticalOutput\(run\.output\) \? asContractReview\(outObj\) : null;/);
+  assert.match(page, /const ownView = [^;]*contractReview !== null;/);
+  assert.match(page, /<ContractReviewReport review=\{contractReview\} isDark=\{isDark\} chargedPoints=\{charged\} runId=\{run\.id\} onRestart=/);
 });
 
 test("the old mock page is gone and nothing leaves a dead file behind", () => {

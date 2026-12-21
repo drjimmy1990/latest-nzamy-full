@@ -10,6 +10,11 @@ import { CONTRACT_REVIEW_PASTE_MAX, CONTRACT_REVIEW_PASTE_MIN, CONTRACTS_PRO_TYP
 import { aiSkippedNote, isAiReadable, pasteState, splitAiReadable } from "../ai/aiReadable.ts";
 import type { CitationVerdict } from "../ai/CitationCheckList";
 import { citationNoteAr } from "../../lib/ai/citationLabels.ts";
+import { mandatoryFlag, REVIEW_LEVEL_AR, REVIEW_LEVELS, reviewLevel, type MandatoryFlag, type ReviewLevel } from "../../lib/contracts/reviewLevels.ts";
+import {
+  changeLists, hasLevels, levelOf, MANDATORY_AR, mandatoryResult, recommendation, RECOMMENDATION_AR,
+  riskScore, SCORE_LEGEND_AR, VERDICT_NOTE_AR, type ClauseDecision, type Decisions,
+} from "../../lib/contracts/reviewVerdict.ts";
 
 export type ReviewRisk = (typeof REVIEW_RISKS)[number];
 export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
@@ -44,13 +49,25 @@ export interface ContractReviewClause {
   /** l28 D: only when the reply had any (a run stored before l28 has none). */
   stances?: Partial<Record<ReviewStance, string>>;
   fallback?: string;
+  /** C1: only in a review made with the levels. */
+  level?: ReviewLevel;
+  mandatory?: { status: MandatoryFlag; basis?: string; note?: string };
+  /** C1: whether the pasted contract has these words; absent when the contract was a file. */
+  quote_in_text?: boolean;
+}
+
+export interface MissingClause {
+  title: string;
+  why: string;
+  basis?: string;
+  wording?: string;
 }
 
 export interface ContractReview {
   summary: string;
   overall_risk: ReviewRisk;
   clauses: ContractReviewClause[];
-  missing: Array<{ title: string; why: string }>;
+  missing: MissingClause[];
   citation_check: CitationVerdict[];
 }
 
@@ -66,6 +83,22 @@ function stancesOf(v: unknown): Partial<Record<ReviewStance, string>> | undefine
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
+function mandatoryOf(v: unknown): ContractReviewClause["mandatory"] {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const m = v as Record<string, unknown>;
+  const status = mandatoryFlag(m.status);
+  if (!status) return undefined;
+  const basis = text(m.basis);
+  const note = text(m.note);
+  return { status, ...(basis ? { basis } : {}), ...(note ? { note } : {}) };
+}
+
+function missingOf(m: Record<string, unknown>): MissingClause {
+  const basis = text(m.basis);
+  const wording = text(m.wording);
+  return { title: str(m.title), why: str(m.why), ...(basis ? { basis } : {}), ...(wording ? { wording } : {}) };
+}
+
 const isRisk = (v: unknown): v is ReviewRisk => (REVIEW_RISKS as readonly unknown[]).includes(v);
 
 /** The run's input from the review wizard's answers. A pasted contract is added by the page. */
@@ -131,11 +164,16 @@ export function asContractReview(output: Record<string, unknown> | null): Contra
     if (stances) clause.stances = stances;
     const fallback = text(c.fallback);
     if (fallback) clause.fallback = fallback;
+    const level = reviewLevel(c.level);
+    if (level) clause.level = level;
+    const mandatory = mandatoryOf(c.mandatory);
+    if (mandatory) clause.mandatory = mandatory;
+    if (typeof c.quote_in_text === "boolean") clause.quote_in_text = c.quote_in_text;
     clauses.push(clause);
   }
   if (clauses.length === 0) return null;
   const missing = Array.isArray(output.missing)
-    ? (output.missing as Array<Record<string, unknown> | null>).filter((m) => m && typeof m.title === "string").map((m) => ({ title: str(m!.title), why: str(m!.why) }))
+    ? (output.missing as Array<Record<string, unknown> | null>).filter((m) => m && typeof m.title === "string").map((m) => missingOf(m!))
     : [];
   return {
     summary: output.summary,
@@ -161,6 +199,56 @@ export function reviewRiskMatrix(r: ContractReview): Array<{ category: ReviewCat
   });
 }
 
+/** C1: clauses by category and level, in the registry's order, without the empty rows. */
+export function reviewLevelMatrix(r: ContractReview): Array<{ category: ReviewCategory; counts: Record<ReviewLevel, number> }> {
+  return REVIEW_CATEGORIES.flatMap((category) => {
+    const inIt = r.clauses.filter((c) => c.category === category);
+    if (inIt.length === 0) return [];
+    const counts = Object.fromEntries(REVIEW_LEVELS.map((l) => [l, inIt.filter((c) => levelOf(c) === l).length])) as Record<ReviewLevel, number>;
+    return [{ category, counts }];
+  });
+}
+
+export type MissingDecisions = Readonly<Record<number, "approved" | "ignored" | undefined>>;
+
+export const clauseTitle = (c: ContractReviewClause, n: number): string => c.ref || `بند ${(n + 1).toLocaleString("ar-SA")}`;
+
+/** The edit a decision stands for; null for «تجاهل», no decision, or an own edit since erased. */
+export function approvedEdit(c: ContractReviewClause, decision: ClauseDecision | undefined, own: string | undefined): string | null {
+  const edit = decision === "defensive" ? c.defensive_edit : decision === "negotiating" ? c.negotiating_edit : decision === "manual" ? own : undefined;
+  return edit?.trim() || null;
+}
+
+/** The decisions that stand: one that names an edit no longer there is no decision. */
+export function standingDecisions(r: ContractReview, decisions: Decisions, manual: Record<number, string>): Decisions {
+  return Object.fromEntries(
+    r.clauses.flatMap((c, n) => (decisions[n] === "ignored" || approvedEdit(c, decisions[n], manual[n]) ? [[n, decisions[n]]] : [])),
+  );
+}
+
+/** One line of «يجب تعديله» / «يُنصح بتعديله»: the clause, its level, its mandatory flag, and what the user did. */
+export function changeLine(r: ContractReview, n: number, decisions: Decisions): string {
+  const c = r.clauses[n];
+  const flag = mandatoryResult(c, r.citation_check).result;
+  const done = decisions[n] === "ignored" ? " (تجاهلتَه)" : decisions[n] ? " (اعتُمد التعديل)" : "";
+  return [clauseTitle(c, n), REVIEW_LEVEL_AR[levelOf(c)], ...(flag === "clear" ? [] : [MANDATORY_AR[flag]])].join(" — ") + done;
+}
+
+/** The card, the score and the two lists, as they stand after the user's decisions. */
+function verdictText(r: ContractReview, decisions: Decisions): string[] {
+  const lists = changeLists(r.clauses, r.citation_check);
+  const list = (title: string, items: number[]) => (items.length > 0 ? [[title, ...items.map((n) => `- ${changeLine(r, n, decisions)}`)].join("\n")] : []);
+  return [
+    [
+      `التوصية: ${RECOMMENDATION_AR[recommendation(r.clauses, r.citation_check, decisions)]}`,
+      `درجة المخاطر: ${riskScore(r.clauses, decisions).toLocaleString("ar-SA")} (${SCORE_LEGEND_AR})`,
+      VERDICT_NOTE_AR,
+    ].join("\n"),
+    ...list("يجب تعديله:", lists.must),
+    ...list("يُنصح بتعديله:", lists.should),
+  ];
+}
+
 const VERDICT_AR: Readonly<Record<CitationVerdict["status"], string>> = {
   ok: "سارية",
   amended: "معدّلة",
@@ -169,19 +257,38 @@ const VERDICT_AR: Readonly<Record<CitationVerdict["status"], string>> = {
   unchecked: "لم يُتحقق منها",
 };
 
+function missingLine(m: MissingClause, decision: "approved" | "ignored" | undefined): string {
+  const lines = [m.why ? `- ${m.title}: ${m.why}` : `- ${m.title}`];
+  if (m.basis) lines.push(`  السند: ${m.basis}`);
+  if (decision === "ignored") lines.push("  قرارك: تجاهل هذا البند");
+  else if (m.wording) lines.push(`  ${decision === "approved" ? "الصياغة المعتمدة" : "صياغة مقترحة"}: ${m.wording}`);
+  return lines.join("\n");
+}
+
 /**
  * The report as one text: what the page copies and saves, and what the Word file is
  * made from (AiResultActions). A manual edit replaces that clause's two edits
  * («تحل محل الاقتراحين»); the negotiation stances stay, after them, when present.
+ * C1: a review with levels opens with the card, the score and the two lists, and an
+ * edit the user approved goes alone.
  */
-export function contractReviewText(r: ContractReview, manual: Record<number, string>): string {
-  const parts = [`مراجعة العقد — الخطورة العامة: ${REVIEW_RISK_AR[r.overall_risk]}`, r.summary];
+export function contractReviewText(r: ContractReview, manual: Record<number, string>, chosen: Decisions = {}, gaps: MissingDecisions = {}): string {
+  const levels = hasLevels(r.clauses);
+  const decisions = standingDecisions(r, chosen, manual);
+  const parts = levels
+    ? ["مراجعة العقد", r.summary, ...verdictText(r, decisions)]
+    : [`مراجعة العقد — الخطورة العامة: ${REVIEW_RISK_AR[r.overall_risk]}`, r.summary];
   r.clauses.forEach((c, n) => {
     const own = manual[n]?.trim();
-    const lines = [`${c.ref || `بند ${(n + 1).toLocaleString("ar-SA")}`} — ${REVIEW_CATEGORY_AR[c.category]} — الخطورة: ${REVIEW_RISK_AR[c.risk]}`];
+    const approved = approvedEdit(c, decisions[n], own);
+    const rating = levels ? `المستوى: ${REVIEW_LEVEL_AR[levelOf(c)]}` : `الخطورة: ${REVIEW_RISK_AR[c.risk]}`;
+    const lines = [`${clauseTitle(c, n)} — ${REVIEW_CATEGORY_AR[c.category]} — ${rating}`];
     if (c.quote) lines.push(`النص: ${c.quote}`);
     lines.push(`الملاحظة: ${c.issue}`);
-    if (own) lines.push(`تعديلي: ${own}`);
+    if (c.mandatory) lines.push(["قاعدة آمرة: " + MANDATORY_AR[mandatoryResult(c, r.citation_check).result], c.mandatory.basis, c.mandatory.note].filter(Boolean).join(" — "));
+    if (decisions[n] === "ignored") lines.push("قرارك: تجاهل هذا البند");
+    else if (approved) lines.push(`التعديل المعتمد: ${approved}`);
+    else if (own) lines.push(`تعديلي: ${own}`);
     else {
       if (c.defensive_edit) lines.push(`تعديل دفاعي: ${c.defensive_edit}`);
       if (c.negotiating_edit) lines.push(`تعديل تفاوضي: ${c.negotiating_edit}`);
@@ -191,7 +298,7 @@ export function contractReviewText(r: ContractReview, manual: Record<number, str
     if (c.fallback) lines.push(`${REVIEW_FALLBACK_AR}: ${c.fallback}`);
     parts.push(lines.join("\n"));
   });
-  if (r.missing.length > 0) parts.push(["بنود ناقصة:", ...r.missing.map((m) => (m.why ? `- ${m.title}: ${m.why}` : `- ${m.title}`))].join("\n"));
+  if (r.missing.length > 0) parts.push(["بنود ناقصة:", ...r.missing.map((m, n) => missingLine(m, gaps[n]))].join("\n"));
   if (r.citation_check.length > 0) parts.push(["المواد المذكورة وحالتها في مكتبة نظامي:", ...r.citation_check.map((c) => `- ${c.cited}: ${citationNoteAr(c) ?? VERDICT_AR[c.status] ?? VERDICT_AR.unchecked}`)].join("\n"));
   return parts.join("\n\n");
 }

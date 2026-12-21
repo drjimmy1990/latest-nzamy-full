@@ -4,16 +4,24 @@ import { useState } from "react";
 import { ArrowCounterClockwise, CheckCircle, Copy, Warning } from "@phosphor-icons/react";
 import AiResultActions from "@/components/AiResultActions";
 import CitationCheckList from "@/components/ai/CitationCheckList";
+import { useUser } from "@/hooks/useUser";
+import { clauseAnchor, ContractReviewVerdict, LevelWord, levelTone, MandatoryWord } from "@/components/contracts/ContractReviewVerdict";
+import { REVIEW_LEVEL_AR, REVIEW_LEVELS } from "@/lib/contracts/reviewLevels";
+import { canDecide, hasLevels, levelOf, mandatoryResult, NO_VERDICT_AR, type ClauseDecision, type Decisions } from "@/lib/contracts/reviewVerdict";
 import {
+  clauseTitle,
   contractReviewText,
   REVIEW_CATEGORY_AR,
   REVIEW_FALLBACK_AR,
   REVIEW_RISK_AR,
   REVIEW_STANCE_AR,
   REVIEW_STANCES_TITLE_AR,
+  reviewLevelMatrix,
   reviewRiskMatrix,
+  standingDecisions,
   type ContractReview,
   type ContractReviewClause,
+  type MissingDecisions,
   type ReviewRisk,
   type ReviewStance,
 } from "@/components/contracts/contractReviewRun";
@@ -24,6 +32,10 @@ import {
  * and the user's own, the missing clauses, and the library's verdict on each article.
  * l28 item D (owner ٩): beside «تعديل تفاوضي», the clause's negotiation stances
  * (حازم / متوازن / مرن) and its fallback — only for a clause that has them.
+ * C1 (owner Q9, his preview contracts.html): a review with levels opens with the
+ * computed card (ContractReviewVerdict); each edit is approved or its clause set
+ * aside, and the card, the score and the copied report follow. The decisions stay
+ * on this page: they are not saved with the run.
  */
 
 const RISKS: readonly ReviewRisk[] = ["high", "medium", "low"];
@@ -86,30 +98,70 @@ function NegotiationStances({ clause, isDark }: { clause: ContractReviewClause; 
   );
 }
 
-function SuggestedEdit({ title, text, isDark }: { title: string; text: string; isDark: boolean }) {
+/** Approve or set aside; pressed again, the decision is withdrawn. */
+function DecideButton({ label, on, onToggle, isDark, disabled = false }: { label: string; on: boolean; onToggle: () => void; isDark: boolean; disabled?: boolean }) {
   return (
-    <div className={`rounded-xl border p-3 ${isDark ? "border-white/[0.07] bg-white/[0.02]" : "border-zinc-200 bg-zinc-50"}`}>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      onClick={onToggle}
+      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1 text-[11px] font-bold print:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A762] disabled:opacity-40 ${
+        on
+          ? isDark ? "border-emerald-500/30 text-emerald-300" : "border-emerald-600/30 text-emerald-700"
+          : isDark ? "border-[#C8A762]/40 text-[#C8A762] hover:bg-[#C8A762]/10" : "border-[#0B3D2E]/30 text-[#0B3D2E] hover:bg-[#0B3D2E]/5"
+      }`}
+    >
+      {on ? <><CheckCircle size={12} weight="fill" aria-hidden="true" />تم — اضغط للتراجع</> : label}
+    </button>
+  );
+}
+
+function SuggestedEdit({ title, text, isDark, decide }: { title: string; text: string; isDark: boolean; decide?: { on: boolean; onToggle: () => void } }) {
+  return (
+    <div className={`rounded-xl border p-3 ${decide?.on ? "border-emerald-500/50" : isDark ? "border-white/[0.07]" : "border-zinc-200"} ${isDark ? "bg-white/[0.02]" : "bg-zinc-50"}`}>
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <p className={`text-[11px] font-bold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{title}</p>
-        <CopyButton text={text} isDark={isDark} />
+        <div className="flex items-center gap-2">
+          <CopyButton text={text} isDark={isDark} />
+          {decide && <DecideButton label="اعتمد هذا التعديل" on={decide.on} onToggle={decide.onToggle} isDark={isDark} />}
+        </div>
       </div>
       <p dir="auto" className={`whitespace-pre-wrap text-[12px] leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>{text}</p>
     </div>
   );
 }
 
-export function ContractReviewReport({ review, isDark, chargedPoints, onRestart }: {
+export function ContractReviewReport({ review, isDark, chargedPoints, onRestart, runId = null }: {
   review: ContractReview;
   isDark: boolean;
   chargedPoints: number;
   onRestart: () => void;
+  /** The stored run, on /ai/runs/<id>: «حفظ في القضية» links it. */
+  runId?: string | null;
 }) {
+  const user = useUser();
   const [manual, setManual] = useState<Record<number, string>>({});
+  const [chosen, setChosen] = useState<Decisions>({});
+  const [gaps, setGaps] = useState<MissingDecisions>({});
+  const levels = hasLevels(review.clauses);
+  const decisions = standingDecisions(review, chosen, manual);
+  const decide = (n: number, d: ClauseDecision) => setChosen((now) => ({ ...now, [n]: decisions[n] === d ? undefined : d }));
+  const settle = (n: number, d: "approved" | "ignored") => setGaps((now) => ({ ...now, [n]: now[n] === d ? undefined : d }));
   const card = isDark ? "bg-zinc-900 border border-white/[0.07] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
   const heading = `text-[13px] font-bold ${isDark ? "text-zinc-100" : "text-zinc-900"}`;
   const body = `text-[12.5px] leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-700"}`;
   const muted = isDark ? "text-zinc-400" : "text-zinc-500";
-  const matrix = reviewRiskMatrix(review);
+  const columns = levels
+    ? REVIEW_LEVELS.map((l) => ({ key: l, label: REVIEW_LEVEL_AR[l], tone: levelTone(l, isDark) }))
+    : RISKS.map((r) => ({ key: r, label: REVIEW_RISK_AR[r], tone: riskTone(r, isDark) }));
+  const matrix: Array<{ category: ContractReviewClause["category"]; counts: Partial<Record<string, number>> }> = levels
+    ? reviewLevelMatrix(review)
+    : reviewRiskMatrix(review).map(({ category, ...counts }) => ({ category, counts }));
+  // C1: what needs nothing is one short list; the rest are cards. Each keeps its number in the report.
+  const numbered = review.clauses.map((clause, n) => ({ clause, n }));
+  const cards = levels ? numbered.filter(({ clause }) => canDecide(clause)) : numbered;
+  const settled = levels ? numbered.filter(({ clause }) => !canDecide(clause)) : [];
 
   return (
     <div className="space-y-4">
@@ -117,14 +169,25 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>تقرير مراجعة العقد</h2>
-            <RiskWord risk={review.overall_risk} isDark={isDark} />
+            {!levels && <RiskWord risk={review.overall_risk} isDark={isDark} />}
           </div>
           <button type="button" onClick={onRestart} className={`flex items-center gap-1.5 text-[11px] underline ${isDark ? "text-zinc-500 hover:text-zinc-300" : "text-zinc-400 hover:text-zinc-600"}`}>
             <ArrowCounterClockwise size={12} /> راجع عقداً آخر
           </button>
         </div>
         <p dir="auto" className={`whitespace-pre-wrap ${body}`}>{review.summary}</p>
+        {user.userType === "admin" && user.staffRole === "super_admin" && (
+          <p className={`text-[11.5px] leading-relaxed ${muted}`}>
+            للمدير العام فقط: تعليمات هذه المراجعة من صياغة فريق المنصة، إلى أن تصل نصوص المالك المعتمدة لمحترف العقود.
+          </p>
+        )}
       </div>
+
+      {levels ? (
+        <ContractReviewVerdict review={review} decisions={decisions} isDark={isDark} />
+      ) : (
+        <p className={`${card} p-4 text-[12px] leading-relaxed ${muted}`}>{NO_VERDICT_AR}</p>
+      )}
 
       <div className={`${card} p-5`}>
         <h3 className={`mb-3 ${heading}`}>مصفوفة المخاطر — عدد البنود في كل مجال</h3>
@@ -133,17 +196,17 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
             <thead>
               <tr className={muted}>
                 <th className="py-1.5 text-start font-semibold">المجال</th>
-                {RISKS.map((risk) => <th key={risk} className="py-1.5 text-center font-semibold">{REVIEW_RISK_AR[risk]}</th>)}
+                {columns.map((c) => <th key={c.key} className="py-1.5 text-center font-semibold">{c.label}</th>)}
               </tr>
             </thead>
             <tbody>
               {matrix.map((row) => (
                 <tr key={row.category} className={isDark ? "border-t border-white/[0.06]" : "border-t border-zinc-100"}>
                   <td className={`py-2 ${isDark ? "text-zinc-200" : "text-zinc-800"}`}>{REVIEW_CATEGORY_AR[row.category]}</td>
-                  {RISKS.map((risk) => (
-                    <td key={risk} className="py-2 text-center">
-                      {row[risk] > 0
-                        ? <span className={`inline-block min-w-7 rounded-lg border px-2 py-0.5 font-bold ${riskTone(risk, isDark)}`}>{row[risk].toLocaleString("ar-SA")}</span>
+                  {columns.map((c) => (
+                    <td key={c.key} className="py-2 text-center">
+                      {row.counts[c.key]
+                        ? <span className={`inline-block min-w-7 rounded-lg border px-2 py-0.5 font-bold ${c.tone}`}>{row.counts[c.key]?.toLocaleString("ar-SA")}</span>
                         : <span className={muted}>—</span>}
                     </td>
                   ))}
@@ -155,13 +218,14 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
       </div>
 
       <div className="space-y-3">
-        {review.clauses.map((clause, n) => (
-          <section key={n} className={`${card} p-5 space-y-3`}>
+        {cards.map(({ clause, n }) => (
+          <section key={n} id={clauseAnchor(n)} className={`${card} scroll-mt-24 p-5 space-y-3 ${decisions[n] === "ignored" ? "opacity-60" : ""}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className={heading}>{clause.ref || `بند ${(n + 1).toLocaleString("ar-SA")}`}</h3>
-              <div className="flex items-center gap-2">
+              <h3 className={heading}>{clauseTitle(clause, n)}</h3>
+              <div className="flex flex-wrap items-center gap-2">
                 <span className={`text-[11px] ${muted}`}>{REVIEW_CATEGORY_AR[clause.category]}</span>
-                <RiskWord risk={clause.risk} isDark={isDark} />
+                {clause.mandatory && <MandatoryWord result={mandatoryResult(clause, review.citation_check).result} isDark={isDark} />}
+                {levels ? <LevelWord level={levelOf(clause)} isDark={isDark} /> : <RiskWord risk={clause.risk} isDark={isDark} />}
               </div>
             </div>
             {clause.quote && (
@@ -169,10 +233,19 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
                 {clause.quote}
               </blockquote>
             )}
+            {clause.quote_in_text === false && (
+              <p className={`text-[11.5px] leading-relaxed ${isDark ? "text-amber-400" : "text-amber-700"}`}>لم نجد هذا الاقتباس بحروفه في النص الملصق. طابقه على العقد قبل الاعتماد عليه.</p>
+            )}
             <p dir="auto" className={body}>{clause.issue}</p>
+            {clause.mandatory && (clause.mandatory.basis || clause.mandatory.note) && (
+              <p dir="auto" className={body}>
+                <span className="font-bold">القاعدة الآمرة: </span>
+                {[clause.mandatory.basis, clause.mandatory.note].filter(Boolean).join(" — ")}
+              </p>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
-              {clause.defensive_edit && <SuggestedEdit title="تعديل دفاعي" text={clause.defensive_edit} isDark={isDark} />}
-              {clause.negotiating_edit && <SuggestedEdit title="تعديل تفاوضي" text={clause.negotiating_edit} isDark={isDark} />}
+              {clause.defensive_edit && <SuggestedEdit title="تعديل دفاعي" text={clause.defensive_edit} isDark={isDark} decide={{ on: decisions[n] === "defensive", onToggle: () => decide(n, "defensive") }} />}
+              {clause.negotiating_edit && <SuggestedEdit title="تعديل تفاوضي" text={clause.negotiating_edit} isDark={isDark} decide={{ on: decisions[n] === "negotiating", onToggle: () => decide(n, "negotiating") }} />}
             </div>
             <NegotiationStances clause={clause} isDark={isDark} />
             <div>
@@ -186,19 +259,50 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
                 placeholder="اكتب صياغتك لهذا البند — تحل محل الاقتراحين في النص المنسوخ"
                 className={`w-full resize-y rounded-xl border px-3 py-2 text-[12px] outline-none ${isDark ? "border-white/[0.07] bg-zinc-950 text-zinc-200 placeholder:text-zinc-500" : "border-zinc-200 bg-white text-zinc-800 placeholder:text-zinc-400"}`}
               />
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <DecideButton label="اعتمد صياغتي" on={decisions[n] === "manual"} onToggle={() => decide(n, "manual")} isDark={isDark} disabled={!manual[n]?.trim()} />
+                <DecideButton label="تجاهل هذا البند" on={decisions[n] === "ignored"} onToggle={() => decide(n, "ignored")} isDark={isDark} />
+              </div>
             </div>
           </section>
         ))}
       </div>
 
+      {settled.length > 0 && (
+        <div className={`${card} p-5 space-y-2`}>
+          <h3 className={heading}>بنود محايدة أو لصالح من تمثّله</h3>
+          <p className={`text-[11.5px] ${muted}`}>أهمها لا كلها، ولا تحتاج تعديلاً.</p>
+          <ul className="space-y-2">
+            {settled.map(({ clause, n }) => (
+              <li key={n} id={clauseAnchor(n)} className={`flex flex-wrap items-baseline gap-2 ${body}`}>
+                <LevelWord level={levelOf(clause)} isDark={isDark} />
+                <span className="font-semibold">{clauseTitle(clause, n)}</span>
+                <span dir="auto">{clause.issue}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {review.missing.length > 0 && (
         <div className={`${card} p-5 space-y-2`}>
           <h3 className={heading}>بنود ناقصة يحتاجها الطرف الذي تمثّله</h3>
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {review.missing.map((m, n) => (
-              <li key={n} className={body}>
+              <li key={n} className={`${body} ${gaps[n] === "ignored" ? "opacity-60" : ""}`}>
                 <span className="font-semibold">{m.title}</span>
                 {m.why ? <> — {m.why}</> : null}
+                {m.basis && <p dir="auto" className={`text-[11.5px] ${muted}`}>السند: {m.basis}</p>}
+                {m.wording && (
+                  <div className="mt-2">
+                    <SuggestedEdit title="صياغة مقترحة" text={m.wording} isDark={isDark} decide={{ on: gaps[n] === "approved", onToggle: () => settle(n, "approved") }} />
+                  </div>
+                )}
+                {levels && (
+                  <div className="mt-2">
+                    <DecideButton label="تجاهل هذا النقص" on={gaps[n] === "ignored"} onToggle={() => settle(n, "ignored")} isDark={isDark} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -213,7 +317,9 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
           empty="لم تُذكر مواد نظامية مرقّمة."
         />
         <p className={`mt-2 text-[11px] leading-relaxed ${muted}`}>
-          الاقتباسات ومواضع البنود من قراءة الذكاء الاصطناعي لعقدك، ولم تُطابَق آلياً مع النص، فراجعها عليه. حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.
+          {review.clauses.some((c) => c.quote_in_text !== undefined)
+            ? "الاقتباسات ومواضع البنود من قراءة الذكاء الاصطناعي لعقدك. طوبقت الاقتباسات آلياً مع النص الملصق، ويظهر تنبيه على ما لم يوجد بحروفه، أما مواضع البنود فراجعها على العقد."
+            : "الاقتباسات ومواضع البنود من قراءة الذكاء الاصطناعي لعقدك، ولم تُطابَق آلياً مع النص، فراجعها عليه."}{" "} حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.
           {chargedPoints > 0 && <> · خُصمت {chargedPoints.toLocaleString("ar-SA")} نقطة</>}
         </p>
       </div>
@@ -226,7 +332,8 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart 
       </div>
 
       <AiResultActions
-        text={contractReviewText(review, manual)}
+        text={contractReviewText(review, manual, decisions, gaps)}
+        runId={runId}
         filename="nzamy-contract-review"
         collectorSource="other"
         className="justify-start"

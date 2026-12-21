@@ -19,6 +19,8 @@ import SimResultView from "@/app/ai/wargaming/_SimResultView";
 import { StoredStrengthReport } from "@/app/ai/wargaming/_StrengthPath";
 import { asSimResult } from "@/app/ai/wargaming/_simResult";
 import { asStrengthReport } from "@/app/ai/wargaming/_strengthReport";
+import { ContractReviewReport } from "@/components/contracts/ContractReviewReport";
+import { asContractReview } from "@/components/contracts/contractReviewRun";
 
 /**
  * /ai/runs/<id> — one AI run of the signed-in user, in plain reading: the tool,
@@ -134,7 +136,9 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   const outObj = out && typeof out === "object" ? out : null;
   const simResult = view.kind === "output" && run.tool === "wargaming" ? asSimResult(outObj) : null;
   const strengthReport = view.kind === "output" && run.tool === "analyze-strength" ? asStrengthReport(outObj) : null;
-  const ownView = simResult !== null || strengthReport !== null;
+  // C1: a past contract review too — the plain reading below would print its codes («critical», «breach»).
+  const contractReview = view.kind === "output" && run.tool === "contract-review" && !isPracticalOutput(run.output) ? asContractReview(outObj) : null;
+  const ownView = simResult !== null || strengthReport !== null || contractReview !== null;
   // l21 T09 (owner س٢٢٥): a memo that still carries [....] / [يحتاج تحقق] is not court-ready.
   const notCourtReady = view.kind === "output" && !sayeghMemo && !ownView ? memoExportRefusal(run.output) : null;
   // Owner ٤١٣ option A (review I-4): a general answer with no library text behind it keeps its label here too.
@@ -210,6 +214,9 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
       )}
       {strengthReport && (
         <StoredStrengthReport report={strengthReport} cites={cites} isDark={isDark} chargedPoints={charged} runId={run.id} onReset={() => router.push("/ai/wargaming?path=strength")} />
+      )}
+      {contractReview && (
+        <ContractReviewReport review={contractReview} isDark={isDark} chargedPoints={charged} runId={run.id} onRestart={() => router.push("/ai/contracts?mode=review")} />
       )}
 
       {!sayeghMemo && !ownView && view.blocks.length > 0 && (

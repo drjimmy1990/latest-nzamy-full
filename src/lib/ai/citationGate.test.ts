@@ -10,6 +10,8 @@ import { DOCUMENT_TOOLS } from "./draftingSources.ts";
 import { RUN_ERROR_AR, runFailureMessage } from "./runErrors.ts";
 import { aiRunErrorLabelAr } from "./aiAdminLabels.ts";
 import { fakeRun, RUN } from "./citationGate.test-helper.ts";
+import type { CitationResult } from "./citationCheck.ts";
+import { recommendation, type VerdictClause } from "../contracts/reviewVerdict.ts";
 
 type Opts = Parameters<typeof fakeRun>[2];
 interface Check { cited: string; law: string; article: number; status: string; origin?: string; missing?: string }
@@ -91,6 +93,24 @@ test("(a) the simplified contract carries the notice itself: its user is not sen
 test("(a) a repealed article in the client's contract is reported as repealed", async () => {
   const r = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT.replace("999", "39") }, review("المادة 39 من نظام العمل ملغاة"));
   assert.deepEqual(r.checks.map((c) => c.status), ["repealed"]);
+});
+
+test("C1: the article a «مخالف» names is checked like any other, and only the library's verdict makes it a breach", async () => {
+  const input = { represented_party: "العامل", contract_text: CONTRACT };
+  const flagged = (basis: string) => {
+    const r = review("إنهاء بلا إشعار");
+    return { ...r, clauses: [{ ...r.clauses[0], level: "high", mandatory: { status: "breach", basis } }] };
+  };
+  const card = (stored: Record<string, unknown> | undefined) =>
+    recommendation(stored!.clauses as VerdictClause[], stored!.citation_check as CitationResult[], {});
+  const real = await settle("contract-review", input, flagged("المادة 80 من نظام العمل"));
+  assert.deepEqual([real.final, card(real.stored)], ["succeeded", "dont_sign"]);
+  // The article is the contract's own, and the library has no such article: reported, and no proof of a breach.
+  const own = await settle("contract-review", input, flagged("المادة 999 من نظام العمل"));
+  assert.deepEqual([own.final, card(own.stored)], ["succeeded", "conditional"]);
+  // One the tool made up is refused and refunded, as everywhere in the report.
+  const invented = await settle("contract-review", input, flagged("المادة 998 من نظام العمل"));
+  assert.deepEqual([invented.code, invented.refunds], ["citation_invented", 1]);
 });
 
 test("(a) the negotiator: a clause the client pasted may cite a wrong article", async () => {

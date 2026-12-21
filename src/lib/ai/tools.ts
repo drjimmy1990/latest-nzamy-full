@@ -47,6 +47,8 @@ import {
 import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
 import { libraryIntent } from "./libraryIntent.ts";
 import { withFollowups } from "./followups.ts";
+import { LEVEL_RISK, mandatoryFlag, reviewLevel, type MandatoryFlag } from "../contracts/reviewLevels.ts";
+import { quoteFinder } from "../contracts/quoteCheck.ts";
 
 export type AiToolClass = "fast" | "job";
 export type AiModelTier = "fast" | "deep";
@@ -1576,9 +1578,9 @@ function contractReviewInput(raw: unknown): InputCheck {
 export const REVIEW_STANCES = ["firm", "balanced", "flexible"] as const;
 export const REVIEW_STANCE_MAX = 600;
 
-/** One stance or the fallback: a non-blank string within the limit, naming no rate the pasted contract does not state (owner ٤٤٠). */
-function reviewPosition(v: unknown, contract: readonly string[]): string | null {
-  const text = boundedText(v, REVIEW_STANCE_MAX);
+/** An optional text of the review: a non-blank string within the limit, naming no rate the pasted contract does not state (owner ٤٤٠). */
+function reviewPosition(v: unknown, contract: readonly string[], max = REVIEW_STANCE_MAX): string | null {
+  const text = boundedText(v, max);
   return text && percentsOutsideInput(text, contract).length === 0 ? text : null;
 }
 
@@ -1593,9 +1595,36 @@ function reviewStances(v: unknown, contract: readonly string[]): Record<string, 
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function reviewClause(c: unknown, contract: readonly string[]): Record<string, unknown> | null {
+/**
+ * C1: the clause's flag against a mandatory rule, with the article it rests on. Lenient:
+ * a field that does not fit is dropped, the flag never is. Whether it counts as a breach
+ * is the screen's to decide, from the library's verdict on that article (reviewVerdict.ts).
+ */
+function reviewMandatory(v: unknown, contract: readonly string[]): { status: MandatoryFlag; basis?: string; note?: string } | undefined {
+  if (!isPlainObject(v)) return undefined;
+  const status = mandatoryFlag(v.status);
+  if (!status) return undefined;
+  const basis = reviewPosition(v.basis, contract, 300);
+  const note = reviewPosition(v.note, contract);
+  return { status, ...(basis ? { basis } : {}), ...(note ? { note } : {}) };
+}
+
+/** C1: the clause's level, also when the reply wrote it where the three-word risk belongs. */
+const clauseLevel = (c: Record<string, unknown>) => reviewLevel(c.level) ?? (reviewRisk(c.risk) ? null : reviewLevel(c.risk));
+
+/** C1: neutral and favourable clauses are listed for completeness. Past the limit the last of them are left out; a finding never is. */
+function withinClauseLimit(clauses: readonly unknown[]): readonly unknown[] {
+  let surplus = clauses.length - CONTRACT_REVIEW_CLAUSES_MAX;
+  if (surplus <= 0) return clauses;
+  const plain = (c: unknown) => isPlainObject(c) && ["neutral", "favourable"].includes(clauseLevel(c) ?? "") && !reviewMandatory(c.mandatory, []);
+  return [...clauses].reverse().filter((c) => !(surplus > 0 && plain(c) && surplus--)).reverse();
+}
+
+function reviewClause(c: unknown, contract: readonly string[], inContract: ((quote: string) => boolean) | null): Record<string, unknown> | null {
   if (!isPlainObject(c)) return null;
-  const risk = reviewRisk(c.risk);
+  // C1: the level is the owner's six; the risk stays the three words the matrix and older runs use.
+  const level = clauseLevel(c);
+  const risk = level ? LEVEL_RISK[level] : reviewRisk(c.risk);
   if (!risk) return null;
   const issue = boundedText(c.issue, 1200);
   const ref = optionalField(c.ref, 200);
@@ -1619,6 +1648,10 @@ function reviewClause(c: unknown, contract: readonly string[]): Record<string, u
   if (stances) clause.stances = stances;
   const fallback = reviewPosition(c.fallback, contract);
   if (fallback) clause.fallback = fallback;
+  if (level) clause.level = level;
+  const mandatory = reviewMandatory(c.mandatory, contract);
+  if (mandatory) clause.mandatory = mandatory;
+  if (quote && inContract) clause.quote_in_text = inContract(quote);
   return clause;
 }
 
@@ -1630,26 +1663,32 @@ function reviewClause(c: unknown, contract: readonly string[]): Record<string, u
 function contractReviewOutput(raw: unknown, input: Record<string, unknown> = {}): Record<string, unknown> | null {
   if (!isPlainObject(raw) || !Array.isArray(raw.clauses)) return null;
   const summary = boundedText(raw.summary, 3000);
-  const overallRisk = reviewRisk(raw.overall_risk);
+  const overallLevel = reviewLevel(raw.overall_risk);
+  const overallRisk = reviewRisk(raw.overall_risk) ?? (overallLevel && LEVEL_RISK[overallLevel]);
   if (!summary || !overallRisk) return null;
-  if (raw.clauses.length < 1 || raw.clauses.length > CONTRACT_REVIEW_CLAUSES_MAX) return null;
+  const listed = withinClauseLimit(raw.clauses);
+  if (listed.length < 1 || listed.length > CONTRACT_REVIEW_CLAUSES_MAX) return null;
   // Owner ٤٤٠: only a rate the pasted contract states verbatim; an uploaded file is not read here.
   const contract = typeof input.contract_text === "string" ? [input.contract_text] : [];
+  const inContract = contract.length > 0 ? quoteFinder(contract[0]) : null;
   const clauses: Array<Record<string, unknown>> = [];
-  for (const c of raw.clauses) {
-    const clause = reviewClause(c, contract);
+  for (const c of listed) {
+    const clause = reviewClause(c, contract, inContract);
     if (!clause) return null;
     clauses.push(clause);
   }
   const rawMissing = raw.missing ?? [];
   if (!Array.isArray(rawMissing) || rawMissing.length > CONTRACT_REVIEW_MISSING_MAX) return null;
-  const missing: Array<{ title: string; why: string }> = [];
+  const missing: Array<{ title: string; why: string; basis?: string; wording?: string }> = [];
   for (const m of rawMissing) {
     if (!isPlainObject(m)) return null;
     const title = boundedText(m.title, 200);
     const why = optionalField(m.why, 800);
     if (!title || why === null) return null;
-    missing.push({ title, why: why ?? "" });
+    // C1: the article and a wording, each only when it fits.
+    const basis = reviewPosition(m.basis, contract, 300);
+    const wording = reviewPosition(m.wording, contract, 1500);
+    missing.push({ title, why: why ?? "", ...(basis ? { basis } : {}), ...(wording ? { wording } : {}) });
   }
   const output = {
     summary,

@@ -2,6 +2,13 @@
 
 One self-contained workflow per AI tool. The plan is `docs/plans/2026-10-26-ai-services-n8n-plan.md`.
 
+## C1 (owner Q9, 20 Dec 2026): the contract review rates six levels — re-apply `contract-review`
+
+Only `contract-review` changed: its **Prepare** node asks for a `level` per clause, a `mandatory` flag with the article it rests on, up to ten neutral or favourable clauses in a line each, and a wording for a missing clause; its output cap is 32,000 tokens (was 24,000). The recommendation card and the score are computed by the app, never by the model.
+
+- **Order:** either one first. The reply keeps the old `risk` word, so an app without C1 accepts it and drops the rest; an app with C1 reads an old reply and shows no card.
+- **Import:** `n8n/ai/contract-review.json`, or paste the **Prepare** code and the cap (32,000 on the two reading nodes, 40,000 in the two Claude file nodes, which adds the room for thinking).
+
 ## Release 33 (owner OWN18-07): «خطاب رسمي» writes a simplified outline for a court paper — re-apply `communicate`
 
 Only `communicate` changed: its **Build** node knows a new kind, `outline` (set by the app, never by the user), with its own rules (the idea and the structure only: no article numbers, no texts of laws, no pleading wording, no signature), and its **Parse result** node marks such a reply `outline: true`. Letters, replies, e-mails and the lawyer's short messages are written exactly as before. Until the workflow is re-applied, a court paper asked of «خطاب رسمي» ends as a failed run and its points are given back (the app delivers an outline only with the mark); nothing else is affected.

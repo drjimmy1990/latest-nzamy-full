@@ -138,7 +138,7 @@ test("contracts: contract-drafter (the bar folded in), contracts-pro and the con
   assert.ok(pro.includes("letterhead={{ title: draft.title, blocks: contractsProBlocks(draft) }}"));
 
   const [review] = mounts("components/contracts/ContractReviewReport.tsx");
-  assert.ok(review.includes("text={contractReviewText(review, manual)}"));
+  assert.ok(review.includes("text={contractReviewText(review, manual, decisions, gaps)}"));
   assert.ok(review.includes('letterhead={{ title: "تقرير مراجعة العقد" }}'));
 });
 

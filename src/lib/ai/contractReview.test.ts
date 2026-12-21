@@ -142,7 +142,7 @@ test("the output is all or nothing: a clause that does not fit fails the run (re
     ["41 clauses", output({ clauses: Array.from({ length: 41 }, () => clause()) })],
     ["no summary", output({ summary: "" })],
     ["summary too long", output({ summary: "x".repeat(3001) })],
-    ["unknown overall risk", output({ overall_risk: "critical" })],
+    ["unknown overall risk", output({ overall_risk: "severe" })],
     ["a number for a risk", output({ overall_risk: 70 })],
     ["unknown clause risk", output({ clauses: [clause({ risk: "severe" })] })],
     ["no issue", output({ clauses: [clause({ issue: "" })] })],
@@ -272,6 +272,60 @@ test("l28 D + owner ٤٤٠: a stance or fallback with a rate the contract does n
   assert.deepEqual(r.clauses[0].stances, { firm: "تبقى الغرامة 5 % بسقف", flexible: stances.flexible });
   // The rule elsewhere is unchanged: a rate in an edit still refuses the run.
   assert.equal(TOOL.validateOutput(output({ clauses: [clause({ stances, defensive_edit: "تخفض إلى ٢٪" })] }), input), null);
+});
+
+// ── C1 (owner v10 contracts.html, Q9): levels, mandatory rules, wording for a missing clause ──
+
+type Clauses = { overall_risk: string; clauses: Array<Record<string, unknown>>; missing: Array<Record<string, unknown>> };
+const validated = (raw: unknown, over: Record<string, unknown> = {}) => TOOL.validateOutput(raw, { ...input, ...over }) as Clauses | null;
+
+test("C1: a clause may carry one of the six levels, and its old three-word risk follows it", () => {
+  const levels = ["critical", "high", "medium", "low", "neutral", "favourable"];
+  const r = validated(output({ clauses: levels.map((level) => clause({ level, risk: "medium" })) }))!;
+  assert.deepEqual(r.clauses.map((c) => c.level), levels);
+  assert.deepEqual(r.clauses.map((c) => c.risk), ["high", "high", "medium", "low", "low", "low"]);
+  // Its Arabic word reads the same; an unknown level leaves the clause on its risk.
+  const words = validated(output({ clauses: [clause({ level: "حرج" }), clause({ level: "severe", risk: "medium" })] }))!;
+  assert.deepEqual(words.clauses.map((c) => [c.level, c.risk]), [["critical", "high"], [undefined, "medium"]]);
+  // The level written where the risk belongs is still a level, not a refund.
+  const swapped = validated(output({ overall_risk: "critical", clauses: [clause({ risk: "critical" })] }))!;
+  assert.deepEqual([swapped.overall_risk, swapped.clauses[0].level, swapped.clauses[0].risk], ["high", "critical", "high"]);
+});
+
+test("C1: a mandatory flag keeps its status, article and reason; what is not clear is «يحتاج تحقق», and never a refund", () => {
+  const basis = "المادة 173 من نظام المعاملات المدنية";
+  const flag = (mandatory: unknown) => validated(output({ clauses: [clause({ level: "critical", mandatory })] }))!.clauses[0].mandatory;
+  assert.deepEqual(flag({ status: "breach", basis: ` ${basis} `, note: "شرط الإعفاء باطل" }), { status: "breach", basis, note: "شرط الإعفاء باطل" });
+  assert.deepEqual(flag({ status: "مخالف", basis }), { status: "breach", basis });
+  assert.deepEqual(flag({ status: "check" }), { status: "check" });
+  assert.deepEqual(flag({ status: "ربما مخالف" }), { status: "check" }, "a warning in other words does not disappear");
+  for (const none of [undefined, null, {}, { status: "none" }, { status: "" }, { status: "لا تعارض" }, [], 5]) assert.equal(flag(none), undefined, JSON.stringify(none));
+  assert.deepEqual(flag({ status: "breach", basis: "س".repeat(400), note: "غرامة ٧٪" }), { status: "breach" }, "a field that does not fit is dropped, not the flag");
+});
+
+test("C1: a missing clause may carry its article and a wording; what does not fit is dropped, not the clause", () => {
+  const gap = { title: "حماية البيانات", why: "لا تنظيم للمعالجة" };
+  const r = validated(output({ missing: [{ ...gap, basis: "المادة 5 من نظام حماية البيانات الشخصية", wording: " يلتزم المورد … " }, { ...gap, wording: "غرامة ٧٪", basis: 4 }] }))!;
+  assert.deepEqual(r.missing, [{ ...gap, basis: "المادة 5 من نظام حماية البيانات الشخصية", wording: "يلتزم المورد …" }, gap]);
+});
+
+test("C1: a long contract — surplus neutral and favourable clauses are left out; a risk never is", () => {
+  const many = (n: number, level: string) => Array.from({ length: n }, (_, i) => clause({ level, ref: `${level} ${i}` }));
+  const r = validated(output({ clauses: [...many(10, "neutral"), ...many(28, "medium"), ...many(12, "favourable")] }))!;
+  assert.equal(r.clauses.length, 40);
+  assert.equal(r.clauses.filter((c) => c.level === "medium").length, 28);
+  assert.equal(r.clauses.filter((c) => c.level === "neutral").length, 10, "the last ones go first");
+  // One that carries a mandatory flag is a finding, whatever its level.
+  const flagged = validated(output({ clauses: [...many(40, "medium").slice(1), ...many(5, "neutral"), clause({ level: "favourable", mandatory: { status: "breach" } })] }))!;
+  assert.deepEqual([flagged.clauses.length, flagged.clauses.at(-1)!.mandatory], [40, { status: "breach" }]);
+  assert.equal(validated(output({ clauses: many(41, "low") })), null, "41 findings are refused, as before");
+});
+
+test("C1: a quote is matched with the pasted contract only; with a file nothing is claimed", () => {
+  const contract_text = `عقد توريد. ${"ن".repeat(120)} لا يتحمّل المورّد أي مسؤولية عن الأضرار.`;
+  const raw = output({ clauses: [clause({ quote: "لا يتحمل المورد أي مسؤولية" }), clause({ quote: "يتحمل المورد كل المسؤولية" }), clause({ quote: "" })] });
+  assert.deepEqual(validated(raw, { contract_text })!.clauses.map((c) => c.quote_in_text), [true, false, undefined]);
+  assert.deepEqual(validated(raw)!.clauses.map((c) => "quote_in_text" in c), [false, false, false]);
 });
 
 // ── the labels, and nothing leaning on the human catalogue (R19) ──────────────
@@ -579,7 +633,8 @@ test("a risk the model wrote differently is normalised: case, spaces, and the th
     assert.equal(r.overall_risk, word, written);
     assert.equal(r.clauses[0].risk, word, written);
   }
-  for (const bad of ["critical", "حرج", "", "   ", "high risk", "constructor", "__proto__", null, 1, ["high"]]) {
+  // C1: «critical» / «حرج» are levels now (their own test above); every other word still refuses.
+  for (const bad of ["severe", "خطير", "", "   ", "high risk", "constructor", "__proto__", null, 1, ["high"]]) {
     assert.equal(read(bad, "high"), null, `overall ${String(bad)}`);
     assert.equal(read("high", bad), null, `clause ${String(bad)}`);
   }
