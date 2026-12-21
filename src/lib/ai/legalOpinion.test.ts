@@ -98,7 +98,7 @@ test("the registry: two jobs (100 / 50), off by default, no files, lawyers and f
   }
   assert.deepEqual(AI_TOOLS["legal-opinion-consult"].retrieval, { from: "question", laws: 8, principles: 4 });
   assert.equal(AI_TOOLS["legal-opinion-letter"].retrieval?.optional, true);
-  assert.deepEqual(AI_OPINION_TOOL, { consult: "legal-opinion-consult", letter: "legal-opinion-letter" });
+  assert.deepEqual(AI_OPINION_TOOL, { consult: "legal-opinion-consult", letter: "legal-opinion-letter", research: "legal-research" });
 });
 
 test("consult input: 20–6,000 characters, refused when longer, never cut; the area optional", () => {

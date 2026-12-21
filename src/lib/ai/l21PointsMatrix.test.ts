@@ -79,6 +79,8 @@ const MATRIX: Record<string, Row> = {
   "analyze-strength": { price: [75, 75], paths: ["plain"], starters: [["app/ai/wargaming/_StrengthPath.tsx", "ai-modal"]] },
   "contract-drafter": { price: [500, 500], paths: ["plain"], starters: [["app/ai/contract-drafter/page.tsx", "ai-modal"]] },
   "legal-opinion-consult": { price: [100, 100], paths: ["founder-credit"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
+  // OP-2: a provisional price; no founder credit (FOUNDER_OUTPUT_TOOLS).
+  "legal-research": { price: [100, 100], paths: ["plain"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
   "legal-opinion-letter": {
     price: [50, 50],
     paths: ["founder-credit"],

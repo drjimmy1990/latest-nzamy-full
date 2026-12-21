@@ -51,6 +51,10 @@ const TOOL: Record<string, (text: string, body: string) => { input: Record<strin
   }),
   "legal-opinion-letter": (text, body) => ({ input: { type: "إنذار", subject: "مطالبة", legal_ref: text }, output: { title: "إنذار", body, cited: [] } }),
   "legal-opinion-consult": (text, body) => ({ input: { question: text }, output: { summary: "الخلاصة [S1]", sections: [{ heading: "الرأي", body }] } }),
+  "legal-research": (text, body) => ({
+    input: { research_type: "topic", question: text, sections: ["laws"], max_refs: 5, direction: "general" },
+    output: { answer: "الجواب [S1]", certainty: "likely", refs: [], text_layer: body, applied_layer: "", analysis: "", procedure: "", against: [], gaps: [], needs: [] },
+  }),
   "legal-drafter": (text, body) => ({ input: { phase: "draft", kind: "statement_of_claim", facts: text }, output: { title: "مذكرة", sections: sections(body), requests: [], cited: [] } }),
   "sayegh-v2": (text, body) => ({ input: { phase: "draft", pipeline: "v2", kind: "statement_of_claim", facts: text }, output: { title: "مذكرة", sections: sections(body), requests: [], cited: [] } }),
 };
@@ -119,7 +123,7 @@ test("(a) the negotiator: a clause the client pasted may cite a wrong article", 
   assert.deepEqual(r.checks.map(brief), [["نظام العمل", 999, "not_found", "document"]]);
 });
 
-test("(a) the client's reference is told from the model's, in all nine tools", async () => {
+test("(a) the client's reference is told from the model's, in every document tool", async () => {
   assert.deepEqual(Object.keys(TOOL).sort(), [...DOCUMENT_TOOLS].sort());
   for (const [tool, make] of Object.entries(TOOL)) {
     const own = make("اذكر المادة 999 من نظام العمل في النص", "استناداً إلى المادة 999 من نظام العمل");

@@ -27,6 +27,8 @@ import { ContractDraftView } from "@/components/contracts/ContractDraftView";
 import { asContractsProDraft } from "@/components/contracts/contractsProRun";
 import { storedDeal } from "@/lib/contracts/dealStaging";
 import { useAiRun } from "@/hooks/useAiRun";
+import ResearchResult from "@/components/legal-opinion/ResearchResult";
+import { asResearch } from "@/lib/ai/legalResearch";
 
 /**
  * /ai/runs/<id> — one AI run of the signed-in user, in plain reading: the tool,
@@ -153,7 +155,9 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   // C3: a contract, and an understanding whose contract is still to be written: it was paid for, and goes on from here.
   const contractDeal = view.kind === "output" && run.tool === "contracts-pro" ? storedDeal(outObj) : null;
   const contractDraft = view.kind === "output" && run.tool === "contracts-pro" && !isPracticalOutput(run.output) ? asContractsProDraft(outObj) : null;
-  const ownView = [simResult, strengthReport, contractReview, contractMap, contractDeal, contractDraft].some((v) => v !== null);
+  // OP-2: a research, whose table is its list of sources.
+  const research = view.kind === "output" && run.tool === "legal-research" ? asResearch(outObj) : null;
+  const ownView = [simResult, strengthReport, contractReview, contractMap, contractDeal, contractDraft, research].some((v) => v !== null);
   // l21 T09 (owner س٢٢٥): a memo that still carries [....] / [يحتاج تحقق] is not court-ready.
   const notCourtReady = view.kind === "output" && !sayeghMemo && !ownView ? memoExportRefusal(run.output) : null;
   // Owner ٤١٣ option A (review I-4): a general answer with no library text behind it keeps its label here too.
@@ -234,6 +238,10 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
         <ContractReviewReport review={contractReview} isDark={isDark} chargedPoints={charged} runId={run.id} onRestart={() => router.push("/ai/contracts?mode=review")} />
       )}
 
+      {research && (
+        <ResearchResult research={research} cites={cites} chargedPoints={charged} runId={run.id} onRestart={() => router.push("/ai/legal-opinion")} restartLabel="بحث جديد" isDark={isDark} />
+      )}
+
       {contractMap && run.conversation_id && (
         <ContractReviewStages
           map={contractMap}
@@ -311,7 +319,7 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
 
       {practical && <PracticalInvitation tool={run.tool} runId={run.id} isDark={isDark} />}
 
-      {!practical && !strengthReport && cites.length > 0 && (
+      {!practical && !strengthReport && !research && cites.length > 0 && (
         <div className={`${card} space-y-2`}>
           <h2 className={`text-[13px] font-black ${heading}`}>المصادر</h2>
           <SourceList cites={cites} isDark={isDark} />

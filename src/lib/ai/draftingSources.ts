@@ -6,7 +6,7 @@ import { clausesQuestion } from "../contracts/reviewStaging.ts";
 
 export const DOCUMENT_TOOLS = new Set([
   "contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator",
-  "legal-opinion-letter", "legal-opinion-consult", "legal-drafter", "sayegh-v2",
+  "legal-opinion-letter", "legal-opinion-consult", "legal-research", "legal-drafter", "sayegh-v2",
 ]);
 
 const topics: Record<string, string> = {
@@ -30,18 +30,29 @@ export function documentQuestion(tool: string, input: Record<string, unknown>, f
     case "contract-negotiator": parts = [input.contract_type, ...(Array.isArray(input.clauses) ? input.clauses.map(c => c?.text) : [])]; break;
     case "contracts-pro": parts = draftQuestion(input); break;
     case "legal-opinion-letter": parts = [input.subject, input.legal_ref]; break;
+    // OP-2: the user's keywords first, so a long pasted text never pushes them out.
+    case "legal-research": parts = [Array.isArray(input.keywords) ? input.keywords.join("، ") : "", input.question, input.position]; break;
     default: return fallback;
   }
   return parts.filter(v => typeof v === "string" && v.trim()).join("\n").slice(0, 2500) || "الالتزامات التعاقدية";
 }
 
-export function documentStrings(value: unknown): string[] {
+const NOT_DOCUMENT = ["cited", "citation_check", "followups", "notice_href"];
+
+export function documentStrings(value: unknown, skip: readonly string[] = []): string[] {
   if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.flatMap(documentStrings);
+  if (Array.isArray(value)) return value.flatMap((item) => documentStrings(item, skip));
   if (!value || typeof value !== "object") return [];
   return Object.entries(value).flatMap(([key, item]) =>
-    ["cited", "citation_check", "followups", "notice_href"].includes(key) ? [] : documentStrings(item));
+    NOT_DOCUMENT.includes(key) || skip.includes(key) ? [] : documentStrings(item, skip));
 }
+
+/**
+ * OP-2: what a tool's output holds that is not its own writing, so an article named there is not its
+ * reference: the research's quotes (kept only when the workflow matched them to the library's text,
+ * which may name an old article), the user's own question, and the searches the app ran.
+ */
+const LIBRARY_WORDS: Readonly<Record<string, readonly string[]>> = { "legal-research": ["quote", "asked", "searched", "searched_at"] };
 
 /** Why a document is not delivered, one code and one message each (runErrors.ts RUN_ERROR_AR). */
 export type CitationRefusal =
@@ -135,7 +146,7 @@ export async function checkDocumentRefs(
   const { document, notes } = splitReviewNotes(run.output);
   const own: CitedRef[] = [];
   const rawCited = isObject(run.raw) && Array.isArray(run.raw.cited) ? run.raw.cited : run.output.cited;
-  for (const r of [...cleanCited(listedRefs(rawCited)), ...documentRefs(documentStrings(document), { contract })]) {
+  for (const r of [...cleanCited(listedRefs(rawCited)), ...documentRefs(documentStrings(document, LIBRARY_WORDS[run.tool]), { contract })]) {
     const known = named(own);
     if (!refKeys(r).some((key) => known.has(key))) own.push(r);
   }

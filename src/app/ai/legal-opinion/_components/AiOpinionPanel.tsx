@@ -27,6 +27,8 @@ import {
   consultSectionsWithoutSource,
 } from "./aiOpinion";
 import ReviewStagesBar, { ApprovePartButton, VerifyStepButton } from "@/components/ai/ReviewStagesBar";
+import ResearchResult from "@/components/legal-opinion/ResearchResult";
+import { asResearch } from "@/lib/ai/legalResearch";
 import { readinessOf, unverifiedCount, withReadinessBlocks, withReadinessText, type ReviewState } from "@/lib/ai/reviewStages";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import AiPointsBar from "@/components/ai/AiPointsBar";
@@ -45,7 +47,7 @@ interface Props {
 }
 
 /** SIM-3 / OP-5: the steps behind the user once the result shows (owner's preview: المعطيات → الصياغة → المراجعة). */
-const OPINION_DONE_STEPS: Record<AiOpinionKind, readonly string[]> = {
+const OPINION_DONE_STEPS: Record<Exclude<AiOpinionKind, "research">, readonly string[]> = {
   consult: ["المعطيات", "الصياغة"],
   letter: ["بيانات الخطاب", "الصياغة"],
 };
@@ -63,6 +65,13 @@ const COPY: Record<AiOpinionKind, { title: string; lead: string; button: string;
     button: "اكتب الخطاب الآن",
     note: "مسودة آلية من بياناتك، لم يراجعها محامٍ؛ الفراغات [....] بيانات لم تذكرها، وحالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.",
   },
+  // OP-2 (owner Q10-RS): its result has its own view (ResearchResult), shared with /ai/runs/[id].
+  research: {
+    title: "بحث آلي في مكتبة الأنظمة",
+    lead: "يبحث النظام في مكتبة نظامي عن النصوص المتصلة بموضوعك، ثم يرتب الذكاء الاصطناعي ما وُجد فيها وحدها: الجواب، وجدول المراجع بحالة كل مرجع، وما لم يُعثر عليه. إن لم تجب النصوص عن موضوعك أُعيدت نقاطك.",
+    button: "ابدأ البحث الآن",
+    note: "",
+  },
 };
 
 export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, isDark, card }: Props) {
@@ -73,6 +82,7 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
   const muted = isDark ? "text-zinc-500" : "text-zinc-400";
   const answer = kind === "consult" && run.phase === "done" ? asConsultAnswer(run.output) : null;
   const letter = kind === "letter" && run.phase === "done" ? asLetterDraft(run.output) : null;
+  const research = kind === "research" && run.phase === "done" ? asResearch(run.output) : null;
   const cites = asCitations(run.citations);
   const resultText = answer ? stripCitationMarkers(consultAnswerText(answer)) : letter ? `${letter.title}\n\n${letter.body}` : "";
   // OP-5: the user's approvals (each consultation section, or the letter) and the verify step,
@@ -120,9 +130,9 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
         </div>
       </div>
 
-      {!answer && !letter && (
+      {!answer && !letter && !research && (
         <div className="space-y-2">
-          <FounderCreditChoice key={founderCreditChoiceKey(run.phase, run.creditUsed, run.runId)} kind="independent_output" value={useCredit} onChange={setUseCredit} isDark={isDark} disabled={run.busy} />
+          {kind !== "research" && <FounderCreditChoice key={founderCreditChoiceKey(run.phase, run.creditUsed, run.runId)} kind="independent_output" value={useCredit} onChange={setUseCredit} isDark={isDark} disabled={run.busy} />}
           <button
             type="button"
             onClick={() => void run.start(AI_OPINION_TOOL[kind], input, useCredit ? { useCredit: true } : {}, draftState)}
@@ -140,16 +150,21 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
           )}
           {run.phase === "error" && (
             <p role="alert" className="flex items-start gap-1.5 text-[12px] leading-relaxed text-red-500">
-              <Warning size={13} className="mt-0.5 flex-shrink-0" />{aiOpinionErrorText(run.code, run.error)}
+              <Warning size={13} className="mt-0.5 flex-shrink-0" />{aiOpinionErrorText(run.code, run.error, kind)}
             </p>
           )}
           {run.phase === "done" && (
-            <p role="alert" className="text-[12px] text-red-500">{aiOpinionErrorText(null, "تعذّر عرض النتيجة")}</p>
+            <p role="alert" className="text-[12px] text-red-500">{aiOpinionErrorText(null, "تعذّر عرض النتيجة", kind)}</p>
           )}
         </div>
       )}
 
-      {(answer || letter) && <ReviewStagesBar done={OPINION_DONE_STEPS[kind]} state={review} isDark={isDark} />}
+      {research && (
+        <ResearchResult key={run.runId} research={research} cites={cites} chargedPoints={run.chargedPoints} runId={run.runId}
+          onRestart={run.reset} restartLabel={`بحث جديد (${price.toLocaleString("ar-SA")} نقطة)`} isDark={isDark} />
+      )}
+
+      {(answer || letter) && <ReviewStagesBar done={OPINION_DONE_STEPS[answer ? "consult" : "letter"]} state={review} isDark={isDark} />}
 
       {answer && (
         <div className="space-y-4">

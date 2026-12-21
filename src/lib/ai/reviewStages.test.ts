@@ -74,7 +74,7 @@ test("the simulator: the stage bar, «اعتمد وتابع» on each axis and o
 
 test("the consultation and the letter: the same shell inside the AI panel", () => {
   const p = read("app/ai/legal-opinion/_components/AiOpinionPanel.tsx");
-  assert.match(p, /<ReviewStagesBar done=\{OPINION_DONE_STEPS\[kind\]\} state=\{review\} isDark=\{isDark\} \/>/);
+  assert.match(p, /<ReviewStagesBar done=\{OPINION_DONE_STEPS\[answer \? "consult" : "letter"\]\} state=\{review\} isDark=\{isDark\} \/>/);
   assert.match(p, /<ApprovePartButton /);
   assert.match(p, /<VerifyStepButton state=\{review\}/);
   assert.match(p, /غير متحقق منه — لا سند مقروء في المكتبة لهذه الفقرة\./, "the owner's per-paragraph line");

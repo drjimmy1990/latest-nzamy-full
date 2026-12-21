@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle } from "@phosphor-icons/react";
+import { RESEARCH_REFS_MAX } from "@/lib/ai/legalResearch";
 import type { OutputType, SearchDepth } from "../_types";
 import type { AGENTS_DEEP } from "../_constants";
 
@@ -19,6 +20,8 @@ interface SettingsStepProps {
   setResearchSources: (fn: (prev: { nzamy: boolean; laws: boolean; judgments: boolean; decrees: boolean }) => { nzamy: boolean; laws: boolean; judgments: boolean; decrees: boolean }) => void;
   researchLimit: "5" | "10" | "unlimited";
   setResearchLimit: (l: "5" | "10" | "unlimited") => void;
+  /** OP-2: this account may run the automatic search, so the step says what the choices mean there. */
+  researchAutomatic?: boolean;
 }
 
 export function SettingsStep({
@@ -27,7 +30,7 @@ export function SettingsStep({
   memoStructure, setMemoStructure,
   memoDetailLevel, setMemoDetailLevel,
   researchSources, setResearchSources,
-  researchLimit, setResearchLimit,
+  researchLimit, setResearchLimit, researchAutomatic = false,
 }: SettingsStepProps) {
   return (
     <div className="space-y-4">
@@ -148,6 +151,11 @@ export function SettingsStep({
                 }`}>{label}</button>
             ))}
           </div>
+          {researchAutomatic && (
+            <p className={`mt-2 text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+              في البحث الآلي: «قاعدة نظامي» تعني أقسام المكتبة كلها، و«غير محدود» تعني {RESEARCH_REFS_MAX.toLocaleString("ar-SA")} مرجعاً على الأكثر.
+            </p>
+          )}
         </div>
       )}
 

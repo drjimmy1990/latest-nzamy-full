@@ -41,6 +41,7 @@ test("a free office keeps the quick answer, the assistant and the library assist
     "legal-drafter",
     "legal-opinion-consult",
     "legal-opinion-letter",
+    "legal-research",
     "najiz-optimizer",
     "sayegh-v2",
     "wargaming",

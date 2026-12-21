@@ -3,6 +3,7 @@
 import { useState, KeyboardEvent } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Plus } from "@phosphor-icons/react";
+import { RESEARCH_POSITION_MAX } from "@/lib/ai/legalResearch";
 
 export type ResearchType = "text" | "topic" | "compare";
 
@@ -36,6 +37,13 @@ export const RESEARCH_TYPE_OPTIONS: { id: ResearchType; label: string; desc: str
   },
 ];
 
+/** OP-2 (owner Q10-RS): a general search, or one for what supports a position — what goes against it is said either way. */
+export type ResearchDirection = "general" | "directed";
+export const RESEARCH_DIRECTION_OPTIONS: { id: ResearchDirection; label: string; desc: string }[] = [
+  { id: "general", label: "عام", desc: "ما قيل في الموضوع، مؤيداً ومعارضاً" },
+  { id: "directed", label: "موجَّه إلى موقف", desc: "ما يسند موقفاً تحدده، مع التنبيه إلى ما يعارضه" },
+];
+
 interface Props {
   description: string;
   setDescription: (v: string) => void;
@@ -45,6 +53,10 @@ interface Props {
   setCompareWith: (v: string) => void;
   keywords: string[];
   setKeywords: (v: string[] | ((prev: string[]) => string[])) => void;
+  direction: ResearchDirection;
+  setDirection: (v: ResearchDirection) => void;
+  position: string;
+  setPosition: (v: string) => void;
   isDark: boolean;
   card: string;
 }
@@ -57,7 +69,7 @@ interface Props {
 export function ContextResearch({
   description, setDescription,
   researchType, setResearchType, compareWith, setCompareWith,
-  keywords, setKeywords, isDark, card,
+  keywords, setKeywords, direction, setDirection, position, setPosition, isDark, card,
 }: Props) {
   const [kwInput, setKwInput] = useState("");
 
@@ -160,6 +172,39 @@ export function ContextResearch({
               : "border-slate-200 bg-slate-50 text-zinc-800 placeholder:text-zinc-400 focus:border-purple-400/40"
           }`}
         />
+      </div>
+
+      {/* Direction */}
+      <div className={`${card} p-4`}>
+        <p id="research-direction" className={`text-[12px] font-semibold mb-2 ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>اتجاه البحث</p>
+        <div role="group" aria-labelledby="research-direction" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {RESEARCH_DIRECTION_OPTIONS.map((o) => {
+            const on = direction === o.id;
+            return (
+              <button key={o.id} type="button" aria-pressed={on} onClick={() => setDirection(o.id)}
+                className={`p-3 rounded-xl border text-start transition-colors ${
+                  on
+                    ? isDark ? "border-purple-500/40 bg-purple-900/15" : "border-purple-400/40 bg-purple-50"
+                    : isDark ? "border-white/[0.07] hover:border-white/[0.12]" : "border-slate-200 hover:border-slate-300"
+                }`}>
+                <span className={`block text-[12px] font-bold mb-0.5 ${on ? (isDark ? "text-purple-300" : "text-purple-700") : isDark ? "text-zinc-300" : "text-zinc-700"}`}>{o.label}</span>
+                <span className={`block text-[11px] ${isDark ? "text-zinc-400" : "text-slate-500"}`}>{o.desc}</span>
+              </button>
+            );
+          })}
+        </div>
+        {direction === "directed" && (
+          <label className="mt-3 block">
+            <span className={`mb-1 block text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>الموقف المطلوب البحث في سنده</span>
+            <textarea value={position} onChange={(e) => setPosition(e.target.value)} rows={2} maxLength={RESEARCH_POSITION_MAX}
+              placeholder="مثال: يحق للمالك فسخ العقد دون إنذار لأن التأخير جوهري"
+              className={`w-full resize-none rounded-xl border p-3 text-[13px] leading-relaxed outline-none ${
+                isDark
+                  ? "border-white/[0.07] bg-zinc-800/50 text-zinc-200 placeholder:text-zinc-500 focus:border-purple-500/40"
+                  : "border-slate-200 bg-slate-50 text-zinc-800 placeholder:text-zinc-400 focus:border-purple-400/40"
+              }`} />
+          </label>
+        )}
       </div>
 
       {/* Keywords */}

@@ -189,6 +189,7 @@ export const ADMIN_TOOL_SAMPLES: Readonly<Record<string, ToolSampleEntry>> = Obj
   },
   "contract-negotiator": { why: "أُغلقت شاشتها؛ مواقف التفاوض أصبحت ضمن مراجعة العقد.", href: page("contract-negotiator") },
   "legal-opinion-consult": { href: page("legal-opinion-consult"), draft: { description: CASE_FACTS_AR, topicArea: "commercial" } },
+  "legal-research": { href: page("legal-research"), draft: { description: CASE_FACTS_AR, researchType: "topic" } },
   "legal-opinion-letter": {
     href: page("legal-opinion-letter"),
     draft: {

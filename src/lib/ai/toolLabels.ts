@@ -37,6 +37,7 @@ export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
   "contract-review": "مراجعة العقد بالذكاء الاصطناعي",
   "contract-negotiator": "مفاوض العقود",
   "legal-opinion-consult": "الرأي الفصل — استشارة",
+  "legal-research": "الرأي الفصل — بحث قانوني",
   "legal-opinion-letter": "الرأي الفصل — خطاب",
   "legal-drafter": "الصائغ القانوني",
   // l21 (owner v4.5, zero tech leak): the customer's name for it is «الصائغ القانوني», never a version.
@@ -72,6 +73,7 @@ export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   "contract-review": "/ai/contracts?mode=review",
   "contract-negotiator": "/ai/contracts?mode=review",
   "legal-opinion-consult": "/ai/legal-opinion",
+  "legal-research": "/ai/legal-opinion",
   "legal-opinion-letter": "/ai/legal-opinion",
   "legal-drafter": "/ai/draft",
   "sayegh-v2": null,

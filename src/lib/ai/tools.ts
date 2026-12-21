@@ -11,6 +11,7 @@
  * Pure: no imports outside src/lib/ai except the pure national-ID rule
  * (services/clientIdentityRules.ts, itself import-free), so `node --test` runs it.
  */
+import { LEGAL_RESEARCH_PRICE, LEGAL_RESEARCH_TOOL, legalResearchInput, legalResearchOutput, researchLimits } from "./legalResearch.ts";
 import { extractLegalRefs, missingLegalRefs } from "./legalRefs.ts";
 import { strictNationalId } from "../services/clientIdentityRules.ts";
 import { DRAFT_KINDS, draftKindPrice, isDraftKind } from "./draftKinds.ts";
@@ -265,6 +266,8 @@ export interface AiToolSpec {
      * the page lists them under the sources and source-preview opens them.
      */
     keepConsulted?: boolean;
+    /** OP-2: the searches the app ran travel in the package as `searches`, so the result can say where it looked. */
+    sendSearches?: boolean;
     /**
      * l28 fix round 1, item 11 (owner ٩: «إمدادهما بالجراف والمكتبة»): the library
      * texts are a help to the tool, never a gate. The library's own gate refusing
@@ -2659,6 +2662,24 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     retrieval: { from: "question", laws: 8, principles: 4 },
     validateInput: legalConsultInput,
     validateOutput: legalConsultOutput,
+  },
+  // OP-2 (owner Q10-RS, 20 Dec 2026) «البحث القانوني» of «الرأي الفصل»: the consultation's class and
+  // rules. Off until its workflow (n8n/ai/legal-research.json) is imported and the owner names its price.
+  [LEGAL_RESEARCH_TOOL]: {
+    id: LEGAL_RESEARCH_TOOL,
+    n8nPath: `nzamy-ai/${LEGAL_RESEARCH_TOOL}`,
+    class: "job",
+    tier: "deep",
+    roles: LEGAL_OPINION_ROLES,
+    consultantBlocked: true,
+    licenceRequired: true,
+    price: () => LEGAL_RESEARCH_PRICE,
+    dailyLimit: 5,
+    defaultMode: "off",
+    jobDeadlineSeconds: 15 * 60,
+    retrieval: { from: "question", laws: 6, principles: 4, limitsFor: researchLimits, sendSearches: true },
+    validateInput: legalResearchInput,
+    validateOutput: legalResearchOutput,
   },
   "legal-opinion-letter": {
     id: "legal-opinion-letter",

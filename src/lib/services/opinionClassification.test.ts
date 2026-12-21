@@ -118,7 +118,12 @@ test("the automatic box shows only where the account may run the tool; otherwise
   assert.match(page, /selectedType === "consult" && consultUsable === true && \(\s*<>\s*<AiOpinionPanel\s+kind="consult"/);
   assert.match(page, /selectedType === "consult" && consultUsable === false && \(/);
   assert.match(page, /الاستشارة الآلية غير متاحة لحسابك بعد — يمكنك طلبها من فريق نظامي أدناه\./);
-  assert.match(page, /\(ot\.id === "consult" && consultUsable === true\) \|\| \(ot\.id === "letter" && letterUsable === true\) \? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"/);
+  assert.match(page, /\{writesItself\(ot\.id\) \? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"\}/);
+  assert.match(page, /const writesItself = \(id: OutputType\) =>\s*\(id === "consult" && consultUsable === true\) \|\| \(id === "letter" && letterUsable === true\) \|\| \(id === "research" && researchUsable === true\);/);
+  // OP-2: the research the same way; a comparison is never automatic, and the page says why.
+  assert.match(page, /const researchAutomatic = researchUsable === true && researchType !== "compare";/);
+  assert.match(page, /selectedType === "research" && researchAutomatic && \(\s*<>\s*<AiOpinionPanel\s+kind="research"/);
+  assert.match(page, /researchUsable === true && researchType === "compare" && \([\s\S]{0,160}COMPARE_NOT_RUN_AR/);
   const letter = read("app/ai/legal-opinion/_components/LetterWorkflow.tsx");
   assert.match(letter, /const letterUsable = useToolUsable\("legal-opinion-letter"\);/);
   assert.match(letter, /letterUsable === true && \(\s*<>\s*<AiOpinionPanel\s+kind="letter"/);

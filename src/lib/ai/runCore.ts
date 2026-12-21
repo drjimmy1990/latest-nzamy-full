@@ -1558,6 +1558,8 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   // Charged first, so the daily limit and the balance hold for the searches
   // too; every way out below refunds.
   let pkgSources: PackageSource[] = [];
+  // OP-2: the searches run, for a tool whose result says where it looked (retrieval.sendSearches).
+  let searches: string[] = [];
   if (spec.retrieval && deps.retrieve && !ctx.skipRetrieval) {
     const { from, pinFrom, pinRegulationFrom, scopeFrom, limitsFor } = spec.retrieval;
     // T14-Q485: the type chips choose the limits; no chip → the tool's own.
@@ -1616,6 +1618,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
       reply && reply.run_id === run.run_id && reply.status === "succeeded" && isPlainObject(reply.output)
         ? cleanQueries(reply.output.queries)
         : [];
+    if (spec.retrieval.sendSearches) searches = queries;
     // Owner ١٥٦ (l13): the search writer is a model call of this run too.
     const libUsage = reply && reply.run_id === run.run_id ? sanitizeUsage(reply.usage) : null;
     if (usageHasTokens(libUsage)) searchUsage = libUsage;
@@ -1721,6 +1724,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     files,
     respond: sync ? { mode: "sync" } : { mode: "async", callback_url: deps.callbackUrl },
     deadline_at: deadline.toISOString(),
+    ...(searches.length ? { searches } : {}),
     ...(v2Extras && Object.keys(v2Extras.prompts).length ? { prompts: v2Extras.prompts } : {}),
     ...(v2Extras && Object.keys(v2Extras.models).length ? { models: v2Extras.models } : {}),
   };

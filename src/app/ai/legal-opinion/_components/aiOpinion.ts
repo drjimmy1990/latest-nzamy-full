@@ -9,12 +9,13 @@ import { citedSourceIds, stripCitationMarkers } from "../../../../lib/ai/citatio
 import { documentParagraphs } from "../../../../lib/docx/exportPolicy.ts";
 import type { DocBlock } from "../../../../lib/docx/ooxml.ts";
 
-export type AiOpinionKind = "consult" | "letter";
+export type AiOpinionKind = "consult" | "letter" | "research";
 
 // l13: the literal ids (not just string), so a tool-typed prop accepts them.
-export const AI_OPINION_TOOL: Record<AiOpinionKind, "legal-opinion-consult" | "legal-opinion-letter"> = {
+export const AI_OPINION_TOOL: Record<AiOpinionKind, "legal-opinion-consult" | "legal-opinion-letter" | "legal-research"> = {
   consult: "legal-opinion-consult",
   letter: "legal-opinion-letter",
+  research: "legal-research",
 };
 
 export interface ConsultAnswer {
@@ -113,8 +114,11 @@ export function letterDraftBlocks(l: LetterDraft): DocBlock[] {
  * names «المساعد الذكي للمكتبة», which is not this page; every line ends on
  * the team order, so a refusal is never a dead end.
  */
-export function aiOpinionErrorText(code: string | null, error: string | null): string {
-  const team = "يمكنك طلبها من فريق نظامي أدناه.";
+export function aiOpinionErrorText(code: string | null, error: string | null, kind: AiOpinionKind = "consult"): string {
+  const research = kind === "research";
+  const team = `يمكنك ${research ? "طلبه" : "طلبها"} من فريق نظامي أدناه.`;
+  if (research && code === "library_tier") return `البحث الآلي يجيب من نصوص مكتبة الأنظمة، وهي متاحة لمشتركي الباقة الاحترافية أو أعلى. ${team}`;
+  if (research && code === "library_closed") return `مكتبة الأنظمة مغلقة الآن، فلا يعمل البحث الآلي. ${team}`;
   if (code === "library_tier") return `الاستشارة الآلية تجيب من نصوص مكتبة الأنظمة، وهي متاحة لمشتركي الباقة الاحترافية أو أعلى. ${team}`;
   if (code === "library_closed") return `مكتبة الأنظمة مغلقة الآن، فلا تعمل الاستشارة الآلية. ${team}`;
   if (code === "tool_off") return `التوليد الآلي غير مفعّل بعد. ${team}`;

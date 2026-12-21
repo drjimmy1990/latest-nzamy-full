@@ -5,6 +5,7 @@
  *
  * RUN: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test src/lib/ai/adminToolPreview.test.ts
  */
+import { researchRunInput } from "./legalResearch.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -112,6 +113,10 @@ function builtInput(tool: string, d: Record<string, unknown>): Record<string, un
     case "contract-review":
       return { ...contractReviewInput({ rPartyFocus: s("rPartyFocus"), rFears: s("rFears"), rOtherParty: s("rOtherParty"), contractType: "" }), contract_text: s("rContractText") };
     case "legal-opinion-consult": return consultRunInput("تجاري", s("description"));
+    case "legal-research":
+      return researchRunInput({
+        researchType: s("researchType"), description: s("description"), keywords: [], sources: { nzamy: true, laws: true, judgments: false, decrees: false }, limit: "10", direction: "general", position: "",
+      });
     case "legal-opinion-letter":
       return letterRunInput({
         typeLabel: "مطالبة مالية", senderRole: d.senderRole as "company", senderName: s("senderName"), recipientType: d.recipientType as "company",
@@ -155,6 +160,7 @@ const RESTORES: Record<string, string> = {
   "contracts-pro": "src/app/ai/contracts/page.tsx",
   "contract-review": "src/app/ai/contracts/page.tsx",
   "legal-opinion-consult": "src/app/ai/legal-opinion/page.tsx",
+  "legal-research": "src/app/ai/legal-opinion/page.tsx",
   "legal-opinion-letter": "src/app/ai/legal-opinion/_components/LetterWorkflow.tsx",
   "legal-drafter": "src/app/ai/draft/page.tsx",
   "sayegh-v2": "src/app/ai/draft/page.tsx",

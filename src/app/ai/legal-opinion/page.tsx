@@ -15,8 +15,9 @@ import { ContextStudy } from "@/components/legal-opinion/ContextStudy";
 import { asOpinionClassification, classificationRows, EMPTY_OPINION_CLASSIFICATION, type OpinionClassificationDraft } from "@/lib/services/opinionClassification";
 import { ContextMemo, AUDIENCE_OPTIONS } from "@/components/legal-opinion/ContextMemo";
 import type { MemoAudience, LawyerSide } from "@/components/legal-opinion/ContextMemo";
-import { ContextResearch, RESEARCH_TYPE_OPTIONS } from "@/components/legal-opinion/ContextResearch";
-import type { ResearchType } from "@/components/legal-opinion/ContextResearch";
+import { ContextResearch, RESEARCH_DIRECTION_OPTIONS, RESEARCH_TYPE_OPTIONS } from "@/components/legal-opinion/ContextResearch";
+import type { ResearchDirection, ResearchType } from "@/components/legal-opinion/ContextResearch";
+import { COMPARE_NOT_RUN_AR, LEGAL_RESEARCH_PRICE, legalResearchInput, researchRunInput } from "@/lib/ai/legalResearch";
 import { ContextDueDiligence, ENTITY_TYPES, DD_GOALS, DD_SCOPE_ITEMS } from "@/components/legal-opinion/ContextDueDiligence";
 import type { EntityType, DdGoal, DdSide } from "@/components/legal-opinion/ContextDueDiligence";
 import { ContextCrossExam } from "@/components/legal-opinion/ContextCrossExam";
@@ -284,6 +285,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
   const [researchType, setResearchType] = useSessionState<ResearchType>(OPINION_STEP_TOOL, "researchType", "topic");
   const [compareWith, setCompareWith] = useSessionState(OPINION_STEP_TOOL, "compareWith", "النظام الإماراتي");
   const [keywords, setKeywords] = useSessionState<string[]>(OPINION_STEP_TOOL, "keywords", []);
+  const [researchDirection, setResearchDirection] = useSessionState<ResearchDirection>(OPINION_STEP_TOOL, "researchDirection", "general");
+  const [researchPosition, setResearchPosition] = useSessionState(OPINION_STEP_TOOL, "researchPosition", "");
   // Context state — Due Diligence (Task C4: previously local useState
   // inside ContextDueDiligence; Props exposed only description — every
   // other field died local, "files" worst of all since it captured
@@ -332,6 +335,9 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
   // its price and the words that promise it show only where the account may run them.
   const consultUsable = useToolUsable("legal-opinion-consult");
   const letterUsable = useToolUsable("legal-opinion-letter");
+  // OP-2 (owner Q10-RS): the research's automatic path, as the consultation's.
+  const researchRun = useAiRun();
+  const researchUsable = useToolUsable("legal-research");
   // l11 (T8-Q511a): back from a top-up — the consultation's question on its
   // submit step; or the letter wizard (LetterWorkflow restores its own fields)
   useToolDraft("legal-opinion-consult", (d) => {
@@ -348,6 +354,27 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     setSelectedType("letter");
     setCurrentStep("context");
   });
+  useToolDraft("legal-research", (d) => {
+    const topic = draftText(d, "description");
+    if (!topic) return;
+    setSelectedType("research");
+    setDescription((cur) => cur || topic);
+    const type = RESEARCH_TYPE_OPTIONS.find((o) => o.id === draftText(d, "researchType"));
+    if (type) setResearchType(type.id);
+    if (draftText(d, "researchDirection") === "directed") setResearchDirection("directed");
+    const position = draftText(d, "researchPosition");
+    if (position) setResearchPosition((cur) => cur || position);
+    setCurrentStep("submit");
+  });
+  const researchInput = researchRunInput({
+    researchType, description, keywords, sources: researchSources, limit: researchLimit, direction: researchDirection, position: researchPosition,
+  });
+  const researchCheck = legalResearchInput(researchInput);
+  /** The paths this account gets from the AI at once; every other card is the team's order. */
+  const writesItself = (id: OutputType) =>
+    (id === "consult" && consultUsable === true) || (id === "letter" && letterUsable === true) || (id === "research" && researchUsable === true);
+  /** The automatic search takes this request: the account may run it, and it is not a comparison. */
+  const researchAutomatic = researchUsable === true && researchType !== "compare";
   const consultText = description.trim();
   const consultBlocked =
     consultText.length < LEGAL_OPINION_QUESTION_MIN ? `اكتب سؤالك ووقائعه في ${LEGAL_OPINION_QUESTION_MIN.toLocaleString("ar-SA")} حرفاً على الأقل.`
@@ -387,7 +414,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
       if (selectedType === "consult") return description.trim().length >= 20;
       if (selectedType === "study") return description.trim().length >= 20 && asOpinionClassification(studyClass) !== null;
       if (selectedType === "legal-memo") return description.trim().length >= 20;
-      if (selectedType === "research") return description.trim().length >= 20;
+      if (selectedType === "research") return description.trim().length >= 20 && (researchDirection === "general" || researchPosition.trim() !== "");
       if (selectedType === "due-diligence") return description.trim().length >= 20;
       // Already stricter than the validator (>50 vs >=20) — left as-is, per
       // the controller notes. crossExamReady additionally guards against
@@ -432,6 +459,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     setResearchType("topic");
     setCompareWith("النظام الإماراتي");
     setKeywords([]);
+    setResearchDirection("general");
+    setResearchPosition("");
     setDdEntityType("company");
     setDdEntityName("");
     setDdExtraField("");
@@ -445,6 +474,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     clearAttachError();
     attachments.forEach(a => removeAttachment(a.documentId));
     consultRun.reset();
+    researchRun.reset();
   }
 
   const reset = () => {
@@ -485,6 +515,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
       return {
         researchType,
         ...(researchType === "compare" ? { compareWith } : {}),
+        researchDirection,
+        ...(researchDirection === "directed" ? { researchPosition: researchPosition.trim() } : {}),
         keywords, researchSources, researchLimit,
       };
     }
@@ -545,6 +577,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
       return [
         { label: "نوع البحث", value: RESEARCH_TYPE_OPTIONS.find(r => r.id === researchType)?.label ?? "" },
         ...(researchType === "compare" ? [{ label: "مقارنة مع", value: compareWith }] : []),
+        { label: "اتجاه البحث", value: RESEARCH_DIRECTION_OPTIONS.find((o) => o.id === researchDirection)?.label ?? "" },
+        ...(researchDirection === "directed" ? [{ label: "الموقف", value: researchPosition.trim() }] : []),
         ...(keywords.length ? [{ label: "كلمات مفتاحية", value: keywords.join("، ") }] : []),
         { label: "مصادر البحث", value: sourceLabels || "—" },
         { label: "حد النتائج", value: RESEARCH_LIMIT_LABELS[researchLimit] },
@@ -621,7 +655,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
   function fillOpinion(text: string) {
     if (currentStep === "type") { setQuestion(text); return; }
     setDescription(text);
-    if (currentStep === "submit" && !consultRun.busy) setCurrentStep("context");
+    if (currentStep === "submit" && !consultRun.busy && !researchRun.busy) setCurrentStep("context");
   }
 
   // l28 item B (owner ٩): a letters view the address asked for — the four
@@ -668,8 +702,12 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
         </p>
         <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
           {consultUsable === false && letterUsable === false
-            ? "كل المسارات هنا طلبات يعدّها فريق نظامي؛ الاستشارة والخطاب الآليان غير متاحين لحسابك بعد."
-            : "الاستشارة والخطاب يكتبهما الذكاء الاصطناعي فوراً، ومراجعة الفريق لهما طلب منفصل اختياري. بقية المسارات طلبات يعدّها فريق نظامي."}
+            ? researchUsable === true
+              ? "البحث القانوني يُجرى آلياً في المكتبة، ومراجعة الفريق له طلب منفصل اختياري. بقية المسارات طلبات يعدّها فريق نظامي."
+              : "كل المسارات هنا طلبات يعدّها فريق نظامي؛ الاستشارة والخطاب الآليان غير متاحين لحسابك بعد."
+            : researchUsable === true
+              ? "الاستشارة والخطاب والبحث القانوني يكتبها الذكاء الاصطناعي فوراً، ومراجعة الفريق لها طلب منفصل اختياري. بقية المسارات طلبات يعدّها فريق نظامي."
+              : "الاستشارة والخطاب يكتبهما الذكاء الاصطناعي فوراً، ومراجعة الفريق لهما طلب منفصل اختياري. بقية المسارات طلبات يعدّها فريق نظامي."}
         </p>
       </div>
 
@@ -679,7 +717,9 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
 
       {/* OWN18-04: the points bar from the first screen. The AI step has its own with the exact cost
           (a founder credit may pay), so has the letter; a path the team writes has no price in points. */}
-      {!isLetterMode && consultUsable === true && !(currentStep === "submit" && selectedType === "consult") && (
+      {!isLetterMode && selectedType === "research" && researchAutomatic ? (
+        currentStep !== "submit" && <AiPointsBar tool="legal-research" showCost="later" recheck={researchRun.phase} />
+      ) : !isLetterMode && consultUsable === true && !(currentStep === "submit" && selectedType === "consult") && (
         <AiPointsBar
           tool="legal-opinion-consult"
           showCost={selectedType === "" || selectedType === "consult" ? "later" : false}
@@ -810,9 +850,9 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                     </div>
                     {/* L12: which path each card is, in plain words. */}
                     <p className={`mt-2 text-[10px] font-bold ${
-                      (ot.id === "consult" && consultUsable === true) || (ot.id === "letter" && letterUsable === true) ? "text-[#C8A762]" : isDark ? "text-zinc-500" : "text-slate-500"
+                      writesItself(ot.id) ? "text-[#C8A762]" : isDark ? "text-zinc-500" : "text-slate-500"
                     }`}>
-                      {(ot.id === "consult" && consultUsable === true) || (ot.id === "letter" && letterUsable === true) ? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"}
+                      {writesItself(ot.id) ? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"}
                     </p>
                   </motion.button>
                 );
@@ -862,6 +902,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                   researchType={researchType} setResearchType={setResearchType}
                   compareWith={compareWith} setCompareWith={setCompareWith}
                   keywords={keywords} setKeywords={setKeywords}
+                  direction={researchDirection} setDirection={setResearchDirection}
+                  position={researchPosition} setPosition={setResearchPosition}
                   isDark={isDark} card={card}
                 />
               )}
@@ -910,6 +952,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
               memoDetailLevel={memoDetailLevel} setMemoDetailLevel={setMemoDetailLevel}
               researchSources={researchSources} setResearchSources={setResearchSources}
               researchLimit={researchLimit} setResearchLimit={setResearchLimit}
+              researchAutomatic={researchAutomatic}
             />
           </motion.div>
         )}
@@ -963,9 +1006,27 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                 <TeamOrderDivider isDark={isDark} />
               </>
             )}
+            {/* OP-2: the same for the research; a comparison is the team's alone, and the page says why. */}
+            {selectedType === "research" && researchUsable === true && researchType === "compare" && (
+              <p role="note" className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>{COMPARE_NOT_RUN_AR}</p>
+            )}
+            {selectedType === "research" && researchAutomatic && (
+              <>
+                <AiOpinionPanel
+                  kind="research"
+                  run={researchRun}
+                  input={researchInput}
+                  draftState={{ description, researchType, researchDirection, researchPosition }}
+                  blocked={researchCheck.ok ? null : researchCheck.error}
+                  price={LEGAL_RESEARCH_PRICE}
+                  isDark={isDark} card={card}
+                />
+                <TeamOrderDivider isDark={isDark} />
+              </>
+            )}
             <SubmitStep
               isDark={isDark} card={card}
-              heading={selectedType === "consult" ? (consultUsable === true ? "طلب الاستشارة من فريق نظامي (اختياري)" : "طلب الاستشارة من فريق نظامي") : undefined}
+              heading={selectedType === "consult" ? (consultUsable === true ? "طلب الاستشارة من فريق نظامي (اختياري)" : "طلب الاستشارة من فريق نظامي") : selectedType === "research" && researchAutomatic ? "طلب البحث من فريق نظامي (اختياري)" : undefined}
               title={opConfig?.title ?? "الطلب"}
               recapRows={buildRecapRows()}
               description={description}
@@ -1005,7 +1066,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
               onClick={next} disabled={!canProceed()}
               className="flex items-center gap-2 rounded-xl bg-[#0B3D2E] px-6 py-2.5 text-[12px] font-bold text-white disabled:opacity-40">
               {steps[ci + 1] === "submit" ? (
-                <><Sparkle size={13} weight="fill" />{selectedType === "consult" ? "التالي: الاستشارة الآلية أو طلب الفريق" : "مراجعة الطلب وإرساله"}</>
+                <><Sparkle size={13} weight="fill" />{selectedType === "consult" ? "التالي: الاستشارة الآلية أو طلب الفريق" : selectedType === "research" && researchAutomatic ? "التالي: البحث الآلي أو طلب الفريق" : "مراجعة الطلب وإرساله"}</>
               ) : (
                 <>التالي <ArrowLeft size={13} /></>
               )}
