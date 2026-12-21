@@ -8,13 +8,13 @@
  */
 import Link from "next/link";
 import { SealWarning, CheckCircle, XCircle, Question, ArrowSquareOut } from "@phosphor-icons/react";
-import { citationNoteAr } from "@/lib/ai/citationLabels";
+import { citationNoteAr, PENDING_AR } from "@/lib/ai/citationLabels";
 
 export interface CitationVerdict {
   cited: string;
   law: string;
   article: number;
-  status: "ok" | "amended" | "repealed" | "not_found" | "unchecked";
+  status: "ok" | "amended" | "repealed" | "pending" | "not_found" | "unchecked";
   missing?: "law" | "article" | "law_name";
   /** The client's own reference, read by the app or copied by the tool from his file (citationCheck.ts). */
   origin?: "document" | "attachment" | "notes";
@@ -33,6 +33,7 @@ function verdictOf(c: CitationVerdict) {
     case "ok": return { label: "سارية", Icon: CheckCircle, cls: "text-emerald-500" };
     case "amended": return { label: "معدّلة — راجع نصها الحالي", Icon: SealWarning, cls: "text-amber-500" };
     case "repealed": return { label: "ملغاة", Icon: XCircle, cls: "text-red-500" };
+    case "pending": return { label: PENDING_AR, Icon: SealWarning, cls: "text-amber-500" };
     case "not_found":
       return {
         label: c.missing === "law" ? "لم يُعثر على النظام في المكتبة" : "لا توجد مادة بهذا الرقم في النظام",

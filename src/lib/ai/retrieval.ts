@@ -37,18 +37,22 @@ import { parseArabicArticleNumber } from "../library/articleMentions.ts";
 import { articleBodyFromGraphText, articleRowBody, lawOwnText } from "./graphBuilder.ts";
 import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
+import { notYetInForceNote, startsLater } from "./lawInForce.ts";
 import { articleRefs, bareArticleNumbers, isGenericLawName, isLawInGeneral, lawNames, stripFraming } from "./questionRefs.ts";
 import { dropPastVersions, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import {
   anyQuery,
   anyTwoQuery,
+  CIVIL_LAW,
   cleanSourceText,
   concepts,
   coverage,
   decreeAsked,
   enough,
   enoughElsewhere,
+  isPrivateContract,
+  issueConcepts,
   isStatuteTitle,
   isWholeDocument,
   looksLegal,
@@ -236,6 +240,24 @@ export function interleave(lists: Row[][], limit: number): Row[] {
 
 const STATUS_NOTE: Record<string, string> = { repealed: "مادة ملغاة", amended: "مادة معدّلة" };
 
+/** What the laws themselves say: the repealed ones, and those not yet in force → the day they start (lawFacts). */
+interface LawStanding {
+  repealed: ReadonlySet<string>;
+  pending: ReadonlyMap<string, string>;
+}
+const NO_STANDING: LawStanding = { repealed: new Set(), pending: new Map() };
+
+/** What the model reads beside an article's title: its own status, then its law's. The row of a repealed law, or of one not yet in force, may still read «active». */
+function statusNotes(status: unknown, slug: string, laws: LawStanding): string[] {
+  const starts = laws.pending.get(slug);
+  const law = isRepealed(status) ? undefined : laws.repealed.has(slug) ? "من نظام ملغى" : starts !== undefined ? notYetInForceNote(starts) : undefined;
+  return [STATUS_NOTE[str(status)], law].filter((x): x is string => Boolean(x));
+}
+
+/** The status a citation carries: its law's when that is repealed or not yet in force, else the row's own. */
+const sourceStatus = (status: unknown, slug: string, laws: LawStanding): CitedStatus | undefined =>
+  isRepealed(status) || laws.repealed.has(slug) ? "repealed" : laws.pending.has(slug) ? "pending" : citedStatus(status);
+
 const clip = (raw: string) => {
   const s = cleanSourceText(raw);
   return s.length > SOURCE_TEXT_MAX ? `${s.slice(0, SOURCE_TEXT_MAX)}…` : s;
@@ -253,6 +275,7 @@ export function buildSources(
   principles: Row[],
   lawTitles: Map<string, string>,
   pinnedId: string | null = null,
+  laws: LawStanding = NO_STANDING,
 ): Retrieved {
   const sources: PackageSource[] = [];
   const map: Record<string, SourceRef> = {};
@@ -267,8 +290,8 @@ export function buildSources(
     const law = lawTitles.get(slug) ?? "";
     const label = articleDisplayLabel(a.number_text as string | null, a.number as number | null);
     const title = [law, label].filter(Boolean).join(" — ") || id;
-    // The model must know a repealed or amended text is not the law in force.
-    const status = STATUS_NOTE[str(a.status)];
+    // The model must know a repealed or amended text, or one of a law not in force, is not the law in force.
+    const status = statusNotes(a.status, slug, laws).join(" · ");
     const sid = `S${++n}`;
     sources.push({
       sid,
@@ -277,7 +300,7 @@ export function buildSources(
       text: clip(text),
       ...(pinnedId !== null && id === pinnedId ? { pinned: true as const } : {}),
     });
-    const pill = citedStatus(a.status);
+    const pill = sourceStatus(a.status, slug, laws);
     map[sid] = { kind: "article", id, title, url: `/laws/${apiSlug(slug)}#${encodeURIComponent(id)}`, ...(pill ? { status: pill } : {}) };
   }
   for (const p of principles) {
@@ -307,19 +330,61 @@ const isRepealed = (status: unknown): boolean => str(status).trim() === "repeale
  * is, or its law is. The one exception: the law the reader is on, or names,
  * when that law is itself repealed — it is what they asked about.
  *
+ * Release 37: an article of a law not yet in force (`pending`) comes between the two, unless that law is
+ * the one asked about.
+ *
  * Pure: also the graph's article hits (status + law_slug).
  */
 export function inForceFirst<T extends { status?: unknown; law_slug?: unknown }>(
   rows: readonly T[],
   repealedLaws: ReadonlySet<string>,
   scopeSlug: string | null,
+  pending: { has: (slug: string) => boolean } = new Set<string>(),
 ): T[] {
   const moved = (r: T) => {
     const slug = str(r.law_slug);
     if (scopeSlug && slug === scopeSlug && repealedLaws.has(slug)) return false;
     return isRepealed(r.status) || repealedLaws.has(slug);
   };
-  return [...rows.filter((r) => !moved(r)), ...rows.filter(moved)];
+  const waits = (r: T) => str(r.law_slug) !== scopeSlug && pending.has(str(r.law_slug));
+  const live = rows.filter((r) => !moved(r));
+  return [...live.filter((r) => !waits(r)), ...live.filter(waits), ...rows.filter(moved)];
+}
+
+/** A family of laws: one statute with its bylaws, decisions and re-issues («المنافسات والمشتريات» in any title). */
+function lawFamily(title: string): string {
+  const core = coreTitle(title).replace(/ و /g, " و");
+  return core.replace(/^.*?(?:^| )(?:ل|ال)?نظام /u, "").split(" ").slice(0, 2).join(" ");
+}
+
+/**
+ * Release 37: the places of a private contract's question (questionSearch.ts isPrivateContract). The search
+ * writer's wording decides what the graph finds: «فسخ عقد التوريد» brought airlines, buses and military
+ * supply, each once, and not one article of the civil law that governs the dispute. `own` is what a search
+ * by meaning inside that law found. It takes the first places only when `found` misses the law and is
+ * about nothing in particular: three articles of one law, or of its family, are a subject, and stay as they are.
+ *
+ * `held` is how many of the law's articles already lead. Pure.
+ */
+export function withGoverningLaw<T extends { id: string; law_slug?: string | null }>(
+  found: readonly T[],
+  own: readonly T[],
+  opts: { law: string; places: number; held?: number; title: (slug: string) => string },
+): T[] {
+  const enoughOfOne = Math.ceil((opts.places * 3) / 8);
+  const shown = found.slice(0, opts.places);
+  const families = new Map<string, number>();
+  for (const h of shown) {
+    const slug = str(h.law_slug);
+    const family = slug === opts.law ? slug : lawFamily(opts.title(slug)) || slug;
+    families.set(family, (families.get(family) ?? 0) + 1);
+  }
+  const held = (opts.held ?? 0) + (families.get(opts.law) ?? 0);
+  if (own.length === 0 || held >= enoughOfOne || [...families.values()].some((n) => n >= enoughOfOne)) return [...found];
+  const room = Math.ceil((opts.places * 5) / 8) - (opts.held ?? 0);
+  const lead = own.slice(0, Math.max(0, room));
+  const leads = new Set(lead.map((h) => h.id));
+  return [...lead, ...found.filter((h) => !leads.has(h.id))];
 }
 
 /** A hit before the cut: a keyword row or a graph hit — what the dedupe key reads. */
@@ -424,18 +489,24 @@ export function graphArticleFetch(laws: number): number {
   return laws + Math.max(2, laws);
 }
 
-/** The laws' titles, and which of them are repealed — one query. A failure costs only the titles. */
-async function lawFacts(admin: ServiceClient, slugs: readonly string[]): Promise<{ titles: Map<string, string>; repealed: Set<string> }> {
+/** The laws' titles, which of them are repealed, and which are not yet in force (→ the day they start) — one query. A failure costs only these. */
+async function lawFacts(
+  admin: ServiceClient,
+  slugs: readonly string[],
+): Promise<{ titles: Map<string, string>; repealed: Set<string>; pending: Map<string, string> }> {
   const titles = new Map<string, string>();
   const repealed = new Set<string>();
-  if (slugs.length === 0) return { titles, repealed };
-  const { data, error } = await admin.schema("library").from("laws").select("slug, title, status").in("slug", [...slugs]);
+  const pending = new Map<string, string>();
+  if (slugs.length === 0) return { titles, repealed, pending };
+  const { data, error } = await admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").in("slug", [...slugs]);
   if (error) console.warn("[ai/retrieval] law titles", error.code, error.message);
   for (const l of (data ?? []) as Row[]) {
     titles.set(str(l.slug), str(l.title));
     if (isRepealed(l.status)) repealed.add(str(l.slug));
+    const starts = startsLater(l);
+    if (starts !== null) pending.set(str(l.slug), starts);
   }
-  return { titles, repealed };
+  return { titles, repealed, pending };
 }
 
 type RpcRows = { rows: Row[]; ranked: boolean };
@@ -1066,6 +1137,16 @@ export async function retrieveLibrary(
       // them (PGRST202), so the nine-argument one answers within the same deadline.
       let graphFn = seeds.length > 0 ? "graph_rag_retrieve_scoped" : "graph_rag_retrieve";
       let graphArgs: Record<string, unknown> = seeds.length > 0 ? { ...baseArgs, p_scope: "auto", p_seed_keys: seeds } : baseArgs;
+      // Release 37: beside it, a search by meaning inside the civil law for a private contract's question
+      // that names no law and no article. Only the vector decides, so the same facts always bring the same articles.
+      const governing = limits.laws > 0 && question && !resolvedScopeSlug && !named.namesArticles && !pin.articleId &&
+        options?.queryEmbedding && isPrivateContract(question) ? CIVIL_LAW : null;
+      const ownP: Promise<GraphCall> = governing
+        ? callGraphRpc(admin, "graph_rag_retrieve", {
+            ...baseArgs, p_tsqueries: [], p_law_slug: governing, p_limit_laws: limits.laws, p_limit_principles: 0, p_limit_decrees: 0, p_limit_feqh: 0,
+            p_enable_graph_hop: false,
+          }, ctrl.signal, deadlineAt - Date.now())
+        : Promise.resolve({ result: null, miss: null });
       let call = await callGraphRpc(admin, graphFn, graphArgs, ctrl.signal, deadlineAt - Date.now());
       if (seeds.length > 0 && graphFunctionMissing(call.miss)) {
         graphFn = "graph_rag_retrieve";
@@ -1102,7 +1183,10 @@ export async function retrieveLibrary(
         }
         graphTrace.graphMiss = refreshed.length ? null : "no_hits";
       } else if (graphOutcome && graphUsable) {
-        const [pinned, directRows] = await Promise.all([pinnedP, direct]);
+        const [pinned, directRows, own] = await Promise.all([pinnedP, direct, ownP]);
+        const ownHits = own.result?.ready === true && !own.result.dirty
+          ? (own.result.articles ?? []).filter((h): h is GraphRpcHit => Boolean(h?.id) && h.law_slug === governing && !isRepealed(h.status))
+          : [];
         const leadSeen = new Set<string>();
         const leadRows: Row[] = [];
         for (const r of [pinned, ...directRows]) {
@@ -1119,12 +1203,12 @@ export async function retrieveLibrary(
         const primary = limits.laws && !leadRows.length && !named.namesArticles && question
           ? resolvedScopeSlug ?? subjectLaws(sentence)[0] : null;
         const factSlugs = [...new Set([
-          ...leadRows.map((a) => str(a.law_slug)), ...graphArticles.map((h) => str(h.law_slug)), str(primary),
+          ...leadRows.map((a) => str(a.law_slug)), ...graphArticles.map((h) => str(h.law_slug)), str(primary), str(governing),
         ].filter(Boolean))];
         const facts = await lawFacts(admin, factSlugs);
         let supplemented = false;
         if (primary && !facts.repealed.has(primary) && (subjectTerms(sentence) || !graphArticles.some((h) => h.law_slug === primary))) {
-          const terms = concepts(sentence);
+          const terms = issueConcepts(sentence, queries);
           const relevant = (text: string) => coverage(text, terms).words >= Math.max(2, enough(terms));
           if (terms.length >= 2 && !graphArticles.slice(0, 3).some((h) => h.law_slug === primary && relevant(h.text))) {
             const local = await widerArticles(admin, terms, [primary], 0,
@@ -1141,7 +1225,7 @@ export async function retrieveLibrary(
         }
         const leadTitles = facts.titles;
 
-        const builtLead = buildSources(leadRows, await numberedP, leadTitles, pinned ? str(pinned.id) : null);
+        const builtLead = buildSources(leadRows, await numberedP, leadTitles, pinned ? str(pinned.id) : null, facts);
         const sources: PackageSource[] = [...builtLead.sources];
         const map: Record<string, SourceRef> = { ...builtLead.map };
         let n = sources.length;
@@ -1168,14 +1252,14 @@ export async function retrieveLibrary(
             }
 
             const plainTitle = (h.title ?? "").trim() || h.id;
-            const statusNote = STATUS_NOTE[str(h.status)];
+            const standing = h.kind === "article" ? facts : NO_STANDING;
             const edgeNote = h.via_edge_type ? EDGE_PROVENANCE_AR[h.via_edge_type] : undefined;
-            const annotations = [statusNote, edgeNote].filter(Boolean).join(" · ");
+            const annotations = [...statusNotes(h.status, str(h.law_slug), standing), edgeNote].filter(Boolean).join(" · ");
             const modelTitle = annotations ? `${plainTitle} (${annotations})` : plainTitle;
 
             const sid = `S${++n}`;
             sources.push({ sid, kind: h.kind, title: modelTitle, text: h.kind === "article" ? clipGraphArticle(cleanText) : clip(cleanText) });
-            const pill = h.kind === "article" ? citedStatus(h.status) : undefined;
+            const pill = h.kind === "article" ? sourceStatus(h.status, str(h.law_slug), standing) : undefined;
             map[sid] = { kind: h.kind, id: h.id, title: plainTitle, url: h.url, ...(pill ? { status: pill } : {}) };
             added++;
           }
@@ -1184,13 +1268,25 @@ export async function retrieveLibrary(
         // Owner item ١٥: a repealed article never takes an in-force one's place.
         // l26: then one place per article (number + body, read back out of the node's text) — a copy of
         // a lead article or of a hit above it is dropped, unless the lead copy is repealed and this one in force.
-        const graphInForce = inForceFirst(graphArticles, facts.repealed, resolvedScopeSlug);
-        appendGraphHits(
-          textDedupe
-            ? dedupeSourcesByText(graphInForce, leadRows, { keyOf: graphArticleDedupeKey, repealedLaws: facts.repealed })
-            : graphInForce,
-          limits.laws,
-        );
+        const graphInForce = inForceFirst(graphArticles, facts.repealed, resolvedScopeSlug, facts.pending);
+        const kept = textDedupe
+          ? dedupeSourcesByText(graphInForce, leadRows, { keyOf: graphArticleDedupeKey, repealedLaws: facts.repealed })
+          : graphInForce;
+        const placed = governing && !facts.repealed.has(governing)
+          ? withGoverningLaw(kept, ownHits.filter((h) => !leadSeen.has(h.id)), {
+              law: governing,
+              places: limits.laws,
+              held: leadRows.filter((r) => str(r.law_slug) === governing).length,
+              title: (slug) => facts.titles.get(slug) ?? "",
+            })
+          : kept;
+        // A law about to start stands behind those in force, and is not lost: when one of its articles was
+        // among the three nearest texts, the nearest takes the last place, marked with the day it starts.
+        const last = Math.max(0, limits.laws - articleCount + (pinned ? 1 : 0)) - 1;
+        const coming = graphArticles.slice(0, 3).find((h) => facts.pending.has(str(h.law_slug)));
+        const at = coming ? placed.findIndex((h) => h.id === coming.id) : -1;
+        if (coming && last > 0 && at > last) placed.splice(last, 0, ...placed.splice(at, 1));
+        appendGraphHits(placed, limits.laws);
         const principleIds = new Set(Object.values(map).filter((s) => s.kind === "principle").map((s) => s.id));
         const remaining = Math.max(0, limits.principles - principleIds.size);
         const graphPrinciples = (graphOutcome.principles ?? []).filter((h) => {
@@ -1252,7 +1348,7 @@ export async function retrieveLibrary(
     );
     // A sentence («ما مدة الإجازة السنوية؟») rarely matches with every word
     // ANDed: any two of its words, in the law it is about and the whole library.
-    const asked = limits.laws > 0 ? concepts(sentence) : [];
+    const asked = limits.laws > 0 ? issueConcepts(sentence, queries) : [];
     const scopeSlug = searched.length > 0 || asked.length > 0 ? await named.scopeSlug() : null;
     const aboutLaws = scopeSlug ? [scopeSlug] : subjectLaws(sentence);
     // graphService supplies the user's sentence even for a queries-only request.
@@ -1269,7 +1365,7 @@ export async function retrieveLibrary(
     // l26: one place per article (number + body), before the cut — a copy of a
     // lead article or of a hit above it is dropped, and the next text takes its
     // place; a repealed lead article keeps its in-force twin.
-    const ranked = inForceFirst(candidates, facts.repealed, scopeSlug);
+    const ranked = inForceFirst(candidates, facts.repealed, scopeSlug, facts.pending);
     const articles = [...lead, ...(textDedupe ? dedupeSourcesByText(ranked, lead, { repealedLaws: facts.repealed }) : ranked)].slice(
       0,
       limits.laws + (pinned ? 1 : 0),
@@ -1302,7 +1398,7 @@ export async function retrieveLibrary(
     const extra = interleave(orders, 120);
     const matches = [...decrees, ...extra].filter(row => !circularsOnly ||
       /تعميم|تعاميم/.test(str(row.type) + " " + str(row.title)));
-    const out = buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null);
+    const out = buildSources(articles, principles, facts.titles, pinned ? str(pinned.id) : null, facts);
     addDecrees(out, interleave([matches], limits.decrees ?? 0));
     addBooks(out, interleave(books, 120), intent.bookType, limits.feqh ?? 0);
     const items = await regulationsP;

@@ -111,7 +111,7 @@ test("keyword search: only repealed hits are still the answer's texts; with none
   assert.deepEqual(Object.values(cut.map).map((m) => m.id), ["labor-law__art-1", "labor-law__art-2", "labor-law__art-3"]);
   // The titles and the statuses come from one query on the laws.
   assert.equal(plain.lawQueries.filter((ops) => ops.some(([op]) => op === "in")).length, 1);
-  assert.ok(plain.lawQueries.some((ops) => ops.some(([op, cols]) => op === "select" && cols === "slug, title, status")));
+  assert.ok(plain.lawQueries.some((ops) => ops.some(([op, cols]) => op === "select" && cols === "slug, title, status, effective_date_hijri")));
 });
 
 test("keyword search: the open article leads even when repealed; on a repealed law's page its own hits stay first", async () => {

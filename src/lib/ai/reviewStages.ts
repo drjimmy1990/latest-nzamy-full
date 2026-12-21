@@ -31,7 +31,7 @@ export const REVIEW_HONESTY_AR =
   "هذه مراجعتك أنت لنتيجة واحدة اكتملت: لا يتوقف الخادم بين المراحل، ولا يراجعها محامٍ من فريق نظامي.";
 
 /** A library verdict that leaves the cited article unconfirmed (CitationCheckList's statuses). */
-const UNCONFIRMED = new Set(["not_found", "repealed", "unchecked"]);
+const UNCONFIRMED = new Set(["not_found", "repealed", "pending", "unchecked"]);
 
 export function unverifiedCount(verdicts: readonly unknown[]): number {
   return verdicts.filter((v) => !!v && typeof v === "object" && UNCONFIRMED.has(String((v as { status?: unknown }).status))).length;

@@ -192,6 +192,9 @@ export function arabicPhrase(pattern: RegExp, prefixes = true): RegExp {
   return new RegExp("(?:^|[^\\p{L}\\p{N}])" + prefix + "(?:" + pattern.source + ")(?=$|[^\\p{L}\\p{N}])", "iu");
 }
 
+/** The general law of private contracts and debts. */
+export const CIVIL_LAW = "civil-transactions-law";
+
 const SUBJECTS: Array<[RegExp, string]> = [
   [/ديوان المظالم|قضاء (?:ال)?اداري/, "grievance-board-litigation-law"],
   [/تزوير/, "forgery-crimes-penal-law"],
@@ -207,7 +210,7 @@ const SUBJECTS: Array<[RegExp, string]> = [
   [/مدعي العام|متهم|توقيف|نيابه|حكم الجزائي/, "criminal-procedure-law"],
   [/استئناف|اعتراض|سبق الفصل|صك الحكم|صحيفه الدعوي|تبليغ/, "sharia-pleading-law-qadha-edition"],
   [/عبء الاثبات|بينه|شهود|يمين|يثبت/, "evidence-law-qadha-edition"],
-  [/عقد|عقود|متعاقدين|فعل الضار|تعويض|اضرني|بيع|ايجار|اجره|مقاوله|معاملات (?:ال)?مدنيه/, "civil-transactions-law"],
+  [/عقد|عقود|متعاقدين|تعاقد(?:ت|نا|وا)|تعاقد(?: \p{L}+){0,6}? مع|توريد|فعل الضار|تعويض|اضرني|بيع|ايجار|اجره|مقاوله|(?:ا|ي)?قرض(?:ت|ه|ته|ني)?|اقترض|مقترض|مقرض|معاملات (?:ال)?مدنيه/u, CIVIL_LAW],
   [/محضر تنفيذ|سند التنفيذي|حجز التنفيذي|قاضي التنفيذ/, "execution-law-qadha-edition"],
   [/نظام الاساسي للحكم|عقوبه شخصيه|لا جريمه (?:ولا عقوبه )?الا بنص|شرعيه الجرائم والعقوبات/, "basic-law-of-governance"],
 ];
@@ -219,6 +222,32 @@ export const SUBJECT_LAWS_MAX = 3;
 export function subjectLaws(text: string): string[] {
   const t = foldWord(String(text ?? "")).replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ");
   return [...new Set(SUBJECT_PATTERNS.filter(([re]) => re.test(t)).map(([, slug]) => slug))].slice(0, SUBJECT_LAWS_MAX);
+}
+
+/** Contracts that a law of their own governs first. */
+const NOT_PRIVATE = new Set(["labor-law", "personal-status-law"]);
+
+/**
+ * A dispute over a private contract or debt: the civil law governs it, whatever else the story mentions
+ * (a cheque, an appeal). Not an employment or a family one.
+ */
+export function isPrivateContract(text: string): boolean {
+  const t = foldWord(String(text ?? "")).replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ");
+  const slugs = SUBJECT_PATTERNS.filter(([re]) => re.test(t)).map(([, slug]) => slug);
+  return slugs.includes(CIVIL_LAW) && !slugs.some((s) => NOT_PRIVATE.has(s));
+}
+
+/** Longer than this, a question is a story: its first words are who and when, not what the law calls it. */
+const STORY_WORDS = 25;
+
+/**
+ * The ideas to look for in a law's own articles: a question's words, or, of a story («تعاقدت شركة … مع
+ * مؤسسة …»), the legal terms the search writer drew from it.
+ */
+export function issueConcepts(text: string, queries: readonly string[]): Concept[] {
+  const words = String(text ?? "").split(/\s+/).filter(Boolean).length;
+  const drawn = words > STORY_WORDS ? concepts(`${subjectTerms(text)} ${queries.join(" ")}`) : [];
+  return drawn.length >= 2 ? drawn : concepts(text);
 }
 
 /** Words that make a question a legal one. Without any, the any-two-words search is not run: it answers anything. */

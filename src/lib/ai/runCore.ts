@@ -794,7 +794,7 @@ export async function settleRunWith(
         const refs = await checkDocumentRefs(admin as never, {
           tool: ctx.spec.id, output: checked, raw: rawOutput, input: ctx.input, files: texts, unreadFile: partial,
         });
-        if (!refs.ok) return fail(refs.code, "a reference in the document was not confirmed");
+        if (!refs.ok) return fail(refs.code, `a reference in the document was not confirmed${refs.refs ? `: ${refs.refs}` : ""}`);
         const { cited: _cited, ...document } = checked;
         void _cited;
         output = refs.checks.length || enrich ? { ...document, citation_check: refs.checks } : checked;

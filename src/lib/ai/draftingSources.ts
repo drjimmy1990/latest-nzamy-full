@@ -155,7 +155,7 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
 export async function checkDocumentRefs(
   admin: Parameters<typeof checkCitations>[0],
   run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean },
-): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal }> {
+): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string }> {
   const contract = CONTRACT_TOOLS.has(run.tool);
   const { document, notes } = splitReviewNotes(run.output);
   const own: CitedRef[] = [];
@@ -183,10 +183,14 @@ export async function checkDocumentRefs(
       : keys.some((key) => inNotes.has(key)) ? "notes" : undefined;
     return origin ? { ...c, origin } : c;
   });
-  if (checks.some((c) => c.status === "not_found" && !c.origin)) {
-    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented" };
+  // Which references: for the run's stored error alone (the team reads it), never the client's message.
+  const refusedRefs = (list: readonly CitationResult[]) => list.slice(0, 5).map((c) => `${c.law || "?"} ${c.article}${c.missing ? ` (${c.missing})` : ""}`).join("; ");
+  const invented = checks.filter((c) => c.status === "not_found" && !c.origin);
+  if (invented.length > 0) {
+    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented", refs: refusedRefs(invented) };
   }
   // «المادة 12 من النظام» where no law is named: nothing to look up, so it is delivered as not checked (C2).
-  if (checks.some((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin)) return { ok: false, code: "citation_unavailable" };
+  const unread = checks.filter((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin);
+  if (unread.length > 0) return { ok: false, code: "citation_unavailable", refs: refusedRefs(unread) };
   return { ok: true, checks: checks.filter((c) => c.origin !== "notes" || c.status === "not_found" || c.status === "unchecked") };
 }

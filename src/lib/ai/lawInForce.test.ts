@@ -1,0 +1,186 @@
+/** Release 37: a law issued and not yet in force, and the law that governs a private contract. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { checkCitations } from "./citationCheck.ts";
+import { citationVerdictAr, clientReferenceNoticeAr, PENDING_AR } from "./citationLabels.ts";
+import { cautionAr, statusPill } from "./citationStatus.ts";
+import { hijriToday, startsLater } from "./lawInForce.ts";
+import { concepts, isPrivateContract, issueConcepts } from "./questionSearch.ts";
+import { inForceFirst, retrieveLibrary, withGoverningLaw } from "./retrieval.ts";
+import { unverifiedCount } from "./reviewStages.ts";
+import { referencesToCheck } from "./sectionDocument.ts";
+
+type Row = Record<string, unknown>;
+const TODAY = 14480712;
+const SUPPLY =
+  "تعاقدت شركة المثال الأول مع مؤسسة المثال الثاني على توريد أثاث مكتبي بقيمة ١٢٠٬٠٠٠ ريال، ودفعت نصف القيمة عند التوقيع. تأخر التسليم ستين يوماً عن الموعد المتفق عليه، وسُلِّمت كمية أقل، وتطالب الشركة بإكمال التوريد أو رد ما دُفع مع التعويض عن التأخير.";
+
+test("startsLater: the recorded day decides, whatever the stored status still says", () => {
+  assert.equal(startsLater({ status: "deferred_effective", effective_date_hijri: "1448/12/07" }, TODAY), "1448/12/07هـ");
+  // Its day has come; the row was not updated.
+  assert.equal(startsLater({ status: "deferred_effective", effective_date_hijri: "1448/06/24" }, TODAY), null);
+  assert.equal(startsLater({ status: "deferred_effective", effective_date_hijri: "1448/07/12" }, TODAY), null);
+  // Not marked, and its day is ahead.
+  assert.equal(startsLater({ status: "active", effective_date_hijri: "1449/01/26" }, TODAY), "1449/01/26هـ");
+  assert.equal(startsLater({ status: "deferred_effective", effective_date_hijri: null }, TODAY), "");
+  assert.equal(startsLater({ status: "active", effective_date_hijri: null }, TODAY), null);
+  assert.equal(startsLater({ status: "repealed", effective_date_hijri: "1449/01/26" }, TODAY), null);
+  // A runtime with no Hijri calendar goes by the status.
+  assert.equal(startsLater({ status: "deferred_effective", effective_date_hijri: "1448/06/24" }, null), "");
+  assert.equal(hijriToday(new Date(2026, 11, 21)), 14480712);
+});
+
+test("isPrivateContract: a contract or a debt, not a word about contracts, employment or marriage", () => {
+  for (const q of [SUPPLY, "أقرض موكلي صديقه ٨٠ ألف ريال والآن ينكر المقترض الدين", "تعاقد موكلي مع مؤسسة على صيانة", "فسخ عقد الإيجار بعد إيداع شيك الضمان"]) assert.equal(isPrivateContract(q), true, q);
+  for (const q of ["التعاقد", "فصل صاحب العمل موظفاً بعقد محدد المدة، ما التعويض؟", "توثيق عقد الزواج", "عقوبة تزوير محرر رسمي"]) assert.equal(isPrivateContract(q), false, q);
+});
+
+test("issueConcepts: a story is searched by its legal terms, a short question by its own words", () => {
+  const drawn = issueConcepts(SUPPLY, ["عقد التوريد", "التعويض عن التأخير"]).map((c) => c.words[0]);
+  assert.deepEqual(drawn, ["عقد", "التوريد", "التعويض", "التأخير"]);
+  assert.deepEqual(issueConcepts("ما مدة الإجازة السنوية؟", ["إجازة العامل"]), concepts("ما مدة الإجازة السنوية؟"));
+  assert.deepEqual(issueConcepts(SUPPLY, []), concepts(SUPPLY));
+});
+
+const hit = (law_slug: string, n: number, extra: Row = {}) => ({ id: `${law_slug}-${n}`, law_slug, ...extra });
+const TITLES: Record<string, string> = {
+  "civil-transactions-law": "نظام المعاملات المدنية",
+  "gov-1": "نظام المنافسات و المشتريات الحكومية",
+  "gov-2": "اللائحة التنفيذية لنظام المنافسات والمشتريات الحكومية",
+  "gov-3": "القرار الوزاري واللائحة التنفيذية لنظام المنافسات والمشتريات الحكومية",
+  "offplan": "نظام بيع وتأجير مشروعات عقارية على الخارطة",
+  a: "لائحة شركات الطيران", b: "نموذج عقد التوريد العسكري", c: "دليل المزادات", d: "سياسة المشاركة الصناعية", e: "نظام الشركات",
+};
+const opts = { law: "civil-transactions-law", places: 8, title: (s: string) => TITLES[s] ?? "" };
+const own = [107, 170, 165, 171, 179, 466].map((n) => hit("civil-transactions-law", n));
+
+test("withGoverningLaw: leads only when the search found no subject", () => {
+  const scattered = ["a", "b", "c", "d", "e", "gov-1"].map((s) => hit(s, 1));
+  assert.deepEqual(withGoverningLaw(scattered, own, opts).map((h) => h.id), [...own.slice(0, 5).map((h) => h.id), ...scattered.map((h) => h.id)]);
+  // Three articles of one law are a subject: a contract of its own law stays with it.
+  const offplan = [hit("offplan", 1), hit("a", 1), hit("offplan", 2), hit("b", 1), hit("offplan", 3)];
+  assert.deepEqual(withGoverningLaw(offplan, own, opts), offplan);
+  // So are three texts of one family, whatever each is called.
+  const procurement = [hit("gov-1", 4), hit("a", 1), hit("gov-2", 7), hit("gov-3", 9)];
+  assert.deepEqual(withGoverningLaw(procurement, own, opts), procurement);
+  // The law is already there: nothing moves.
+  const there = [hit("a", 1), ...own.slice(0, 3), hit("b", 1)];
+  assert.deepEqual(withGoverningLaw(there, own, opts), there);
+  // One of its articles was found: it is not written twice.
+  const mixed = withGoverningLaw([hit("a", 1), own[1], hit("b", 1)], own, opts).map((h) => h.id);
+  assert.equal(new Set(mixed).size, mixed.length);
+  assert.deepEqual(withGoverningLaw(scattered, [], opts), scattered);
+  // Articles that already lead count.
+  assert.equal(withGoverningLaw(scattered, own, { ...opts, held: 2 }).filter((h) => h.law_slug === opts.law).length, 3);
+});
+
+test("inForceFirst: a law not yet in force stands between those in force and the repealed ones, unless it is the one asked about", () => {
+  const rows = [hit("new", 1), hit("old", 1), hit("live", 1)];
+  const pending = new Map([["new", "1448/12/07هـ"]]);
+  assert.deepEqual(inForceFirst(rows, new Set(["old"]), null, pending).map((r) => r.law_slug), ["live", "new", "old"]);
+  assert.deepEqual(inForceFirst(rows, new Set(["old"]), "new", pending).map((r) => r.law_slug), ["new", "live", "old"]);
+});
+
+// ── the whole retrieval ──
+
+const LAWS: Row[] = [
+  { slug: "civil-transactions-law", title: "نظام المعاملات المدنية", status: "active" },
+  { slug: "commercial-transactions-law-1448h", title: "نظام المعاملات التجارية", status: "deferred_effective", effective_date_hijri: "1499/12/07" },
+  { slug: "old-law", title: "نظام قديم", status: "repealed" },
+  ...["a", "b", "c", "d", "e", "f", "g"].map((slug) => ({ slug, title: `لائحة ${slug}`, status: "active" })),
+];
+const graphHit = (law: string, n: number): Row => ({ kind: "article", id: `${law}__${n}`, law_slug: law, article_number: n, status: "active", title: `${LAWS.find((l) => l.slug === law)!.title} — المادة ${n}`, url: `/laws/${law}#${n}`, text: `المادة ${n} من ${law}` });
+
+function admin(main: Row[], inside: Row[]) {
+  const calls: Row[] = [];
+  const chain = (table: string) => {
+    const ops: Array<[string, unknown, unknown]> = [];
+    const c: Record<string, unknown> = {};
+    for (const op of ["select", "in", "eq", "ilike", "order", "limit", "range", "textSearch", "or", "neq", "not", "is", "filter", "abortSignal"]) c[op] = (a: unknown, b: unknown) => (ops.push([op, a, b]), c);
+    c.then = (ok: (v: unknown) => unknown) => {
+      const slugs = ops.find(([op, col]) => op === "in" && col === "slug")?.[2] as string[] | undefined;
+      return Promise.resolve({ data: table === "laws" && slugs ? LAWS.filter((l) => slugs.includes(String(l.slug))) : [], error: null }).then(ok);
+    };
+    return c;
+  };
+  return {
+    calls,
+    client: {
+      schema: () => ({ from: chain, rpc: () => ({ abortSignal: () => Promise.resolve({ data: { ranked: true, rows: [] }, error: null }) }) }),
+      rpc: (_fn: string, args: Row) => {
+        calls.push(args);
+        return { abortSignal: () => Promise.resolve({ data: { ready: true, articles: args.p_law_slug ? inside : main, principles: [], decrees: [], feqh: [] }, error: null }) };
+      },
+    },
+  };
+}
+const graph = { useGraph: true, queryEmbedding: "[0.1]", modelId: "m" };
+
+test("a supply dispute: the civil law leads, and the law about to start is last and marked with its day", async () => {
+  const main = [graphHit("commercial-transactions-law-1448h", 63), ...["a", "b", "c", "d", "e", "f", "g"].map((l) => graphHit(l, 1))];
+  const inside = [107, 170, 165, 171, 179, 466].map((n) => graphHit("civil-transactions-law", n));
+  const { client, calls } = admin(main, inside);
+  const out = await retrieveLibrary(client as never, ["عقد التوريد"], { laws: 8, principles: 0 }, { question: SUPPLY }, undefined, graph);
+  const ids = out.sources.map((s) => out.map[s.sid].id);
+  assert.deepEqual(ids.slice(0, 5), inside.slice(0, 5).map((h) => h.id));
+  assert.equal(ids.length, 8);
+  assert.equal(ids[7], "commercial-transactions-law-1448h__63");
+  assert.match(out.sources[7].title, /\(لم يبدأ نفاذه بعد، يُعمل به من 1499\/12\/07هـ، فلا يحكم واقعة قبل ذلك\)$/);
+  assert.equal(out.map[out.sources[7].sid].status, "pending");
+  assert.equal(out.map[out.sources[7].sid].title, "نظام المعاملات التجارية — المادة 63");
+  assert.equal(out.map[out.sources[0].sid].status, "active");
+  // By meaning alone: the search writer's words do not reach it.
+  const second = calls.find((c) => c.p_law_slug === "civil-transactions-law")!;
+  assert.deepEqual([second.p_tsqueries, second.p_limit_principles], [[], 0]);
+});
+
+test("no second search for a question about anything else, or with no vector", async () => {
+  for (const [question, options] of [["ما مدة الإجازة السنوية للعامل؟", graph], [SUPPLY, { useGraph: true }]] as const) {
+    const { client, calls } = admin([graphHit("a", 1)], []);
+    await retrieveLibrary(client as never, ["عبارة بحث"], { laws: 8, principles: 0 }, { question }, undefined, options);
+    assert.equal(calls.filter((c) => c.p_law_slug === "civil-transactions-law").length, 0, question);
+  }
+});
+
+test("an article of a repealed law is marked, though its own row reads active", async () => {
+  const { client } = admin([graphHit("a", 1), graphHit("old-law", 5)], []);
+  const out = await retrieveLibrary(client as never, ["الترخيص"], { laws: 8, principles: 0 }, { question: "ما حكم الترخيص؟" }, undefined, graph);
+  assert.match(out.sources[1].title, /\(من نظام ملغى\)$/);
+  assert.equal(out.map[out.sources[1].sid].status, "repealed");
+});
+
+// ── the check of a finished document, and what the screens say ──
+
+function library(laws: Row[], articles: Row[]) {
+  const from = (table: string) => {
+    const c: Record<string, unknown> = {};
+    for (const op of ["select", "ilike", "in", "eq", "limit", "order"]) c[op] = () => c;
+    c.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: table === "laws" ? laws : table === "articles" ? articles : [], error: null }).then(ok);
+    return c;
+  };
+  return { schema: () => ({ from }) };
+}
+const ref = { law: "نظام المعاملات التجارية", article: 63, as_written: "المادة 63 من نظام المعاملات التجارية" };
+
+test("checkCitations: an article of a law not yet in force is «pending», of a repealed law «repealed»; one in force is preferred", async () => {
+  const later = { slug: "new", title: "نظام المعاملات التجارية", status: "deferred_effective", effective_date_hijri: "1499/12/07" };
+  const row = (law_slug: string) => ({ id: `${law_slug}-63`, number: 63, status: "active", law_slug });
+  assert.equal((await checkCitations(library([later], [row("new")]) as never, [ref]))[0].status, "pending");
+  const old = { slug: "old", title: "نظام المعاملات التجارية", status: "repealed" };
+  assert.equal((await checkCitations(library([old], [row("old")]) as never, [ref]))[0].status, "repealed");
+  const live = { slug: "live", title: "نظام المعاملات التجارية", status: "active" };
+  const both = (await checkCitations(library([later, live], [row("new"), row("live")]) as never, [ref]))[0];
+  assert.deepEqual([both.status, both.library_id], ["ok", "live-63"]);
+});
+
+test("no screen calls a pending article «سارية»", () => {
+  const check = { cited: ref.as_written, law: ref.law, article: 63, status: "pending" as const };
+  assert.equal(citationVerdictAr(check), PENDING_AR);
+  assert.equal(statusPill("pending")?.label, "لم يبدأ نفاذها");
+  assert.match(cautionAr("pending")!, /النظام الساري/);
+  assert.match(cautionAr("amended")!, /عُدّلت هذه المادة/);
+  assert.equal(cautionAr("active"), null);
+  assert.equal(unverifiedCount([check, { ...check, status: "ok" }]), 1);
+  assert.match(clientReferenceNoticeAr([{ ...check, origin: "document" }])!, /لم يبدأ نفاذ نظامها بعد/);
+  assert.deepEqual(referencesToCheck([{ kind: "article", title: "نظام المعاملات التجارية — المادة 63", status: "pending" } as never], []), [`نظام المعاملات التجارية — المادة 63: ${PENDING_AR}`]);
+});
