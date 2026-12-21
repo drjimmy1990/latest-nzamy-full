@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { answersGap, gapQueries, gapQuestion, gapsPostWith, GAPS_COPY, missingNamed, type GapSearch } from "./sayeghGaps.ts";
 import { articleRefs } from "./questionRefs.ts";
-import type { Retrieved } from "./retrieval.ts";
+import { buildSources, type Retrieved } from "./retrieval.ts";
 
 const RUN = "11111111-2222-4333-8444-555555555555";
 const ME = "u-me";
@@ -120,6 +120,31 @@ test("G5 an article the gap names is told from the nearest text, and told when i
   assert.equal(answersGap(GAPS[0], NOTICE), "near");
   assert.equal(answersGap(GAPS[0], NOISE), null);
   assert.equal(answersGap("لم يُعثر على نص", NOISE), null, "a gap of no subject matches nothing");
+});
+
+test("G10 the library's own rows: their titles say «السابعة والسبعون», not «المادة 77»", async () => {
+  const titles = new Map([
+    ["labor-law", "نظام العمل"],
+    ["labor-old", "نظام العمل والعمال لعام 1389هـ"],
+    ["commercial-courts-law", "نظام المحاكم التجارية ولوائحه التنفيذية"],
+    ["labor-bylaw", "قرار وزاري رقم (115921) وتاريخ 1446/08/19ه باعتماد اللائحة التنفيذية لنظام العمل"],
+  ]);
+  const row = (law_slug: string, n: number, number_text: string, status = "active") => ({ id: `${law_slug}__art-${n}`, number: String(n), number_text, status, text: "نص المادة", law_slug });
+  const rows = [row("labor-law", 77, "السابعة والسبعون", "amended"), row("labor-law", 234, "الرابعة والثلاثون بعد المائتين"), row("labor-old", 77, "المادة السابعة والسبعون", "repealed"), row("commercial-courts-law", 16, "السادسة عشرة"), row("labor-bylaw", 5, "المادة (5)")];
+  const library = buildSources(rows, [], titles);
+  const ask = async (gap: string) => {
+    const run = { id: RUN, tool: "sayegh-v2", status: "succeeded", output: { ...output, lawyer_notes: { ...output.lawyer_notes, extraction: { items: [], gaps: [gap], conflicts: [] } } } };
+    const b = (await gapsPostWith(fake({ run }), ME, RUN, 0, searching(library))).body as { results: Array<{ url: string; match: string }>; missing: string[] };
+    return { named: b.results.filter((r) => r.match === "named").map((r) => r.url.split("#")[1]), missing: b.missing };
+  };
+  for (const [gap, id] of [
+    ["المادة 77 من نظام العمل ونصها غير مرسل", "labor-law__art-77"],
+    ["نص المادة الرابعة والثلاثين بعد المائتين من نظام العمل", "labor-law__art-234"],
+    ["المادة 16 من نظام المحاكم التجارية", "commercial-courts-law__art-16"],
+    ["المادة 16 من نظام المحاكم التجارية ولوائحه التنفيذية", "commercial-courts-law__art-16"],
+    ["المادة 5 من اللائحة التنفيذية لنظام العمل", "labor-bylaw__art-5"],
+  ]) assert.deepEqual(await ask(gap), { named: [id], missing: [] }, gap);
+  assert.deepEqual(await ask("المادة 78 من نظام العمل"), { named: [], missing: ["المادة ٧٨ من نظام العمل"] });
 });
 
 test("G9 the best text first, a repealed one last, five at most; two scattered words are no answer", async () => {

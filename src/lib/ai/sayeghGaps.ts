@@ -90,14 +90,39 @@ export function gapQuestion(gap: string): string {
 
 const refsOf = (gap: string) => articleRefs(gapQuestion(gap), 8);
 const namesOf = (gap: string) => lawNames(gapQuestion(gap), 4).filter((n) => !isGenericLawName(n));
-/** A text's law is the one named, or a joint edition of it with its bylaw: «نظام العمل» is neither «نظام العمل والعمال» nor its own bylaw. */
+
+/** A text as the gap is held against it: the library's title and text, and its link when it has one. */
+interface Source {
+  title: string;
+  text: string;
+  url?: string;
+}
+
+/** A law's name without what is published with it: «نظام المحاكم التجارية ولوائحه التنفيذية». */
+const lawOnly = (name: string) => coreTitle(name).replace(/ (?:ولائحته|ولوائحه|ومذكرته|وقواعده|وملحقاتها?|والتعاميم)(?: .*)?$/, "");
+
+/**
+ * A text's law is the one named: «نظام العمل» is neither «نظام العمل والعمال»
+ * nor its own bylaw. A bylaw is also filed under the decision that issued it
+ * («قرار وزاري … باعتماد اللائحة التنفيذية لنظام العمل»).
+ */
 function isTheLaw(title: string, law: string): boolean {
-  const have = coreTitle(title.split(" — ")[0]);
-  const want = coreTitle(law);
-  return have === want || have.startsWith(`${want} ولائحت`) || have.startsWith(`${want} وملحقات`);
+  const have = lawOnly(title.split(" — ")[0]);
+  const want = lawOnly(law);
+  return have === want || (want.startsWith("اللائحه") && have.includes(want));
 }
 const isOfLaw = (title: string, law: string) => fold(title).includes(fold(law).replace(/^ال/, ""));
-const hasArticle = (title: string, n: number) => bareArticleNumbers(title, 8).includes(n) || articleRefs(title, 8).some((r) => r.article === n);
+
+/**
+ * Whether a text is article `n` of its law. The link says it («#labor-law__art-77»,
+ * 97 in 100 of the library's numbered rows); the title may read «السابعة
+ * والسبعون» with no «المادة», and is asked only when the link does not.
+ */
+function isArticle(source: Source, n: number): boolean {
+  const linked = /__art-(\d+)(?:_|$)/.exec(source.url ?? "");
+  if (linked) return Number(linked[1]) === n;
+  return bareArticleNumbers(source.title, 8).includes(n) || articleRefs(source.title, 8).some((r) => r.article === n);
+}
 
 /** The library searches for one gap, from its own words. */
 export function gapQueries(gap: string): string[] {
@@ -111,9 +136,9 @@ interface Fit {
   score: number;
 }
 
-function fitOf(gap: string, source: { title: string; text: string }): Fit | null {
+function fitOf(gap: string, source: Source): Fit | null {
   const refs = refsOf(gap);
-  if (refs.some((r) => isTheLaw(source.title, r.law) && hasArticle(source.title, r.article))) return { match: "named", score: 0 };
+  if (refs.some((r) => isTheLaw(source.title, r.law) && isArticle(source, r.article))) return { match: "named", score: 0 };
   const laws = namesOf(gap);
   const list = concepts(subjectOf(gap, laws));
   const ofLaw = laws.some((l) => isOfLaw(source.title, l));
@@ -126,14 +151,14 @@ function fitOf(gap: string, source: { title: string; text: string }): Fit | null
 }
 
 /** Whether a library text answers the gap: the article it names, a text on its point, or neither. */
-export function answersGap(gap: string, source: { title: string; text: string }): GapText["match"] | null {
+export function answersGap(gap: string, source: Source): GapText["match"] | null {
   return fitOf(gap, source)?.match ?? null;
 }
 
 /** The articles the gap names that are not among the texts, in his words. */
-export function missingNamed(gap: string, sources: ReadonlyArray<{ title: string; text: string }>): string[] {
+export function missingNamed(gap: string, sources: readonly Source[]): string[] {
   return refsOf(gap)
-    .filter((r) => !sources.some((s) => isTheLaw(s.title, r.law) && hasArticle(s.title, r.article)))
+    .filter((r) => !sources.some((s) => isTheLaw(s.title, r.law) && isArticle(s, r.article)))
     .map((r) => `المادة ${r.article.toLocaleString("ar-SA", { useGrouping: false })} من ${r.law}`);
 }
 
@@ -171,7 +196,7 @@ export async function gapsPostWith(
     const texts: Array<{ order: number; text: GapText }> = [];
     for (const s of found.sources) {
       const ref = found.map[s.sid];
-      const fit = ref ? fitOf(gap, { title: ref.title, text: s.text }) : null;
+      const fit = ref ? fitOf(gap, { title: ref.title, text: s.text, url: ref.url }) : null;
       if (!ref || !fit) continue;
       texts.push({
         // Its named article, then the texts by how much of the gap they hold; a repealed one after those in force.
