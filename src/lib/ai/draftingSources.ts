@@ -1,6 +1,7 @@
 import { citedSourceIds } from "./citationMarkers.ts";
 import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
 import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
+import { clausesQuestion } from "../contracts/reviewStaging.ts";
 
 export const DOCUMENT_TOOLS = new Set([
   "contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator",
@@ -23,7 +24,8 @@ export function documentQuestion(tool: string, input: Record<string, unknown>, f
       parts = [topic, ...fields.filter(f => /subject|scope|purpose|conditions|موضوع|غرض|شروط/i.test(f.label)).map(f => f.value)];
       break;
     }
-    case "contract-review": parts = [input.contract_type, input.concerns, input.contract_text]; break;
+    // C2: the second stage searches with the clauses the first one found, not with the contract's opening pages again.
+    case "contract-review": parts = input.stage === "clauses" ? clausesQuestion(input) : [input.contract_type, input.concerns, input.contract_text]; break;
     case "contract-negotiator": parts = [input.contract_type, ...(Array.isArray(input.clauses) ? input.clauses.map(c => c?.text) : [])]; break;
     case "contracts-pro": parts = [input.type_name, input.description]; break;
     case "legal-opinion-letter": parts = [input.subject, input.legal_ref]; break;
@@ -76,6 +78,12 @@ const INPUT_REFS_MAX = 400;
 
 /** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out. */
 const REVIEW_STAGES = ["extraction", "adversary", "refine"];
+
+/** C2: the approved map travels in the review's input, but its words are the tool's, not the client's. */
+function clientInput(tool: string, input: Record<string, unknown>): Record<string, unknown> {
+  if (tool !== "contract-review") return input;
+  return Object.fromEntries(Object.entries(input).filter(([key]) => key !== "approved" && key !== "skipped"));
+}
 
 /** The document the client files, and what the tool noted about its own draft. */
 function splitReviewNotes(output: Record<string, unknown>): { document: Record<string, unknown>; notes: string[] } {
@@ -130,7 +138,7 @@ export async function checkDocumentRefs(
     return { ok: false, code: "citation_limit" };
   }
 
-  const clientRefs = documentRefs([...documentStrings(run.input), ...run.files], { contract, max: INPUT_REFS_MAX });
+  const clientRefs = documentRefs([...documentStrings(clientInput(run.tool, run.input)), ...run.files], { contract, max: INPUT_REFS_MAX });
   const written = named(clientRefs);
   const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw), { contract, max: INPUT_REFS_MAX }) : []);
   const cited = named(own);

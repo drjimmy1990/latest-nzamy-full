@@ -9,6 +9,18 @@ Only `wargaming` changed, in four nodes (**Prepare**, **Parse result**, **Parse 
 - **Order:** either one first. An app without SIM-2 sends no texts, and the prompt is then the one it was; a workflow without SIM-2 ignores the texts.
 - **Import:** `n8n/ai/wargaming.json`, or paste the code of those four nodes.
 
+## C2 (owner's five steps, 20 Dec 2026): the contract review stops after its map — re-apply `contract-review`
+
+Only `contract-review` changed, and only its **Prepare** node. The run's input now names a stage:
+
+- `map` (the charged run): the contract's type, a short description, its clauses in order, the clauses that may break a mandatory rule, and the articles that govern it. No judgment and no edit.
+- `clauses` (free, after the user approved the map): the review of the approved clauses alone, in one of three modes (`quick`, `focused`, `full`), with an article (`basis`) for each remark where the attached library texts have one.
+- no stage: the one-run review of C1, word for word.
+
+- **Order:** either one first. An app without C2 sends no stage. An app with C2 on an older workflow gets the whole report from the first run and shows it at once, but its page promises a stop after the map, so import the workflow first.
+- **Import:** `n8n/ai/contract-review.json`, which carries C1 and C2 together, or paste the **Prepare** code (and C1's cap below).
+- **Back:** restore the workflow's earlier version; nothing else depends on it.
+
 ## C1 (owner Q9, 20 Dec 2026): the contract review rates six levels — re-apply `contract-review`
 
 Only `contract-review` changed: its **Prepare** node asks for a `level` per clause, a `mandatory` flag with the article it rests on, up to ten neutral or favourable clauses in a line each, and a wording for a missing clause; its output cap is 32,000 tokens (was 24,000). The recommendation card and the score are computed by the app, never by the model.

@@ -49,6 +49,9 @@ import { libraryIntent } from "./libraryIntent.ts";
 import { withFollowups } from "./followups.ts";
 import { LEVEL_RISK, mandatoryFlag, reviewLevel, type MandatoryFlag } from "../contracts/reviewLevels.ts";
 import { quoteFinder } from "../contracts/quoteCheck.ts";
+import {
+  carryFlags, clausesChoices, clausesFromMap, mapChoices, REVIEW_MAP_CLAUSES_MAX, REVIEW_RUNS, reviewTurn, stillSkipped, unmentioned, type MapClause,
+} from "../contracts/reviewStaging.ts";
 
 export type AiToolClass = "fast" | "job";
 export type AiModelTier = "fast" | "deep";
@@ -178,6 +181,10 @@ export interface AiToolSpec {
    * frame). Runs right after checkTurn passed; a refusal is uncharged.
    */
   fromPrior?: (input: Record<string, unknown>, prior: ReadonlyArray<{ input: unknown; output: unknown; status: string }>) => InputCheck;
+  /** C2: a later turn reads the files the first one was started with (ai_runs.file_ids), never the browser's list. */
+  filesFromFirstTurn?: boolean;
+  /** C2: how many runs one work takes; the day's limit is multiplied by it, so it counts works. */
+  runsPerUse?: number;
   /** The input says its facts are in the files (L14): the run is refused, before the charge, without any. */
   filesRequired?: (input: Record<string, unknown>) => boolean;
   /** What `filesRequired` says when the general «مستندات الوقائع» copy would name the wrong thing. */
@@ -1541,6 +1548,11 @@ const CONTRACT_REVIEW_MISSING_MAX = 15;
 /** Who the user acts for, what worries him, and the contract when it is pasted. A field too long is refused, never cut. */
 function contractReviewInput(raw: unknown): InputCheck {
   if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
+  // C2: the second stage brings the user's decisions alone; the rest is read from the first run (clausesFromMap).
+  if (raw.stage === "clauses") return clausesChoices(raw);
+  if (raw.stage !== undefined && raw.stage !== "map") return { ok: false, error: "المدخلات غير صالحة" };
+  const choices = raw.stage === "map" ? mapChoices(raw, REVIEW_CATEGORIES) : null;
+  if (choices && !choices.ok) return choices;
   const party = typeof raw.represented_party === "string" ? raw.represented_party.trim() : "";
   if (!party) return { ok: false, error: "حدّد الطرف الذي تمثّله" };
   if (party.length > 150) return { ok: false, error: "اسم الطرف الذي تمثّله أطول من ١٥٠ حرفاً" };
@@ -1560,6 +1572,7 @@ function contractReviewInput(raw: unknown): InputCheck {
   return {
     ok: true,
     input: {
+      ...(choices?.input ?? {}),
       represented_party: party,
       concerns: concerns ?? null,
       other_party: otherParty ?? null,
@@ -1649,6 +1662,9 @@ function reviewClause(c: unknown, contract: readonly string[], inContract: ((quo
   const fallback = reviewPosition(c.fallback, contract);
   if (fallback) clause.fallback = fallback;
   if (level) clause.level = level;
+  // C2: the article the remark rests on; the screen says «غير متحقق منه» where there is none.
+  const basis = reviewPosition(c.basis, contract, 300);
+  if (basis) clause.basis = basis;
   const mandatory = reviewMandatory(c.mandatory, contract);
   if (mandatory) clause.mandatory = mandatory;
   if (quote && inContract) clause.quote_in_text = inContract(quote);
@@ -1698,6 +1714,57 @@ function contractReviewOutput(raw: unknown, input: Record<string, unknown> = {})
     cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
   };
   return percentsOutsideInput(output, contract).length > 0 ? null : output;
+}
+
+/** C2: the first stage — the contract's clauses in order and the flags. All or nothing, as the report: no clause is silently gone. */
+function contractMapOutput(raw: Record<string, unknown>, input: Record<string, unknown>): Record<string, unknown> | null {
+  const contract = typeof input.contract_text === "string" ? [input.contract_text] : [];
+  const summary = boundedText(raw.summary, 3000);
+  if (!summary || !Array.isArray(raw.map) || raw.map.length < 1 || raw.map.length > REVIEW_MAP_CLAUSES_MAX) return null;
+  const map: MapClause[] = [];
+  for (const [n, row] of raw.map.entries()) {
+    if (!isPlainObject(row)) return null;
+    const ref = reviewPosition(row.ref, contract, 200);
+    const title = reviewPosition(row.title, contract, 200);
+    const mandatory = reviewMandatory(row.mandatory, contract);
+    map.push({
+      ref: ref ?? title ?? `بند ${(n + 1).toLocaleString("ar-SA")}`,
+      title: title ?? "",
+      category: oneOf(row.category, REVIEW_CATEGORIES, "other"),
+      ...(mandatory ? { mandatory } : {}),
+    });
+  }
+  const type = reviewPosition(raw.contract_type, contract, 150);
+  const output = {
+    stage: "map",
+    // Read back by the screen, days later too: which clauses «الفحص البؤري» opens with.
+    mode: input.mode,
+    ...(input.focus ? { focus: input.focus } : {}),
+    summary,
+    ...(type ? { contract_type: type } : {}),
+    map,
+    cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
+  };
+  return percentsOutsideInput(output, contract).length > 0 ? null : output;
+}
+
+/**
+ * C2: the output of the stage the run was started for. A workflow from before the stages
+ * answers the first one with the whole report: it is delivered as such, and the page shows
+ * it at once, so the app and the workflow may be updated in either order.
+ */
+function contractReviewStageOutput(raw: unknown, input: Record<string, unknown> = {}): Record<string, unknown> | null {
+  if (input.stage === "map" && isPlainObject(raw) && Array.isArray(raw.map)) return contractMapOutput(raw, input);
+  const output = contractReviewOutput(raw, input);
+  if (!output || input.stage !== "clauses") return output;
+  const clauses = carryFlags(output.clauses as Array<Record<string, unknown>>, input.approved);
+  return {
+    ...output,
+    stage: "clauses",
+    clauses,
+    skipped: stillSkipped(clauses, input.skipped),
+    unmentioned: unmentioned(clauses, input.approved),
+  };
 }
 
 // ── مفاوض العقود: three positions for each clause the user pastes ─────────────
@@ -2599,18 +2666,30 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     roles: CONTRACTS_PRO_ROLES,
     consultantBlocked: false,
     licenceRequired: true, // owner س٢١٤ (l16): a drafting tool
-    price: () => CONTRACT_REVIEW_PRICE,
+    // C2: the map pays for the whole review; the clauses that follow it are free, once (reviewTurn).
+    price: (_input, ctx) => ((ctx.turn ?? 0) === 0 ? CONTRACT_REVIEW_PRICE : 0),
     dailyLimit: 5,
+    runsPerUse: REVIEW_RUNS,
     defaultMode: "off",
     jobDeadlineSeconds: 15 * 60,
     files: CONTRACT_REVIEW_FILES,
+    filesFromFirstTurn: true,
+    // No history goes to the model: the first stage has no `note`, and its map is in the input.
+    // One turn more than the two stages, so a third gets reviewTurn's own words.
+    conversation: { maxMessages: REVIEW_RUNS + 1, historyPairs: 1, field: "note", replyField: "summary" },
+    checkTurn: reviewTurn,
+    fromPrior: clausesFromMap,
     filesRequired: (input) => !input.contract_text,
     filesRequiredCopy: "أرفق ملف العقد أو الصق نصه",
     pasteAsFile: { field: "contract_text", name: "نص العقد (ملصق).txt", maxChars: CONTRACT_REVIEW_PASTE_MAX },
-    retrieval: { from: "contract_text", laws: 5, principles: 0, optional: true, seedFromFiles: (input) => !input.contract_text },
+    retrieval: {
+      from: "contract_text", laws: 5, principles: 0, optional: true,
+      limitsFor: (input) => (input.stage === "clauses" ? { laws: 8, principles: 0 } : null),
+      seedFromFiles: (input) => !input.contract_text && input.stage !== "clauses",
+    },
     citationsOptional: () => true,
     validateInput: contractReviewInput,
-    validateOutput: contractReviewOutput,
+    validateOutput: contractReviewStageOutput,
   },
   "contract-negotiator": {
     id: "contract-negotiator",

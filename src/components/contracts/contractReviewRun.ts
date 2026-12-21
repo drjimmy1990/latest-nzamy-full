@@ -12,9 +12,10 @@ import type { CitationVerdict } from "../ai/CitationCheckList";
 import { citationNoteAr } from "../../lib/ai/citationLabels.ts";
 import { mandatoryFlag, REVIEW_LEVEL_AR, REVIEW_LEVELS, reviewLevel, type MandatoryFlag, type ReviewLevel } from "../../lib/contracts/reviewLevels.ts";
 import {
-  changeLists, hasLevels, levelOf, MANDATORY_AR, mandatoryResult, recommendation, RECOMMENDATION_AR,
+  changeLists, confirmedArticle, hasLevels, levelOf, MANDATORY_AR, mandatoryResult, onlyConfirmed, recommendation, RECOMMENDATION_AR,
   riskScore, SCORE_LEGEND_AR, VERDICT_NOTE_AR, type ClauseDecision, type Decisions,
 } from "../../lib/contracts/reviewVerdict.ts";
+import { REVIEW_MODES, type MapClause, type ReviewMode } from "../../lib/contracts/reviewStaging.ts";
 
 export type ReviewRisk = (typeof REVIEW_RISKS)[number];
 export type ReviewCategory = (typeof REVIEW_CATEGORIES)[number];
@@ -38,6 +39,26 @@ export const REVIEW_CATEGORY_AR: Readonly<Record<ReviewCategory, string>> = {
   other: "أخرى",
 };
 
+/** C2: the owner's first three modes, in his words; his fourth («دليل المواقف») needs a stored playbook. */
+export const REVIEW_MODE_AR: Readonly<Record<ReviewMode, string>> = { quick: "التصفية السريعة", focused: "الفحص البؤري", full: "التدقيق الشامل" };
+export const REVIEW_MODE_HINT_AR: Readonly<Record<ReviewMode, string>> = {
+  quick: "أخطر ١٠ بنود على من تمثّله.",
+  focused: "محاور تحددها أنت.",
+  full: "كل البنود التي تعتمدها: حتى ٢٠ بنداً فيها خطر، ومعها البنود المحايدة.",
+};
+
+export interface ReviewScope {
+  mode: ReviewMode;
+  focus: ReviewCategory[];
+}
+
+/** What the first run is started for: the map, in the user's mode. */
+export const reviewScopeInput = (scope: ReviewScope): Record<string, unknown> => ({
+  stage: "map",
+  mode: scope.mode,
+  ...(scope.mode === "focused" ? { focus: scope.focus } : {}),
+});
+
 export interface ContractReviewClause {
   ref: string;
   quote: string;
@@ -54,6 +75,8 @@ export interface ContractReviewClause {
   mandatory?: { status: MandatoryFlag; basis?: string; note?: string };
   /** C1: whether the pasted contract has these words; absent when the contract was a file. */
   quote_in_text?: boolean;
+  /** C2: the article the remark rests on, in a review of two stages. */
+  basis?: string;
 }
 
 export interface MissingClause {
@@ -68,6 +91,20 @@ export interface ContractReview {
   overall_risk: ReviewRisk;
   clauses: ContractReviewClause[];
   missing: MissingClause[];
+  citation_check: CitationVerdict[];
+  /** C2: the review followed an approved map; what the user left out of it, and what the report does not mention. */
+  staged?: true;
+  skipped?: string[];
+  unmentioned?: string[];
+}
+
+/** C2: the first stage's result. The clauses keep their places: the second run is told them by number. */
+export interface ContractMap {
+  contractType: string | null;
+  summary: string;
+  clauses: Array<MapClause & { category: ReviewCategory }>;
+  mode: ReviewMode;
+  focus: ReviewCategory[];
   citation_check: CitationVerdict[];
 }
 
@@ -98,6 +135,10 @@ function missingOf(m: Record<string, unknown>): MissingClause {
   const wording = text(m.wording);
   return { title: str(m.title), why: str(m.why), ...(basis ? { basis } : {}), ...(wording ? { wording } : {}) };
 }
+
+const categoryOf = (v: unknown): ReviewCategory => ((REVIEW_CATEGORIES as readonly unknown[]).includes(v) ? (v as ReviewCategory) : "other");
+const names = (v: unknown): string[] => (Array.isArray(v) ? v.filter((t): t is string => typeof t === "string" && t.trim() !== "") : []);
+const verdicts = (v: unknown): CitationVerdict[] => (Array.isArray(v) ? (v as CitationVerdict[]) : []);
 
 const isRisk = (v: unknown): v is ReviewRisk => (REVIEW_RISKS as readonly unknown[]).includes(v);
 
@@ -154,7 +195,7 @@ export function asContractReview(output: Record<string, unknown> | null): Contra
     const clause: ContractReviewClause = {
       ref: str(c.ref),
       quote: str(c.quote),
-      category: (REVIEW_CATEGORIES as readonly unknown[]).includes(c.category) ? (c.category as ReviewCategory) : "other",
+      category: categoryOf(c.category),
       risk: c.risk,
       issue: c.issue,
       defensive_edit: str(c.defensive_edit),
@@ -169,6 +210,8 @@ export function asContractReview(output: Record<string, unknown> | null): Contra
     const mandatory = mandatoryOf(c.mandatory);
     if (mandatory) clause.mandatory = mandatory;
     if (typeof c.quote_in_text === "boolean") clause.quote_in_text = c.quote_in_text;
+    const basis = text(c.basis);
+    if (basis) clause.basis = basis;
     clauses.push(clause);
   }
   if (clauses.length === 0) return null;
@@ -180,9 +223,44 @@ export function asContractReview(output: Record<string, unknown> | null): Contra
     overall_risk: output.overall_risk,
     clauses,
     missing,
-    citation_check: Array.isArray(output.citation_check) ? (output.citation_check as CitationVerdict[]) : [],
+    citation_check: verdicts(output.citation_check),
+    ...(output.stage === "clauses" ? { staged: true as const, skipped: names(output.skipped), unmentioned: names(output.unmentioned) } : {}),
   };
 }
+
+export function asContractMap(output: Record<string, unknown> | null): ContractMap | null {
+  if (!output || output.stage !== "map" || typeof output.summary !== "string" || !Array.isArray(output.map) || output.map.length === 0) return null;
+  const clauses = (output.map as Array<Record<string, unknown> | null>).map((c, n) => {
+    const mandatory = mandatoryOf(c?.mandatory);
+    return { ref: text(c?.ref) ?? `بند ${(n + 1).toLocaleString("ar-SA")}`, title: str(c?.title), category: categoryOf(c?.category), ...(mandatory ? { mandatory } : {}) };
+  });
+  return {
+    contractType: text(output.contract_type) ?? null,
+    summary: output.summary,
+    clauses,
+    mode: REVIEW_MODES.find((m) => m === output.mode) ?? "full",
+    focus: REVIEW_CATEGORIES.filter((c) => Array.isArray(output.focus) && output.focus.includes(c)),
+    citation_check: verdicts(output.citation_check),
+  };
+}
+
+export const UNPROVEN_BASIS_AR = "غير متحقق منه";
+
+/**
+ * C2 (the owner's «السند» per clause): the article a remark rests on with the library's
+ * word on it, or «غير متحقق منه». Null in a review made in one run, whose remarks were
+ * never asked for one, and for a clause whose mandatory rule is already its basis.
+ */
+export function basisLine(r: ContractReview, c: ContractReviewClause): string | null {
+  if (!r.staged) return null;
+  if (!c.basis) return c.mandatory?.basis ? null : `${UNPROVEN_BASIS_AR} — لم تُربط هذه الملاحظة بمادة من مكتبة نظامي`;
+  const article = onlyConfirmed(c.basis, r.citation_check) ? confirmedArticle(c.basis, r.citation_check) : null;
+  if (!article) return `${c.basis} — ${UNPROVEN_BASIS_AR}`;
+  return `${c.basis} — ${article.status === "amended" ? "معدّلة، راجع نصها الحالي في المكتبة" : "سارية في مكتبة نظامي"}`;
+}
+
+export const SKIPPED_CLAUSES_AR = "بنود استبعدتَها من المراجعة";
+export const UNMENTIONED_CLAUSES_AR = "بنود لم يذكر التقرير عنها شيئاً، ولا يعني ذلك خلوها من الخطر";
 
 export function reviewRiskCounts(r: ContractReview): { high: number; medium: number; low: number } {
   const counts = { high: 0, medium: 0, low: 0 };
@@ -285,6 +363,8 @@ export function contractReviewText(r: ContractReview, manual: Record<number, str
     const lines = [`${clauseTitle(c, n)} — ${REVIEW_CATEGORY_AR[c.category]} — ${rating}`];
     if (c.quote) lines.push(`النص: ${c.quote}`);
     lines.push(`الملاحظة: ${c.issue}`);
+    const basis = basisLine(r, c);
+    if (basis) lines.push(`السند: ${basis}`);
     if (c.mandatory) lines.push(["قاعدة آمرة: " + MANDATORY_AR[mandatoryResult(c, r.citation_check).result], c.mandatory.basis, c.mandatory.note].filter(Boolean).join(" — "));
     if (decisions[n] === "ignored") lines.push("قرارك: تجاهل هذا البند");
     else if (approved) lines.push(`التعديل المعتمد: ${approved}`);
@@ -299,6 +379,9 @@ export function contractReviewText(r: ContractReview, manual: Record<number, str
     parts.push(lines.join("\n"));
   });
   if (r.missing.length > 0) parts.push(["بنود ناقصة:", ...r.missing.map((m, n) => missingLine(m, gaps[n]))].join("\n"));
+  for (const [title, list] of [[SKIPPED_CLAUSES_AR, r.skipped], [UNMENTIONED_CLAUSES_AR, r.unmentioned]] as const) {
+    if (list && list.length > 0) parts.push([`${title}:`, ...list.map((name) => `- ${name}`)].join("\n"));
+  }
   if (r.citation_check.length > 0) parts.push(["المواد المذكورة وحالتها في مكتبة نظامي:", ...r.citation_check.map((c) => `- ${c.cited}: ${citationNoteAr(c) ?? VERDICT_AR[c.status] ?? VERDICT_AR.unchecked}`)].join("\n"));
   return parts.join("\n\n");
 }

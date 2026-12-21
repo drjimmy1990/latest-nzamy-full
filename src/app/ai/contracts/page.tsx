@@ -20,7 +20,9 @@ import { draftChoice, draftText as draftField, draftTextList, draftTextMap } fro
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 import { CONTRACTS_PRO_PRICE } from "@/lib/ai/tools";
 import { asContractsProDraft, contractsProInput, contractsProText } from "@/components/contracts/contractsProRun";
-import { asContractReview, contractReviewInput, contractReviewSource } from "@/components/contracts/contractReviewRun";
+import { asContractMap, asContractReview, contractReviewInput, contractReviewSource, reviewScopeInput, type ReviewScope } from "@/components/contracts/contractReviewRun";
+import { REVIEW_CATEGORIES } from "@/lib/ai/tools";
+import { REVIEW_MODES } from "@/lib/contracts/reviewStaging";
 import { CONTRACT_TYPES } from "@/components/contracts/constants";
 import type { PartyData } from "@/components/contracts/types";
 import { getContract } from "@/lib/services/contractsService";
@@ -155,6 +157,8 @@ function AIContractsPageInner() {
     if (extra) s.setAdditionalClauses(extra);
     s.setStep("submit");
   });
+  // C2: the review's mode, and the axes of «الفحص البؤري».
+  const [reviewScope, setReviewScope] = useState<ReviewScope>({ mode: "full", focus: [] });
   useToolDraft("contract-review", (d) => {
     const focus = draftField(d, "rPartyFocus");
     const fears = draftField(d, "rFears");
@@ -168,6 +172,9 @@ function AIContractsPageInner() {
     if (other) s.setROtherParty(other);
     if (type) s.setContractType(type);
     if (pasted) s.setRContractText(pasted);
+    const mode = draftChoice(d, "reviewMode", REVIEW_MODES);
+    const axes = draftTextList(d, "reviewFocus") ?? [];
+    if (mode) setReviewScope({ mode, focus: REVIEW_CATEGORIES.filter((c) => axes.includes(c)) });
     s.setStep(pasted ? "submit" : "r_upload");
   });
 
@@ -209,8 +216,16 @@ function AIContractsPageInner() {
   const reviewUsable = useToolUsable("contract-review");
   // Owner ١٤٦: true only for a consultant the server refuses contracts-pro.
   const draftReserved = useConsultantReserved("contracts-pro");
+  // C2: two runs of one conversation — the map, then the clauses the user approved.
   const reviewRun = useAiRun();
+  const clausesRun = useAiRun();
+  const reviewBusy = reviewRun.busy || clausesRun.busy;
+  const contractMap = reviewRun.phase === "done" ? asContractMap(reviewRun.output) : null;
   const review = reviewRun.phase === "done" ? asContractReview(reviewRun.output) : null;
+  function resetReview() {
+    reviewRun.reset();
+    clausesRun.reset();
+  }
   // «كيف أستخدمها؟»: the review's guide in its mode, and for a consultant the draft is reserved from.
   const reviewGuide = s.contractMode === "review" || draftReserved === true;
   /** The guide's example: into «وصف الفكرة», never sent. */
@@ -221,18 +236,23 @@ function AIContractsPageInner() {
   /** The same for the review: into the worries of its first step. */
   function fillFears(text: string) {
     s.setRFears(text);
-    if (s.contractMode === "review" && s.step === "submit" && !reviewRun.busy) s.setStep("r_identity");
+    if (s.contractMode === "review" && s.step === "submit" && !reviewBusy) s.setStep("r_identity");
   }
   const reviewSource = contractReviewSource(s.attachments, s.rContractText, AI_TEXT_FILES_ON);
   function runContractReview() {
-    if (reviewRun.busy || reviewSource.kind === "none") return;
-    const input = contractReviewInput({ rPartyFocus: s.rPartyFocus, rFears: s.rFears, rOtherParty: s.rOtherParty, contractType: s.contractType });
+    if (reviewBusy || reviewSource.kind === "none") return;
+    const input = {
+      ...contractReviewInput({ rPartyFocus: s.rPartyFocus, rFears: s.rFears, rOtherParty: s.rOtherParty, contractType: s.contractType }),
+      ...reviewScopeInput(reviewScope),
+    };
     const fileIds = reviewSource.kind === "file" ? reviewSource.fileIds : [];
     void reviewRun.start("contract-review", reviewSource.kind === "paste" ? { ...input, contract_text: reviewSource.text } : input, { fileIds }, {
       rPartyFocus: s.rPartyFocus,
       rFears: s.rFears,
       rOtherParty: s.rOtherParty,
       contractType: s.contractType,
+      reviewMode: reviewScope.mode,
+      reviewFocus: reviewScope.focus,
       ...(reviewSource.kind === "paste" ? { rContractText: s.rContractText } : {}),
     });
   }
@@ -336,7 +356,7 @@ function AIContractsPageInner() {
 
       {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this draft's cost, read again when a run starts or ends.
           The review's price is not shown before it is live (q296), nor the draft's to an account it is reserved from: there, the points only. */}
-      <AiPointsBar tool="contracts-pro" showCost={s.contractMode !== "review" && draftReserved === false} paidByCredit={useCredit} recheck={`${run.phase}|${reviewRun.phase}`} />
+      <AiPointsBar tool="contracts-pro" showCost={s.contractMode !== "review" && draftReserved === false} paidByCredit={useCredit} recheck={`${run.phase}|${reviewRun.phase}|${clausesRun.phase}`} />
 
       {/* Linked-contract banner — item 115: opened from an existing contract's
           «افحص العقد بالذكاء الاصطناعي» link. Stays visible across every step
@@ -590,9 +610,14 @@ function AIContractsPageInner() {
               error={reviewRun.error}
               run={reviewRun}
               chargedPoints={reviewRun.chargedPoints}
+              scope={reviewScope}
+              onScope={setReviewScope}
+              map={contractMap}
+              conversationId={reviewRun.conversationId}
+              clausesRun={clausesRun}
               review={review}
               onRun={runContractReview}
-              onRestart={() => { reviewRun.reset(); s.setStep("r_identity"); }}
+              onRestart={() => { resetReview(); s.setStep("r_identity"); }}
               humanSubmitting={s.submitting}
               humanErrors={s.submitErrors}
               onHumanOrder={s.submitReviewOrder}
@@ -619,7 +644,7 @@ function AIContractsPageInner() {
 
           {/* Navigation */}
           <div className="flex items-center justify-between pt-2">
-            <button onClick={s.prevStep} disabled={s.currentStepIndex === 0 || run.busy || reviewRun.busy}
+            <button onClick={s.prevStep} disabled={s.currentStepIndex === 0 || run.busy || reviewBusy}
               className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-[12px] font-semibold border disabled:opacity-30 ${isDark ? "border-white/[0.07] bg-zinc-800 text-zinc-300" : "border-zinc-200 bg-white text-zinc-600"}`}>
               <ArrowRight size={13} /> السابق
             </button>
@@ -638,7 +663,7 @@ function AIContractsPageInner() {
           </div>
 
           <div className="flex justify-center mt-2">
-            <button onClick={() => { run.reset(); reviewRun.reset(); s.setContractMode(null); s.setContractComplexity(null); }} disabled={run.busy || reviewRun.busy}
+            <button onClick={() => { run.reset(); resetReview(); s.setContractMode(null); s.setContractComplexity(null); }} disabled={run.busy || reviewBusy}
               className={`text-[11px] underline transition-colors disabled:opacity-40 ${isDark ? "text-zinc-600 hover:text-zinc-400" : "text-zinc-400 hover:text-zinc-600"}`}>
               تغيير الوضع ({s.contractMode === "draft" ? "صياغة عقد" : "مراجعة عقد"})
             </button>

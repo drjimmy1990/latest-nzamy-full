@@ -15,7 +15,7 @@
  * The article is found with the checker's own reading of the reference
  * (documentRefs / sameLawKey), not by comparing free text.
  */
-import { documentRefs, sameLawKey, type CitationResult } from "../ai/citationCheck.ts";
+import { documentRefs, sameLawKey, type CitationResult, type CitedRef } from "../ai/citationCheck.ts";
 import { REVIEW_LEVEL_WEIGHT, type MandatoryFlag, type ReviewLevel } from "./reviewLevels.ts";
 
 export interface VerdictClause {
@@ -53,17 +53,24 @@ export const hasLevels = (clauses: readonly VerdictClause[]): boolean => clauses
 
 const refKeysOf = (law: string, article: number, long?: string) => [...new Set([long ?? law, law])].map((name) => `${sameLawKey(name)}:${article}`);
 
+function confirmedRef(ref: CitedRef, checks: readonly CitationResult[]): CitationResult | null {
+  const keys = new Set(refKeysOf(ref.law, ref.article, ref.long));
+  return checks.find((k) => (k.status === "ok" || k.status === "amended") && refKeysOf(k.law, k.article).some((key) => keys.has(key))) ?? null;
+}
+
 /** The library's confirmed verdict (in force or amended) for the article a breach names, or null. */
 export function confirmedArticle(basis: string | undefined, checks: readonly CitationResult[]): CitationResult | null {
   if (!basis) return null;
-  const refs = documentRefs([basis], { contract: true });
-  for (const ref of refs) {
-    const keys = new Set(refKeysOf(ref.law, ref.article, ref.long));
-    const hit = checks.find((k) => (k.status === "ok" || k.status === "amended") && refKeysOf(k.law, k.article).some((key) => keys.has(key)));
+  for (const ref of documentRefs([basis], { contract: true })) {
+    const hit = confirmedRef(ref, checks);
     if (hit) return hit;
   }
   return null;
 }
+
+/** C2: every article the text names is confirmed (a text that names none passes). */
+export const onlyConfirmed = (text: string, checks: readonly CitationResult[]): boolean =>
+  documentRefs([text], { contract: true }).every((ref) => confirmedRef(ref, checks) !== null);
 
 /** `unproven`: the model said «مخالف» and the library confirmed no article for it. */
 export function mandatoryResult(c: VerdictClause, checks: readonly CitationResult[]): { result: MandatoryResult; article: CitationResult | null; unproven: boolean } {

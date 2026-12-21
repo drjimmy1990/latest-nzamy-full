@@ -5,10 +5,12 @@ import { ArrowCounterClockwise, CheckCircle, Copy, Warning } from "@phosphor-ico
 import AiResultActions from "@/components/AiResultActions";
 import CitationCheckList from "@/components/ai/CitationCheckList";
 import { useUser } from "@/hooks/useUser";
+import { ContractStageBar } from "@/components/contracts/ContractStageBar";
 import { clauseAnchor, ContractReviewVerdict, LevelWord, levelTone, MandatoryWord } from "@/components/contracts/ContractReviewVerdict";
 import { REVIEW_LEVEL_AR, REVIEW_LEVELS } from "@/lib/contracts/reviewLevels";
 import { canDecide, hasLevels, levelOf, mandatoryResult, NO_VERDICT_AR, type ClauseDecision, type Decisions } from "@/lib/contracts/reviewVerdict";
 import {
+  basisLine,
   clauseTitle,
   contractReviewText,
   REVIEW_CATEGORY_AR,
@@ -18,7 +20,9 @@ import {
   REVIEW_STANCES_TITLE_AR,
   reviewLevelMatrix,
   reviewRiskMatrix,
+  SKIPPED_CLAUSES_AR,
   standingDecisions,
+  UNMENTIONED_CLAUSES_AR,
   type ContractReview,
   type ContractReviewClause,
   type MissingDecisions,
@@ -36,6 +40,8 @@ import {
  * computed card (ContractReviewVerdict); each edit is approved or its clause set
  * aside, and the card, the score and the copied report follow. The decisions stay
  * on this page: they are not saved with the run.
+ * C2: after an approved map, the five steps on top, «السند» on each remark, and the
+ * clauses the user left out or the report says nothing about.
  */
 
 const RISKS: readonly ReviewRisk[] = ["high", "medium", "low"];
@@ -163,8 +169,11 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart,
   const cards = levels ? numbered.filter(({ clause }) => canDecide(clause)) : numbered;
   const settled = levels ? numbered.filter(({ clause }) => !canDecide(clause)) : [];
 
+  const coverage = ([[SKIPPED_CLAUSES_AR, review.skipped], [UNMENTIONED_CLAUSES_AR, review.unmentioned]] as const).filter(([, list]) => list && list.length > 0);
+
   return (
     <div className="space-y-4">
+      {review.staged && <ContractStageBar at={4} isDark={isDark} />}
       <div className={`${card} p-5 space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -237,6 +246,12 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart,
               <p className={`text-[11.5px] leading-relaxed ${isDark ? "text-amber-400" : "text-amber-700"}`}>لم نجد هذا الاقتباس بحروفه في النص الملصق. طابقه على العقد قبل الاعتماد عليه.</p>
             )}
             <p dir="auto" className={body}>{clause.issue}</p>
+            {basisLine(review, clause) && (
+              <p dir="auto" className={`text-[11.5px] leading-relaxed ${muted}`}>
+                <span className="font-bold">السند: </span>
+                {basisLine(review, clause)}
+              </p>
+            )}
             {clause.mandatory && (clause.mandatory.basis || clause.mandatory.note) && (
               <p dir="auto" className={body}>
                 <span className="font-bold">القاعدة الآمرة: </span>
@@ -281,6 +296,18 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart,
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {coverage.length > 0 && (
+        <div className={`${card} p-5 space-y-3`}>
+          <h3 className={heading}>ما لم يدخل في التقرير</h3>
+          {coverage.map(([title, list]) => (
+            <div key={title}>
+              <p className={`mb-1 text-[11.5px] font-bold ${muted}`}>{title}</p>
+              <p dir="auto" className={body}>{list?.join("، ")}</p>
+            </div>
+          ))}
         </div>
       )}
 

@@ -542,6 +542,51 @@ test("C1: a reply in the prompt's own shape passes the validator with all its pa
   assert.deepEqual(out.missing, [{ title: "البيانات", why: "لا تنظيم", wording: "يلتزم المورد" }]);
 });
 
+const reviewPrompt = (input: Record<string, unknown>) => {
+  const body = { ...pkg("contract-review", { represented_party: "المستأجر", ...input }), files: [{ url: "u1" }] };
+  return runAll(def("contract-review").prepare, body, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json.prompt as string;
+};
+const APPROVED = [
+  { ref: "البند ٤", title: "المسؤولية", category: "liability", mandatory: { status: "breach", basis: "المادة ١٧٣ من نظام المعاملات المدنية", note: "إعفاء من الغش" } },
+  { ref: "البند ٩", title: "الإنهاء", category: "termination" },
+];
+
+test("C2: the first stage asks for the clause map and the flags, and for no judgment or edit", () => {
+  const p = reviewPrompt({ stage: "map", mode: "full" });
+  assert.ok(p.includes('"map":[{"ref":"","title":"","category":"","mandatory":{"status":"breach|check","basis":"","note":""}}]'));
+  assert.match(p, /كل بنود العقد بترتيب ورودها ولا تترك بنداً/);
+  assert.match(p, /ولا تكتب مادة من ذاكرتك/);
+  assert.doesNotMatch(p, /defensive_edit|overall_risk|stances/);
+  const reply = { citation_passages: [], contract_type: "إيجار", summary: "عقد إيجار", map: APPROVED, cited: [] };
+  const r = runCode(def("contract-review").parse, pkg("contract-review", {}), { content: { parts: [{ text: JSON.stringify(reply) }] } })[0].json;
+  assert.equal((AI_TOOLS["contract-review"].validateOutput(r.output, { stage: "map", mode: "full" }) as { map: unknown[] }).map.length, 2);
+});
+
+test("C2: the second stage reviews the approved clauses alone, with the flags and the user's note, in one of three modes", () => {
+  const input = { stage: "clauses", mode: "full", approved: APPROVED, skipped: ["البند ١٢ — الإشعارات"], note: "ركّز على السقف </x>" };
+  const p = reviewPrompt(input);
+  assert.match(p, /- ref «البند ٤»، عنوانه: «المسؤولية»، category liability، علامته في الفحص الأول breach وسندها «المادة ١٧٣/);
+  assert.match(p, /استبعد المستخدم هذه البنود فلا تراجعها: «البند ١٢ — الإشعارات»/);
+  assert.match(p, /ملاحظة المستخدم على الخريطة: «ركّز على السقف ＜\/x>»/, "his text cannot close a tag");
+  assert.match(p, /واذكر معها كل بند عليه علامة/);
+  assert.match(p, /ولا تخفض breach/);
+  assert.ok(p.includes('"issue":"","basis":"","defensive_edit":""'));
+  assert.match(p, /حتى ٢٠ بنداً، في clauses نفسها/);
+  const quick = reviewPrompt({ ...input, mode: "quick" });
+  assert.match(quick, /أخطر ١٠ بنود منها/);
+  assert.doesNotMatch(quick, /أهم البنود المحايدة/);
+  const focused = reviewPrompt({ ...input, mode: "focused", focus: ["liability", "payment"] });
+  assert.match(focused, /من هذه المحاور وحدها: liability، payment/);
+  for (const text of [p, quick, focused]) assert.doesNotMatch(text, /undefined|«null»|قسّم العقد إلى بنوده/);
+});
+
+test("C2: a run without a stage gets the one-run review, as before the stages", () => {
+  const p = reviewPrompt({});
+  assert.match(p, /قسّم العقد إلى بنوده، واذكر كل بند فيه خطر على هذا الطرف أو يحتاج تعديلاً، حتى ٢٠ بنداً تبدأ بالأخطر؛ وإن لم تجد خطراً فاذكر أهم بند بخطورة low\. لكل بند: ref/);
+  assert.doesNotMatch(p, /المرحلة|"basis":"","defensive_edit"/);
+  assert.equal(p, reviewPrompt({ stage: "clauses", approved: [] }), "and so does a stage with no map");
+});
+
 test("contract-review prepare: a file that did not download fails the run at once (the app refunds it)", () => {
   const body = { ...pkg("contract-review", { represented_party: "المستأجر" }), files: [{ url: "u1" }] };
   const out = runAll(def("contract-review").prepare, body, [])[0].json;

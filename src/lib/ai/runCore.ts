@@ -1124,7 +1124,7 @@ export async function startRunWith(
   // user only, so a conversation id from another account reads as a new one.
   let conversationId: string | null = null;
   let history: Array<{ role: "user" | "assistant"; text: string }> = [];
-  let prior: Array<{ input: unknown; output: unknown; status: string; price_points?: unknown }> = [];
+  let prior: Array<{ input: unknown; output: unknown; status: string; price_points?: unknown; file_ids?: unknown }> = [];
   let turn = 0;
   if (spec.conversation) {
     const cid = req.conversationId;
@@ -1135,7 +1135,7 @@ export async function startRunWith(
     if (typeof cid === "string") {
       const read = await admin
         .from("ai_runs")
-        .select("input, output, status, price_points")
+        .select(spec.filesFromFirstTurn ? "input, output, status, price_points, file_ids" : "input, output, status, price_points")
         .eq("user_id", actor.userId)
         .eq("tool", spec.id)
         .eq("conversation_id", conversationId)
@@ -1146,7 +1146,7 @@ export async function startRunWith(
         console.error("[ai] conversation read failed:", spec.id, read.error.code, read.error.message);
         return { status: 503, body: { error: AI_COPY.unavailable, code: "unavailable" } };
       }
-      const rows = (Array.isArray(read.data) ? read.data : []) as Array<{ input: unknown; output: unknown; status: string; price_points?: unknown }>;
+      const rows = (Array.isArray(read.data) ? read.data : []) as unknown as typeof prior;
       prior = rows;
       turn = rows.length;
       if (turn >= spec.conversation.maxMessages) {
@@ -1182,13 +1182,15 @@ export async function startRunWith(
   // total sets the price.
   let files: AiFile[] = [];
   let pages: number | null = null;
-  const noFilesGiven = req.fileIds === undefined || req.fileIds === null || (Array.isArray(req.fileIds) && req.fileIds.length === 0);
+  // C2: a later stage reads the first one's files, as stored, whatever the browser sends.
+  const fileIds = spec.filesFromFirstTurn && turn > 0 ? prior[0].file_ids : req.fileIds;
+  const noFilesGiven = fileIds === undefined || fileIds === null || (Array.isArray(fileIds) && fileIds.length === 0);
   if (spec.files && !(spec.files.optional && noFilesGiven)) {
     if (!deps.resolveFiles) {
       console.error("[ai] a file tool without resolveFiles:", spec.id);
       return { status: 503, body: { error: AI_COPY.notReady, code: "not_ready" } };
     }
-    const got = await deps.resolveFiles(actor.userId, req.fileIds, spec.files);
+    const got = await deps.resolveFiles(actor.userId, fileIds, spec.files);
     if (!got.ok) {
       return { status: got.code === "files_unavailable" ? 503 : 422, body: { error: got.error, code: got.code } };
     }
@@ -1319,7 +1321,8 @@ export async function startRunWith(
     p_variant: null,
     p_class: spec.class,
     p_price: price,
-    p_daily_limit: runtime.dailyLimit,
+    // C2: the day's limit is on works; a tool whose work is two runs may start twice as many.
+    p_daily_limit: runtime.dailyLimit * (spec.runsPerUse ?? 1),
     p_idempotency_key: req.idempotencyKey,
     p_deadline: deadline.toISOString(),
     p_exempt: isAdmin,
