@@ -16,6 +16,7 @@
  */
 
 import { isRecord, str, collectAttachments, type OrderAttachment, type ValidationResult } from "./orderIntake.ts";
+import { asOpinionClassification } from "./opinionClassification.ts";
 
 export const LEGAL_OPINION_OUTPUT_TYPES = [
   "consult",
@@ -76,6 +77,13 @@ export function validateLegalOpinionIntake(input: unknown): ValidationResult<Leg
     errors.push("إعدادات الطلب غير صالحة");
   }
 
+  // OP-1 (owner 20 Dec 2026): the study's classification, checked only when sent — an old tab
+  // that still sends «غرض الدراسة» is not refused. The server rebuilds the focus line.
+  const classification = settingsRaw && settingsRaw.classification !== undefined ? asOpinionClassification(settingsRaw.classification) : undefined;
+  if (classification === null) {
+    errors.push("تصنيف الدراسة غير صالح — اختر نوع القضية ومرحلتها وموقف العميل من القوائم");
+  }
+
   const letterRaw = isRecord(input.letter) ? input.letter : null;
   if (input.letter !== undefined && !letterRaw) {
     errors.push("بيانات الخطاب غير صالحة");
@@ -102,7 +110,7 @@ export function validateLegalOpinionIntake(input: unknown): ValidationResult<Leg
       ...(topicArea ? { topicArea } : {}),
       ...(description ? { description } : {}),
       ...(question ? { question } : {}),
-      ...(settingsRaw ? { settings: settingsRaw } : {}),
+      ...(settingsRaw ? { settings: classification ? { ...settingsRaw, classification } : settingsRaw } : {}),
       ...(letterRaw ? { letter: letterRaw } : {}),
       attachments,
     },

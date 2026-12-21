@@ -573,6 +573,12 @@ export const INTAKE_LABELS: Record<string, string> = {
   // across more than one sub-flow with a shared, still-accurate Arabic label.
   searchDepth: "عمق البحث",
   studyGoal: "هدف الدراسة",
+  // OP-1 (owner 20 Dec 2026): the study's classification card.
+  classification: "تصنيف الدراسة",
+  "classification:caseType": "نوع القضية",
+  "classification:stage": "المرحلة الإجرائية",
+  "classification:position": "موقف العميل",
+  "classification:focus": "محور التركيز",
   litigationStage: "مرحلة التقاضي",
   memoStructure: "هيكل المذكرة",
   memoDetailLevel: "مستوى التفصيل",

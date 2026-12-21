@@ -11,9 +11,6 @@ interface SettingsStepProps {
   agents: typeof AGENTS_DEEP;
   searchDepth: SearchDepth;
   setSearchDepth: (d: SearchDepth) => void;
-  studyGoal: string; // receives the goal from ContextStudy
-  litigationStage: "first" | "appeal" | "cassation";
-  setLitigationStage: (s: "first" | "appeal" | "cassation") => void;
   memoStructure: { facts: boolean; legal: boolean; recommendation: boolean; attachments: boolean };
   setMemoStructure: (fn: (prev: { facts: boolean; legal: boolean; recommendation: boolean; attachments: boolean }) => { facts: boolean; legal: boolean; recommendation: boolean; attachments: boolean }) => void;
   memoDetailLevel: "brief" | "detailed" | "comprehensive";
@@ -27,8 +24,6 @@ interface SettingsStepProps {
 export function SettingsStep({
   isDark, card, selectedType, agents,
   searchDepth, setSearchDepth,
-  studyGoal,
-  litigationStage, setLitigationStage,
   memoStructure, setMemoStructure,
   memoDetailLevel, setMemoDetailLevel,
   researchSources, setResearchSources,
@@ -64,29 +59,7 @@ export function SettingsStep({
         </div>
       )}
 
-      {/* Study-specific: Litigation stage — only for disputes */}
-      {selectedType === "study" && studyGoal === "dispute" && (
-        <div className={`${card} p-4`}>
-          <p className={`text-[10px] font-black uppercase tracking-wider mb-1 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>مرحلة التقاضي</p>
-          <p className={`text-[10px] mb-3 ${isDark ? "text-zinc-700" : "text-slate-400"}`}>حدد الدرجة التي تنظر فيها القضية حالياً</p>
-          <div className="flex gap-2">
-            {([{ id: "first" as const, label: "ابتدائية", sub: "محكمة أول درجة" },
-               { id: "appeal" as const, label: "استئناف",  sub: "محكمة استئناف" },
-               { id: "cassation" as const, label: "نقض / تمييز", sub: "المحكمة العليا" },
-            ]).map(opt => (
-              <button key={opt.id} onClick={() => setLitigationStage(opt.id)}
-                className={`flex-1 py-3 px-2 rounded-xl border text-center transition-all ${
-                  litigationStage === opt.id
-                    ? isDark ? "border-blue-500/40 bg-blue-900/15" : "border-blue-400/50 bg-blue-50"
-                    : isDark ? "border-white/[0.07] text-zinc-400 hover:border-blue-500/30" : "border-slate-200 text-slate-500 hover:border-blue-300"
-                }`}>
-                <p className={`text-[12px] font-bold ${litigationStage === opt.id ? isDark ? "text-blue-300" : "text-blue-700" : ""}`}>{opt.label}</p>
-                <p className={`text-[9px] mt-0.5 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>{opt.sub}</p>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* OP-1 (owner 20 Dec 2026): the study's stage is chosen on its classification card (ContextStudy). */}
 
       {/* Memo-specific: Structure checkboxes */}
       {selectedType === "legal-memo" && (

@@ -12,7 +12,7 @@ import { VoiceInput } from "@/components/ui/VoiceInput";
 import Link from "next/link";
 import { ContextConsult } from "@/components/legal-opinion/ContextConsult";
 import { ContextStudy } from "@/components/legal-opinion/ContextStudy";
-import type { StudyGoalId } from "@/components/legal-opinion/ContextStudy";
+import { asOpinionClassification, classificationRows, EMPTY_OPINION_CLASSIFICATION, type OpinionClassificationDraft } from "@/lib/services/opinionClassification";
 import { ContextMemo, AUDIENCE_OPTIONS } from "@/components/legal-opinion/ContextMemo";
 import type { MemoAudience, LawyerSide } from "@/components/legal-opinion/ContextMemo";
 import { ContextResearch, RESEARCH_TYPE_OPTIONS } from "@/components/legal-opinion/ContextResearch";
@@ -91,7 +91,6 @@ const LEGAL_AREA_LABELS: Record<string, string> = {
   inheritance: "ميراث وتركات", other: "أخرى",
 };
 const DEPTH_LABELS: Record<SearchDepth, string> = { quick: "سريع", deep: "عميق", comprehensive: "شامل" };
-const STAGE_LABELS: Record<string, string> = { first: "ابتدائية", appeal: "استئناف", cassation: "نقض / تمييز" };
 const DETAIL_LABELS: Record<string, string> = { brief: "موجز", detailed: "مفصّل", comprehensive: "شامل" };
 const RESEARCH_SOURCE_LABELS: Record<string, string> = {
   nzamy: "قاعدة نظامي", laws: "الأنظمة واللوائح", judgments: "الأحكام القضائية", decrees: "المراسيم الملكية",
@@ -265,8 +264,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
   const [question, setQuestion] = useSessionState(OPINION_STEP_TOOL, "question", "");
   const [searchDepth, setSearchDepth] = useSessionState<SearchDepth>(OPINION_STEP_TOOL, "searchDepth", "deep");
   // Settings state — Study
-  const [studyGoal, setStudyGoal] = useSessionState<StudyGoalId | "">(OPINION_STEP_TOOL, "studyGoal", "");
-  const [litigationStage, setLitigationStage] = useSessionState<"first" | "appeal" | "cassation">(OPINION_STEP_TOOL, "litigationStage", "first");
+  // OP-1 (owner 20 Dec 2026): the classification card (type × stage × position) replaces the goal and the stage.
+  const [studyClass, setStudyClass] = useSessionState<OpinionClassificationDraft>(OPINION_STEP_TOOL, "studyClass", EMPTY_OPINION_CLASSIFICATION);
   // Settings state — Memo
   const [memoStructure, setMemoStructure] = useSessionState(OPINION_STEP_TOOL, "memoStructure", { facts: true, legal: true, recommendation: true, attachments: false });
   const [memoDetailLevel, setMemoDetailLevel] = useSessionState<"brief" | "detailed" | "comprehensive">(OPINION_STEP_TOOL, "memoDetailLevel", "detailed");
@@ -382,7 +381,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     if (currentStep === "type") return !!selectedType;
     if (currentStep === "context") {
       if (selectedType === "consult") return description.trim().length >= 20;
-      if (selectedType === "study") return description.trim().length >= 20;
+      if (selectedType === "study") return description.trim().length >= 20 && asOpinionClassification(studyClass) !== null;
       if (selectedType === "legal-memo") return description.trim().length >= 20;
       if (selectedType === "research") return description.trim().length >= 20;
       if (selectedType === "due-diligence") return description.trim().length >= 20;
@@ -419,8 +418,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     setDescription("");
     setTopicArea("");
     setQuestion("");
-    setStudyGoal("");
-    setLitigationStage("first");
+    setStudyClass(EMPTY_OPINION_CLASSIFICATION);
     setMemoStructure({ facts: true, legal: true, recommendation: true, attachments: false });
     setMemoDetailLevel("detailed");
     setMemoAudience("judge");
@@ -470,10 +468,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
 
   function buildSettings(): Record<string, unknown> | undefined {
     if (selectedType === "study") {
-      return {
-        searchDepth, studyGoal,
-        ...(studyGoal === "dispute" ? { litigationStage } : {}),
-      };
+      return { searchDepth, classification: asOpinionClassification(studyClass) };
     }
     if (selectedType === "legal-memo") {
       return { searchDepth, memoStructure, memoDetailLevel, audience: memoAudience, side: memoSide };
@@ -525,16 +520,11 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
       return [{ label: "المجال القانوني", value: LEGAL_AREA_LABELS[topicArea] ?? "غير محدد" }];
     }
     if (selectedType === "study") {
-      const goalLabel = studyGoal ? (studyGoal === "dispute" ? "دعوى / نزاع قائم"
-        : studyGoal === "planning" ? "استشارة وقائية"
-        : studyGoal === "drafting" ? "تحرير مستند / عقد"
-        : studyGoal === "academic" ? "بحث أكاديمي / مقارن"
-        : "امتثال تنظيمي") : "";
+      const cls = asOpinionClassification(studyClass);
       return [
-        { label: "غرض الدراسة", value: goalLabel },
+        ...(cls ? classificationRows(cls) : []),
         { label: "المجال القانوني", value: LEGAL_AREA_LABELS[topicArea] ?? "غير محدد" },
         { label: "عمق البحث", value: DEPTH_LABELS[searchDepth] },
-        ...(studyGoal === "dispute" ? [{ label: "مرحلة التقاضي", value: STAGE_LABELS[litigationStage] }] : []),
       ];
     }
     if (selectedType === "legal-memo") {
@@ -842,7 +832,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                   key="ctx-study"
                   topicArea={topicArea} setTopicArea={setTopicArea}
                   description={description} setDescription={setDescription}
-                  studyGoal={studyGoal} setStudyGoal={setStudyGoal}
+                  classification={studyClass} setClassification={setStudyClass}
                   isDark={isDark} card={card}
                   attachments={attachments} uploading={uploading} attachError={attachError}
                   attachFiles={attachFiles} removeAttachment={removeAttachment}
@@ -910,8 +900,6 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
               selectedType={selectedType}
               agents={agents}
               searchDepth={searchDepth} setSearchDepth={setSearchDepth}
-              studyGoal={studyGoal}
-              litigationStage={litigationStage} setLitigationStage={setLitigationStage}
               memoStructure={memoStructure} setMemoStructure={setMemoStructure}
               memoDetailLevel={memoDetailLevel} setMemoDetailLevel={setMemoDetailLevel}
               researchSources={researchSources} setResearchSources={setResearchSources}

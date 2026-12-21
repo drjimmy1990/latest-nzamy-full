@@ -89,7 +89,7 @@ export const LEGACY_AI_TOOLS: AiToolCard[] = [
   // Wave 1 task 6: the client analyzer ends at the beta gate's "not
   // available" card (betaGatedRoutes.ts), so its card promises nothing live.
   { id: "ai:analyze", href: "/ai/analyze", titleAr: "فاحص المستندات والقضايا", titleEn: "Case & Doc Analyzer", iconKey: "MagnifyingGlass", descAr: "غير متاحة حالياً — قيد الإعداد.", descEn: "Not available yet — in preparation.", badgeAr: "قريباً", badgeEn: "Soon" },
-  { id: "ai:legal-opinion", href: "/ai/legal-opinion", titleAr: "الرأي الفصل", titleEn: "Al-Ra'y Al-Fasl", iconKey: "Brain", descAr: "رأي · دراسة · بحث قانوني · عناية واجبة — متعدد الوكلاء", descEn: "Opinion · Study · Research · Due Diligence — Multi-Agent", badge: "PRO", badgeAr: "احترافية" },
+  { id: "ai:legal-opinion", href: "/ai/legal-opinion", titleAr: "الرأي الفصل", titleEn: "Al-Ra'y Al-Fasl", iconKey: "Brain", descAr: "استشارة وخطاب آليان · دراسة · بحث قانوني · عناية واجبة", descEn: "Automatic consultation and letter · Study · Research · Due Diligence", badge: "PRO", badgeAr: "احترافية" },
   // l28 item F (owner ٩): the review tab of «الصائغ القانوني».
   { id: "ai:brief-check", href: BRIEF_REVIEW_HREF, titleAr: "مراجعة وتدقيق مذكرة", titleEn: "Brief Review", iconKey: "FileMagnifyingGlass", descAr: "ارفع مذكرتك ليراجعها الذكاء الاصطناعي: الثغرات مع تصحيح مقترح، والتحقق من كل مادة تستشهد بها", descEn: "Upload your brief for an AI review: its gaps with a suggested fix, and every cited article checked in the library" },
   { id: "ai:procedures", href: "/ai/procedures", titleAr: "المرشد القضائي", titleEn: "Court Guide", iconKey: "UserCheck", descAr: "توجيهك للإجراءات الصحيحة أمام المحاكم", descEn: "Guide to court procedures" },
