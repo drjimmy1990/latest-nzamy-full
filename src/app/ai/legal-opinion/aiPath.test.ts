@@ -43,10 +43,10 @@ test("the letter's step 4: the automatic panel above the team order, inside one 
   assert.equal((letter.match(/letterStep === 4 && \(/g) ?? []).length, 1, "one child for AnimatePresence mode=wait");
 });
 
-test("every card says which path it is; only the consultation, the letter, the research and the study claim generation", () => {
+test("every card says which path it is; only the consultation, the letter, the research, the study and the due diligence claim generation", () => {
   // OP-1 (21 Dec 2026): only where this account may run them (both are «staff» on prod).
   assert.match(page, /\{writesItself\(ot\.id\) \? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"\}/);
-  assert.match(page, /const writesItself = \(id: OutputType\) =>\s*\(id === "consult" && consultUsable === true\) \|\| \(id === "letter" && letterUsable === true\) \|\| \(id === "research" && researchUsable === true\) \|\| \(id === "study" && studyUsable === true\);/);
+  assert.match(page, /const writesItself = \(id: OutputType\) =>\s*\(id === "consult" && consultUsable === true\) \|\| \(id === "letter" && letterUsable === true\) \|\| \(id === "research" && researchUsable === true\) \|\| \(id === "study" && studyUsable === true\)\s*\|\| \(id === "due-diligence" && ddUsable === true\);/);
 });
 
 test("the panel never creates an order and never claims a human saw its result", () => {

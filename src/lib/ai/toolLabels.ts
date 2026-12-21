@@ -39,6 +39,7 @@ export const AI_TOOL_LABELS_AR: Readonly<Record<string, string>> = {
   "legal-opinion-consult": "الرأي الفصل — استشارة",
   "legal-research": "الرأي الفصل — بحث قانوني",
   "legal-study": "الرأي الفصل — دراسة قانونية",
+  "due-diligence": "الرأي الفصل — العناية الواجبة",
   "legal-opinion-letter": "الرأي الفصل — خطاب",
   "legal-drafter": "الصائغ القانوني",
   // l21 (owner v4.5, zero tech leak): the customer's name for it is «الصائغ القانوني», never a version.
@@ -76,6 +77,7 @@ export const AI_TOOL_PAGES: Readonly<Record<string, string | null>> = {
   "legal-opinion-consult": "/ai/legal-opinion",
   "legal-research": "/ai/legal-opinion",
   "legal-study": "/ai/legal-opinion",
+  "due-diligence": "/ai/legal-opinion",
   "legal-opinion-letter": "/ai/legal-opinion",
   "legal-drafter": "/ai/draft",
   "sayegh-v2": null,

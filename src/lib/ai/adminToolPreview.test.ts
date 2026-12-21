@@ -7,6 +7,8 @@
  */
 import { researchRunInput } from "./legalResearch.ts";
 import { studyRunInput } from "./legalStudy.ts";
+import { ddRunInput } from "./dueDiligence.ts";
+import { asDealFacts, EMPTY_DEAL } from "../services/dueDiligenceDeal.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -114,6 +116,11 @@ function builtInput(tool: string, d: Record<string, unknown>): Record<string, un
     case "contract-review":
       return { ...contractReviewInput({ rPartyFocus: s("rPartyFocus"), rFears: s("rFears"), rOtherParty: s("rOtherParty"), contractType: "" }), contract_text: s("rContractText") };
     case "legal-opinion-consult": return consultRunInput("تجاري", s("description"));
+    case "due-diligence":
+      return ddRunInput({
+        deal: asDealFacts(Object.fromEntries(Object.keys(EMPTY_DEAL).map((k) => [k, s(k)])))!, entityType: "شركة", entityName: s("entityName"), entityNumber: "", goal: "استحواذ", side: "مشترٍ",
+        scope: Object.fromEntries(s("scope").split(",").map((id) => [id, true])), description: s("description"), unreadFiles: [],
+      });
     case "legal-study":
       return studyRunInput({ classification: { caseType: s("caseType"), stage: s("stage"), position: s("position") }, areaLabel: s("topicArea"), description: s("description") });
     case "legal-research":
@@ -165,6 +172,7 @@ const RESTORES: Record<string, string> = {
   "legal-opinion-consult": "src/app/ai/legal-opinion/page.tsx",
   "legal-research": "src/app/ai/legal-opinion/page.tsx",
   "legal-study": "src/app/ai/legal-opinion/page.tsx",
+  "due-diligence": "src/app/ai/legal-opinion/page.tsx",
   "legal-opinion-letter": "src/app/ai/legal-opinion/_components/LetterWorkflow.tsx",
   "legal-drafter": "src/app/ai/draft/page.tsx",
   "sayegh-v2": "src/app/ai/draft/page.tsx",
@@ -176,7 +184,9 @@ test("each sample's fields are the ones its page really puts back", () => {
     const source = read(RESTORES[tool]);
     assert.match(source, new RegExp(`useToolDraft\\((?:"${tool}"|TOOL)`), tool);
     for (const field of Object.keys(sample.draft)) {
-      assert.ok(source.includes(`"${field}"`) || source.includes(`d.${field}`), `${tool}: ${field} is not read by ${RESTORES[tool]}`);
+      // The deal card's fields are read together, by the list of its keys (dueDiligenceDeal.ts).
+      const inDeal = field in EMPTY_DEAL && source.includes("Object.keys(EMPTY_DEAL).map((k) => [k, draftText(d, k)");
+      assert.ok(inDeal || source.includes(`"${field}"`) || source.includes(`d.${field}`), `${tool}: ${field} is not read by ${RESTORES[tool]}`);
     }
   }
 });

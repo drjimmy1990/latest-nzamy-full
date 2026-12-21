@@ -7,6 +7,7 @@
  */
 import type { DocBlock } from "../docx/ooxml.ts";
 import { stripCitationMarkers } from "./citationMarkers.ts";
+import { statusPill } from "./citationStatus.ts";
 
 export const JUDICIAL_NONE_AR = "لا تطبيق قضائي مثبت في المكتبة — لا يُدّعى اجتهاد.";
 export const NOT_VERIFIED_AR = "غير متحقق منه";
@@ -33,6 +34,38 @@ export interface DocSection {
 
 /** A section that is not in the document, and why. */
 export interface DroppedSection { title: string; why: string }
+
+/** A citation as the run stored it (CitedAnswer.Citation). */
+export interface DocCitation { sid: string; kind: string; title: string; url: string; status?: string }
+/** A verdict of the library on an article the document names (citationCheck.ts). */
+export interface DocVerdict { cited: string; status: string; url?: string }
+
+/** What a tool's module makes of its stored output. */
+export interface SectionDocument {
+  title: string;
+  sections: DocSection[];
+  /** What the document itself left out. */
+  dropped: DroppedSection[];
+  /** Cited articles that are not in force as they read, and named ones the library did not confirm. */
+  toCheck: string[];
+}
+
+export function referencesToCheck(cites: readonly DocCitation[], checks: readonly DocVerdict[]): string[] {
+  return [
+    ...cites.filter((x) => x.kind === "article" && x.status !== "active").map((x) => `${x.title}: ${
+      x.status === "repealed" || x.status === "amended" ? `مادة ${statusPill(x.status)!.label}، راجع نصها الحالي قبل الاستشهاد` : "المكتبة لا تذكر حالة سريانها"}`),
+    ...checks.filter((x) => ["not_found", "unchecked", "repealed", "amended"].includes(x.status) && !cites.some((k) => x.url && k.url === x.url))
+      .map((x) => `${x.cited}: ${x.status === "repealed" ? "مادة ملغاة" : x.status === "amended" ? "مادة معدّلة، راجع نصها الحالي" : "لم تؤكدها المكتبة"}`),
+  ];
+}
+
+/** The day the workflow wrote it, in both calendars. */
+export function documentDate(iso: string | null): string {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return "[التاريخ]";
+  const on = (calendar: string) => d.toLocaleDateString(`ar-SA-u-ca-${calendar}`, { timeZone: "Asia/Riyadh", year: "numeric", month: "long", day: "numeric" });
+  return `${on("islamic-umalqura")} الموافق ${on("gregory")}`;
+}
 
 const ORDINALS = ["أولاً", "ثانياً", "ثالثاً", "رابعاً", "خامساً", "سادساً", "سابعاً", "ثامناً", "تاسعاً", "عاشراً", "حادي عشر", "ثاني عشر"];
 export const sectionHeading = (i: number, title: string): string => (ORDINALS[i] ? `${ORDINALS[i]}: ${title}` : title);

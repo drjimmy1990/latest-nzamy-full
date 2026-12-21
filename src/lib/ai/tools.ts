@@ -13,6 +13,7 @@
  */
 import { LEGAL_RESEARCH_PRICE, LEGAL_RESEARCH_TOOL, legalResearchInput, legalResearchOutput, researchLimits } from "./legalResearch.ts";
 import { LEGAL_STUDY_PRICE, LEGAL_STUDY_TOOL, legalStudyInput, legalStudyOutput } from "./legalStudy.ts";
+import { DUE_DILIGENCE_PRICE, DUE_DILIGENCE_TOOL, dueDiligenceInput, dueDiligenceOutput } from "./dueDiligence.ts";
 import { extractLegalRefs, missingLegalRefs } from "./legalRefs.ts";
 import { strictNationalId } from "../services/clientIdentityRules.ts";
 import { DRAFT_KINDS, draftKindPrice, isDraftKind } from "./draftKinds.ts";
@@ -2700,6 +2701,26 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     retrieval: { from: "question", laws: 8, principles: 4, seedFromFiles: () => true },
     validateInput: legalStudyInput,
     validateOutput: legalStudyOutput,
+  },
+  // OP-4 (owner's prompt BIZ-02, mode «عناية واجبة»): the same class and rules. The papers are its ground;
+  // the library is a help and never a refund, as for the strength report: what has no source is marked.
+  [DUE_DILIGENCE_TOOL]: {
+    id: DUE_DILIGENCE_TOOL,
+    n8nPath: `nzamy-ai/${DUE_DILIGENCE_TOOL}`,
+    class: "job",
+    tier: "deep",
+    roles: LEGAL_OPINION_ROLES,
+    consultantBlocked: true,
+    licenceRequired: true,
+    price: () => DUE_DILIGENCE_PRICE,
+    dailyLimit: 5,
+    defaultMode: "off",
+    jobDeadlineSeconds: 20 * 60,
+    files: DRAFTER_FILES,
+    retrieval: { from: "question", laws: 10, principles: 0, optional: true },
+    citationsOptional: () => true,
+    validateInput: dueDiligenceInput,
+    validateOutput: dueDiligenceOutput,
   },
   "legal-opinion-letter": {
     id: "legal-opinion-letter",

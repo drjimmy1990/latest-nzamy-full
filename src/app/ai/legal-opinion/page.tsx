@@ -19,9 +19,11 @@ import { ContextResearch, RESEARCH_DIRECTION_OPTIONS, RESEARCH_TYPE_OPTIONS } fr
 import type { ResearchDirection, ResearchType } from "@/components/legal-opinion/ContextResearch";
 import { COMPARE_NOT_RUN_AR, LEGAL_RESEARCH_PRICE, legalResearchInput, researchRunInput } from "@/lib/ai/legalResearch";
 import { LEGAL_STUDY_PRICE, legalStudyInput, studyRunInput } from "@/lib/ai/legalStudy";
+import { ddRunInput, DUE_DILIGENCE_PRICE, dueDiligenceInput } from "@/lib/ai/dueDiligence";
+import { asDealFacts, DD_SCOPE_ITEMS, dealForOrder, dealMissing, dealRows, EMPTY_DEAL, type DealFacts } from "@/lib/services/dueDiligenceDeal";
 import { splitAiReadable } from "@/components/ai/aiReadable";
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
-import { ContextDueDiligence, ENTITY_TYPES, DD_GOALS, DD_SCOPE_ITEMS } from "@/components/legal-opinion/ContextDueDiligence";
+import { ContextDueDiligence, ENTITY_TYPES, DD_GOALS } from "@/components/legal-opinion/ContextDueDiligence";
 import type { EntityType, DdGoal, DdSide } from "@/components/legal-opinion/ContextDueDiligence";
 import { ContextCrossExam } from "@/components/legal-opinion/ContextCrossExam";
 import { SubmitStep, type RecapRow } from "./_components/SubmitStep";
@@ -78,7 +80,7 @@ const OUTPUT_TYPE_TO_STORED: Record<OutputType, string> = {
 };
 
 /** The paths the AI can write, as the page's opening line names them. */
-const AUTOMATIC_PATHS: readonly (readonly [OutputType, string])[] = [["consult", "الاستشارة"], ["letter", "الخطاب"], ["research", "البحث القانوني"], ["study", "الدراسة القانونية"]];
+const AUTOMATIC_PATHS: readonly (readonly [OutputType, string])[] = [["consult", "الاستشارة"], ["letter", "الخطاب"], ["research", "البحث القانوني"], ["study", "الدراسة القانونية"], ["due-diligence", "مذكرة العناية الواجبة"]];
 
 // ─── Label lookups for the submit-step recap and order title ──────────────────
 // Small, local, and duplicative of lists already defined (LEGAL_AREAS_27
@@ -303,6 +305,9 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
   const [ddGoal, setDdGoal] = useSessionState<DdGoal>(OPINION_STEP_TOOL, "ddGoal", "acquisition");
   const [ddSide, setDdSide] = useSessionState<DdSide>(OPINION_STEP_TOOL, "ddSide", "buyer");
   const [ddScope, setDdScope] = useSessionState<Record<string, boolean>>(OPINION_STEP_TOOL, "ddScope", DEFAULT_DD_SCOPE);
+  // OP-4 (owner's prompt BIZ-02): the deal card; and his word that he may use the papers, given for the files as they are.
+  const [ddDeal, setDdDeal] = useSessionState<DealFacts>(OPINION_STEP_TOOL, "ddDeal", EMPTY_DEAL);
+  const [ddPermittedFiles, setDdPermittedFiles] = useState("");
   // Context state — Cross-Exam (Task C4: witnessRole/destroyGoal already
   // reached page.tsx baked into `description` as free text via
   // confirmReady(); crossExamReady additionally gates the shared "next"
@@ -347,6 +352,9 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
   // OP-3 (owner's study prompt): the study's automatic path; it reads the attached files too.
   const studyRun = useAiRun();
   const studyUsable = useToolUsable("legal-study");
+  // OP-4: the due diligence's automatic path, the same way.
+  const ddRun = useAiRun();
+  const ddUsable = useToolUsable("due-diligence");
   // l11 (T8-Q511a): back from a top-up — the consultation's question on its
   // submit step; or the letter wizard (LetterWorkflow restores its own fields)
   useToolDraft("legal-opinion-consult", (d) => {
@@ -387,16 +395,44 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     if (cls) setStudyClass({ caseType: cls.caseType, stage: cls.stage, position: cls.position });
     setCurrentStep(cls ? "submit" : "context");
   });
+  useToolDraft("due-diligence", (d) => {
+    const about = draftText(d, "description");
+    if (!about) return;
+    setSelectedType("due-diligence");
+    setDescription((cur) => cur || about);
+    const kept = Object.fromEntries(Object.keys(EMPTY_DEAL).map((k) => [k, draftText(d, k) ?? ""]));
+    const deal = asDealFacts(kept);
+    if (deal) setDdDeal(deal);
+    const name = draftText(d, "entityName");
+    if (name) setDdEntityName((cur) => cur || name);
+    const entity = ENTITY_TYPES.find((e) => e.id === draftText(d, "entityType"));
+    if (entity) setDdEntityType(entity.id);
+    const goal = DD_GOALS.find((g) => g.id === draftText(d, "goal"));
+    if (goal) setDdGoal(goal.id);
+    const side = draftText(d, "side");
+    if (side === "buyer" || side === "seller" || side === "investor") setDdSide(side);
+    const areas = draftText(d, "scope")?.split(",");
+    if (areas) setDdScope(Object.fromEntries(DD_SCOPE_ITEMS.map((i) => [i.id, areas.includes(i.id)])));
+    setCurrentStep(deal && dealMissing(deal).length === 0 ? "submit" : "context");
+  });
   const studyInput = studyRunInput({ classification: studyClass, areaLabel: LEGAL_AREA_LABELS[topicArea], description });
   const studyCheck = legalStudyInput(studyInput);
-  const { ids: studyFileIds, skipped: studySkipped } = splitAiReadable(attachments, AI_TEXT_FILES_ON);
+  const { ids: aiFileIds, skipped: aiSkipped } = splitAiReadable(attachments, AI_TEXT_FILES_ON);
+  const ddInput = ddRunInput({
+    deal: ddDeal, entityType: ENTITY_TYPES.find((e) => e.id === ddEntityType)?.label, entityName: ddEntityName,
+    // The number belongs to a company or a deed: one typed before the kind changed is not sent.
+    entityNumber: ENTITY_TYPES.find((e) => e.id === ddEntityType)?.extraField ? ddExtraField : "",
+    goal: DD_GOALS.find((g) => g.id === ddGoal)?.label, side: DD_SIDE_LABELS[ddSide], scope: ddScope, description, unreadFiles: aiSkipped,
+  });
+  const ddCheck = dueDiligenceInput(ddInput);
   const researchInput = researchRunInput({
     researchType, description, keywords, sources: researchSources, limit: researchLimit, direction: researchDirection, position: researchPosition,
   });
   const researchCheck = legalResearchInput(researchInput);
   /** The paths this account gets from the AI at once; every other card is the team's order. */
   const writesItself = (id: OutputType) =>
-    (id === "consult" && consultUsable === true) || (id === "letter" && letterUsable === true) || (id === "research" && researchUsable === true) || (id === "study" && studyUsable === true);
+    (id === "consult" && consultUsable === true) || (id === "letter" && letterUsable === true) || (id === "research" && researchUsable === true) || (id === "study" && studyUsable === true)
+    || (id === "due-diligence" && ddUsable === true);
   /** The automatic search takes this request: the account may run it, and it is not a comparison. */
   const researchAutomatic = researchUsable === true && researchType !== "compare";
   const consultText = description.trim();
@@ -491,6 +527,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     setDdGoal("acquisition");
     setDdSide("buyer");
     setDdScope(DEFAULT_DD_SCOPE);
+    setDdDeal(EMPTY_DEAL);
+    setDdPermittedFiles("");
     setCrossExamReady(false);
     setCrossExamWitnessRole("");
     setCrossExamDestroyGoal("");
@@ -500,6 +538,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
     consultRun.reset();
     researchRun.reset();
     studyRun.reset();
+    ddRun.reset();
   }
 
   const reset = () => {
@@ -551,6 +590,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
       return {
         entityType: ddEntityType, entityName: ddEntityName, extraField: ddExtraField,
         goal: ddGoal, side: ddSide, scope: ddScope,
+        ...(dealForOrder(ddDeal) ? { deal: dealForOrder(ddDeal) } : {}),
       };
     }
     if (selectedType === "cross-exam" && (crossExamWitnessRole || crossExamDestroyGoal)) {
@@ -618,6 +658,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
         ...(ddExtraField ? [{ label: entity?.extraField ?? "معلومة إضافية", value: ddExtraField }] : []),
         { label: "هدف الفحص", value: DD_GOALS.find(g => g.id === ddGoal)?.label ?? "" },
         { label: "جانبك", value: DD_SIDE_LABELS[ddSide] },
+        ...dealRows(ddDeal),
         { label: "محاور الفحص", value: scopeLabels || "—" },
       ];
     }
@@ -680,7 +721,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
   function fillOpinion(text: string) {
     if (currentStep === "type") { setQuestion(text); return; }
     setDescription(text);
-    if (currentStep === "submit" && !consultRun.busy && !researchRun.busy && !studyRun.busy) setCurrentStep("context");
+    if (currentStep === "submit" && !consultRun.busy && !researchRun.busy && !studyRun.busy && !ddRun.busy) setCurrentStep("context");
   }
 
   // l28 item B (owner ٩): a letters view the address asked for — the four
@@ -726,7 +767,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
           استشارات · دراسات · مذكرات رأي · بحث قانوني متخصص · عناية واجبة
         </p>
         <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-          {writesItself("research") || writesItself("study")
+          {writesItself("research") || writesItself("study") || writesItself("due-diligence")
             ? `يكتب الذكاء الاصطناعي فوراً: ${AUTOMATIC_PATHS.filter(([id]) => writesItself(id)).map(([, name]) => name).join("، ")}. ومراجعة الفريق لها طلب منفصل اختياري، وبقية المسارات طلبات يعدّها فريق نظامي.`
             : consultUsable === false && letterUsable === false
               ? "كل المسارات هنا طلبات يعدّها فريق نظامي؛ الاستشارة والخطاب الآليان غير متاحين لحسابك بعد."
@@ -744,6 +785,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
         currentStep !== "submit" && <AiPointsBar tool="legal-research" showCost="later" recheck={researchRun.phase} />
       ) : !isLetterMode && selectedType === "study" && studyUsable === true ? (
         currentStep !== "submit" && <AiPointsBar tool="legal-study" showCost="later" recheck={studyRun.phase} />
+      ) : !isLetterMode && selectedType === "due-diligence" && ddUsable === true ? (
+        currentStep !== "submit" && <AiPointsBar tool="due-diligence" showCost="later" recheck={ddRun.phase} />
       ) : !isLetterMode && consultUsable === true && !(currentStep === "submit" && selectedType === "consult") && (
         <AiPointsBar
           tool="legal-opinion-consult"
@@ -942,6 +985,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                   goal={ddGoal} setGoal={setDdGoal}
                   side={ddSide} setSide={setDdSide}
                   scope={ddScope} setScope={setDdScope}
+                  deal={ddDeal} setDeal={setDdDeal} automatic={ddUsable === true}
                   isDark={isDark} card={card}
                   attachments={attachments} uploading={uploading} attachError={attachError}
                   attachFiles={attachFiles} removeAttachment={removeAttachment}
@@ -1059,8 +1103,8 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                   run={studyRun}
                   input={studyInput}
                   draftState={{ description, topicArea, ...studyClass }}
-                  fileIds={studyFileIds}
-                  skippedFiles={studySkipped}
+                  fileIds={aiFileIds}
+                  skippedFiles={aiSkipped}
                   blocked={studyCheck.ok ? null : studyCheck.error}
                   price={LEGAL_STUDY_PRICE}
                   isDark={isDark} card={card}
@@ -1068,9 +1112,30 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                 <TeamOrderDivider isDark={isDark} />
               </>
             )}
+            {/* OP-4: the same for the due diligence; no paper is sent before the user says he may use them. */}
+            {selectedType === "due-diligence" && ddUsable === true && (
+              <>
+                <AiOpinionPanel
+                  kind="diligence"
+                  run={ddRun}
+                  input={ddInput}
+                  draftState={{
+                    description, entityName: ddEntityName, entityType: ddEntityType, goal: ddGoal, side: ddSide,
+                    scope: DD_SCOPE_ITEMS.filter((i) => ddScope[i.id]).map((i) => i.id).join(","), ...ddDeal,
+                  }}
+                  fileIds={aiFileIds}
+                  skippedFiles={aiSkipped}
+                  filesPermission={{ given: ddPermittedFiles === aiFileIds.join(), onChange: (given) => setDdPermittedFiles(given ? aiFileIds.join() : "") }}
+                  blocked={ddCheck.ok ? null : ddCheck.error}
+                  price={DUE_DILIGENCE_PRICE}
+                  isDark={isDark} card={card}
+                />
+                <TeamOrderDivider isDark={isDark} />
+              </>
+            )}
             <SubmitStep
               isDark={isDark} card={card}
-              heading={selectedType === "consult" ? (consultUsable === true ? "طلب الاستشارة من فريق نظامي (اختياري)" : "طلب الاستشارة من فريق نظامي") : selectedType === "research" && researchAutomatic ? "طلب البحث من فريق نظامي (اختياري)" : selectedType === "study" && studyUsable === true ? "طلب الدراسة من فريق نظامي (اختياري)" : undefined}
+              heading={selectedType === "consult" ? (consultUsable === true ? "طلب الاستشارة من فريق نظامي (اختياري)" : "طلب الاستشارة من فريق نظامي") : selectedType === "research" && researchAutomatic ? "طلب البحث من فريق نظامي (اختياري)" : selectedType === "study" && studyUsable === true ? "طلب الدراسة من فريق نظامي (اختياري)" : selectedType === "due-diligence" && ddUsable === true ? "طلب تقرير العناية الواجبة من فريق نظامي (اختياري)" : undefined}
               title={opConfig?.title ?? "الطلب"}
               recapRows={buildRecapRows()}
               description={description}
@@ -1110,7 +1175,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
               onClick={next} disabled={!canProceed()}
               className="flex items-center gap-2 rounded-xl bg-[#0B3D2E] px-6 py-2.5 text-[12px] font-bold text-white disabled:opacity-40">
               {steps[ci + 1] === "submit" ? (
-                <><Sparkle size={13} weight="fill" />{selectedType === "consult" ? "التالي: الاستشارة الآلية أو طلب الفريق" : selectedType === "research" && researchAutomatic ? "التالي: البحث الآلي أو طلب الفريق" : selectedType === "study" && studyUsable === true ? "التالي: الدراسة الآلية أو طلب الفريق" : "مراجعة الطلب وإرساله"}</>
+                <><Sparkle size={13} weight="fill" />{selectedType === "consult" ? "التالي: الاستشارة الآلية أو طلب الفريق" : selectedType === "research" && researchAutomatic ? "التالي: البحث الآلي أو طلب الفريق" : selectedType === "study" && studyUsable === true ? "التالي: الدراسة الآلية أو طلب الفريق" : selectedType === "due-diligence" && ddUsable === true ? "التالي: المذكرة الآلية أو طلب الفريق" : "مراجعة الطلب وإرساله"}</>
               ) : (
                 <>التالي <ArrowLeft size={13} /></>
               )}

@@ -114,7 +114,8 @@ export default function SectionDocumentResult({
       );
       case "table": return (
         <div key={i} className="@container">
-          <table className={`hidden w-full border-collapse text-[12px] leading-relaxed @lg:table ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
+          {/* The due diligence's six columns need a wider box; until then each row is a card. */}
+          <table className={`hidden w-full border-collapse text-[12px] leading-relaxed ${it.head.length > 4 ? "@3xl:table" : "@lg:table"} ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
             <thead><tr>{it.head.map((h) => <th key={h} scope="col" className={`border-b px-2 py-2 text-start text-[11px] font-bold ${line} ${muted}`}>{h}</th>)}</tr></thead>
             <tbody>
               {it.rows.map((r, j) => (
@@ -124,7 +125,7 @@ export default function SectionDocumentResult({
               ))}
             </tbody>
           </table>
-          <ul className="space-y-2 @lg:hidden">
+          <ul className={`space-y-2 ${it.head.length > 4 ? "@3xl:hidden" : "@lg:hidden"}`}>
             {it.rows.map((r, j) => (
               <li key={j} className={`rounded-xl border p-3 space-y-1 text-[12px] leading-relaxed ${line} ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>
                 {cited(r[0], `font-semibold ${strong}`)}

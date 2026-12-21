@@ -31,6 +31,8 @@ import ResearchResult from "@/components/legal-opinion/ResearchResult";
 import { asResearch } from "@/lib/ai/legalResearch";
 import StudyResult from "@/components/legal-opinion/StudyResult";
 import { asStudy } from "@/lib/ai/legalStudy";
+import DueDiligenceResult from "@/components/legal-opinion/DueDiligenceResult";
+import { asDueDiligence } from "@/lib/ai/dueDiligence";
 import { readinessOf, unverifiedCount, withReadinessBlocks, withReadinessText, type ReviewState } from "@/lib/ai/reviewStages";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import AiPointsBar from "@/components/ai/AiPointsBar";
@@ -47,6 +49,8 @@ interface Props {
   /** OP-3: the attached files the tool reads, and the names of those it cannot. */
   fileIds?: string[];
   skippedFiles?: readonly string[];
+  /** OP-4 (BIZ-02): the user's own word that he may use the papers, asked for before any is sent. */
+  filesPermission?: { given: boolean; onChange: (given: boolean) => void };
   /** OP-3: from a research to a study of the same subject. */
   onStudy?: () => void;
   /** Why the button cannot run yet (a field missing), or null. */
@@ -89,9 +93,16 @@ const COPY: Record<AiOpinionKind, { title: string; lead: string; button: string;
     button: "اكتب الدراسة الآن",
     note: "",
   },
+  // OP-4 (owner's prompt BIZ-02): its result is a gate memo of sections (DueDiligenceResult), shared the same way.
+  diligence: {
+    title: "مذكرة عناية واجبة يكتبها الذكاء الاصطناعي",
+    lead: "يقرأ الذكاء الاصطناعي مستندات الهدف التي أرفقتها، ثم يكتب مذكرة بوابة: مصفوفة الاكتشافات بأثرها على الصفقة ومعالجتها، وما فُحص وما لم يُفحص، والموافقات السعودية. كل اكتشاف يُنسب إلى مستنده، وما لا سند له من مكتبة نظامي يظهر أنه يحتاج تحققاً. لا رأي فيها في السعر ولا في قرار الاستثمار. إن تعذّرت المذكرة أُعيدت نقاطك.",
+    button: "اكتب المذكرة الآن",
+    note: "",
+  },
 };
 
-export function AiOpinionPanel({ kind, run, input, draftState, fileIds = [], skippedFiles = [], onStudy, blocked, price, isDark, card }: Props) {
+export function AiOpinionPanel({ kind, run, input, draftState, fileIds = [], skippedFiles = [], filesPermission, onStudy, blocked: missing, price, isDark, card }: Props) {
   const [copied, setCopied] = useState(false);
   // Driven by FounderCreditChoice: false whenever it is hidden.
   const [useCredit, setUseCredit] = useState(false);
@@ -101,6 +112,9 @@ export function AiOpinionPanel({ kind, run, input, draftState, fileIds = [], ski
   const letter = kind === "letter" && run.phase === "done" ? asLetterDraft(run.output) : null;
   const research = kind === "research" && run.phase === "done" ? asResearch(run.output) : null;
   const study = kind === "study" && run.phase === "done" ? asStudy(run.output) : null;
+  const diligence = kind === "diligence" && run.phase === "done" ? asDueDiligence(run.output) : null;
+  const asksPermission = filesPermission !== undefined && fileIds.length > 0;
+  const blocked = missing ?? (asksPermission && !filesPermission.given ? "أكّد أن لك استعمال المستندات المرفقة قبل إرسالها." : null);
   const cites = asCitations(run.citations);
   const resultText = answer ? stripCitationMarkers(consultAnswerText(answer)) : letter ? `${letter.title}\n\n${letter.body}` : "";
   // OP-5: the user's approvals (each consultation section, or the letter) and the verify step,
@@ -148,9 +162,15 @@ export function AiOpinionPanel({ kind, run, input, draftState, fileIds = [], ski
         </div>
       </div>
 
-      {!answer && !letter && !research && !study && (
+      {!answer && !letter && !research && !study && !diligence && (
         <div className="space-y-2">
           {(kind === "consult" || kind === "letter") && <FounderCreditChoice key={founderCreditChoiceKey(run.phase, run.creditUsed, run.runId)} kind="independent_output" value={useCredit} onChange={setUseCredit} isDark={isDark} disabled={run.busy} />}
+          {asksPermission && (
+            <label className={`flex items-start gap-2 rounded-xl border p-3 text-[12px] leading-relaxed ${isDark ? "border-white/[0.07] text-zinc-300" : "border-zinc-200 text-zinc-700"}`}>
+              <input type="checkbox" checked={filesPermission.given} disabled={run.busy} onChange={(e) => filesPermission.onChange(e.target.checked)} className="mt-1 accent-[#0B3D2E]" />
+              <span>أؤكد أن لي استعمال هذه المستندات، وأن اتفاقية السرية إن وُجدت تسمح بقراءتها لدى مزوّد ذكاء اصطناعي خارج المملكة.</span>
+            </label>
+          )}
           <button
             type="button"
             onClick={() => void run.start(AI_OPINION_TOOL[kind], input, { ...(fileIds.length ? { fileIds } : {}), ...(useCredit ? { useCredit: true } : {}) }, draftState)}
@@ -162,7 +182,9 @@ export function AiOpinionPanel({ kind, run, input, draftState, fileIds = [], ski
           </button>
           {!useCredit && <p className="text-[11px]"><ToolPointsAvailable tool={AI_OPINION_TOOL[kind]} price={price} recheck={run.phase} /></p>}
           {!run.busy && blocked && <p className="text-[11px] text-amber-500">{blocked}</p>}
+          {kind === "diligence" && fileIds.length === 0 && <p className="text-[11px] text-amber-500">لم ترفق مستنداً تقرؤه الأداة: ستكون المذكرة قائمة بما يُطلب من الهدف وبالموافقات المحتملة، بلا اكتشاف مؤكد.</p>}
           {fileIds.length > 0 && <p className={`text-[11px] ${muted}`}>يقرأ {fileIds.length.toLocaleString("ar-SA")} من مرفقاتك (حتى {DRAFTER_FILES.max.toLocaleString("ar-SA")} ملفات و{DRAFTER_FILES.maxPages.toLocaleString("ar-SA")} صفحة).</p>}
+          <p className={`text-[11px] leading-relaxed ${muted}`}>تُرسل نسخة مما كتبته{fileIds.length > 0 ? " ومن المرفقات" : ""} إلى مزوّد ذكاء اصطناعي خارج المملكة لمعالجتها؛ لا تُدخل بيانات شخصية لا تلزم.</p>
           {skippedFiles.length > 0 && <p className="text-[11px] text-amber-500">{AI_TEXT_FILES_ON ? aiSkippedNote(skippedFiles) : `الأداة تقرأ PDF والصور فقط. لن تُرسل: ${skippedFiles.join("، ")}`}</p>}
           <AiThinkingStage run={run} isDark={isDark} toolLabel={aiToolLabelAr(AI_OPINION_TOOL[kind])} />
           {run.phase === "review" && (
@@ -187,6 +209,11 @@ export function AiOpinionPanel({ kind, run, input, draftState, fileIds = [], ski
       {study && (
         <StudyResult key={run.runId} study={study} checks={run.output?.citation_check} cites={cites} chargedPoints={run.chargedPoints} runId={run.runId}
           onRestart={run.reset} restartLabel={`دراسة جديدة (${price.toLocaleString("ar-SA")} نقطة)`} isDark={isDark} />
+      )}
+
+      {diligence && (
+        <DueDiligenceResult key={run.runId} memo={diligence} checks={run.output?.citation_check} cites={cites} chargedPoints={run.chargedPoints} runId={run.runId}
+          onRestart={run.reset} restartLabel={`مذكرة جديدة (${price.toLocaleString("ar-SA")} نقطة)`} isDark={isDark} />
       )}
 
       {(answer || letter) && <ReviewStagesBar done={OPINION_DONE_STEPS[answer ? "consult" : "letter"]} state={review} isDark={isDark} />}

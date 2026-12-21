@@ -3,10 +3,11 @@ import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, same
 import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
 import { draftQuestion } from "../contracts/dealStaging.ts";
 import { clausesQuestion } from "../contracts/reviewStaging.ts";
+import { ddSearchText } from "./dueDiligence.ts";
 
 export const DOCUMENT_TOOLS = new Set([
   "contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator",
-  "legal-opinion-letter", "legal-opinion-consult", "legal-research", "legal-study", "legal-drafter", "sayegh-v2",
+  "legal-opinion-letter", "legal-opinion-consult", "legal-research", "legal-study", "due-diligence", "legal-drafter", "sayegh-v2",
 ]);
 
 const topics: Record<string, string> = {
@@ -32,6 +33,8 @@ export function documentQuestion(tool: string, input: Record<string, unknown>, f
     case "legal-opinion-letter": parts = [input.subject, input.legal_ref]; break;
     // OP-2: the user's keywords first, so a long pasted text never pushes them out.
     case "legal-research": parts = [Array.isArray(input.keywords) ? input.keywords.join("، ") : "", input.question, input.position]; break;
+    // OP-4: the questions this kind of deal opens, then what the lawyer wrote.
+    case "due-diligence": parts = [ddSearchText(input)]; break;
     default: return fallback;
   }
   return parts.filter(v => typeof v === "string" && v.trim()).join("\n").slice(0, 2500) || "الالتزامات التعاقدية";
@@ -55,6 +58,7 @@ export function documentStrings(value: unknown, skip: readonly string[] = []): s
 const LIBRARY_WORDS: Readonly<Record<string, readonly string[]>> = {
   "legal-research": ["quote", "asked", "searched", "searched_at"],
   "legal-study": ["quote", "classification"],
+  "due-diligence": ["asked"],
 };
 
 /** Why a document is not delivered, one code and one message each (runErrors.ts RUN_ERROR_AR). */
@@ -118,7 +122,7 @@ function splitReviewNotes(output: Record<string, unknown>): { document: Record<s
 const refKeys = (r: CitedRef) => [...new Set([r.long ?? r.law, r.law])].map((name) => `${sameLawKey(name)}:${r.article}`);
 const named = (refs: readonly CitedRef[]) => new Set(refs.flatMap(refKeys));
 
-/** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files, the study's facts. */
+/** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files, the study's facts, the findings of a due diligence. */
 function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown): string[] {
   const passages = isObject(raw) && Array.isArray(raw.citation_passages)
     ? raw.citation_passages.slice(0, 40).filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 600))
@@ -129,6 +133,11 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
   if (tool === "sayegh-v2" && isObject(output.lawyer_notes)) return documentStrings(output.lawyer_notes.intake);
   // OP-3: the study's facts and its list of the papers are what it read in them.
   if (tool === "legal-study") return [...passages, ...documentStrings([output.facts, output.documents])];
+  // OP-4: so are the list of the papers and what was found in each.
+  if (tool === "due-diligence") {
+    const found = Array.isArray(output.findings) ? output.findings.map((f) => (isObject(f) ? [f.finding, f.document] : [])) : [];
+    return [...passages, ...documentStrings([output.documents, found])];
+  }
   return [];
 }
 

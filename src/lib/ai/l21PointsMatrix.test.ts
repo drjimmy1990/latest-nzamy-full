@@ -83,6 +83,8 @@ const MATRIX: Record<string, Row> = {
   "legal-research": { price: [100, 100], paths: ["plain"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
   // OP-3: the same.
   "legal-study": { price: [300, 300], paths: ["plain"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
+  // OP-4: the same.
+  "due-diligence": { price: [300, 300], paths: ["plain"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
   "legal-opinion-letter": {
     price: [50, 50],
     paths: ["founder-credit"],

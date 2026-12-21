@@ -1701,6 +1701,7 @@ test("س٢١٤: which tools wait for the licence — the drafting tools and the 
     "contract-negotiator",
     "contract-review",
     "contracts-pro",
+    "due-diligence",
     "legal-drafter",
     "legal-opinion-consult",
     "legal-opinion-letter",

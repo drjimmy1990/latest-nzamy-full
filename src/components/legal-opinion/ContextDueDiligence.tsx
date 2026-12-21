@@ -7,6 +7,8 @@ import {
   CloudArrowUp, X, CheckCircle, Warning, Spinner, FileText,
 } from "@phosphor-icons/react";
 import type { OrderAttachment } from "@/lib/services/orderIntake";
+import { DD_SCOPE_ITEMS, type DealFacts } from "@/lib/services/dueDiligenceDeal";
+import DealFactsCard from "@/components/legal-opinion/DealFactsCard";
 
 export type EntityType = "company" | "property" | "project" | "deal";
 export type DdGoal = "acquisition" | "investment" | "partnership" | "dispute";
@@ -28,15 +30,6 @@ export const DD_GOALS: { id: DdGoal; label: string }[] = [
   { id: "dispute",     label: "تسوية نزاع" },
 ];
 
-export const DD_SCOPE_ITEMS = [
-  { id: "legal_structure",  label: "الهيكل القانوني",        default: true },
-  { id: "regulatory",       label: "الالتزامات التنظيمية",   default: true },
-  { id: "contracts",        label: "العقود القائمة",          default: true },
-  { id: "disputes",         label: "النزاعات المعلقة",        default: false },
-  { id: "ip",               label: "الملكية الفكرية",         default: true },
-  { id: "financial",        label: "البنية المالية (للاطلاع فقط)", default: false },
-];
-
 interface Props {
   description: string;
   setDescription: (v: string) => void;
@@ -52,6 +45,11 @@ interface Props {
   setSide: (v: DdSide) => void;
   scope: Record<string, boolean>;
   setScope: (v: Record<string, boolean> | ((prev: Record<string, boolean>) => Record<string, boolean>)) => void;
+  /** OP-4 (owner's prompt BIZ-02): the deal's structure, its filters and the data room. */
+  deal: DealFacts;
+  setDeal: (v: DealFacts) => void;
+  /** The account may run the automatic memo: it needs every row of the deal card. */
+  automatic: boolean;
   isDark: boolean;
   card: string;
   attachments: OrderAttachment[];
@@ -70,7 +68,7 @@ export function ContextDueDiligence({
   description, setDescription,
   entityType, setEntityType, entityName, setEntityName,
   extraFieldVal, setExtraFieldVal, goal, setGoal, side, setSide,
-  scope, setScope, isDark, card,
+  scope, setScope, deal, setDeal, automatic, isDark, card,
   attachments, uploading, attachError, attachFiles, removeAttachment,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -237,6 +235,8 @@ export function ContextDueDiligence({
         </div>
       </div>
 
+      <DealFactsCard value={deal} onChange={setDeal} required={automatic} isDark={isDark} card={card} />
+
       {/* Scope checklist */}
       <div className={`${card} p-4`}>
         <p className={`text-[10px] font-black uppercase tracking-wider mb-3 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
@@ -246,6 +246,8 @@ export function ContextDueDiligence({
           {DD_SCOPE_ITEMS.map(item => (
             <button
               key={item.id}
+              type="button"
+              aria-pressed={scope[item.id] === true}
               onClick={() => toggleScope(item.id)}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border text-start transition-all ${
                 scope[item.id]

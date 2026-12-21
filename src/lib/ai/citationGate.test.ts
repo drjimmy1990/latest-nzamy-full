@@ -55,6 +55,10 @@ const TOOL: Record<string, (text: string, body: string) => { input: Record<strin
     input: { research_type: "topic", question: text, sections: ["laws"], max_refs: 5, direction: "general" },
     output: { answer: "الجواب [S1]", certainty: "likely", refs: [], text_layer: body, applied_layer: "", analysis: "", procedure: "", against: [], gaps: [], needs: [] },
   }),
+  "due-diligence": (text, body) => ({
+    input: { deal: { structure: "اندماج" }, areas: ["contracts"], question: text.padEnd(20) },
+    output: { summary: { why: "سبب التقييم" }, findings: [{ area: "contracts", finding: "اكتشاف", document: "عقد التوريد", basis: body }], areas: [], steps: [] },
+  }),
   "legal-study": (text, body) => ({
     input: { classification: { caseType: "تجاري", stage: "ابتدائي", position: "مدعى عليه" }, area: null, question: text.padEnd(20) },
     output: {

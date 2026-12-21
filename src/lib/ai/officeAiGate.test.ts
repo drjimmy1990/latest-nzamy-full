@@ -36,6 +36,7 @@ test("a free office keeps the quick answer, the assistant and the library assist
     "contract-negotiator",
     "contract-review",
     "contracts-pro",
+    "due-diligence",
     "echo-fast",
     "echo-job",
     "legal-drafter",

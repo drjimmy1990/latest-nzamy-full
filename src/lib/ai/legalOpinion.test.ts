@@ -98,7 +98,7 @@ test("the registry: two jobs (100 / 50), off by default, no files, lawyers and f
   }
   assert.deepEqual(AI_TOOLS["legal-opinion-consult"].retrieval, { from: "question", laws: 8, principles: 4 });
   assert.equal(AI_TOOLS["legal-opinion-letter"].retrieval?.optional, true);
-  assert.deepEqual(AI_OPINION_TOOL, { consult: "legal-opinion-consult", letter: "legal-opinion-letter", research: "legal-research", study: "legal-study" });
+  assert.deepEqual(AI_OPINION_TOOL, { consult: "legal-opinion-consult", letter: "legal-opinion-letter", research: "legal-research", study: "legal-study", diligence: "due-diligence" });
 });
 
 test("consult input: 20–6,000 characters, refused when longer, never cut; the area optional", () => {
@@ -297,6 +297,8 @@ test("page helpers: the inputs the page sends pass the server's checks; results 
     assert.match(text, /فريق نظامي أدناه/, String(code));
     assert.doesNotMatch(text, /المساعد الذكي للمكتبة/);
   }
+  assert.match(aiOpinionErrorText("library_closed", null, "study"), /فلا تعمل الدراسة الآلية/, "each path under its own name");
+  assert.match(aiOpinionErrorText("library_tier", null, "research"), /^البحث الآلي يجيب/);
   assert.match(aiOpinionErrorText("library_tier", null), /الباقة الاحترافية/, "names the plan the tool needs, in Arabic (N05-L12)");
 });
 

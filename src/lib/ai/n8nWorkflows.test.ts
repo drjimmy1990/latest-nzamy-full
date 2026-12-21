@@ -995,7 +995,7 @@ test("B10: drafter prompt with a branch quotes it and asks for no inference", ()
 type Wf = { name?: string; nodes: Node[]; connections: Record<string, any> };
 const READING = "Progress · reading";
 const DRAFTING = "Progress · drafting";
-const CASE_JOBS = ["wargaming", "analyze-strength", "contract-drafter", "simple-contract", "contract-negotiator", "legal-opinion-consult", "legal-research", "legal-study", "legal-opinion-letter", "legal-drafter"];
+const CASE_JOBS = ["wargaming", "analyze-strength", "contract-drafter", "simple-contract", "contract-negotiator", "legal-opinion-consult", "legal-research", "legal-study", "due-diligence", "legal-opinion-letter", "legal-drafter"];
 const DOC_JOBS = ["case-brief", "brief-check", "contract-review"];
 const JOBS = [...DOC_JOBS, ...CASE_JOBS, "contracts-pro"];
 const wfOf = (tool: string) => toWorkflow(def(tool)) as Wf;
@@ -1866,8 +1866,8 @@ test("Claude (10 Dec): every document reader has a Claude twin behind the same s
       assert.equal(claude.parameters.options.timeout, 300000);
     }
   }
-  // 13 case and document jobs, each with «Read» and «Read again» (the consultation and the research share the shape, and are sent no files).
-  assert.equal(reads, 26, `${reads} document readers`);
+  // 14 case and document jobs, each with «Read» and «Read again» (the consultation and the research share the shape, and are sent no files).
+  assert.equal(reads, 28, `${reads} document readers`);
 });
 
 test("Claude (10 Dec): the files go as blocks before the prompt — PDF, image, text — with the chosen model and room to think", async () => {

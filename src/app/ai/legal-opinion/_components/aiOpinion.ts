@@ -9,14 +9,15 @@ import { citedSourceIds, stripCitationMarkers } from "../../../../lib/ai/citatio
 import { documentParagraphs } from "../../../../lib/docx/exportPolicy.ts";
 import type { DocBlock } from "../../../../lib/docx/ooxml.ts";
 
-export type AiOpinionKind = "consult" | "letter" | "research" | "study";
+export type AiOpinionKind = "consult" | "letter" | "research" | "study" | "diligence";
 
 // l13: the literal ids (not just string), so a tool-typed prop accepts them.
-export const AI_OPINION_TOOL: Record<AiOpinionKind, "legal-opinion-consult" | "legal-opinion-letter" | "legal-research" | "legal-study"> = {
+export const AI_OPINION_TOOL: Record<AiOpinionKind, "legal-opinion-consult" | "legal-opinion-letter" | "legal-research" | "legal-study" | "due-diligence"> = {
   consult: "legal-opinion-consult",
   letter: "legal-opinion-letter",
   research: "legal-research",
   study: "legal-study",
+  diligence: "due-diligence",
 };
 
 export interface ConsultAnswer {
@@ -120,10 +121,10 @@ export function letterDraftBlocks(l: LetterDraft): DocBlock[] {
 export function aiOpinionErrorText(code: string | null, error: string | null, kind: AiOpinionKind = "consult"): string {
   const research = kind === "research";
   const team = `يمكنك ${research ? "طلبه" : "طلبها"} من فريق نظامي أدناه.`;
-  if (research && code === "library_tier") return `البحث الآلي يجيب من نصوص مكتبة الأنظمة، وهي متاحة لمشتركي الباقة الاحترافية أو أعلى. ${team}`;
-  if (research && code === "library_closed") return `مكتبة الأنظمة مغلقة الآن، فلا يعمل البحث الآلي. ${team}`;
-  if (code === "library_tier") return `الاستشارة الآلية تجيب من نصوص مكتبة الأنظمة، وهي متاحة لمشتركي الباقة الاحترافية أو أعلى. ${team}`;
-  if (code === "library_closed") return `مكتبة الأنظمة مغلقة الآن، فلا تعمل الاستشارة الآلية. ${team}`;
+  const [name, answers, works] = research ? ["البحث الآلي", "يجيب", "يعمل"]
+    : [kind === "study" ? "الدراسة الآلية" : kind === "diligence" ? "المذكرة الآلية" : "الاستشارة الآلية", "تجيب", "تعمل"];
+  if (code === "library_tier") return `${name} ${answers} من نصوص مكتبة الأنظمة، وهي متاحة لمشتركي الباقة الاحترافية أو أعلى. ${team}`;
+  if (code === "library_closed") return `مكتبة الأنظمة مغلقة الآن، فلا ${works} ${name}. ${team}`;
   if (code === "tool_off") return `التوليد الآلي غير مفعّل بعد. ${team}`;
   return `${error || "تعذّر إكمال الطلب"} — ${team}`;
 }

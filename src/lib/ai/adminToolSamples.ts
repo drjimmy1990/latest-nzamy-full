@@ -191,6 +191,14 @@ export const ADMIN_TOOL_SAMPLES: Readonly<Record<string, ToolSampleEntry>> = Obj
   "legal-opinion-consult": { href: page("legal-opinion-consult"), draft: { description: CASE_FACTS_AR, topicArea: "commercial" } },
   "legal-research": { href: page("legal-research"), draft: { description: CASE_FACTS_AR, researchType: "topic" } },
   "legal-study": { href: page("legal-study"), draft: { description: CASE_FACTS_AR, topicArea: "commercial", caseType: "تجاري", stage: "ما قبل الدعوى", position: "مدعٍ محتمل" } },
+  "due-diligence": {
+    href: page("due-diligence"),
+    draft: {
+      description: `${SAMPLE_TAG_AR} تنوي شركة المثال الأول شراء ستين في المئة من حصص شركة مقاولات، ويهمها وضع عقودها والتزاماتها تجاه العاملين والزكاة.`,
+      entityName: "شركة المثال للمقاولات", entityType: "company", goal: "acquisition", side: "buyer", scope: "legal_structure,contracts,employment,tax",
+      structure: "شراء حصص أو أسهم", legalForm: "ذات مسؤولية محدودة", listed: "لا أحد منهما", foreign: "لا يوجد", room: "مقيدة الوصول أو لم تكتمل", sector: "مقاولات عامة", cutoff: "",
+    },
+  },
   "legal-opinion-letter": {
     href: page("legal-opinion-letter"),
     draft: {

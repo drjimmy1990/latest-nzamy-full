@@ -9,9 +9,10 @@
  */
 import type { InputCheck } from "./tools.ts";
 import { citedSourceIds, stripCitationMarkers } from "./citationMarkers.ts";
-import { statusPill } from "./citationStatus.ts";
 import { asOpinionClassification, type OpinionClassification } from "../services/opinionClassification.ts";
-import { JUDICIAL_NONE_AR, NOT_VERIFIED_AR, type DocSection, type DroppedSection, type SectionItem } from "./sectionDocument.ts";
+import {
+  documentDate, JUDICIAL_NONE_AR, NOT_VERIFIED_AR, referencesToCheck, type DocCitation, type DocSection, type DocVerdict, type SectionDocument, type SectionItem,
+} from "./sectionDocument.ts";
 
 export const LEGAL_STUDY_TOOL = "legal-study";
 /** Provisional until the owner names one; the tool is off until then. */
@@ -166,27 +167,7 @@ export function asStudy(output: Record<string, unknown> | null | undefined): Stu
 
 // ── the sections ─────────────────────────────────────────────────────────────
 
-/** A citation as the run stored it (CitedAnswer.Citation). */
-export interface StudyCitation { sid: string; kind: string; title: string; url: string; status?: string }
-/** A verdict of the library on an article the study names (citationCheck.ts). */
-export interface StudyVerdict { cited: string; status: string; url?: string }
-
-export interface StudyDocument {
-  title: string;
-  sections: DocSection[];
-  /** What the study itself left out. */
-  dropped: DroppedSection[];
-  /** Cited articles that are not in force as they read, and named ones the library did not confirm. */
-  toCheck: string[];
-}
-
 const num = (n: number) => n.toLocaleString("ar-SA");
-const dateLine = (iso: string | null): string => {
-  const d = iso ? new Date(iso) : null;
-  if (!d || Number.isNaN(d.getTime())) return "[التاريخ]";
-  const on = (calendar: string) => d.toLocaleDateString(`ar-SA-u-ca-${calendar}`, { timeZone: "Asia/Riyadh", year: "numeric", month: "long", day: "numeric" });
-  return `${on("islamic-umalqura")} الموافق ${on("gregory")}`;
-};
 const DEFAULT_WHY: Readonly<Record<Skippable, string>> = {
   opponent: "لا خصم في الموضوع كما وُصف، أو لم تكفِ المعطيات لتوقّع دفوعه.",
   plan: "لم تكفِ المعطيات لترتيب خطوات عملية.",
@@ -201,7 +182,7 @@ const TITLES = {
 const planDeadline = (s: string): string =>
   !s ? "—" : /[0-9٠-٩۰-۹]/.test(stripCitationMarkers(s)) && citedSourceIds(s).length === 0 ? `${s} (موعد مقترح، لا ميعاد نظامي)` : s;
 
-export function studyDocument(out: StudyOutput, cites: readonly StudyCitation[], checks: readonly StudyVerdict[] = []): StudyDocument {
+export function studyDocument(out: StudyOutput, cites: readonly DocCitation[], checks: readonly DocVerdict[] = []): SectionDocument {
   const bySid = new Map(cites.map((c) => [c.sid, c]));
   const cited = (s: string, kind?: string) => citedSourceIds(s).some((sid) => bySid.has(sid) && (!kind || bySid.get(sid)!.kind === kind));
   const t = (label: string, text: string): SectionItem[] => (text ? [{ kind: "text", label, text }] : []);
@@ -214,12 +195,7 @@ export function studyDocument(out: StudyOutput, cites: readonly StudyCitation[],
   const c = out.classification;
   const best = out.recommendation.scenario === null ? null : out.scenarios[out.recommendation.scenario];
 
-  const toCheck = [
-    ...cites.filter((x) => x.kind === "article" && x.status !== "active").map((x) => `${x.title}: ${
-      x.status === "repealed" || x.status === "amended" ? `مادة ${statusPill(x.status)!.label}، راجع نصها الحالي قبل الاستشهاد` : "المكتبة لا تذكر حالة سريانها"}`),
-    ...checks.filter((x) => ["not_found", "unchecked", "repealed", "amended"].includes(x.status) && !cites.some((k) => x.url && k.url === x.url))
-      .map((x) => `${x.cited}: ${x.status === "repealed" ? "مادة ملغاة" : x.status === "amended" ? "مادة معدّلة، راجع نصها الحالي" : "لم تؤكدها المكتبة"}`),
-  ];
+  const toCheck = referencesToCheck(cites, checks);
 
   const pleaItems = (label: string, list: StudyPlea[]): SectionItem[] => list.flatMap((p, i) => [
     { kind: "heading", text: `${label} ${num(i + 1)}: ${p.plea}` } as SectionItem, ...t("سنده المتوقع", p.basis), ...t("الرد عليه", p.reply),
@@ -228,7 +204,7 @@ export function studyDocument(out: StudyOutput, cites: readonly StudyCitation[],
 
   const all: DocSection[] = [
     { id: "data", title: TITLES.data, removable: false, items: [
-      ...t("بشأن", out.subject), ...t("المُعَدّة لـ", "[اسم العميل]"), ...t("تاريخ الإعداد", dateLine(out.written_at)), ...t("المرجع", out.reference),
+      ...t("بشأن", out.subject), ...t("المُعَدّة لـ", "[اسم العميل]"), ...t("تاريخ الإعداد", documentDate(out.written_at)), ...t("المرجع", out.reference),
       ...t("التصنيف", [c.caseType, c.stage, c.position].join(" · ")), ...t("محور التركيز", c.focus), ...t("الحالة", "سري"),
     ] },
     { id: "summary", title: TITLES.summary, removable: true, items: [
@@ -285,7 +261,7 @@ export function studyDocument(out: StudyOutput, cites: readonly StudyCitation[],
     ] },
     { id: "closing", title: TITLES.closing, removable: false, items: [
       { kind: "text", text: "هذا ما تيسر إعداده في ضوء المعطيات المتاحة." },
-      { kind: "text", text: `[اسم المحامي] — ${dateLine(out.written_at)}` },
+      { kind: "text", text: `[اسم المحامي] — ${documentDate(out.written_at)}` },
       ...l("يحتاج تحققاً قبل الاستشهاد", toCheck),
       ...l("يُسلَّم إلى أداة التحرير أو الرد", [
         ...(best ? [`السيناريو الموصى به: ${best.title}`] : []),
