@@ -44,7 +44,8 @@ test("the letter's step 4: the automatic panel above the team order, inside one 
 });
 
 test("every card says which path it is; only consult and letter claim generation", () => {
-  assert.match(page, /ot\.id === "consult" \|\| ot\.id === "letter" \? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"/);
+  // OP-1 (21 Dec 2026): only where this account may run them (both are «staff» on prod).
+  assert.match(page, /\(ot\.id === "consult" && consultUsable === true\) \|\| \(ot\.id === "letter" && letterUsable === true\) \? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"/);
 });
 
 test("the panel never creates an order and never claims a human saw its result", () => {

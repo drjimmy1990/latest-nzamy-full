@@ -17,6 +17,7 @@ import { validateLegalOpinionIntake } from "@/lib/services/orderIntake.legalOpin
 import { createServiceOrder } from "@/lib/services/serviceOrders";
 import { createClient as createBrowserClient } from "@/lib/supabase/client";
 import { useAiRun } from "@/hooks/useAiRun";
+import { useToolUsable } from "@/hooks/useToolUsable";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftChoice, draftText, draftTextList } from "@/lib/payments/topUpDraft";
 import { LEGAL_LETTER_PRICE, LETTER_SUBJECT_MAX } from "@/lib/ai/tools";
@@ -99,6 +100,8 @@ export function LetterWorkflow({ isDark, card, onBack, initialType }: LetterWork
   // L12 (owner LIVE-F21 / NOTE-22): the letter's automatic path, on step 4
   // above the team order. The letter is signed by the sender typed in step 2.
   const letterRun = useAiRun();
+  // OP-1: «staff» on prod (21 Dec 2026) — the automatic letter and its price only where the account may run it.
+  const letterUsable = useToolUsable("legal-opinion-letter");
   // l11 (T8-Q511a): back from a top-up, the letter's fields on its last step
   useToolDraft("legal-opinion-letter", (d) => {
     const type = draftText(d, "letterType");
@@ -328,7 +331,7 @@ export function LetterWorkflow({ isDark, card, onBack, initialType }: LetterWork
         </div>
         <HowToUseGuide guide="legal-letter" value={letterSubject} onFill={fillSubject} className="mt-3" />
         {/* OWN18-04: step 4 has its own bar with the exact cost (AiOpinionPanel). */}
-        {letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later" className="mt-3" />}
+        {letterUsable === true && letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later" className="mt-3" />}
       </div>
 
       {/* Step 1 — نوع الخطاب */}
@@ -809,6 +812,13 @@ export function LetterWorkflow({ isDark, card, onBack, initialType }: LetterWork
           optional (owner NOTE-22). */}
       {letterStep === 4 && (
         <motion.div key="ls4" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+          {letterUsable === false && (
+            <p role="note" className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+              الخطاب الآلي غير متاح لحسابك بعد — يمكنك طلبه من فريق نظامي أدناه.
+            </p>
+          )}
+          {letterUsable === true && (
+          <>
           <AiOpinionPanel
             kind="letter"
             run={letterRun}
@@ -830,11 +840,14 @@ export function LetterWorkflow({ isDark, card, onBack, initialType }: LetterWork
             isDark={isDark} card={card}
           />
           <TeamOrderDivider isDark={isDark} />
+          </>
+          )}
         <div className={`${card} p-5 space-y-4`}>
           <div>
             <h2 className={`text-[15px] font-bold ${isDark ? "text-white" : "text-zinc-900"}`}>طلب الخطاب من فريق نظامي (اختياري)</h2>
             <p className={`text-[12px] ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-              إن أردت أن يتولاه محامٍ، يراجع فريق نظامي بيانات الخطاب أدناه ويُعدّ لك نسخته، وسيصلك إشعار عند جهوزيتها. هذا طلب منفصل عن الخطاب الآلي أعلاه، ولا يُرسَل إلى الفريق إلا إذا أرسلته أنت.
+              إن أردت أن يتولاه محامٍ، يراجع فريق نظامي بيانات الخطاب أدناه ويُعدّ لك نسخته، وسيصلك إشعار عند جهوزيتها.
+              {letterUsable === true ? " هذا طلب منفصل عن الخطاب الآلي أعلاه، ولا يُرسَل إلى الفريق إلا إذا أرسلته أنت." : " لا يُرسَل الطلب إلى الفريق إلا إذا أرسلته أنت."}
             </p>
           </div>
 

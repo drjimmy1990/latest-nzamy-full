@@ -149,7 +149,7 @@ test("the wizards carry the bar at their head too, one bar at a time, only where
   assert.match(opinion, /tool="legal-opinion-consult"/);
   assert.match(opinion, /currentStep === "submit" && selectedType === "consult"/);
   const letter = read("../../app/ai/legal-opinion/_components/LetterWorkflow.tsx");
-  assert.match(letter, /\{letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later"/);
+  assert.match(letter, /\{letterUsable === true && letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later"/);
   // no price for a tool this account may not run yet
   assert.match(read("../../app/ai/draft/_BriefReviewTab.tsx"), /\{signedIn && access\?\.usable === true && <AiPointsBar tool="brief-check"/);
   assert.match(read("../../app/ai/contracts/page.tsx"), /showCost=\{s\.contractMode !== "review" && draftReserved === false\}/);

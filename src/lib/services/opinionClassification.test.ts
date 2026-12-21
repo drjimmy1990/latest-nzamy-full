@@ -103,9 +103,27 @@ test("honest words: no «متعدد الوكلاء», no flat «يعدّه فر�
   assert.doesNotMatch(line, /متعدد الوكلاء|Multi-Agent/);
   const layout = read("app/ai/legal-opinion/layout.tsx");
   assert.doesNotMatch(layout, /descriptionAr: "احصل على رأي قانوني مبني على الأنظمة السعودية — يعدّه فريق نظامي"/);
-  assert.match(layout, /الاستشارة والخطاب آلياً/);
+  // Both are «staff» on prod (checked 21 Dec 2026): the words hold for an account that sees only the team order.
+  assert.match(layout, /الاستشارة والخطاب آلياً حيث يُتاحان لحسابك، أو بطلب من فريق نظامي/);
+  assert.match(line, /آلياً حيث يُتاحان/);
   const letter = read("app/ai/legal-opinion/_components/LetterWorkflow.tsx");
   assert.doesNotMatch(letter, /النص أدناه مسودة انطلاق/);
   assert.match(letter, /طلب الخطاب من فريق نظامي \(اختياري\)/);
   assert.doesNotMatch(read("app/ai/legal-opinion/_components/SharedViews.tsx"), /متعدد الوكلاء/);
+});
+
+test("the automatic box shows only where the account may run the tool; otherwise a note and the team order", () => {
+  const page = read("app/ai/legal-opinion/page.tsx");
+  assert.match(page, /const consultUsable = useToolUsable\("legal-opinion-consult"\);/);
+  assert.match(page, /selectedType === "consult" && consultUsable === true && \(\s*<>\s*<AiOpinionPanel\s+kind="consult"/);
+  assert.match(page, /selectedType === "consult" && consultUsable === false && \(/);
+  assert.match(page, /الاستشارة الآلية غير متاحة لحسابك بعد — يمكنك طلبها من فريق نظامي أدناه\./);
+  assert.match(page, /\(ot\.id === "consult" && consultUsable === true\) \|\| \(ot\.id === "letter" && letterUsable === true\) \? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"/);
+  const letter = read("app/ai/legal-opinion/_components/LetterWorkflow.tsx");
+  assert.match(letter, /const letterUsable = useToolUsable\("legal-opinion-letter"\);/);
+  assert.match(letter, /letterUsable === true && \(\s*<>\s*<AiOpinionPanel\s+kind="letter"/);
+  assert.match(letter, /الخطاب الآلي غير متاح لحسابك بعد — يمكنك طلبه من فريق نظامي أدناه\./);
+  assert.match(letter, /\{letterUsable === true && letterStep < 4 && <AiPointsBar tool="legal-opinion-letter"/);
+  // «أعلاه» only where the automatic letter is really above it.
+  assert.match(letter, /letterUsable === true \? " هذا طلب منفصل عن الخطاب الآلي أعلاه، ولا يُرسَل إلى الفريق إلا إذا أرسلته أنت\." : " لا يُرسَل الطلب إلى الفريق إلا إذا أرسلته أنت\."/);
 });

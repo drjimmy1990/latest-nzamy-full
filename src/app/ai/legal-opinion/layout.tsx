@@ -10,12 +10,12 @@ export const metadata = buildMetadata({
   // keeping this one; that precedent no longer holds since C6 fixed
   // wargaming's too. A human admin now writes this opinion by hand.
   // L12 / OP-1 (owner 20 Dec 2026): the consultation and the letter now generate automatically
-  // (the team's review stays an optional order); the study, research and due diligence are
-  // still the team's order. The description says which is which.
+  // where the account may run them (both are «staff» on prod, 21 Dec 2026), else the team's
+  // order; the study, research and due diligence are still the team's order.
   // titleAr/titleEn ("الاستشارة القانونية AI") are left as-is — a stable
   // product name matching the /ai/* URL family, not a capability claim.
-  descriptionAr: "رأي قانوني مبني على الأنظمة السعودية: الاستشارة والخطاب آلياً مع مراجعة اختيارية من فريق نظامي، والدراسة والبحث والعناية الواجبة طلب يعدّه الفريق",
-  descriptionEn: "A legal opinion built on Saudi regulations: the consultation and the letter generated automatically with an optional review by the Nezamy team; the study, research and due diligence prepared by the team on request",
+  descriptionAr: "رأي قانوني مبني على الأنظمة السعودية: الاستشارة والخطاب آلياً حيث يُتاحان لحسابك، أو بطلب من فريق نظامي، والدراسة والبحث والعناية الواجبة طلب يعدّه الفريق",
+  descriptionEn: "A legal opinion built on Saudi regulations: the consultation and the letter generated automatically where your account has them, or on request from the Nezamy team; the study, research and due diligence prepared by the team on request",
   path: "/ai/legal-opinion",
   keywords: ["استشارة قانونية","رأي قانوني","AI"],
 });

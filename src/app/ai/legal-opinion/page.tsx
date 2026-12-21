@@ -328,6 +328,10 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
   // page level so a paid result survives a step back and forth; a new type or
   // a new quick question clears it.
   const consultRun = useAiRun();
+  // OP-1: the consultation and the letter are «staff» on prod (21 Dec 2026) — the automatic box,
+  // its price and the words that promise it show only where the account may run them.
+  const consultUsable = useToolUsable("legal-opinion-consult");
+  const letterUsable = useToolUsable("legal-opinion-letter");
   // l11 (T8-Q511a): back from a top-up — the consultation's question on its
   // submit step; or the letter wizard (LetterWorkflow restores its own fields)
   useToolDraft("legal-opinion-consult", (d) => {
@@ -663,7 +667,9 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
           استشارات · دراسات · مذكرات رأي · بحث قانوني متخصص · عناية واجبة
         </p>
         <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
-          الاستشارة والخطاب يكتبهما الذكاء الاصطناعي فوراً، ومراجعة الفريق لهما طلب منفصل اختياري. بقية المسارات طلبات يعدّها فريق نظامي.
+          {consultUsable === false && letterUsable === false
+            ? "كل المسارات هنا طلبات يعدّها فريق نظامي؛ الاستشارة والخطاب الآليان غير متاحين لحسابك بعد."
+            : "الاستشارة والخطاب يكتبهما الذكاء الاصطناعي فوراً، ومراجعة الفريق لهما طلب منفصل اختياري. بقية المسارات طلبات يعدّها فريق نظامي."}
         </p>
       </div>
 
@@ -673,7 +679,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
 
       {/* OWN18-04: the points bar from the first screen. The AI step has its own with the exact cost
           (a founder credit may pay), so has the letter; a path the team writes has no price in points. */}
-      {!isLetterMode && !(currentStep === "submit" && selectedType === "consult") && (
+      {!isLetterMode && consultUsable === true && !(currentStep === "submit" && selectedType === "consult") && (
         <AiPointsBar
           tool="legal-opinion-consult"
           showCost={selectedType === "" || selectedType === "consult" ? "later" : false}
@@ -804,9 +810,9 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                     </div>
                     {/* L12: which path each card is, in plain words. */}
                     <p className={`mt-2 text-[10px] font-bold ${
-                      ot.id === "consult" || ot.id === "letter" ? "text-[#C8A762]" : isDark ? "text-zinc-500" : "text-slate-500"
+                      (ot.id === "consult" && consultUsable === true) || (ot.id === "letter" && letterUsable === true) ? "text-[#C8A762]" : isDark ? "text-zinc-500" : "text-slate-500"
                     }`}>
-                      {ot.id === "consult" || ot.id === "letter" ? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"}
+                      {(ot.id === "consult" && consultUsable === true) || (ot.id === "letter" && letterUsable === true) ? "توليد آلي فوري · مراجعة الفريق اختيارية" : "طلب يعدّه فريق نظامي"}
                     </p>
                   </motion.button>
                 );
@@ -938,7 +944,12 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
           <motion.div key="step-submit" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} className="space-y-4">
             {/* L12: the consultation's automatic path first; the team order
                 below it is separate and optional (owner NOTE-22). */}
-            {selectedType === "consult" && (
+            {selectedType === "consult" && consultUsable === false && (
+              <p role="note" className={`text-[12px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+                الاستشارة الآلية غير متاحة لحسابك بعد — يمكنك طلبها من فريق نظامي أدناه.
+              </p>
+            )}
+            {selectedType === "consult" && consultUsable === true && (
               <>
                 <AiOpinionPanel
                   kind="consult"
@@ -954,7 +965,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
             )}
             <SubmitStep
               isDark={isDark} card={card}
-              heading={selectedType === "consult" ? "طلب الاستشارة من فريق نظامي (اختياري)" : undefined}
+              heading={selectedType === "consult" ? (consultUsable === true ? "طلب الاستشارة من فريق نظامي (اختياري)" : "طلب الاستشارة من فريق نظامي") : undefined}
               title={opConfig?.title ?? "الطلب"}
               recapRows={buildRecapRows()}
               description={description}
