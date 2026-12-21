@@ -9,6 +9,8 @@ import {
 import type { OrderAttachment } from "@/lib/services/orderIntake";
 import { DD_SCOPE_ITEMS, type DealFacts } from "@/lib/services/dueDiligenceDeal";
 import DealFactsCard from "@/components/legal-opinion/DealFactsCard";
+import { aiPickerNote } from "@/components/ai/aiReadable";
+import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 
 export type EntityType = "company" | "property" | "project" | "deal";
 export type DdGoal = "acquisition" | "investment" | "partnership" | "dispute";
@@ -159,7 +161,7 @@ export function ContextDueDiligence({
         </AnimatePresence>
 
         {/* File upload — real attachments (Task C4) */}
-        <input ref={fileRef} type="file" multiple accept=".pdf,.doc,.docx,.txt" className="hidden" disabled={uploading} onChange={handleFile} />
+        <input ref={fileRef} type="file" multiple accept=".pdf,.doc,.docx,.txt,.jpg,.jpeg,.png" className="hidden" disabled={uploading} onChange={handleFile} />
         <button
           onClick={() => { if (!uploading) fileRef.current?.click(); }}
           disabled={uploading}
@@ -176,6 +178,7 @@ export function ContextDueDiligence({
           )}
           {uploading ? "جارٍ رفع الملف..." : "ارفع مستندات الكيان (متعدد)"}
         </button>
+        {automatic && <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>{aiPickerNote(AI_TEXT_FILES_ON)}</p>}
         {attachError && (
           <p className="flex items-center gap-1.5 text-[11px] text-red-500 mt-1">
             <Warning size={12} />{attachError}

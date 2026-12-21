@@ -7,6 +7,8 @@ import { VoiceInput } from "@/components/ui/VoiceInput";
 import type { OrderAttachment } from "@/lib/services/orderIntake";
 import OpinionClassificationCard from "./OpinionClassificationCard";
 import type { OpinionClassificationDraft } from "@/lib/services/opinionClassification";
+import { aiPickerNote } from "@/components/ai/aiReadable";
+import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 
 // ─── 27 قسم قانوني ────────────────────────────────────────────────────────────
 
@@ -50,6 +52,8 @@ interface Props {
   /** OP-1 (owner 20 Dec 2026): the classification card replaces «غرض الدراسة». */
   classification: OpinionClassificationDraft;
   setClassification: (v: OpinionClassificationDraft) => void;
+  /** The account may run the automatic study: it says which files that one reads. */
+  automatic: boolean;
   isDark: boolean;
   card: string;
   attachments: OrderAttachment[];
@@ -72,7 +76,7 @@ export function ContextStudy({
   topicArea, setTopicArea,
   description, setDescription,
   classification, setClassification,
-  isDark, card,
+  automatic, isDark, card,
   attachments, uploading, attachError, attachFiles, removeAttachment,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -166,8 +170,9 @@ export function ContextStudy({
               <span className="normal-case font-normal opacity-60 ms-1">(اختياري)</span>
             </p>
             <p className={`text-[10px] mt-0.5 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-              أرفق ما يدعم الدراسة — PDF · Word · صورة — ومكن إضافة أكثر من مرفق
+              أرفق ما يدعم الدراسة — PDF · Word · صورة — ويمكن إضافة أكثر من مرفق
             </p>
+            {automatic && <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>{aiPickerNote(AI_TEXT_FILES_ON)}</p>}
           </div>
           {attachments.length > 0 && !uploading && (
             <button

@@ -9,6 +9,7 @@ import { callbackWith } from "./runCore.ts";
 import { AI_TOOLS, DRAFTER_FILES } from "./tools.ts";
 import { documentQuestion } from "./draftingSources.ts";
 import { asDueDiligence, DD_ENTITY_TYPES, DD_GOAL_LABELS, DD_SIDES, ddRunInput, DUE_DILIGENCE_PRICE, DUE_DILIGENCE_TOOL, dueDiligenceDocument, dueDiligenceInput } from "./dueDiligence.ts";
+import { aiPickerNote } from "../../components/ai/aiReadable.ts";
 import { DD_SCOPE_ITEMS, DEAL_CHOICES, DEAL_TEXTS } from "../services/dueDiligenceDeal.ts";
 import { labelFor } from "../services/intakeValues.ts";
 import { validateLegalOpinionIntake } from "../services/orderIntake.legalOpinion.ts";
@@ -147,6 +148,20 @@ test("the order keeps the deal's answers, an old order without them is not refus
   assert.deepEqual(kept.value.settings?.deal, { structure: DEAL.structure, legalForm: DEAL.legalForm, listed: DEAL.listed, foreign: DEAL.foreign, room: DEAL.room, sector: DEAL.sector });
   assert.equal(order({ entityType: "company" }).ok, true);
   assert.equal(order({ deal: { room: "نصف مكتملة" } }).ok, false);
+});
+
+test("he learns which papers the AI reads where he uploads them, not after the run", () => {
+  assert.match(aiPickerNote(false), /PDF والصور/);
+  assert.match(aiPickerNote(false), /احفظه بصيغة PDF/);
+  assert.match(aiPickerNote(true), /\.docx/);
+  assert.match(aiPickerNote(true), /\.doc\)/);
+  const page = read("app/ai/legal-opinion/page.tsx");
+  for (const [file, usable] of [["ContextDueDiligence", "ddUsable"], ["ContextStudy", "studyUsable"]]) {
+    const form = read(`components/legal-opinion/${file}.tsx`);
+    assert.match(form, /\{automatic && <p [^>]*>\{aiPickerNote\(AI_TEXT_FILES_ON\)\}<\/p>\}/, file);
+    assert.match(form, /accept="\.pdf,\.doc,\.docx,\.txt,\.jpg,\.jpeg,\.png"/, `${file} takes the images the tool reads`);
+    assert.match(page, new RegExp(`<${file}[\\s\\S]{0,700}automatic=\\{${usable} === true\\}`), file);
+  }
 });
 
 test("no paper is sent before the user says he may use it, and his word is for the files as they are", () => {

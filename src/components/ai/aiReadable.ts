@@ -46,6 +46,13 @@ export function withTextAccept(accept: string, textFiles = false): string {
 /** The same sentence as the server's FILE_COPY.doc. */
 export const AI_DOC_FILE_COPY = "ملف Word القديم (.doc) لا يُقرأ — احفظه بصيغة .docx أو PDF ثم أرفقه";
 
+/** Said beside a wizard's picker, which also takes the Word files the team reads: what the automatic result reads. */
+export function aiPickerNote(textFiles = false): string {
+  return textFiles
+    ? `النتيجة الآلية تقرأ PDF والصور وWord (.docx) والنصوص. ${AI_DOC_FILE_COPY}.`
+    : "النتيجة الآلية تقرأ PDF والصور فقط. إن كان المستند ملف Word فاحفظه بصيغة PDF ثم أرفقه.";
+}
+
 /** What a screen says about the files it leaves out once only a .doc can be left out. */
 export function aiSkippedNote(skipped: readonly string[]): string {
   return `${AI_DOC_FILE_COPY}. لن تُرسل: ${skipped.join("، ")}`;

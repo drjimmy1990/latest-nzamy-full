@@ -947,7 +947,7 @@ function LegalOpinionWorkspace({ view, openView }: { view: LettersView | null; o
                   topicArea={topicArea} setTopicArea={setTopicArea}
                   description={description} setDescription={setDescription}
                   classification={studyClass} setClassification={setStudyClass}
-                  isDark={isDark} card={card}
+                  automatic={studyUsable === true} isDark={isDark} card={card}
                   attachments={attachments} uploading={uploading} attachError={attachError}
                   attachFiles={attachFiles} removeAttachment={removeAttachment}
                 />
