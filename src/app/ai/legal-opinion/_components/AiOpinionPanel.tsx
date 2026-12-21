@@ -29,9 +29,14 @@ import {
 import ReviewStagesBar, { ApprovePartButton, VerifyStepButton } from "@/components/ai/ReviewStagesBar";
 import ResearchResult from "@/components/legal-opinion/ResearchResult";
 import { asResearch } from "@/lib/ai/legalResearch";
+import StudyResult from "@/components/legal-opinion/StudyResult";
+import { asStudy } from "@/lib/ai/legalStudy";
 import { readinessOf, unverifiedCount, withReadinessBlocks, withReadinessText, type ReviewState } from "@/lib/ai/reviewStages";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import AiPointsBar from "@/components/ai/AiPointsBar";
+import { aiSkippedNote } from "@/components/ai/aiReadable";
+import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
+import { DRAFTER_FILES } from "@/lib/ai/tools";
 
 interface Props {
   kind: AiOpinionKind;
@@ -39,6 +44,11 @@ interface Props {
   input: Record<string, unknown>;
   /** l11 (T8-Q511a): the page's own fields, kept for a top-up round trip (useToolDraft restores them). */
   draftState?: Record<string, unknown>;
+  /** OP-3: the attached files the tool reads, and the names of those it cannot. */
+  fileIds?: string[];
+  skippedFiles?: readonly string[];
+  /** OP-3: from a research to a study of the same subject. */
+  onStudy?: () => void;
   /** Why the button cannot run yet (a field missing), or null. */
   blocked: string | null;
   price: number;
@@ -47,7 +57,7 @@ interface Props {
 }
 
 /** SIM-3 / OP-5: the steps behind the user once the result shows (owner's preview: المعطيات → الصياغة → المراجعة). */
-const OPINION_DONE_STEPS: Record<Exclude<AiOpinionKind, "research">, readonly string[]> = {
+const OPINION_DONE_STEPS: Record<"consult" | "letter", readonly string[]> = {
   consult: ["المعطيات", "الصياغة"],
   letter: ["بيانات الخطاب", "الصياغة"],
 };
@@ -72,9 +82,16 @@ const COPY: Record<AiOpinionKind, { title: string; lead: string; button: string;
     button: "ابدأ البحث الآن",
     note: "",
   },
+  // OP-3 (owner's study prompt): its result is a document of sections (StudyResult), shared with /ai/runs/[id].
+  study: {
+    title: "دراسة يكتبها الذكاء الاصطناعي",
+    lead: "يقرأ الذكاء الاصطناعي ما كتبته ومرفقاتك، ويبحث في مكتبة نظامي، ثم يكتب دراسة كاملة بأقسامها: الخلاصة والوقائع والتكييف والتحليل والسيناريوهات ودفوع الخصم والخطة والتوصية. سنده النظامي من نصوص المكتبة وحدها. إن لم تجب النصوص عن موضوعك أُعيدت نقاطك.",
+    button: "اكتب الدراسة الآن",
+    note: "",
+  },
 };
 
-export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, isDark, card }: Props) {
+export function AiOpinionPanel({ kind, run, input, draftState, fileIds = [], skippedFiles = [], onStudy, blocked, price, isDark, card }: Props) {
   const [copied, setCopied] = useState(false);
   // Driven by FounderCreditChoice: false whenever it is hidden.
   const [useCredit, setUseCredit] = useState(false);
@@ -83,6 +100,7 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
   const answer = kind === "consult" && run.phase === "done" ? asConsultAnswer(run.output) : null;
   const letter = kind === "letter" && run.phase === "done" ? asLetterDraft(run.output) : null;
   const research = kind === "research" && run.phase === "done" ? asResearch(run.output) : null;
+  const study = kind === "study" && run.phase === "done" ? asStudy(run.output) : null;
   const cites = asCitations(run.citations);
   const resultText = answer ? stripCitationMarkers(consultAnswerText(answer)) : letter ? `${letter.title}\n\n${letter.body}` : "";
   // OP-5: the user's approvals (each consultation section, or the letter) and the verify step,
@@ -130,12 +148,12 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
         </div>
       </div>
 
-      {!answer && !letter && !research && (
+      {!answer && !letter && !research && !study && (
         <div className="space-y-2">
-          {kind !== "research" && <FounderCreditChoice key={founderCreditChoiceKey(run.phase, run.creditUsed, run.runId)} kind="independent_output" value={useCredit} onChange={setUseCredit} isDark={isDark} disabled={run.busy} />}
+          {(kind === "consult" || kind === "letter") && <FounderCreditChoice key={founderCreditChoiceKey(run.phase, run.creditUsed, run.runId)} kind="independent_output" value={useCredit} onChange={setUseCredit} isDark={isDark} disabled={run.busy} />}
           <button
             type="button"
-            onClick={() => void run.start(AI_OPINION_TOOL[kind], input, useCredit ? { useCredit: true } : {}, draftState)}
+            onClick={() => void run.start(AI_OPINION_TOOL[kind], input, { ...(fileIds.length ? { fileIds } : {}), ...(useCredit ? { useCredit: true } : {}) }, draftState)}
             disabled={!!blocked || run.busy}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B3D2E] to-[#1a6b50] py-3 text-[13px] font-bold text-white disabled:opacity-40 shadow-lg"
           >
@@ -144,6 +162,8 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
           </button>
           {!useCredit && <p className="text-[11px]"><ToolPointsAvailable tool={AI_OPINION_TOOL[kind]} price={price} recheck={run.phase} /></p>}
           {!run.busy && blocked && <p className="text-[11px] text-amber-500">{blocked}</p>}
+          {fileIds.length > 0 && <p className={`text-[11px] ${muted}`}>يقرأ {fileIds.length.toLocaleString("ar-SA")} من مرفقاتك (حتى {DRAFTER_FILES.max.toLocaleString("ar-SA")} ملفات و{DRAFTER_FILES.maxPages.toLocaleString("ar-SA")} صفحة).</p>}
+          {skippedFiles.length > 0 && <p className="text-[11px] text-amber-500">{AI_TEXT_FILES_ON ? aiSkippedNote(skippedFiles) : `الأداة تقرأ PDF والصور فقط. لن تُرسل: ${skippedFiles.join("، ")}`}</p>}
           <AiThinkingStage run={run} isDark={isDark} toolLabel={aiToolLabelAr(AI_OPINION_TOOL[kind])} />
           {run.phase === "review" && (
             <p role="status" className="text-[12px] text-amber-500">{RUN_HELD_MESSAGE_AR}</p>
@@ -161,7 +181,12 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
 
       {research && (
         <ResearchResult key={run.runId} research={research} cites={cites} chargedPoints={run.chargedPoints} runId={run.runId}
-          onRestart={run.reset} restartLabel={`بحث جديد (${price.toLocaleString("ar-SA")} نقطة)`} isDark={isDark} />
+          onRestart={run.reset} restartLabel={`بحث جديد (${price.toLocaleString("ar-SA")} نقطة)`} onStudy={onStudy} isDark={isDark} />
+      )}
+
+      {study && (
+        <StudyResult key={run.runId} study={study} checks={run.output?.citation_check} cites={cites} chargedPoints={run.chargedPoints} runId={run.runId}
+          onRestart={run.reset} restartLabel={`دراسة جديدة (${price.toLocaleString("ar-SA")} نقطة)`} isDark={isDark} />
       )}
 
       {(answer || letter) && <ReviewStagesBar done={OPINION_DONE_STEPS[answer ? "consult" : "letter"]} state={review} isDark={isDark} />}

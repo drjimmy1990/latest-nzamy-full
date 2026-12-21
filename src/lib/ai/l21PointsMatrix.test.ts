@@ -81,6 +81,8 @@ const MATRIX: Record<string, Row> = {
   "legal-opinion-consult": { price: [100, 100], paths: ["founder-credit"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
   // OP-2: a provisional price; no founder credit (FOUNDER_OUTPUT_TOOLS).
   "legal-research": { price: [100, 100], paths: ["plain"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
+  // OP-3: the same.
+  "legal-study": { price: [300, 300], paths: ["plain"], starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"]] },
   "legal-opinion-letter": {
     price: [50, 50],
     paths: ["founder-credit"],

@@ -109,6 +109,7 @@ test("isLibraryAiTool: no other AI tool is locked — contract tools, L9–L11 a
     "legal-opinion-consult",
     "legal-opinion-letter",
     "legal-research",
+    "legal-study",
     "communicate",
     "najiz-optimizer",
     "case-brief",

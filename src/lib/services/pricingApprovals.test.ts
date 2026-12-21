@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LEGAL_RESEARCH_PRICE } from "../ai/legalResearch.ts";
+import { LEGAL_STUDY_PRICE } from "../ai/legalStudy.ts";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 // A namespace import, so a missing export fails its own test, not the file.
 import * as catalog from "../../constants/lawyerAiCatalog.ts";
@@ -127,8 +128,9 @@ const TODAY: Record<string, [number, number]> = {
   "analyze-strength": [75, 75],
   "legal-opinion-consult": [100, 100],
   "legal-opinion-letter": [50, 50],
-  // OP-2: provisional (owner to name it); the tool is off.
+  // OP-2, OP-3: provisional (owner to name them); the tools are off.
   "legal-research": [100, 100],
+  "legal-study": [300, 300],
   assistant: [30, 30],
   "quick-answer": [5, 5],
   "najiz-optimizer": [15, 15],
@@ -416,6 +418,7 @@ test("task 4: the tool pages print the constant the registry charges", () => {
     ["components/ai/caseBrief/CaseBriefStudio.tsx", 'CASE_BRIEF_PRICES.large.toLocaleString("ar-SA")', CASE_BRIEF_PRICES.large, ["case-brief"]],
     ["app/ai/legal-opinion/page.tsx", "price={LEGAL_CONSULT_PRICE}", LEGAL_CONSULT_PRICE, ["legal-opinion-consult"]],
     ["app/ai/legal-opinion/page.tsx", "price={LEGAL_RESEARCH_PRICE}", LEGAL_RESEARCH_PRICE, ["legal-research"]],
+    ["app/ai/legal-opinion/page.tsx", "price={LEGAL_STUDY_PRICE}", LEGAL_STUDY_PRICE, ["legal-study"]],
     ["app/ai/legal-opinion/_components/LetterWorkflow.tsx", "price={LEGAL_LETTER_PRICE}", LEGAL_LETTER_PRICE, ["legal-opinion-letter"]],
     ["app/ai/contracts/page.tsx", "price={CONTRACTS_PRO_PRICE}", CONTRACTS_PRO_PRICE, ["contracts-pro"]],
     ["components/contracts/steps/review/StepRAiReview.tsx", 'CONTRACT_REVIEW_PRICE.toLocaleString("ar-SA")', CONTRACT_REVIEW_PRICE, ["contract-review"]],

@@ -22,6 +22,8 @@ interface SettingsStepProps {
   setResearchLimit: (l: "5" | "10" | "unlimited") => void;
   /** OP-2: this account may run the automatic search, so the step says what the choices mean there. */
   researchAutomatic?: boolean;
+  /** OP-3: the account may run the automatic study; the depth is the team order's alone. */
+  studyAutomatic?: boolean;
 }
 
 export function SettingsStep({
@@ -30,7 +32,7 @@ export function SettingsStep({
   memoStructure, setMemoStructure,
   memoDetailLevel, setMemoDetailLevel,
   researchSources, setResearchSources,
-  researchLimit, setResearchLimit, researchAutomatic = false,
+  researchLimit, setResearchLimit, researchAutomatic = false, studyAutomatic = false,
 }: SettingsStepProps) {
   return (
     <div className="space-y-4">
@@ -59,6 +61,11 @@ export function SettingsStep({
               </button>
             ))}
           </div>
+          {selectedType === "study" && studyAutomatic && (
+            <p className={`mt-2 text-[11px] leading-relaxed ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>
+              هذا الاختيار لطلب الفريق. الدراسة الآلية تبحث في مكتبة نظامي وتقرأ مرفقاتك في كل حال.
+            </p>
+          )}
         </div>
       )}
 

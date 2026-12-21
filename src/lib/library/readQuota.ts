@@ -97,7 +97,7 @@ const LOCK_ONLY_POST_PATHS: ReadonlySet<string> = new Set([
  *
  * Only the library's own assistant. The lawyers' tools that also answer from
  * library texts (quick-answer, assistant, canvas-card, legal-opinion-consult,
- * legal-research, legal-drafter) are not here: the lock message promises that the rest of the
+ * legal-research, legal-study, legal-drafter) are not here: the lock message promises that the rest of the
  * platform keeps working.
  */
 const LIBRARY_AI_TOOLS: ReadonlySet<string> = new Set(["library-assistant"]);

@@ -12,6 +12,7 @@
  * (services/clientIdentityRules.ts, itself import-free), so `node --test` runs it.
  */
 import { LEGAL_RESEARCH_PRICE, LEGAL_RESEARCH_TOOL, legalResearchInput, legalResearchOutput, researchLimits } from "./legalResearch.ts";
+import { LEGAL_STUDY_PRICE, LEGAL_STUDY_TOOL, legalStudyInput, legalStudyOutput } from "./legalStudy.ts";
 import { extractLegalRefs, missingLegalRefs } from "./legalRefs.ts";
 import { strictNationalId } from "../services/clientIdentityRules.ts";
 import { DRAFT_KINDS, draftKindPrice, isDraftKind } from "./draftKinds.ts";
@@ -2680,6 +2681,25 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     retrieval: { from: "question", laws: 6, principles: 4, limitsFor: researchLimits, sendSearches: true },
     validateInput: legalResearchInput,
     validateOutput: legalResearchOutput,
+  },
+  // OP-3 (owner's study prompt v4.5) «الدراسة القانونية»: the same class and rules, files optional as the
+  // drafter's; what they say leads the search. Off until n8n/ai/legal-study.json is imported and priced.
+  [LEGAL_STUDY_TOOL]: {
+    id: LEGAL_STUDY_TOOL,
+    n8nPath: `nzamy-ai/${LEGAL_STUDY_TOOL}`,
+    class: "job",
+    tier: "deep",
+    roles: LEGAL_OPINION_ROLES,
+    consultantBlocked: true,
+    licenceRequired: true,
+    price: () => LEGAL_STUDY_PRICE,
+    dailyLimit: 5,
+    defaultMode: "off",
+    jobDeadlineSeconds: 20 * 60,
+    files: DRAFTER_FILES,
+    retrieval: { from: "question", laws: 8, principles: 4, seedFromFiles: () => true },
+    validateInput: legalStudyInput,
+    validateOutput: legalStudyOutput,
   },
   "legal-opinion-letter": {
     id: "legal-opinion-letter",

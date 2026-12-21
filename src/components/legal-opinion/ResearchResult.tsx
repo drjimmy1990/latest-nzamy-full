@@ -9,7 +9,7 @@
  * researchView, never from the model. The table is the list of sources: a number in the text is its row.
  */
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowCounterClockwise, ArrowSquareOut, CheckCircle, Warning } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowSquareOut, BookOpen, CheckCircle, Warning } from "@phosphor-icons/react";
 import AiResultActions from "@/components/AiResultActions";
 import { CitationStatusPill, CitedText, type Citation } from "@/components/ai/CitedAnswer";
 import ReviewStagesBar, { ApprovePartButton, VerifyStepButton } from "@/components/ai/ReviewStagesBar";
@@ -36,13 +36,15 @@ function RowState({ row, isDark }: { row: ResearchRow; isDark: boolean }) {
   );
 }
 
-export default function ResearchResult({ research, cites, chargedPoints, runId, onRestart, restartLabel, isDark }: {
+export default function ResearchResult({ research, cites, chargedPoints, runId, onRestart, restartLabel, onStudy, isDark }: {
   research: ResearchOutput;
   cites: Citation[];
   chargedPoints: number;
   runId: string | null;
   onRestart: () => void;
   restartLabel: string;
+  /** OP-3: a study of the same subject, where the account may run one. */
+  onStudy?: () => void;
   isDark: boolean;
 }) {
   const view = useMemo(() => researchView(research, cites), [research, cites]);
@@ -107,6 +109,7 @@ export default function ResearchResult({ research, cites, chargedPoints, runId, 
     return r.status === "—" || !known || known === "unknown" ? r.status : <CitationStatusPill status={known} isDark={isDark} />;
   };
   const line = isDark ? "border-white/[0.06]" : "border-zinc-200/70";
+  const again = `flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold ${isDark ? "border-white/[0.07] bg-zinc-800 text-zinc-300" : "border-zinc-200 bg-zinc-50 text-zinc-600"}`;
 
   return (
     <div className="space-y-4">
@@ -186,10 +189,12 @@ export default function ResearchResult({ research, cites, chargedPoints, runId, 
       <p className={`text-[11px] leading-relaxed ${muted}`}>
         بحث آلي من نصوص المكتبة وحدها، لم يراجعه محامٍ.{chargedPoints > 0 && ` · خُصمت ${chargedPoints.toLocaleString("ar-SA")} نقطة`}
       </p>
-      <button type="button" onClick={onRestart}
-        className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold print:hidden ${isDark ? "border-white/[0.07] bg-zinc-800 text-zinc-300" : "border-zinc-200 bg-zinc-50 text-zinc-600"}`}>
-        <ArrowCounterClockwise size={11} aria-hidden="true" />{restartLabel}
-      </button>
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <button type="button" onClick={onRestart} className={again}>
+          <ArrowCounterClockwise size={11} aria-hidden="true" />{restartLabel}
+        </button>
+        {onStudy && <button type="button" onClick={onStudy} className={again}><BookOpen size={11} aria-hidden="true" />ابدأ دراسة قانونية في هذا الموضوع</button>}
+      </div>
       <AiResultActions
         text={withReadinessText(researchText(view), readiness)}
         filename="legal-research"

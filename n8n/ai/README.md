@@ -89,6 +89,7 @@ The app charges these; `src/lib/ai/tools.ts` and `src/lib/ai/draftKinds.ts` are 
 | `legal-opinion-consult` (L12) | 100 points |
 | `legal-opinion-letter` (L12) | 50 points |
 | `legal-research` (OP-2) | 100 points, provisional until the owner names a price; the tool is off |
+| `legal-study` (OP-3) | 300 points, provisional the same way; the tool is off |
 | `assistant` (L4) | 30 points per conversation of 15 messages (was 100 per 5) |
 | `quick-answer` (L3) | 5 points (owner P-12, 1 Dec 2026; was 10) |
 | `najiz-optimizer` (L2, AI condense) | 15 points; the rule-based cleanup on the page stays free |
@@ -129,6 +130,7 @@ The app charges these; `src/lib/ai/tools.ts` and `src/lib/ai/draftKinds.ts` are 
 | L12 الرأي الفصل — استشارة (job) | `NZAMY · AI · legal-opinion-consult (L12 الرأي الفصل — استشارة)` | `jnejnjYKUcYwhNkR` | `nzamy-ai/legal-opinion-consult` |
 | L12 الرأي الفصل — خطاب (job) | `NZAMY · AI · legal-opinion-letter (L12 الرأي الفصل — خطاب)` | `wIdLCC7dIj64b6Rz` | `nzamy-ai/legal-opinion-letter` |
 | OP-2 الرأي الفصل — بحث قانوني (job) | `NZAMY · AI · legal-research (OP-2 الرأي الفصل — بحث قانوني)` | not imported yet | `nzamy-ai/legal-research` |
+| OP-3 الرأي الفصل — دراسة قانونية (job, files optional) | `NZAMY · AI · legal-study (OP-3 الرأي الفصل — دراسة قانونية)` | not imported yet | `nzamy-ai/legal-study` |
 | L14 الصائغ القانوني (job) | `NZAMY · AI · legal-drafter (L14 الصائغ القانوني)` | `hhmOLkcaPj3bojmh` | `nzamy-ai/legal-drafter` |
 | مراجعة المجتمع قبل النشر (app-internal) | `NZAMY · AI · community-review (مراجعة المجتمع قبل النشر)` | `vwXmpX3DtLcUHCKb` | `nzamy-ai/community-review` |
 | (wave 0 tests) | `NZAMY · AI · echo-fast (wave 0 test)` / `echo-job (wave 0 test)` | `m8vLkLlOrmWj6qeO` / `9qqzoHhFfhY3Esdj` | `nzamy-ai/echo-fast` / `nzamy-ai/echo-job` |

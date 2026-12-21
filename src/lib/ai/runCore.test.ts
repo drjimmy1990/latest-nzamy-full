@@ -1705,6 +1705,7 @@ test("س٢١٤: which tools wait for the licence — the drafting tools and the 
     "legal-opinion-consult",
     "legal-opinion-letter",
     "legal-research",
+    "legal-study",
     "najiz-optimizer",
     "sayegh-v2", // l21 (staging/sayegh-v2): the same drafting work as legal-drafter
   ]);

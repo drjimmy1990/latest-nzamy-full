@@ -6,7 +6,7 @@ import { clausesQuestion } from "../contracts/reviewStaging.ts";
 
 export const DOCUMENT_TOOLS = new Set([
   "contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator",
-  "legal-opinion-letter", "legal-opinion-consult", "legal-research", "legal-drafter", "sayegh-v2",
+  "legal-opinion-letter", "legal-opinion-consult", "legal-research", "legal-study", "legal-drafter", "sayegh-v2",
 ]);
 
 const topics: Record<string, string> = {
@@ -52,7 +52,10 @@ export function documentStrings(value: unknown, skip: readonly string[] = []): s
  * reference: the research's quotes (kept only when the workflow matched them to the library's text,
  * which may name an old article), the user's own question, and the searches the app ran.
  */
-const LIBRARY_WORDS: Readonly<Record<string, readonly string[]>> = { "legal-research": ["quote", "asked", "searched", "searched_at"] };
+const LIBRARY_WORDS: Readonly<Record<string, readonly string[]>> = {
+  "legal-research": ["quote", "asked", "searched", "searched_at"],
+  "legal-study": ["quote", "classification"],
+};
 
 /** Why a document is not delivered, one code and one message each (runErrors.ts RUN_ERROR_AR). */
 export type CitationRefusal =
@@ -115,7 +118,7 @@ function splitReviewNotes(output: Record<string, unknown>): { document: Record<s
 const refKeys = (r: CitedRef) => [...new Set([r.long ?? r.law, r.law])].map((name) => `${sameLawKey(name)}:${r.article}`);
 const named = (refs: readonly CitedRef[]) => new Set(refs.flatMap(refKeys));
 
-/** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files. */
+/** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files, the study's facts. */
 function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown): string[] {
   const passages = isObject(raw) && Array.isArray(raw.citation_passages)
     ? raw.citation_passages.slice(0, 40).filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 600))
@@ -124,6 +127,8 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
     return [...passages, ...output.clauses.flatMap((c) => (isObject(c) ? documentStrings([c.ref, c.quote]) : []))];
   }
   if (tool === "sayegh-v2" && isObject(output.lawyer_notes)) return documentStrings(output.lawyer_notes.intake);
+  // OP-3: the study's facts and its list of the papers are what it read in them.
+  if (tool === "legal-study") return [...passages, ...documentStrings([output.facts, output.documents])];
   return [];
 }
 

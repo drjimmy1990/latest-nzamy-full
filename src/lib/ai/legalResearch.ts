@@ -14,6 +14,7 @@ import type { InputCheck } from "./tools.ts";
 import type { RetrievalLimits } from "./retrieval.ts";
 import { citedSourceIds, stripCitationMarkers } from "./citationMarkers.ts";
 import { statusPill } from "./citationStatus.ts";
+import { JUDICIAL_NONE_AR, NOT_VERIFIED_AR } from "./sectionDocument.ts";
 
 export const LEGAL_RESEARCH_TOOL = "legal-research";
 /** Provisional (the consultation's price: the same single call) until the owner names one; the tool is off until then. */
@@ -39,8 +40,7 @@ export const RESEARCH_SECTION_AR: Readonly<Record<ResearchSection, string>> = {
 /** The library kinds each section holds (retrieval.ts SourceKind). */
 const KIND_SECTION: Readonly<Record<string, ResearchSection>> = { article: "laws", principle: "judgments", decree: "decrees", feqh: "fiqh" };
 
-export const JUDICIAL_NONE_AR = "لا تطبيق قضائي مثبت في المكتبة — لا يُدّعى اجتهاد.";
-export const NOT_VERIFIED_AR = "غير متحقق منه";
+export { JUDICIAL_NONE_AR, NOT_VERIFIED_AR };
 export const RESEARCH_DISCLAIMER_AR = "مادة بحثية — لا رأي نهائي. المحامي يعتمد قبل الاستعمال.";
 export const COMPARE_NOT_RUN_AR = "البحث المقارن لا يُجرى آلياً: مكتبة نظامي تحوي الأنظمة السعودية وحدها. اطلبه من فريق نظامي.";
 

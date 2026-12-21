@@ -55,6 +55,13 @@ const TOOL: Record<string, (text: string, body: string) => { input: Record<strin
     input: { research_type: "topic", question: text, sections: ["laws"], max_refs: 5, direction: "general" },
     output: { answer: "الجواب [S1]", certainty: "likely", refs: [], text_layer: body, applied_layer: "", analysis: "", procedure: "", against: [], gaps: [], needs: [] },
   }),
+  "legal-study": (text, body) => ({
+    input: { classification: { caseType: "تجاري", stage: "ابتدائي", position: "مدعى عليه" }, area: null, question: text.padEnd(20) },
+    output: {
+      summary: { why: "سبب التقييم [S1]" }, facts: [{ text: "واقعة", source: "العميل", state: "disputed" }], qualification: {},
+      issues: [{ title: "محور", basis: body, conclusion: "نتيجة" }], scenarios: [{ title: "خيار", explain: "شرح" }], opponent: {}, recommendation: { text: "توصية" },
+    },
+  }),
   "legal-drafter": (text, body) => ({ input: { phase: "draft", kind: "statement_of_claim", facts: text }, output: { title: "مذكرة", sections: sections(body), requests: [], cited: [] } }),
   "sayegh-v2": (text, body) => ({ input: { phase: "draft", pipeline: "v2", kind: "statement_of_claim", facts: text }, output: { title: "مذكرة", sections: sections(body), requests: [], cited: [] } }),
 };

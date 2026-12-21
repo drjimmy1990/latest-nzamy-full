@@ -27,8 +27,9 @@ export const PRICED_AI_TOOL_IDS = [
   "analyze-strength",
   "contract-drafter",
   "legal-opinion-consult",
-  // OP-2: its price is provisional and it is off: on its own page only, never on /pricing.
+  // OP-2, OP-3: provisional prices, both off: on their own page only, never on /pricing.
   "legal-research",
+  "legal-study",
   "legal-opinion-letter",
   "contracts-pro",
   "legal-drafter",

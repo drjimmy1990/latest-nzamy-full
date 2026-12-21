@@ -9,13 +9,14 @@ import { citedSourceIds, stripCitationMarkers } from "../../../../lib/ai/citatio
 import { documentParagraphs } from "../../../../lib/docx/exportPolicy.ts";
 import type { DocBlock } from "../../../../lib/docx/ooxml.ts";
 
-export type AiOpinionKind = "consult" | "letter" | "research";
+export type AiOpinionKind = "consult" | "letter" | "research" | "study";
 
 // l13: the literal ids (not just string), so a tool-typed prop accepts them.
-export const AI_OPINION_TOOL: Record<AiOpinionKind, "legal-opinion-consult" | "legal-opinion-letter" | "legal-research"> = {
+export const AI_OPINION_TOOL: Record<AiOpinionKind, "legal-opinion-consult" | "legal-opinion-letter" | "legal-research" | "legal-study"> = {
   consult: "legal-opinion-consult",
   letter: "legal-opinion-letter",
   research: "legal-research",
+  study: "legal-study",
 };
 
 export interface ConsultAnswer {
