@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowClockwise, CheckCircle, Info, Warning } from "@phosphor-icons/react";
 import { CitedText, type Citation } from "@/components/ai/CitedAnswer";
+import SayeghGapsSearch from "@/components/ai/sayegh/SayeghGapsSearch";
 import type { StageBody, StagesView } from "@/lib/ai/sayeghV2Stages";
 
 /**
@@ -67,7 +68,8 @@ export default function SayeghV2StagesPanel({ runId, cites, isDark }: Props) {
 
   const para = (t: string, key?: number) => <CitedText key={key} text={t} cites={cites} isDark={isDark} className={`block text-[13px] leading-relaxed ${body}`} />;
 
-  function StageContent({ b }: { b: StageBody }) {
+  // Called, not mounted: as a component it would be a new one on every render, and lose the searches under it.
+  function stageContent(b: StageBody) {
     switch (b.kind) {
       case "intake":
         return (
@@ -125,12 +127,7 @@ export default function SayeghV2StagesPanel({ runId, cites, isDark }: Props) {
                 ))}
               </ol>
             )}
-            {b.gaps.length > 0 && (
-              <div className="space-y-1">
-                <h4 className={`text-[12px] font-black ${muted}`}>ما لم يُعثر له على نص في المكتبة</h4>
-                <ul className={`list-disc space-y-1 pr-5 text-[13px] ${body}`}>{b.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul>
-              </div>
-            )}
+            {b.gaps.length > 0 && <SayeghGapsSearch runId={runId} gaps={b.gaps} isDark={isDark} />}
             {b.conflicts.length > 0 && (
               <div className="space-y-1">
                 <h4 className={`text-[12px] font-black ${muted}`}>تعارضات بين النصوص</h4>
@@ -229,9 +226,10 @@ export default function SayeghV2StagesPanel({ runId, cites, isDark }: Props) {
                   {s.state === "done" && <span className={`${chip} ${okChip}`}><CheckCircle size={12} className="ml-1" />اكتملت</span>}
                   {s.state === "skipped" && <span className={`${chip} ${warnChip}`}>تُجووزت</span>}
                   {s.state === "missing" && <span className={`${chip} ${greyChip}`}>{data.running ? "لم تبدأ بعد" : "لم يصل إليها التشغيل"}</span>}
+                  {s.body?.kind === "extraction" && s.body.gaps.length > 0 && <span className={`${chip} ${warnChip}`}>فجوات: {ar(s.body.gaps.length)}</span>}
                 </summary>
                 <div className="mt-3">
-                  {s.body ? <StageContent b={s.body} /> : (
+                  {s.body ? stageContent(s.body) : (
                     <p className={`text-[13px] ${muted}`}>
                       {s.state === "skipped" ? "تُجووزت هذه المرحلة؛ لا ناتج لها." : s.state === "missing" ? "لا ناتج لهذه المرحلة." : "اكتملت هذه المرحلة دون ناتج محفوظ يُعرض."}
                     </p>
