@@ -70,7 +70,7 @@ const PARTICLE_PROSE = new Set([
   "بقوله", "بقولها", "بقولهما", "بنصه", "بنصها", "بنصهما", "بمضمونه", "بمضمونها", "بمقتضاه", "بمقتضاها", "بوصفه", "بوصفها", "بصفته", "بصفتها",
 ]);
 /** «و» + one of these, or + a present-tense verb in «ي», opens a new statement. */
-const AND_PROSE = /^و(?:ي\p{L}{2,}|ردت?|نص(?:ه|ها)|في(?:ه|ها)|الي|ذلك|عليه|بناء|بالتالي|فقا?|وفقا?|حيث|ان|انه|هو|هي|قد|كذلك|كل|لا|لم|لكن|بموجب|ت(?:سري|لتزم|نص|كون|جيز|منع|قضي|وجب|عد|عتبر|ستحق|حدد|طبق|نطبق|شترط|لزم|خول|منح|جوز))$/u;
+const AND_PROSE = /^و(?:ي\p{L}{2,}|[لب](?:ه|ها|هم|هما)|من(?:ه|ها)|عن(?:ه|ها)|علي(?:ها|هم)|لكل|هذ[اه]|اذا|كانت?|مع|ردت?|نص(?:ه|ها)|في(?:ه|ها)|الي|ذلك|عليه|بناء|بالتالي|فقا?|وفقا?|حيث|ان|انه|هو|هي|قد|كذلك|كل|لا|لم|لكن|بموجب|ت(?:سري|لتزم|نص|كون|جيز|منع|قضي|وجب|عد|عتبر|ستحق|حدد|طبق|نطبق|شترط|لزم|خول|منح|جوز))$/u;
 /** A proper name may follow these without «ال»: «مدينة الملك عبدالله». */
 const BEFORE_PROPER_NAME = new Set(["الملك", "الامير", "الاميره", "الشيخ", "الامام"]);
 const DEFINITE = /^(?:[وفبك]?ال|و?لل)\p{L}/u;
@@ -107,6 +107,37 @@ const wordsOf = (text: string) => text.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").spl
 export function shortLawName(name: string): string {
   const ws = name.split(" ");
   return ws.slice(0, lawNameLength(ws)).join(" ");
+}
+
+const QUOTED = /[:：«"“”]/u;
+
+/** The words of a text, each with whether a colon, a quotation mark or a source marker («[S1]») stands before it. */
+export function markedWords(text: string): Array<{ word: string; quoted: boolean }> {
+  const marked = text.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").replace(/\[S\d{1,3}\]/gu, " : ");
+  let from = 0;
+  return [...marked.matchAll(/[\p{L}\p{M}\p{N}]+/gu)].map((m) => {
+    const quoted = QUOTED.test(marked.slice(from, m.index));
+    from = m.index + m[0].length;
+    return { word: m[0], quoted };
+  });
+}
+
+/**
+ * «نظام العمل [S1]: «العقود المحددة المدة …»»: what follows is what the law says, not more of its name.
+ * The name up to there, once it can end there; undefined where no such mark stands inside it.
+ */
+export function nameBeforeQuote(name: string, words: ReturnType<typeof markedWords>): string | undefined {
+  const own = name.split(" ");
+  const rest = own.slice(1);
+  for (let at = 0; at + rest.length <= words.length; at++) {
+    if (!rest.every((w, k) => words[at + k].word === w)) continue;
+    const cut = rest.findIndex((_, k) => {
+      const last = own[k];
+      return k > 0 && words[at + k].quoted && ((DEFINITE.test(fold(last)) && !DEFINITE_PROSE.has(fold(last))) || OWNED_END.test(last));
+    });
+    if (cut > 0) return own.slice(0, cut + 1).join(" ");
+  }
+  return undefined;
 }
 
 /** The name with the text that follows it, uncut: where a longer title stands whole, whatever the parser stopped at. */

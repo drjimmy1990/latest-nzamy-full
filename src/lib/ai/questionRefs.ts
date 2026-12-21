@@ -223,6 +223,17 @@ export function isGenericLawName(name: string): boolean {
   return name.split(/\s+/).filter(Boolean).every((w) => GENERIC_NAME.has(fold(w)));
 }
 
+/** Folded: «النظام السعودي», «النظام العام», «النظام الأساسي», «نظام المملكة العربية السعودية». */
+const LAW_IN_GENERAL = /^(?:النظام (?:السعودي|العام|الاساسي?|الموحد|الداخلي)|نظام المملكه(?: العربيه(?: السعوديه)?)?)$/u;
+
+/**
+ * Whether a name (or what is left of it once shortened) is the law of the land, public order or a company's
+ * own articles: words of nearly every contract that are also how some statute's title begins.
+ */
+export function isLawInGeneral(name: string): boolean {
+  return LAW_IN_GENERAL.test(fold(name).trim());
+}
+
 /** The laws a question names («… في نظام الضمان الاجتماعي»), in order, at most `max`. */
 export function lawNames(text: string, max = 2): string[] {
   const names = lawMentions(words(normalizeForRefs(text))).map((m) => m.name);

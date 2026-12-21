@@ -167,6 +167,33 @@ test("20 Dec: a regulation the library does not hold by that name is not answere
   assert.equal(await of("المادة 8 من اللائحة التنفيذية لنظام العمل الصادرة حديثاً").scopeSlug(), "labor-reg");
 });
 
+test("21 Dec: «النظام السعودي», «النظام العام» and a company's «النظام الأساسي» name no law to search in", async () => {
+  const { admin } = libAdmin({
+    laws: [
+      { slug: "arbitration-center", title: "النظام الأساسي لمركز التحكيم الهندسي السعودي", status: "active" },
+      { slug: "environment", title: "النظام العام للبيئة", status: "active" },
+      { slug: "waste", title: "النظام الموحد لإدارة نفايات الرعاية الصحية", status: "active" },
+      { slug: "basic-law", title: "النظام الأساسي للحكم", status: "active" },
+      { slug: "labor-law", title: "نظام العمل", status: "active" },
+    ],
+    articles: [art("arbitration-center__art-15", "arbitration-center"), art("environment__art-15", "environment")],
+  });
+  const signal = new AbortController().signal;
+  const of = (q: string) => questionRefLookups(admin as never, q, undefined, true, signal);
+  // Nearly every contract says one of these; the review of it was then searched in one centre's statute only.
+  for (const q of [
+    "يخضع هذا العقد للنظام السعودي وتختص محاكم الرياض", "النظام والاختصاص: خضوع العقد للنظام السعودي واختصاص محاكم الرياض",
+    "بما لا يخالف النظام العام والآداب", "وفق النظام الأساسي للشركة وقرارات الشركاء", "المادة 15: من النظام السعودي واختصاص المحاكم", "يخضع لنظام المملكة العربية السعودية ويفسر وفقه",
+  ]) {
+    const named = of(q);
+    assert.equal(await named.scopeSlug(), null, q);
+    assert.deepEqual((await named.direct).filter(Boolean), [], q);
+  }
+  for (const [q, slug] of [["ما حكم النظام الأساسي للحكم في الشورى؟", "basic-law"], ["العقوبات في النظام العام للبيئة", "environment"], ["المادة 15 من النظام الأساسي لمركز التحكيم الهندسي السعودي", "arbitration-center"], ["يخضع العقد لنظام العمل السعودي وتختص محاكم الرياض", "labor-law"]]) {
+    assert.equal(await of(q).scopeSlug(), slug, q);
+  }
+});
+
 test("graph path: a repealed article hit never takes an in-force one's place", async () => {
   const hit = (id: string, law_slug: string, status = "active") => ({
     kind: "article",

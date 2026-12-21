@@ -37,7 +37,7 @@ import { parseArabicArticleNumber } from "../library/articleMentions.ts";
 import { articleBodyFromGraphText, articleRowBody, lawOwnText } from "./graphBuilder.ts";
 import { coreTitle, lawNamePattern, rankLaws } from "./citationCheck.ts";
 import { citedStatus, type CitedStatus } from "./citationStatus.ts";
-import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames, stripFraming } from "./questionRefs.ts";
+import { articleRefs, bareArticleNumbers, isGenericLawName, isLawInGeneral, lawNames, stripFraming } from "./questionRefs.ts";
 import { dropPastVersions, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import {
@@ -507,7 +507,8 @@ function pickLaw(candidate: string, ranked: NamedLaw[], year: number | undefined
 /**
  * A law's slug from its name in a question, longest name first («نظام العمل والعمال» → «نظام العمل»), or null.
  * Never shortened to a name of no law in particular: «اللائحة التنفيذية للموارد البشرية» was read as the
- * white-land fees' regulation, whose articles then led the sources (20 Dec 2026).
+ * white-land fees' regulation, whose articles then led the sources (20 Dec 2026). Nor to the law of the land:
+ * a contract «يخضع للنظام السعودي» was searched in one arbitration centre's statute only (21 Dec 2026).
  */
 async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSignal, year?: number): Promise<string | null> {
   const ws = name.split(/\s+/);
@@ -528,7 +529,7 @@ async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSi
   for (const loose of [false, true]) {
     for (let n = ws.length; n >= 2; n--) {
       const candidate = ws.slice(0, n).join(" ");
-      if (isGenericLawName(candidate)) break;
+      if (isGenericLawName(candidate) || isLawInGeneral(candidate)) break;
       // The looser spelling only for the whole name: a shortened one would match anything.
       if (loose && n < Math.min(ws.length, 3)) break;
       const data = await read(loose ? loosePattern(candidate) : lawNamePattern(candidate));

@@ -73,6 +73,19 @@ test("(b) the words after a law's name are not part of it", async () => {
   }
 });
 
+test("(b) «وله», «ومنها», «ولكل» after a law's name open a new statement, and hide no invented article", async () => {
+  // 21 Dec 2026: a legal study was refused for a real article, read as «نظام … وله استرداد».
+  for (const tail of [
+    "وله استرداد ما دفعه", "ولها أن تطلب التعويض", "ولهما الاتفاق على غير ذلك", "ومنه يتبين الحق", "ومنها حق الفسخ", "وبه يثبت الحق",
+    "وعليها يقوم الطلب", "ولكل طرف الفسخ", "وهذا يكفي", "وهذه قاعدة عامة", "وإذا تأخر التسليم جاز الفسخ", "وكان العقد قائماً", "ومع ذلك يبقى الحق", "كما أن له التعويض",
+  ]) {
+    const [r] = await check(`وفق المادة 80 من نظام العمل ${tail}`);
+    assert.deepEqual([r.law, r.status], ["نظام العمل", "ok"], tail);
+    const [invented] = await check(`وفق المادة 999 من نظام العمل ${tail}`);
+    assert.equal(invented.status, "not_found", tail);
+  }
+});
+
 test("(b) a name that goes on past «من» or «على» is read whole", async () => {
   const laws = [...LAWS, { slug: "abuse", title: "نظام الحماية من الإيذاء" }, { slug: "expropriation", title: "نظام نزع ملكية العقارات للمنفعة العامة ووضع اليد المؤقت على العقار" }];
   const articles = [...ARTICLES, { law_slug: "abuse", number: 13 }, { law_slug: "expropriation", number: 7 }];

@@ -13,6 +13,7 @@ import {
   FILES_FACTS_INLINE_BYTES,
   FILES_FACTS_MAX,
   FILES_FACTS_PROMPT,
+  FILES_FACTS_CONTRACT_PROMPT,
   factsFromReply,
   filesFactsModel,
   filesFactsRequest,
@@ -118,4 +119,16 @@ test("the model: GEMINI_FACTS_MODEL, else the licence check's model, else its de
   assert.equal(filesFactsModel({ GEMINI_FACTS_MODEL: " gemini-2.5-flash ", GEMINI_LICENCE_MODEL: "x" }), "gemini-2.5-flash");
   assert.equal(filesFactsModel({ GEMINI_LICENCE_MODEL: "gemini-3.5-flash-lite" }), "gemini-3.5-flash-lite");
   assert.equal(filesFactsModel({}), "gemini-3.5-flash-lite");
+});
+
+test("21 Dec: a contract is read as a contract — its kind and its legal questions, never as a case file", async () => {
+  const seen: Seen[] = [];
+  const asked = () => JSON.parse(String(seen.at(-1)!.init!.body)).contents[0].parts.at(-1).text as string;
+  const opts = { backend: STUDIO, model: "gemini-2.5-flash", fetchImpl: fakeFetch(seen) };
+  await readFilesFacts([file(1)], { ...opts, kind: "contract" });
+  assert.equal(asked(), FILES_FACTS_CONTRACT_PROMPT);
+  assert.match(FILES_FACTS_CONTRACT_PROMPT, /نوع العقد/);
+  assert.doesNotMatch(FILES_FACTS_CONTRACT_PROMPT, /ملف قضية|طبّقها الحكم/);
+  await readFilesFacts([file(1)], opts);
+  assert.equal(asked(), FILES_FACTS_PROMPT, "the drafter's files are still read as a case");
 });

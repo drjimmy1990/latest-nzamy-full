@@ -102,6 +102,27 @@ test("the map: 250 points, a conversation of its own, and a day's limit that cou
   assert.equal(start(log)!.p_daily_limit, 10, "five reviews of two runs each");
 });
 
+test("21 Dec: an uploaded contract is read as a contract before the library search, and what it says leads it", async () => {
+  const { client } = db([]);
+  const { d } = deps();
+  const kinds: unknown[] = [];
+  const searched: string[] = [];
+  const r = await startRunWith(client as never, {
+    ...d,
+    n8n: async (call) => {
+      const sent = (call as { body: { tool: string; input: { text?: string } } }).body;
+      if (sent.tool === "lib-queries") searched.push(String(sent.input.text));
+      return { kind: "accepted" };
+    },
+    libraryAccess: async () => null,
+    retrieve: async () => ({ sources: [], map: {} }),
+    readFilesFacts: async (_files, kind) => (kinds.push(kind), { ok: true as const, text: "عقد خدمات؛ تحديد مقدار التعويض مقدماً" }),
+  }, LAWYER, body({ ...first }, { fileIds: [F1] }));
+  assert.equal(r.status, 202);
+  assert.deepEqual(kinds, ["contract"]);
+  assert.ok(searched[0].startsWith("عقد خدمات؛ تحديد مقدار التعويض مقدماً"), searched[0]);
+});
+
 test("the clauses: free, and read from the stored contract, party and file — whatever the browser sends", async () => {
   const { client, log } = db([mapRow()]);
   const { d, seen } = deps();
