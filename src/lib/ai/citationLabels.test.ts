@@ -38,7 +38,7 @@ test("the note replaces the verdict in the list, the memo report, the contract r
 
 test("a heading never says the platform checked what it may list as unconfirmed", () => {
   for (const p of [
-    "components/contracts/ContractReviewReport.tsx", "components/contracts/steps/draft/StepGenerate.tsx",
+    "components/contracts/ContractReviewReport.tsx", "components/contracts/ContractDraftView.tsx",
     "app/ai/contract-drafter/_components/StepContractResult.tsx", "app/ai/legal-opinion/_components/AiOpinionPanel.tsx", "app/ai/draft/_BriefCheckReport.tsx",
   ]) {
     assert.doesNotMatch(read(p), /تحقّقت منها المنصة/, p);

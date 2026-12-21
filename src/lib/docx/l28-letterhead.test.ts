@@ -78,6 +78,8 @@ const PRO: ContractsProDraft = {
     { heading: "البند الثاني: المدة", body: "سنة واحدة.", heading_alt: "Clause 2: Term", body_alt: "One year." },
   ],
   citation_check: [],
+  staged: false,
+  protection: null,
 };
 
 test("contractsProBlocks: each clause a heading and its paragraphs, in contractsProText's order", () => {

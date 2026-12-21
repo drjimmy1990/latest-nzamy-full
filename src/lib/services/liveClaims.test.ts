@@ -68,8 +68,9 @@ test("/pricing disclaimer: the unlisted tools really are charged and really are 
   // W-08 (owner package 12-10): every contract tool has its row now, simple-contract
   // (the individual's / business's tool, l12) with a note saying whose it is; the
   // negotiator stays out until the owner rules on it (W-07). business-letter (owner
-  // v9, rule ح١٢) is the company's tool, so it is not in the lawyer's list either.
-  assert.deepEqual([...unlisted].sort(), ["analyze-strength", "business-letter", "canvas-card", "case-brief", "communicate", "contract-negotiator", "quick-answer", "sayegh-v2"]);
+  // v9, rule ح١٢) is the company's tool, so it is not in the lawyer's list either. legal-research
+  // (OP-2), legal-study (OP-3) and due-diligence (OP-4) are off and their prices provisional: each gets a row when the owner names it.
+  assert.deepEqual([...unlisted].sort(), ["analyze-strength", "business-letter", "canvas-card", "case-brief", "communicate", "contract-negotiator", "due-diligence", "legal-research", "legal-study", "quick-answer", "sayegh-v2"]);
 });
 
 // ── item B: no comparative-law tool exists ───────────────────────────────────

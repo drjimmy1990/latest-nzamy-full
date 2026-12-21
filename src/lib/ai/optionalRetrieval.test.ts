@@ -87,6 +87,14 @@ test("item 11: analyze-strength is supplied the library (laws, the graph through
   assert.equal(t.price(strength, { pages: null }), 75);
 });
 
+test("SIM-2: the full simulation is supplied the library the same way; its price is unchanged", () => {
+  const t = AI_TOOLS.wargaming;
+  assert.deepEqual(t.retrieval, { from: "case_summary", laws: 6, principles: 0, optional: true });
+  assert.equal(t.citationsOptional?.({}), true, "a simulation citing no text is never refunded");
+  assert.equal(t.price({ targets: ["opponent"] }, { pages: null }), 75);
+  assert.equal(t.price({ targets: ["opponent", "court"] }, { pages: null }), 150);
+});
+
 test("item 11: an account the library admits — searched after the charge, the texts in the package", async () => {
   const { client, log } = db("analyze-strength");
   const calls: Call[] = [];

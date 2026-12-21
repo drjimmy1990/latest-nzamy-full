@@ -2,6 +2,41 @@
 
 One self-contained workflow per AI tool. The plan is `docs/plans/2026-10-26-ai-services-n8n-plan.md`.
 
+## SIM-2 (owner 20 Dec 2026): the full simulation reads the library — re-apply `wargaming`
+
+Only `wargaming` changed, in four nodes (**Prepare**, **Parse result**, **Parse first read**, **Build prompt**): the library texts the app sends follow the task inside `<sources>`, with the case tools' own rule (cite a text as [S1] in the field that relies on it), and the reply's markers come back as the run's citations.
+
+- **Order:** either one first. An app without SIM-2 sends no texts, and the prompt is then the one it was; a workflow without SIM-2 ignores the texts.
+- **Import:** `n8n/ai/wargaming.json`, or paste the code of those four nodes.
+
+## C3 (owner's «مهندس العقود», 20 Dec 2026): the contract stops after «فهمي للصفقة» — re-apply `contracts-pro`
+
+Two runs of one conversation, by `input.stage`: `deal` returns the understanding (no outline, no clause) through the branch that already answers without clauses; `draft` writes the contract from the stored understanding and the user's decisions.
+
+- **Changed:** the code of three nodes, **Build outline**, **Plan clauses** and **Assemble**. No node, connection, model or cap changed. A run with no stage gets the same prompts and result letter by letter.
+- **Order:** either one first. An app without C3 sends no stage. An app with C3 on an older workflow gets the whole contract from the first run and shows it at once, but its page promises a stop before the writing, so import the workflow first.
+- **Import:** `n8n/ai/contracts-pro.json`, or paste the three nodes' code.
+- **Ours, not the owner's:** the stage's prompt and the three protection levels' wording; his KB-10 and B-18/B-19 have not arrived.
+
+## C2 (owner's five steps, 20 Dec 2026): the contract review stops after its map — re-apply `contract-review`
+
+Only `contract-review` changed, and only its **Prepare** node. The run's input now names a stage:
+
+- `map` (the charged run): the contract's type, a short description, its clauses in order, the clauses that may break a mandatory rule, and the articles that govern it. No judgment and no edit.
+- `clauses` (free, after the user approved the map): the review of the approved clauses alone, in one of three modes (`quick`, `focused`, `full`), with an article (`basis`) for each remark where the attached library texts have one.
+- no stage: the one-run review of C1, word for word.
+
+- **Order:** either one first. An app without C2 sends no stage. An app with C2 on an older workflow gets the whole report from the first run and shows it at once, but its page promises a stop after the map, so import the workflow first.
+- **Import:** `n8n/ai/contract-review.json`, which carries C1 and C2 together, or paste the **Prepare** code (and C1's cap below).
+- **Back:** restore the workflow's earlier version; nothing else depends on it.
+
+## C1 (owner Q9, 20 Dec 2026): the contract review rates six levels — re-apply `contract-review`
+
+Only `contract-review` changed: its **Prepare** node asks for a `level` per clause, a `mandatory` flag with the article it rests on, up to ten neutral or favourable clauses in a line each, and a wording for a missing clause; its output cap is 32,000 tokens (was 24,000). The recommendation card and the score are computed by the app, never by the model.
+
+- **Order:** either one first. The reply keeps the old `risk` word, so an app without C1 accepts it and drops the rest; an app with C1 reads an old reply and shows no card.
+- **Import:** `n8n/ai/contract-review.json`, or paste the **Prepare** code and the cap (32,000 on the two reading nodes, 40,000 in the two Claude file nodes, which adds the room for thinking).
+
 ## Release 33 (owner OWN18-07): «خطاب رسمي» writes a simplified outline for a court paper — re-apply `communicate`
 
 Only `communicate` changed: its **Build** node knows a new kind, `outline` (set by the app, never by the user), with its own rules (the idea and the structure only: no article numbers, no texts of laws, no pleading wording, no signature), and its **Parse result** node marks such a reply `outline: true`. Letters, replies, e-mails and the lawyer's short messages are written exactly as before. Until the workflow is re-applied, a court paper asked of «خطاب رسمي» ends as a failed run and its points are given back (the app delivers an outline only with the mark); nothing else is affected.
@@ -53,6 +88,9 @@ The app charges these; `src/lib/ai/tools.ts` and `src/lib/ai/draftKinds.ts` are 
 | `legal-drafter` (L14) | claim 200; reply / rejoinder / supplementary / closing 500; appeal 800 (owner ٩, 17 Nov 2026; was 1,000); cassation and petition 1,500 — defaults; the admin setting `ai_draft_prices` overrides them. `sayegh-v2` (super_admin only until the owner opens it) charges the same |
 | `legal-opinion-consult` (L12) | 100 points |
 | `legal-opinion-letter` (L12) | 50 points |
+| `legal-research` (OP-2) | 100 points, provisional until the owner names a price; the tool is off |
+| `legal-study` (OP-3) | 300 points, provisional the same way; the tool is off |
+| `due-diligence` (OP-4) | 300 points, provisional the same way; the tool is off |
 | `assistant` (L4) | 30 points per conversation of 15 messages (was 100 per 5) |
 | `quick-answer` (L3) | 5 points (owner P-12, 1 Dec 2026; was 10) |
 | `najiz-optimizer` (L2, AI condense) | 15 points; the rule-based cleanup on the page stays free |
@@ -92,6 +130,9 @@ The app charges these; `src/lib/ai/tools.ts` and `src/lib/ai/draftKinds.ts` are 
 | ملخص الطلب المفتوح (app-internal, no points) | `NZAMY · AI · request-summary (ملخص الطلب المفتوح)` | `v6pPT2u12RTJzyhf` | `nzamy-ai/request-summary` |
 | L12 الرأي الفصل — استشارة (job) | `NZAMY · AI · legal-opinion-consult (L12 الرأي الفصل — استشارة)` | `jnejnjYKUcYwhNkR` | `nzamy-ai/legal-opinion-consult` |
 | L12 الرأي الفصل — خطاب (job) | `NZAMY · AI · legal-opinion-letter (L12 الرأي الفصل — خطاب)` | `wIdLCC7dIj64b6Rz` | `nzamy-ai/legal-opinion-letter` |
+| OP-2 الرأي الفصل — بحث قانوني (job) | `NZAMY · AI · legal-research (OP-2 الرأي الفصل — بحث قانوني)` | not imported yet | `nzamy-ai/legal-research` |
+| OP-3 الرأي الفصل — دراسة قانونية (job, files optional) | `NZAMY · AI · legal-study (OP-3 الرأي الفصل — دراسة قانونية)` | not imported yet | `nzamy-ai/legal-study` |
+| OP-4 الرأي الفصل — العناية الواجبة (job, files optional) | `NZAMY · AI · due-diligence (OP-4 الرأي الفصل — العناية الواجبة)` | not imported yet | `nzamy-ai/due-diligence` |
 | L14 الصائغ القانوني (job) | `NZAMY · AI · legal-drafter (L14 الصائغ القانوني)` | `hhmOLkcaPj3bojmh` | `nzamy-ai/legal-drafter` |
 | مراجعة المجتمع قبل النشر (app-internal) | `NZAMY · AI · community-review (مراجعة المجتمع قبل النشر)` | `vwXmpX3DtLcUHCKb` | `nzamy-ai/community-review` |
 | (wave 0 tests) | `NZAMY · AI · echo-fast (wave 0 test)` / `echo-job (wave 0 test)` | `m8vLkLlOrmWj6qeO` / `9qqzoHhFfhY3Esdj` | `nzamy-ai/echo-fast` / `nzamy-ai/echo-job` |

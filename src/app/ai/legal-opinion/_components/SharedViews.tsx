@@ -96,7 +96,7 @@ export function ProcessingView({ agents, isDark }: {
           <Sparkle size={14} className="text-[#C8A762]" />
         </motion.div>
         <span className={`text-[11px] font-bold uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-          {done ? "اكتملت المعالجة ✓" : "جاري التحليل متعدد الوكلاء..."}
+          {done ? "اكتملت المعالجة ✓" : "جارٍ التحليل…"}
         </span>
         <span className={`ms-auto text-[12px] font-black ${done ? "text-emerald-500" : "text-[#C8A762]"}`}>{progress}%</span>
       </div>

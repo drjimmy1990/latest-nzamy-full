@@ -10,6 +10,8 @@ import { DOCUMENT_TOOLS } from "./draftingSources.ts";
 import { RUN_ERROR_AR, runFailureMessage } from "./runErrors.ts";
 import { aiRunErrorLabelAr } from "./aiAdminLabels.ts";
 import { fakeRun, RUN } from "./citationGate.test-helper.ts";
+import type { CitationResult } from "./citationCheck.ts";
+import { recommendation, type VerdictClause } from "../contracts/reviewVerdict.ts";
 
 type Opts = Parameters<typeof fakeRun>[2];
 interface Check { cited: string; law: string; article: number; status: string; origin?: string; missing?: string }
@@ -49,6 +51,21 @@ const TOOL: Record<string, (text: string, body: string) => { input: Record<strin
   }),
   "legal-opinion-letter": (text, body) => ({ input: { type: "إنذار", subject: "مطالبة", legal_ref: text }, output: { title: "إنذار", body, cited: [] } }),
   "legal-opinion-consult": (text, body) => ({ input: { question: text }, output: { summary: "الخلاصة [S1]", sections: [{ heading: "الرأي", body }] } }),
+  "legal-research": (text, body) => ({
+    input: { research_type: "topic", question: text, sections: ["laws"], max_refs: 5, direction: "general" },
+    output: { answer: "الجواب [S1]", certainty: "likely", refs: [], text_layer: body, applied_layer: "", analysis: "", procedure: "", against: [], gaps: [], needs: [] },
+  }),
+  "due-diligence": (text, body) => ({
+    input: { deal: { structure: "اندماج" }, areas: ["contracts"], question: text.padEnd(20) },
+    output: { summary: { why: "سبب التقييم" }, findings: [{ area: "contracts", finding: "اكتشاف", document: "عقد التوريد", basis: body }], areas: [], steps: [] },
+  }),
+  "legal-study": (text, body) => ({
+    input: { classification: { caseType: "تجاري", stage: "ابتدائي", position: "مدعى عليه" }, area: null, question: text.padEnd(20) },
+    output: {
+      summary: { why: "سبب التقييم [S1]" }, facts: [{ text: "واقعة", source: "العميل", state: "disputed" }], qualification: {},
+      issues: [{ title: "محور", basis: body, conclusion: "نتيجة" }], scenarios: [{ title: "خيار", explain: "شرح" }], opponent: {}, recommendation: { text: "توصية" },
+    },
+  }),
   "legal-drafter": (text, body) => ({ input: { phase: "draft", kind: "statement_of_claim", facts: text }, output: { title: "مذكرة", sections: sections(body), requests: [], cited: [] } }),
   "sayegh-v2": (text, body) => ({ input: { phase: "draft", pipeline: "v2", kind: "statement_of_claim", facts: text }, output: { title: "مذكرة", sections: sections(body), requests: [], cited: [] } }),
 };
@@ -93,13 +110,31 @@ test("(a) a repealed article in the client's contract is reported as repealed", 
   assert.deepEqual(r.checks.map((c) => c.status), ["repealed"]);
 });
 
+test("C1: the article a «مخالف» names is checked like any other, and only the library's verdict makes it a breach", async () => {
+  const input = { represented_party: "العامل", contract_text: CONTRACT };
+  const flagged = (basis: string) => {
+    const r = review("إنهاء بلا إشعار");
+    return { ...r, clauses: [{ ...r.clauses[0], level: "high", mandatory: { status: "breach", basis } }] };
+  };
+  const card = (stored: Record<string, unknown> | undefined) =>
+    recommendation(stored!.clauses as VerdictClause[], stored!.citation_check as CitationResult[], {});
+  const real = await settle("contract-review", input, flagged("المادة 80 من نظام العمل"));
+  assert.deepEqual([real.final, card(real.stored)], ["succeeded", "dont_sign"]);
+  // The article is the contract's own, and the library has no such article: reported, and no proof of a breach.
+  const own = await settle("contract-review", input, flagged("المادة 999 من نظام العمل"));
+  assert.deepEqual([own.final, card(own.stored)], ["succeeded", "conditional"]);
+  // One the tool made up is refused and refunded, as everywhere in the report.
+  const invented = await settle("contract-review", input, flagged("المادة 998 من نظام العمل"));
+  assert.deepEqual([invented.code, invented.refunds], ["citation_invented", 1]);
+});
+
 test("(a) the negotiator: a clause the client pasted may cite a wrong article", async () => {
   const t = TOOL["contract-negotiator"]("ينتهي العقد وفق المادة 999 من نظام العمل دون إشعار", "المادة 999 من نظام العمل لا وجود لها");
   const r = await settle("contract-negotiator", t.input, t.output);
   assert.deepEqual(r.checks.map(brief), [["نظام العمل", 999, "not_found", "document"]]);
 });
 
-test("(a) the client's reference is told from the model's, in all nine tools", async () => {
+test("(a) the client's reference is told from the model's, in every document tool", async () => {
   assert.deepEqual(Object.keys(TOOL).sort(), [...DOCUMENT_TOOLS].sort());
   for (const [tool, make] of Object.entries(TOOL)) {
     const own = make("اذكر المادة 999 من نظام العمل في النص", "استناداً إلى المادة 999 من نظام العمل");

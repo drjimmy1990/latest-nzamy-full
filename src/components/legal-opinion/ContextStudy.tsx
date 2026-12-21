@@ -5,6 +5,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { CloudArrowUp, X, FileText, Warning, Spinner } from "@phosphor-icons/react";
 import { VoiceInput } from "@/components/ui/VoiceInput";
 import type { OrderAttachment } from "@/lib/services/orderIntake";
+import OpinionClassificationCard from "./OpinionClassificationCard";
+import type { OpinionClassificationDraft } from "@/lib/services/opinionClassification";
+import { aiPickerNote } from "@/components/ai/aiReadable";
+import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 
 // ─── 27 قسم قانوني ────────────────────────────────────────────────────────────
 
@@ -38,48 +42,6 @@ const LEGAL_AREAS_27 = [
   { id: "other",        label: "أخرى" },
 ];
 
-// ─── غرض الدراسة — اختيار واحد (يحكم باقي الخطوات) ─────────────────────────
-
-export const STUDY_GOALS = [
-  {
-    id: "dispute",
-    label: "دعوى / نزاع قائم",
-    desc: "لديّ قضية منظورة أمام جهة قضائية",
-    icon: "⚖️",
-    hint: "سيُعرض لك لاحقاً تحديد المرحلة القضائية",
-  },
-  {
-    id: "planning",
-    label: "استشارة وقائية",
-    desc: "لم يقع النزاع بعد — أريد تحليل المخاطر مسبقاً",
-    icon: "🛡️",
-    hint: null,
-  },
-  {
-    id: "drafting",
-    label: "تحرير مستند / عقد",
-    desc: "مسودة أو مراجعة عقد أو لائحة أو نظام داخلي",
-    icon: "📝",
-    hint: null,
-  },
-  {
-    id: "academic",
-    label: "بحث أكاديمي / مقارن",
-    desc: "دراسة قانونية نظرية أو مقارنة أنظمة",
-    icon: "📚",
-    hint: null,
-  },
-  {
-    id: "compliance",
-    label: "امتثال تنظيمي",
-    desc: "التحقق من مطابقة إجراءات الشركة للأنظمة",
-    icon: "✅",
-    hint: null,
-  },
-] as const;
-
-export type StudyGoalId = typeof STUDY_GOALS[number]["id"];
-
 // ─── Props ─────────────────────────────────────────────────────────────────────
 
 interface Props {
@@ -87,8 +49,11 @@ interface Props {
   setTopicArea: (v: string) => void;
   description: string;
   setDescription: (v: string) => void;
-  studyGoal: StudyGoalId | "";
-  setStudyGoal: (v: StudyGoalId | "") => void;
+  /** OP-1 (owner 20 Dec 2026): the classification card replaces «غرض الدراسة». */
+  classification: OpinionClassificationDraft;
+  setClassification: (v: OpinionClassificationDraft) => void;
+  /** The account may run the automatic study: it says which files that one reads. */
+  automatic: boolean;
   isDark: boolean;
   card: string;
   attachments: OrderAttachment[];
@@ -110,8 +75,8 @@ interface Props {
 export function ContextStudy({
   topicArea, setTopicArea,
   description, setDescription,
-  studyGoal, setStudyGoal,
-  isDark, card,
+  classification, setClassification,
+  automatic, isDark, card,
   attachments, uploading, attachError, attachFiles, removeAttachment,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -128,8 +93,6 @@ export function ContextStudy({
     if (files.length) await attachFiles(files);
   }
 
-  const selectedGoal = STUDY_GOALS.find(g => g.id === studyGoal);
-
   return (
     <motion.div
       key="ctx-study"
@@ -138,54 +101,8 @@ export function ContextStudy({
       exit={{ opacity: 0, y: -8 }}
       className="space-y-4"
     >
-      {/* ─── 1. غرض الدراسة — الأول والأهم ─── */}
-      <div className={`${card} p-4`}>
-        <div className="mb-3">
-          <p className={`text-[10px] font-black uppercase tracking-wider ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-            ما الغرض من هذه الدراسة؟
-          </p>
-          <p className={`text-[10px] mt-0.5 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-            يحدد هذا الاختيار طريقة البحث والأدوات المستخدمة
-          </p>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {STUDY_GOALS.map(g => (
-            <button
-              key={g.id}
-              onClick={() => setStudyGoal(g.id)}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl border text-start transition-all ${
-                studyGoal === g.id
-                  ? isDark ? "border-blue-500/40 bg-blue-900/15" : "border-blue-400/50 bg-blue-50"
-                  : isDark ? "border-white/[0.07] hover:border-white/[0.14]" : "border-slate-200 hover:border-slate-300"
-              }`}
-            >
-              <span className="text-xl flex-shrink-0">{g.icon}</span>
-              <div className="min-w-0 flex-1">
-                <p className={`text-[12px] font-bold ${
-                  studyGoal === g.id
-                    ? isDark ? "text-blue-300" : "text-blue-800"
-                    : isDark ? "text-zinc-200" : "text-zinc-800"
-                }`}>{g.label}</p>
-                <p className={`text-[10px] mt-0.5 ${isDark ? "text-zinc-500" : "text-slate-500"}`}>{g.desc}</p>
-              </div>
-              {studyGoal === g.id && (
-                <span className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${isDark ? "bg-blue-500" : "bg-blue-500"}`}>
-                  <span className="w-1.5 h-1.5 bg-white rounded-full" />
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-        {selectedGoal?.hint && (
-          <motion.p
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            className={`text-[10px] mt-3 px-3 py-2 rounded-lg ${isDark ? "bg-blue-900/20 text-blue-400" : "bg-blue-50 text-blue-600"}`}
-          >
-            ℹ️ {selectedGoal.hint}
-          </motion.p>
-        )}
-      </div>
+      {/* ─── 1. تصنيف الدراسة — الأول (owner 20 Dec 2026) ─── */}
+      <OpinionClassificationCard value={classification} onChange={setClassification} isDark={isDark} card={card} />
 
       {/* ─── 2. المجال القانوني ─── */}
       <div className={`${card} p-4`}>
@@ -226,10 +143,8 @@ export function ContextStudy({
           value={description}
           onChange={e => setDescription(e.target.value)}
           placeholder={
-            studyGoal === "dispute"    ? "مثال: فصل موظف بعد سنتين دون سبب واضح — ما مدى صحة المطالبة بالتعويض؟" :
-            studyGoal === "drafting"   ? "مثال: أريد صياغة عقد استشارات لشركة مع شرط عدم المنافسة لمدة سنتين..." :
-            studyGoal === "compliance" ? "مثال: هل إجراءاتنا في التعامل مع بيانات العملاء متوافقة مع نظام حماية البيانات الشخصية؟" :
-            studyGoal === "academic"   ? "مثال: أود المقارنة بين نظام التحكيم السعودي ونظيره المصري في مسائل الاختصاص..." :
+            classification.caseType === "استشاري بحت" ? "مثال: هل إجراءاتنا في التعامل مع بيانات العملاء متوافقة مع نظام حماية البيانات الشخصية؟" :
+            classification.caseType ? "مثال: فصل موظف بعد سنتين دون سبب واضح — ما مدى صحة المطالبة بمستحقاته؟ اذكر الوقائع بتواريخها والمستندات." :
             "صِف موضوع الدراسة والأسئلة التي تريد إجابة عليها..."
           }
           rows={5}
@@ -255,8 +170,9 @@ export function ContextStudy({
               <span className="normal-case font-normal opacity-60 ms-1">(اختياري)</span>
             </p>
             <p className={`text-[10px] mt-0.5 ${isDark ? "text-zinc-600" : "text-slate-400"}`}>
-              أرفق ما يدعم الدراسة — PDF · Word · صورة — ومكن إضافة أكثر من مرفق
+              أرفق ما يدعم الدراسة — PDF · Word · صورة — ويمكن إضافة أكثر من مرفق
             </p>
+            {automatic && <p className={`text-[11px] mt-1 leading-relaxed ${isDark ? "text-zinc-400" : "text-slate-500"}`}>{aiPickerNote(AI_TEXT_FILES_ON)}</p>}
           </div>
           {attachments.length > 0 && !uploading && (
             <button

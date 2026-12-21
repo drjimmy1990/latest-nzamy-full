@@ -5,16 +5,19 @@
  * these only shape them. Pure, so node --test reads them.
  */
 import type { CitationVerdict } from "@/components/ai/CitationCheckList";
-import { stripCitationMarkers } from "../../../../lib/ai/citationMarkers.ts";
+import { citedSourceIds, stripCitationMarkers } from "../../../../lib/ai/citationMarkers.ts";
 import { documentParagraphs } from "../../../../lib/docx/exportPolicy.ts";
 import type { DocBlock } from "../../../../lib/docx/ooxml.ts";
 
-export type AiOpinionKind = "consult" | "letter";
+export type AiOpinionKind = "consult" | "letter" | "research" | "study" | "diligence";
 
 // l13: the literal ids (not just string), so a tool-typed prop accepts them.
-export const AI_OPINION_TOOL: Record<AiOpinionKind, "legal-opinion-consult" | "legal-opinion-letter"> = {
+export const AI_OPINION_TOOL: Record<AiOpinionKind, "legal-opinion-consult" | "legal-opinion-letter" | "legal-research" | "legal-study" | "due-diligence"> = {
   consult: "legal-opinion-consult",
   letter: "legal-opinion-letter",
+  research: "legal-research",
+  study: "legal-study",
+  diligence: "due-diligence",
 };
 
 export interface ConsultAnswer {
@@ -26,6 +29,16 @@ export interface LetterDraft {
   title: string;
   body: string;
   citation_check: CitationVerdict[];
+}
+
+/**
+ * SIM-3 / OP-5: the consultation's legal sections that cite no library source ([S#]):
+ * each shows «غير متحقق منه» (owner's preview) and keeps the result «تحتاج استيفاء».
+ * The recommendation and «ما يحتاج إلى تحقق أو مستند» are advice, not law: never marked.
+ */
+const PRACTICAL_HEADING = /توصي|يحتاج|مستند/;
+export function consultSectionsWithoutSource(a: ConsultAnswer): number[] {
+  return a.sections.flatMap((s, i) => (citedSourceIds(s.body).length === 0 && !PRACTICAL_HEADING.test(s.heading) ? [i] : []));
 }
 
 /** The consultation's input: the question, and the area's Arabic label when one was picked. */
@@ -105,10 +118,13 @@ export function letterDraftBlocks(l: LetterDraft): DocBlock[] {
  * names «المساعد الذكي للمكتبة», which is not this page; every line ends on
  * the team order, so a refusal is never a dead end.
  */
-export function aiOpinionErrorText(code: string | null, error: string | null): string {
-  const team = "يمكنك طلبها من فريق نظامي أدناه.";
-  if (code === "library_tier") return `الاستشارة الآلية تجيب من نصوص مكتبة الأنظمة، وهي متاحة لمشتركي الباقة الاحترافية أو أعلى. ${team}`;
-  if (code === "library_closed") return `مكتبة الأنظمة مغلقة الآن، فلا تعمل الاستشارة الآلية. ${team}`;
+export function aiOpinionErrorText(code: string | null, error: string | null, kind: AiOpinionKind = "consult"): string {
+  const research = kind === "research";
+  const team = `يمكنك ${research ? "طلبه" : "طلبها"} من فريق نظامي أدناه.`;
+  const [name, answers, works] = research ? ["البحث الآلي", "يجيب", "يعمل"]
+    : [kind === "study" ? "الدراسة الآلية" : kind === "diligence" ? "المذكرة الآلية" : "الاستشارة الآلية", "تجيب", "تعمل"];
+  if (code === "library_tier") return `${name} ${answers} من نصوص مكتبة الأنظمة، وهي متاحة لمشتركي الباقة الاحترافية أو أعلى. ${team}`;
+  if (code === "library_closed") return `مكتبة الأنظمة مغلقة الآن، فلا ${works} ${name}. ${team}`;
   if (code === "tool_off") return `التوليد الآلي غير مفعّل بعد. ${team}`;
   return `${error || "تعذّر إكمال الطلب"} — ${team}`;
 }

@@ -11,6 +11,9 @@
  * Pure: no imports outside src/lib/ai except the pure national-ID rule
  * (services/clientIdentityRules.ts, itself import-free), so `node --test` runs it.
  */
+import { LEGAL_RESEARCH_PRICE, LEGAL_RESEARCH_TOOL, legalResearchInput, legalResearchOutput, researchLimits } from "./legalResearch.ts";
+import { LEGAL_STUDY_PRICE, LEGAL_STUDY_TOOL, legalStudyInput, legalStudyOutput } from "./legalStudy.ts";
+import { DUE_DILIGENCE_PRICE, DUE_DILIGENCE_TOOL, dueDiligenceInput, dueDiligenceOutput } from "./dueDiligence.ts";
 import { extractLegalRefs, missingLegalRefs } from "./legalRefs.ts";
 import { strictNationalId } from "../services/clientIdentityRules.ts";
 import { DRAFT_KINDS, draftKindPrice, isDraftKind } from "./draftKinds.ts";
@@ -47,6 +50,12 @@ import {
 import { LIBRARY_RESEARCH_ORIGIN } from "./libraryHistory.ts";
 import { libraryIntent } from "./libraryIntent.ts";
 import { withFollowups } from "./followups.ts";
+import { LEVEL_RISK, mandatoryFlag, reviewLevel, type MandatoryFlag } from "../contracts/reviewLevels.ts";
+import { quoteFinder } from "../contracts/quoteCheck.ts";
+import {
+  carryFlags, clausesChoices, clausesFromMap, mapChoices, REVIEW_MAP_CLAUSES_MAX, REVIEW_RUNS, reviewTurn, stillSkipped, unmentioned, type MapClause,
+} from "../contracts/reviewStaging.ts";
+import { DEAL_RUNS, DEAL_SIDES, DEAL_STAGE_COPY, dealOutput, dealTurn, draftChoices, draftFromDeal } from "../contracts/dealStaging.ts";
 
 export type AiToolClass = "fast" | "job";
 export type AiModelTier = "fast" | "deep";
@@ -176,6 +185,10 @@ export interface AiToolSpec {
    * frame). Runs right after checkTurn passed; a refusal is uncharged.
    */
   fromPrior?: (input: Record<string, unknown>, prior: ReadonlyArray<{ input: unknown; output: unknown; status: string }>) => InputCheck;
+  /** C2: a later turn reads the files the first one was started with (ai_runs.file_ids), never the browser's list. */
+  filesFromFirstTurn?: boolean;
+  /** C2: how many runs one work takes; the day's limit is multiplied by it, so it counts works. */
+  runsPerUse?: number;
   /** The input says its facts are in the files (L14): the run is refused, before the charge, without any. */
   filesRequired?: (input: Record<string, unknown>) => boolean;
   /** What `filesRequired` says when the general «مستندات الوقائع» copy would name the wrong thing. */
@@ -255,6 +268,8 @@ export interface AiToolSpec {
      * the page lists them under the sources and source-preview opens them.
      */
     keepConsulted?: boolean;
+    /** OP-2: the searches the app ran travel in the package as `searches`, so the result can say where it looked. */
+    sendSearches?: boolean;
     /**
      * l28 fix round 1, item 11 (owner ٩: «إمدادهما بالجراف والمكتبة»): the library
      * texts are a help to the tool, never a gate. The library's own gate refusing
@@ -1424,20 +1439,21 @@ function contractsProOutput(raw: unknown, input: Record<string, unknown>): Recor
   if (!title || raw.sections.length < 2 || raw.sections.length > 40) return null;
   const titleAlt = alt ? boundedText(raw.title_alt, 200) : null;
   if (alt && !titleAlt) return null;
-  const sections: Array<Record<string, string>> = [];
+  const sections: Array<Record<string, unknown>> = [];
   for (const s of raw.sections) {
     if (!isPlainObject(s)) return null;
     const heading = boundedText(s.heading, 200);
     const body = boundedText(s.body, 12000);
     if (!heading || !body) return null;
+    const basis = clauseBasis(s.basis);
     if (!alt) {
-      sections.push({ heading, body });
+      sections.push({ heading, body, ...basis });
       continue;
     }
     const headingAlt = boundedText(s.heading_alt, 200);
     const bodyAlt = boundedText(s.body_alt, 12000);
     if (!headingAlt || !bodyAlt) return null;
-    sections.push({ heading, body, heading_alt: headingAlt, body_alt: bodyAlt });
+    sections.push({ heading, body, heading_alt: headingAlt, body_alt: bodyAlt, ...basis });
   }
   const optional = (v: unknown, max: number) => (v == null || v === "" ? "" : boundedText(v, max));
   const preamble = optional(raw.preamble, 4000);
@@ -1452,6 +1468,47 @@ function contractsProOutput(raw: unknown, input: Record<string, unknown>): Recor
     sections,
     cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
   };
+}
+
+/** C3: the articles one clause's own call listed; the library's word on each is in citation_check. */
+function clauseBasis(raw: unknown): { basis?: Array<{ law: string; article: number }> } {
+  if (!Array.isArray(raw)) return {};
+  return {
+    basis: raw.flatMap((b) => {
+      const law = isPlainObject(b) ? boundedText(b.law, 200) : null;
+      const article = isPlainObject(b) ? Number(b.article) : 0;
+      return law && Number.isInteger(article) && article > 0 ? [{ law, article }] : [];
+    }).slice(0, 6),
+  };
+}
+
+/**
+ * C3 (owner 20 Dec 2026): the first stage carries the wizard's answers and whom the user drafts
+ * for; the second only his decisions (dealStaging.ts). No stage: the contract in one run, as a
+ * tab opened before the stages sends it.
+ */
+function contractsProStageInput(raw: unknown): InputCheck {
+  if (isPlainObject(raw) && raw.stage === "draft") return draftChoices(raw);
+  const checked = contractsProInput(raw);
+  if (!checked.ok || !isPlainObject(raw) || raw.stage === undefined || raw.stage === null) return checked;
+  if (raw.stage !== "deal") return { ok: false, error: DEAL_STAGE_COPY.badInput };
+  if (!(DEAL_SIDES as readonly unknown[]).includes(raw.side)) return { ok: false, error: DEAL_STAGE_COPY.side };
+  return { ok: true, input: { ...checked.input, stage: "deal", side: raw.side } };
+}
+
+/**
+ * C3: the output of the stage the run was started for. A workflow from before the stages answers
+ * the first one with the whole contract: it is delivered as such, and the page shows it at once,
+ * so the app and the workflow may be updated in either order.
+ */
+function contractsProStageOutput(raw: unknown, input: Record<string, unknown>): Record<string, unknown> | null {
+  if (input.stage === "deal" && isPlainObject(raw) && !Array.isArray(raw.sections)) {
+    const deal = dealOutput(raw, input);
+    // Owner ١٩٣: no percentage the user did not state himself.
+    return deal && percentsOutsideInput(deal, [String(input.description), ...(input.clauses as string[])]).length === 0 ? deal : null;
+  }
+  const output = contractsProOutput(raw, input);
+  return output && input.stage === "draft" ? { ...output, stage: "draft", protection: input.protection } : output;
 }
 
 // ── contract review and the negotiator (the owner's canonical pricing, items 9, 10) ─
@@ -1539,6 +1596,11 @@ const CONTRACT_REVIEW_MISSING_MAX = 15;
 /** Who the user acts for, what worries him, and the contract when it is pasted. A field too long is refused, never cut. */
 function contractReviewInput(raw: unknown): InputCheck {
   if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
+  // C2: the second stage brings the user's decisions alone; the rest is read from the first run (clausesFromMap).
+  if (raw.stage === "clauses") return clausesChoices(raw);
+  if (raw.stage !== undefined && raw.stage !== "map") return { ok: false, error: "المدخلات غير صالحة" };
+  const choices = raw.stage === "map" ? mapChoices(raw, REVIEW_CATEGORIES) : null;
+  if (choices && !choices.ok) return choices;
   const party = typeof raw.represented_party === "string" ? raw.represented_party.trim() : "";
   if (!party) return { ok: false, error: "حدّد الطرف الذي تمثّله" };
   if (party.length > 150) return { ok: false, error: "اسم الطرف الذي تمثّله أطول من ١٥٠ حرفاً" };
@@ -1558,6 +1620,7 @@ function contractReviewInput(raw: unknown): InputCheck {
   return {
     ok: true,
     input: {
+      ...(choices?.input ?? {}),
       represented_party: party,
       concerns: concerns ?? null,
       other_party: otherParty ?? null,
@@ -1576,9 +1639,9 @@ function contractReviewInput(raw: unknown): InputCheck {
 export const REVIEW_STANCES = ["firm", "balanced", "flexible"] as const;
 export const REVIEW_STANCE_MAX = 600;
 
-/** One stance or the fallback: a non-blank string within the limit, naming no rate the pasted contract does not state (owner ٤٤٠). */
-function reviewPosition(v: unknown, contract: readonly string[]): string | null {
-  const text = boundedText(v, REVIEW_STANCE_MAX);
+/** An optional text of the review: a non-blank string within the limit, naming no rate the pasted contract does not state (owner ٤٤٠). */
+function reviewPosition(v: unknown, contract: readonly string[], max = REVIEW_STANCE_MAX): string | null {
+  const text = boundedText(v, max);
   return text && percentsOutsideInput(text, contract).length === 0 ? text : null;
 }
 
@@ -1593,9 +1656,36 @@ function reviewStances(v: unknown, contract: readonly string[]): Record<string, 
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function reviewClause(c: unknown, contract: readonly string[]): Record<string, unknown> | null {
+/**
+ * C1: the clause's flag against a mandatory rule, with the article it rests on. Lenient:
+ * a field that does not fit is dropped, the flag never is. Whether it counts as a breach
+ * is the screen's to decide, from the library's verdict on that article (reviewVerdict.ts).
+ */
+function reviewMandatory(v: unknown, contract: readonly string[]): { status: MandatoryFlag; basis?: string; note?: string } | undefined {
+  if (!isPlainObject(v)) return undefined;
+  const status = mandatoryFlag(v.status);
+  if (!status) return undefined;
+  const basis = reviewPosition(v.basis, contract, 300);
+  const note = reviewPosition(v.note, contract);
+  return { status, ...(basis ? { basis } : {}), ...(note ? { note } : {}) };
+}
+
+/** C1: the clause's level, also when the reply wrote it where the three-word risk belongs. */
+const clauseLevel = (c: Record<string, unknown>) => reviewLevel(c.level) ?? (reviewRisk(c.risk) ? null : reviewLevel(c.risk));
+
+/** C1: neutral and favourable clauses are listed for completeness. Past the limit the last of them are left out; a finding never is. */
+function withinClauseLimit(clauses: readonly unknown[]): readonly unknown[] {
+  let surplus = clauses.length - CONTRACT_REVIEW_CLAUSES_MAX;
+  if (surplus <= 0) return clauses;
+  const plain = (c: unknown) => isPlainObject(c) && ["neutral", "favourable"].includes(clauseLevel(c) ?? "") && !reviewMandatory(c.mandatory, []);
+  return [...clauses].reverse().filter((c) => !(surplus > 0 && plain(c) && surplus--)).reverse();
+}
+
+function reviewClause(c: unknown, contract: readonly string[], inContract: ((quote: string) => boolean) | null): Record<string, unknown> | null {
   if (!isPlainObject(c)) return null;
-  const risk = reviewRisk(c.risk);
+  // C1: the level is the owner's six; the risk stays the three words the matrix and older runs use.
+  const level = clauseLevel(c);
+  const risk = level ? LEVEL_RISK[level] : reviewRisk(c.risk);
   if (!risk) return null;
   const issue = boundedText(c.issue, 1200);
   const ref = optionalField(c.ref, 200);
@@ -1619,6 +1709,13 @@ function reviewClause(c: unknown, contract: readonly string[]): Record<string, u
   if (stances) clause.stances = stances;
   const fallback = reviewPosition(c.fallback, contract);
   if (fallback) clause.fallback = fallback;
+  if (level) clause.level = level;
+  // C2: the article the remark rests on; the screen says «غير متحقق منه» where there is none.
+  const basis = reviewPosition(c.basis, contract, 300);
+  if (basis) clause.basis = basis;
+  const mandatory = reviewMandatory(c.mandatory, contract);
+  if (mandatory) clause.mandatory = mandatory;
+  if (quote && inContract) clause.quote_in_text = inContract(quote);
   return clause;
 }
 
@@ -1630,26 +1727,32 @@ function reviewClause(c: unknown, contract: readonly string[]): Record<string, u
 function contractReviewOutput(raw: unknown, input: Record<string, unknown> = {}): Record<string, unknown> | null {
   if (!isPlainObject(raw) || !Array.isArray(raw.clauses)) return null;
   const summary = boundedText(raw.summary, 3000);
-  const overallRisk = reviewRisk(raw.overall_risk);
+  const overallLevel = reviewLevel(raw.overall_risk);
+  const overallRisk = reviewRisk(raw.overall_risk) ?? (overallLevel && LEVEL_RISK[overallLevel]);
   if (!summary || !overallRisk) return null;
-  if (raw.clauses.length < 1 || raw.clauses.length > CONTRACT_REVIEW_CLAUSES_MAX) return null;
+  const listed = withinClauseLimit(raw.clauses);
+  if (listed.length < 1 || listed.length > CONTRACT_REVIEW_CLAUSES_MAX) return null;
   // Owner ٤٤٠: only a rate the pasted contract states verbatim; an uploaded file is not read here.
   const contract = typeof input.contract_text === "string" ? [input.contract_text] : [];
+  const inContract = contract.length > 0 ? quoteFinder(contract[0]) : null;
   const clauses: Array<Record<string, unknown>> = [];
-  for (const c of raw.clauses) {
-    const clause = reviewClause(c, contract);
+  for (const c of listed) {
+    const clause = reviewClause(c, contract, inContract);
     if (!clause) return null;
     clauses.push(clause);
   }
   const rawMissing = raw.missing ?? [];
   if (!Array.isArray(rawMissing) || rawMissing.length > CONTRACT_REVIEW_MISSING_MAX) return null;
-  const missing: Array<{ title: string; why: string }> = [];
+  const missing: Array<{ title: string; why: string; basis?: string; wording?: string }> = [];
   for (const m of rawMissing) {
     if (!isPlainObject(m)) return null;
     const title = boundedText(m.title, 200);
     const why = optionalField(m.why, 800);
     if (!title || why === null) return null;
-    missing.push({ title, why: why ?? "" });
+    // C1: the article and a wording, each only when it fits.
+    const basis = reviewPosition(m.basis, contract, 300);
+    const wording = reviewPosition(m.wording, contract, 1500);
+    missing.push({ title, why: why ?? "", ...(basis ? { basis } : {}), ...(wording ? { wording } : {}) });
   }
   const output = {
     summary,
@@ -1659,6 +1762,57 @@ function contractReviewOutput(raw: unknown, input: Record<string, unknown> = {})
     cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
   };
   return percentsOutsideInput(output, contract).length > 0 ? null : output;
+}
+
+/** C2: the first stage — the contract's clauses in order and the flags. All or nothing, as the report: no clause is silently gone. */
+function contractMapOutput(raw: Record<string, unknown>, input: Record<string, unknown>): Record<string, unknown> | null {
+  const contract = typeof input.contract_text === "string" ? [input.contract_text] : [];
+  const summary = boundedText(raw.summary, 3000);
+  if (!summary || !Array.isArray(raw.map) || raw.map.length < 1 || raw.map.length > REVIEW_MAP_CLAUSES_MAX) return null;
+  const map: MapClause[] = [];
+  for (const [n, row] of raw.map.entries()) {
+    if (!isPlainObject(row)) return null;
+    const ref = reviewPosition(row.ref, contract, 200);
+    const title = reviewPosition(row.title, contract, 200);
+    const mandatory = reviewMandatory(row.mandatory, contract);
+    map.push({
+      ref: ref ?? title ?? `بند ${(n + 1).toLocaleString("ar-SA")}`,
+      title: title ?? "",
+      category: oneOf(row.category, REVIEW_CATEGORIES, "other"),
+      ...(mandatory ? { mandatory } : {}),
+    });
+  }
+  const type = reviewPosition(raw.contract_type, contract, 150);
+  const output = {
+    stage: "map",
+    // Read back by the screen, days later too: which clauses «الفحص البؤري» opens with.
+    mode: input.mode,
+    ...(input.focus ? { focus: input.focus } : {}),
+    summary,
+    ...(type ? { contract_type: type } : {}),
+    map,
+    cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
+  };
+  return percentsOutsideInput(output, contract).length > 0 ? null : output;
+}
+
+/**
+ * C2: the output of the stage the run was started for. A workflow from before the stages
+ * answers the first one with the whole report: it is delivered as such, and the page shows
+ * it at once, so the app and the workflow may be updated in either order.
+ */
+function contractReviewStageOutput(raw: unknown, input: Record<string, unknown> = {}): Record<string, unknown> | null {
+  if (input.stage === "map" && isPlainObject(raw) && Array.isArray(raw.map)) return contractMapOutput(raw, input);
+  const output = contractReviewOutput(raw, input);
+  if (!output || input.stage !== "clauses") return output;
+  const clauses = carryFlags(output.clauses as Array<Record<string, unknown>>, input.approved);
+  return {
+    ...output,
+    stage: "clauses",
+    clauses,
+    skipped: stillSkipped(clauses, input.skipped),
+    unmentioned: unmentioned(clauses, input.approved),
+  };
 }
 
 // ── مفاوض العقود: three positions for each clause the user pastes ─────────────
@@ -2426,6 +2580,9 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     jobDeadlineSeconds: 15 * 60,
     files: WAVE4_FILES,
     pasteAsFile: { field: "docs_text", name: "نص المستندات (ملصق).txt", maxChars: WARGAMING_PASTE_MAX },
+    // SIM-2 (owner 20 Dec 2026, A-G4): the library and the graph, as for analyze-strength below.
+    retrieval: { from: "case_summary", laws: 6, principles: 0, optional: true },
+    citationsOptional: () => true,
     validateInput: wargamingInput,
     validateOutput: wargamingOutput,
   },
@@ -2508,6 +2665,63 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     validateInput: legalConsultInput,
     validateOutput: legalConsultOutput,
   },
+  // OP-2 (owner Q10-RS, 20 Dec 2026) «البحث القانوني» of «الرأي الفصل»: the consultation's class and
+  // rules. Off until its workflow (n8n/ai/legal-research.json) is imported and the owner names its price.
+  [LEGAL_RESEARCH_TOOL]: {
+    id: LEGAL_RESEARCH_TOOL,
+    n8nPath: `nzamy-ai/${LEGAL_RESEARCH_TOOL}`,
+    class: "job",
+    tier: "deep",
+    roles: LEGAL_OPINION_ROLES,
+    consultantBlocked: true,
+    licenceRequired: true,
+    price: () => LEGAL_RESEARCH_PRICE,
+    dailyLimit: 5,
+    defaultMode: "off",
+    jobDeadlineSeconds: 15 * 60,
+    retrieval: { from: "question", laws: 6, principles: 4, limitsFor: researchLimits, sendSearches: true },
+    validateInput: legalResearchInput,
+    validateOutput: legalResearchOutput,
+  },
+  // OP-3 (owner's study prompt v4.5) «الدراسة القانونية»: the same class and rules, files optional as the
+  // drafter's; what they say leads the search. Off until n8n/ai/legal-study.json is imported and priced.
+  [LEGAL_STUDY_TOOL]: {
+    id: LEGAL_STUDY_TOOL,
+    n8nPath: `nzamy-ai/${LEGAL_STUDY_TOOL}`,
+    class: "job",
+    tier: "deep",
+    roles: LEGAL_OPINION_ROLES,
+    consultantBlocked: true,
+    licenceRequired: true,
+    price: () => LEGAL_STUDY_PRICE,
+    dailyLimit: 5,
+    defaultMode: "off",
+    jobDeadlineSeconds: 20 * 60,
+    files: DRAFTER_FILES,
+    retrieval: { from: "question", laws: 8, principles: 4, seedFromFiles: () => true },
+    validateInput: legalStudyInput,
+    validateOutput: legalStudyOutput,
+  },
+  // OP-4 (owner's prompt BIZ-02, mode «عناية واجبة»): the same class and rules. The papers are its ground;
+  // the library is a help and never a refund, as for the strength report: what has no source is marked.
+  [DUE_DILIGENCE_TOOL]: {
+    id: DUE_DILIGENCE_TOOL,
+    n8nPath: `nzamy-ai/${DUE_DILIGENCE_TOOL}`,
+    class: "job",
+    tier: "deep",
+    roles: LEGAL_OPINION_ROLES,
+    consultantBlocked: true,
+    licenceRequired: true,
+    price: () => DUE_DILIGENCE_PRICE,
+    dailyLimit: 5,
+    defaultMode: "off",
+    jobDeadlineSeconds: 20 * 60,
+    files: DRAFTER_FILES,
+    retrieval: { from: "question", laws: 10, principles: 0, optional: true },
+    citationsOptional: () => true,
+    validateInput: dueDiligenceInput,
+    validateOutput: dueDiligenceOutput,
+  },
   "legal-opinion-letter": {
     id: "legal-opinion-letter",
     n8nPath: "nzamy-ai/legal-opinion-letter",
@@ -2537,15 +2751,25 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     // on the same page stays open to him.
     consultantBlocked: true,
     licenceRequired: true, // owner س٢١٤ (l16): a drafting tool
-    price: () => CONTRACTS_PRO_PRICE,
+    // C3: «فهمي للصفقة» pays for the whole contract; the draft that follows it is free, once (dealTurn).
+    price: (_input, ctx) => ((ctx.turn ?? 0) === 0 ? CONTRACTS_PRO_PRICE : 0),
     dailyLimit: 5,
+    runsPerUse: DEAL_RUNS,
     defaultMode: "off",
     // One call for the outline, then one per clause (up to 25): longer than L11.
     jobDeadlineSeconds: 20 * 60,
-    retrieval: { from: "description", laws: 5, principles: 0, optional: true },
+    // No history goes to the model: the first stage has no `note`, and its result is in the input.
+    // One turn more than the two stages, so a third gets dealTurn's own words.
+    conversation: { maxMessages: DEAL_RUNS + 1, historyPairs: 1, field: "note", replyField: "kind" },
+    checkTurn: dealTurn,
+    fromPrior: draftFromDeal,
+    retrieval: {
+      from: "description", laws: 5, principles: 0, optional: true,
+      limitsFor: (input) => (input.stage === "draft" ? { laws: 8, principles: 0 } : null),
+    },
     citationsOptional: () => true,
-    validateInput: contractsProInput,
-    validateOutput: contractsProOutput,
+    validateInput: contractsProStageInput,
+    validateOutput: contractsProStageOutput,
   },
   "contract-review": {
     id: "contract-review",
@@ -2557,18 +2781,30 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     roles: CONTRACTS_PRO_ROLES,
     consultantBlocked: false,
     licenceRequired: true, // owner س٢١٤ (l16): a drafting tool
-    price: () => CONTRACT_REVIEW_PRICE,
+    // C2: the map pays for the whole review; the clauses that follow it are free, once (reviewTurn).
+    price: (_input, ctx) => ((ctx.turn ?? 0) === 0 ? CONTRACT_REVIEW_PRICE : 0),
     dailyLimit: 5,
+    runsPerUse: REVIEW_RUNS,
     defaultMode: "off",
     jobDeadlineSeconds: 15 * 60,
     files: CONTRACT_REVIEW_FILES,
+    filesFromFirstTurn: true,
+    // No history goes to the model: the first stage has no `note`, and its map is in the input.
+    // One turn more than the two stages, so a third gets reviewTurn's own words.
+    conversation: { maxMessages: REVIEW_RUNS + 1, historyPairs: 1, field: "note", replyField: "summary" },
+    checkTurn: reviewTurn,
+    fromPrior: clausesFromMap,
     filesRequired: (input) => !input.contract_text,
     filesRequiredCopy: "أرفق ملف العقد أو الصق نصه",
     pasteAsFile: { field: "contract_text", name: "نص العقد (ملصق).txt", maxChars: CONTRACT_REVIEW_PASTE_MAX },
-    retrieval: { from: "contract_text", laws: 5, principles: 0, optional: true, seedFromFiles: (input) => !input.contract_text },
+    retrieval: {
+      from: "contract_text", laws: 5, principles: 0, optional: true,
+      limitsFor: (input) => (input.stage === "clauses" ? { laws: 8, principles: 0 } : null),
+      seedFromFiles: (input) => !input.contract_text && input.stage !== "clauses",
+    },
     citationsOptional: () => true,
     validateInput: contractReviewInput,
-    validateOutput: contractReviewOutput,
+    validateOutput: contractReviewStageOutput,
   },
   "contract-negotiator": {
     id: "contract-negotiator",

@@ -1,10 +1,13 @@
 import { citedSourceIds } from "./citationMarkers.ts";
 import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
 import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
+import { draftQuestion } from "../contracts/dealStaging.ts";
+import { clausesQuestion } from "../contracts/reviewStaging.ts";
+import { ddSearchText } from "./dueDiligence.ts";
 
 export const DOCUMENT_TOOLS = new Set([
   "contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator",
-  "legal-opinion-letter", "legal-opinion-consult", "legal-drafter", "sayegh-v2",
+  "legal-opinion-letter", "legal-opinion-consult", "legal-research", "legal-study", "due-diligence", "legal-drafter", "sayegh-v2",
 ]);
 
 const topics: Record<string, string> = {
@@ -23,22 +26,40 @@ export function documentQuestion(tool: string, input: Record<string, unknown>, f
       parts = [topic, ...fields.filter(f => /subject|scope|purpose|conditions|موضوع|غرض|شروط/i.test(f.label)).map(f => f.value)];
       break;
     }
-    case "contract-review": parts = [input.contract_type, input.concerns, input.contract_text]; break;
+    // C2: the second stage searches with the clauses the first one found, not with the contract's opening pages again.
+    case "contract-review": parts = input.stage === "clauses" ? clausesQuestion(input) : [input.contract_type, input.concerns, input.contract_text]; break;
     case "contract-negotiator": parts = [input.contract_type, ...(Array.isArray(input.clauses) ? input.clauses.map(c => c?.text) : [])]; break;
-    case "contracts-pro": parts = [input.type_name, input.description]; break;
+    case "contracts-pro": parts = draftQuestion(input); break;
     case "legal-opinion-letter": parts = [input.subject, input.legal_ref]; break;
+    // OP-2: the user's keywords first, so a long pasted text never pushes them out.
+    case "legal-research": parts = [Array.isArray(input.keywords) ? input.keywords.join("، ") : "", input.question, input.position]; break;
+    // OP-4: the questions this kind of deal opens, then what the lawyer wrote.
+    case "due-diligence": parts = [ddSearchText(input)]; break;
     default: return fallback;
   }
   return parts.filter(v => typeof v === "string" && v.trim()).join("\n").slice(0, 2500) || "الالتزامات التعاقدية";
 }
 
-export function documentStrings(value: unknown): string[] {
+const NOT_DOCUMENT = ["cited", "citation_check", "followups", "notice_href"];
+
+export function documentStrings(value: unknown, skip: readonly string[] = []): string[] {
   if (typeof value === "string") return [value];
-  if (Array.isArray(value)) return value.flatMap(documentStrings);
+  if (Array.isArray(value)) return value.flatMap((item) => documentStrings(item, skip));
   if (!value || typeof value !== "object") return [];
   return Object.entries(value).flatMap(([key, item]) =>
-    ["cited", "citation_check", "followups", "notice_href"].includes(key) ? [] : documentStrings(item));
+    NOT_DOCUMENT.includes(key) || skip.includes(key) ? [] : documentStrings(item, skip));
 }
+
+/**
+ * OP-2: what a tool's output holds that is not its own writing, so an article named there is not its
+ * reference: the research's quotes (kept only when the workflow matched them to the library's text,
+ * which may name an old article), the user's own question, and the searches the app ran.
+ */
+const LIBRARY_WORDS: Readonly<Record<string, readonly string[]>> = {
+  "legal-research": ["quote", "asked", "searched", "searched_at"],
+  "legal-study": ["quote", "classification"],
+  "due-diligence": ["asked"],
+};
 
 /** Why a document is not delivered, one code and one message each (runErrors.ts RUN_ERROR_AR). */
 export type CitationRefusal =
@@ -77,6 +98,16 @@ const INPUT_REFS_MAX = 400;
 /** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out. */
 const REVIEW_STAGES = ["extraction", "adversary", "refine"];
 
+/** C2, C3: what a first stage wrote travels in the second one's input, but its words are the tool's, not the client's. */
+const TOOL_WRITTEN: Readonly<Record<string, readonly string[]>> = {
+  "contract-review": ["approved", "skipped"],
+  "contracts-pro": ["deal", "quiet"],
+};
+function clientInput(tool: string, input: Record<string, unknown>): Record<string, unknown> {
+  const written = TOOL_WRITTEN[tool];
+  return written ? Object.fromEntries(Object.entries(input).filter(([key]) => !written.includes(key))) : input;
+}
+
 /** The document the client files, and what the tool noted about its own draft. */
 function splitReviewNotes(output: Record<string, unknown>): { document: Record<string, unknown>; notes: string[] } {
   if (!isObject(output.lawyer_notes)) return { document: output, notes: [] };
@@ -91,7 +122,7 @@ function splitReviewNotes(output: Record<string, unknown>): { document: Record<s
 const refKeys = (r: CitedRef) => [...new Set([r.long ?? r.law, r.law])].map((name) => `${sameLawKey(name)}:${r.article}`);
 const named = (refs: readonly CitedRef[]) => new Set(refs.flatMap(refKeys));
 
-/** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files. */
+/** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files, the study's facts, the findings of a due diligence. */
 function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown): string[] {
   const passages = isObject(raw) && Array.isArray(raw.citation_passages)
     ? raw.citation_passages.slice(0, 40).filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 600))
@@ -100,6 +131,13 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
     return [...passages, ...output.clauses.flatMap((c) => (isObject(c) ? documentStrings([c.ref, c.quote]) : []))];
   }
   if (tool === "sayegh-v2" && isObject(output.lawyer_notes)) return documentStrings(output.lawyer_notes.intake);
+  // OP-3: the study's facts and its list of the papers are what it read in them.
+  if (tool === "legal-study") return [...passages, ...documentStrings([output.facts, output.documents])];
+  // OP-4: so are the list of the papers and what was found in each.
+  if (tool === "due-diligence") {
+    const found = Array.isArray(output.findings) ? output.findings.map((f) => (isObject(f) ? [f.finding, f.document] : [])) : [];
+    return [...passages, ...documentStrings([output.documents, found])];
+  }
   return [];
 }
 
@@ -122,7 +160,7 @@ export async function checkDocumentRefs(
   const { document, notes } = splitReviewNotes(run.output);
   const own: CitedRef[] = [];
   const rawCited = isObject(run.raw) && Array.isArray(run.raw.cited) ? run.raw.cited : run.output.cited;
-  for (const r of [...cleanCited(listedRefs(rawCited)), ...documentRefs(documentStrings(document), { contract })]) {
+  for (const r of [...cleanCited(listedRefs(rawCited)), ...documentRefs(documentStrings(document, LIBRARY_WORDS[run.tool]), { contract })]) {
     const known = named(own);
     if (!refKeys(r).some((key) => known.has(key))) own.push(r);
   }
@@ -130,7 +168,7 @@ export async function checkDocumentRefs(
     return { ok: false, code: "citation_limit" };
   }
 
-  const clientRefs = documentRefs([...documentStrings(run.input), ...run.files], { contract, max: INPUT_REFS_MAX });
+  const clientRefs = documentRefs([...documentStrings(clientInput(run.tool, run.input)), ...run.files], { contract, max: INPUT_REFS_MAX });
   const written = named(clientRefs);
   const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw), { contract, max: INPUT_REFS_MAX }) : []);
   const cited = named(own);

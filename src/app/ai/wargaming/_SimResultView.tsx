@@ -19,6 +19,16 @@
  *    المحاور كلها» / «طيّ المحاور كلها». A folded axis is still printed, and the
  *    copy / Word / print buttons export the full text (simResultText), as before.
  * The data contract and the workflow are unchanged; no rating is made up.
+ *
+ * SIM-3 (owner v10 «لا بوابات مراحل»): a stage bar over the result — the steps
+ * behind the user, then المراجعة («اعتمد وتابع» on each axis and on the plea
+ * script) → التحقق (the library's verdicts) → التسليم; the copy and the export
+ * carry «حالة الجاهزية». The user's own review in the browser; the server does
+ * not pause (real per-stage runs come with SIM-5).
+ *
+ * SIM-2 (same request): the simulation reads the library's texts; a point that
+ * relies on one shows its number, which opens the text, and the texts are listed
+ * at the end. An article named in the text opens the library's text of it.
  */
 import { useId, useMemo, useState } from "react";
 import {
@@ -36,6 +46,7 @@ import {
   ArrowsInSimple,
 } from "@phosphor-icons/react";
 import AiResultActions from "@/components/AiResultActions";
+import { CitedText, SourceList, type Citation } from "@/components/ai/CitedAnswer";
 import CitationCheckList, { asCitationVerdicts } from "@/components/ai/CitationCheckList";
 import {
   AXIS_VIEW,
@@ -44,6 +55,8 @@ import {
   groupPoints,
   pointsCountAr,
   severityLabel,
+  SIM_DISCLAIMER,
+  simResultBlocks,
   simResultText,
   type SeverityKey,
   type SimResult,
@@ -52,6 +65,12 @@ import {
 } from "./_simResult";
 import { FOUNDER_CREDIT_USED_TEXT } from "@/lib/membership/founderPlan";
 import AssistIndicatorNote from "@/components/ai/AssistIndicatorNote";
+import ReviewStagesBar, { ApprovePartButton, VerifyStepButton } from "@/components/ai/ReviewStagesBar";
+import { readinessOf, unverifiedCount, withReadinessBlocks, withReadinessText, type ReviewState } from "@/lib/ai/reviewStages";
+
+/** The wizard's steps that produced the result, behind the user once it shows. */
+const SIM_DONE_STEPS = ["بيانات القضية", "أهداف المحاكاة", "المحاكاة"] as const;
+const PLEA_PART = "plea_script";
 
 /** Severity in colour — always beside its words and icon, never colour alone. */
 const SEVERITY = {
@@ -104,8 +123,10 @@ function AxisCounts({ points, isDark, bar = false }: { points: readonly SimResul
   );
 }
 
-export default function SimResultView({ result, isDark, chargedPoints, creditUsed = false, onReset }: {
-  result: SimResult; isDark: boolean; chargedPoints: number; creditUsed?: boolean; onReset: () => void;
+export default function SimResultView({ result, cites, isDark, chargedPoints, creditUsed = false, onReset, runId = null }: {
+  result: SimResult; cites: Citation[]; isDark: boolean; chargedPoints: number; creditUsed?: boolean; onReset: () => void;
+  /** A stored run reopened from «سجلّي»: «حفظ في القضية» links it to the case. */
+  runId?: string | null;
 }) {
   const card = isDark ? "bg-zinc-900 border border-white/[0.06] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
   const head = `text-[11px] font-black uppercase tracking-wider ${isDark ? "text-zinc-500" : "text-zinc-400"}`;
@@ -136,6 +157,37 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
     if (!open.has(s)) setOpen(new Set(open).add(s));
     requestAnimationFrame(() => document.getElementById(`${bodyIdOf(s)}-section`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
+  // SIM-3: the user's approvals and verify step — reset when a new result arrives.
+  const [reviewFor, setReviewFor] = useState<{ result: SimResult; approved: ReadonlySet<string>; verified: boolean }>(() => ({
+    result, approved: new Set(), verified: false,
+  }));
+  const mine = reviewFor.result === result ? reviewFor : { result, approved: new Set<string>(), verified: false };
+  const partIds = [...groups.map((g) => g.source as string), ...(result.plea_script ? [PLEA_PART] : [])];
+  const review: ReviewState = {
+    parts: partIds.length,
+    approved: partIds.filter((id) => mine.approved.has(id)).length,
+    unverified: unverifiedCount(result.citation_check),
+    verified: mine.verified,
+  };
+  const readiness = readinessOf(review);
+  const approve = (id: string) => {
+    const approved = new Set(mine.approved);
+    const taking = !approved.has(id);
+    if (taking) approved.add(id);
+    else approved.delete(id);
+    // Taking an approval back reopens the review, so the verify step is owed again.
+    setReviewFor({ result, approved, verified: taking ? mine.verified : false });
+    if (taking && id !== PLEA_PART) {
+      // «وتابع»: fold this axis and go to the next one not yet approved.
+      const next = groups.find((g) => !approved.has(g.source));
+      const nextOpen = new Set(open);
+      nextOpen.delete(id as SimSource);
+      if (next) nextOpen.add(next.source);
+      setOpen(nextOpen);
+      if (next) requestAnimationFrame(() => document.getElementById(`${bodyIdOf(next.source)}-section`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }
+  };
+
   const allOpen = groups.length > 0 && groups.every((g) => open.has(g.source));
   const allClosed = groups.every((g) => !open.has(g.source));
 
@@ -148,12 +200,15 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
             <ArrowsCounterClockwise size={12} /> محاكاة جديدة
           </button>
         </div>
-        <p className={`text-[13px] leading-relaxed ${body}`}>{result.summary}</p>
+        <CitedText text={result.summary} cites={cites} isDark={isDark} className={`text-[13px] leading-relaxed ${body}`} />
         {/* Owner ٣٨: the severities below are an «مؤشر مساعد», never a prediction. */}
         <AssistIndicatorNote isDark={isDark} className="mt-2" />
       </div>
 
-      <AiResultActions text={simResultText(result)} filename="nzamy-wargaming" collectorSource="other" />
+      <ReviewStagesBar done={SIM_DONE_STEPS} state={review} isDark={isDark} />
+
+      <AiResultActions text={withReadinessText(simResultText(result), readiness)} filename="nzamy-wargaming" collectorSource="other" runId={runId}
+        letterhead={{ title: "المحاكاة الشاملة للقضية", blocks: withReadinessBlocks(simResultBlocks(result), readiness) }} />
 
       {/* The axes side by side: how many points each raised, and how serious. */}
       {groups.length >= 2 && (
@@ -228,6 +283,9 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
                   <span className={`text-[11px] font-bold ${muted}`}>({pointsCountAr(g.points.length)})</span>
                 </span>
                 <span className="flex items-center gap-2">
+                  {mine.approved.has(g.source) && (
+                    <span className={`text-[11px] font-bold ${isDark ? "text-emerald-300" : "text-emerald-700"}`}>✓ اعتمدتَه</span>
+                  )}
                   <AxisCounts points={g.points} isDark={isDark} />
                   <CaretDown size={14} weight="bold" aria-hidden="true" className={`transition-transform ${isOpen ? "rotate-180" : ""} ${muted}`} />
                 </span>
@@ -248,14 +306,14 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
                           <p className={`mb-1 flex items-center gap-1 text-[11px] font-bold ${muted}`}>
                             <Icon size={12} aria-hidden="true" /> {view.side}
                           </p>
-                          <p className={`text-[13px] leading-relaxed ${body}`}>{p.detail}</p>
+                          <CitedText text={p.detail} cites={cites} isDark={isDark} className={`text-[13px] leading-relaxed ${body}`} />
                         </div>
                         {p.counter && (
                           <div className={`rounded-lg border-s-4 border-emerald-500 px-3 py-2.5 ${isDark ? "bg-emerald-500/[0.07]" : "bg-emerald-50/70"}`}>
                             <p className={`mb-1 flex items-center gap-1 text-[11px] font-bold ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
                               <ShieldCheck size={12} weight="fill" aria-hidden="true" /> {view.reply}
                             </p>
-                            <p className={`text-[13px] leading-relaxed ${isDark ? "text-emerald-300/90" : "text-emerald-900"}`}>{p.counter}</p>
+                            <CitedText text={p.counter} cites={cites} isDark={isDark} className={`text-[13px] leading-relaxed ${isDark ? "text-emerald-300/90" : "text-emerald-900"}`} />
                           </div>
                         )}
                       </div>
@@ -263,6 +321,9 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
                   );
                 })}
               </ul>
+              <div className="mt-3 flex justify-end">
+                <ApprovePartButton approved={mine.approved.has(g.source)} onToggle={() => approve(g.source)} isDark={isDark} />
+              </div>
             </div>
           </section>
         );
@@ -271,7 +332,10 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
       {result.plea_script && (
         <div className={`${card} p-5`}>
           <p className={`${head} mb-2`}>سكريبت المرافعة</p>
-          <p className={`whitespace-pre-line text-[13px] leading-loose ${body}`}>{result.plea_script}</p>
+          <CitedText text={result.plea_script} cites={cites} isDark={isDark} className={`text-[13px] leading-loose ${body}`} />
+          <div className="mt-3 flex justify-end">
+            <ApprovePartButton approved={mine.approved.has(PLEA_PART)} onToggle={() => approve(PLEA_PART)} isDark={isDark} />
+          </div>
         </div>
       )}
 
@@ -281,9 +345,16 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
         title="المواد التي استندت إليها المحاكاة — تحقّقت منها المنصة في مكتبة الأنظمة"
         empty="لم تستند المحاكاة إلى مواد نظامية مرقّمة."
       />
+      {cites.length > 0 && (
+        <div className={`${card} p-5`}>
+          <p className={`${head} mb-2`}>نصوص المكتبة التي استندت إليها المحاكاة</p>
+          <SourceList cites={cites} isDark={isDark} />
+        </div>
+      )}
+      <VerifyStepButton state={review} onVerify={() => setReviewFor({ result, approved: mine.approved, verified: true })} isDark={isDark} />
 
       <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-        محاكاة آلية مبدئية لا تتوقع الحكم؛ المحكمة تحكم بقناعتها والقرار للمحامي. حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.
+        {SIM_DISCLAIMER}
         {creditUsed ? <> · {FOUNDER_CREDIT_USED_TEXT}</> : chargedPoints > 0 && <> · خُصمت {chargedPoints.toLocaleString("ar-SA")} نقطة</>}
       </p>
     </div>

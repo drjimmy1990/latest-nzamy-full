@@ -46,6 +46,15 @@ export function runFailureMessage(code: string | null, refunded: boolean, credit
 }
 
 /**
+ * C2, C3: the same sentence for a tool's free later stage. A run that fails as it starts
+ * answers with the texts above, but this one took no points: the first stage's stay paid,
+ * so the screen must claim neither a refund nor that nothing was charged.
+ */
+export function freeStageFailure(message: string): string {
+  return message.replace(/،? وأُعيدت نقاطك/, "").replace("، فلم يُحسب عليك شيء من نقاطك ولا من حصتك", "");
+}
+
+/**
  * A page gave up watching, and the run may still end by itself. /ai/runs/<id> is
  * the one place that is real for every account. No alert exists, so none is
  * promised, and a run abandoned by a restart ends only when the sweep reaches it,

@@ -48,6 +48,7 @@ test("prices come from the registry; none where it depends on the work or the to
     ["library-research", "library-assistant"], ["quick-answer", "quick-answer"], ["advisor-chat", "assistant"],
     ["memo-review", "brief-check"], ["contract-draft", "contracts-pro"], ["contract-review", "contract-review"],
     ["legal-opinion", "legal-opinion-consult"], ["legal-letter", "legal-opinion-letter"],
+    ["case-simulation", "wargaming"], ["position-strength", "analyze-strength"],
   ];
   for (const [id, tool] of priced) {
     assert.ok(toolGuide(id, { professional: true, priced: true }).cost.join(" ").includes(aiToolPriceText(tool, "ar")), id);
@@ -55,6 +56,8 @@ test("prices come from the registry; none where it depends on the work or the to
   const digits = /[٠-٩0-9]/;
   // q296: the review's price is not named before the tool is open to this account
   assert.doesNotMatch(toolGuide("contract-review", { professional: true, priced: false }).cost.join(" "), digits);
+  // SIM-1: the simulation's price follows the targets; before it is open to this account, no price
+  assert.doesNotMatch(toolGuide("case-simulation", { professional: true, priced: false }).cost.join(" "), digits);
   // the admin sets the drafter's price per pleading kind: the points bar names it, not this text
   assert.doesNotMatch(toolGuide("drafter", { professional: true, priced: true }).cost.join(" "), digits);
   // never hand-written in the file
@@ -82,8 +85,16 @@ test("the retry rule is each tool's own: free where the server charges nothing, 
   assert.ok(AI_TOOLS["legal-drafter"].price({ phase: "issues", kind: "claim" }, { pages: null, turn: 0 }) > 0);
   assert.equal(AI_TOOLS["legal-drafter"].price({ phase: "draft", kind: "claim" }, { pages: null, turn: 1 }), 0);
   assert.match(cost("drafter"), /وإن تعذّرت الكتابة بعد تحليل مكتمل فإعادة المحاولة دون خصم/);
+  // C2, C3: the first stage of a contract tool is paid; the second is not, and its retry is free
+  for (const [id, tool] of [["contract-draft", "contracts-pro"], ["contract-review", "contract-review"]] as const) {
+    assert.ok(AI_TOOLS[tool].price({}, { pages: null, turn: 0 }) > 0);
+    assert.equal(AI_TOOLS[tool].price({}, { pages: null, turn: 1 }), 0);
+    assert.match(cost(id), /بعد [^.]*فإعادة المحاولة دون خصم/, id);
+    assert.match(cost(id), /تُخصم مرة واحدة عند البدء، ولا تُعاد إن توقفت/, id);
+  }
+  const STAGED = new Set<GuideId>(["advisor-chat", "drafter", "contract-draft", "contract-review"]);
   for (const id of GUIDE_IDS) {
-    if (id === "advisor-chat" || id === "drafter") assert.doesNotMatch(cost(id), ONE_SHOT, id);
+    if (STAGED.has(id)) assert.doesNotMatch(cost(id), ONE_SHOT, id);
     else assert.match(cost(id), ONE_SHOT, id);
   }
   // the drafter's price follows the pleading kind alone (draftKindPrice)

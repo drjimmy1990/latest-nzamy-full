@@ -25,7 +25,7 @@ const src = (rel: string) => readFileSync(join(process.cwd(), "src", rel), "utf8
 const NOT_CUSTOMER_TOOLS = new Set(["echo-fast", "echo-job", "library-assistant"]);
 const PLEADING_TOOLS = ["analyze-strength", "brief-check", "legal-drafter", "najiz-optimizer", "sayegh-v2", "wargaming"];
 /** Owner ١٤٦ (batch l12): reserved for the advocate and the firm, not pleading. (The paid-term exception was withdrawn on 22-23 Nov 2026.) */
-const RESERVED_TOOLS = ["contracts-pro", "legal-opinion-consult", "legal-opinion-letter"];
+const RESERVED_TOOLS = ["contracts-pro", "due-diligence", "legal-opinion-consult", "legal-opinion-letter", "legal-research", "legal-study"];
 const OUTSIDERS = ["", "client", "arbitrator", "translator"];
 const KINDS = ["advocate", "consultant", null] as const;
 
@@ -45,7 +45,7 @@ test("REGISTERED_ROLES is profiles.user_type without admin", () => {
 const GENERAL_GUIDANCE_TOOLS = ["quick-answer"];
 const LAWYER_FIRM_TOOLS = [
   "analyze-strength", "assistant", "brief-check", "canvas-card", "case-brief", "communicate", "contract-drafter",
-  "contract-negotiator", "contract-review", "contracts-pro", "legal-drafter", "legal-opinion-consult", "legal-opinion-letter",
+  "contract-negotiator", "contract-review", "contracts-pro", "due-diligence", "legal-drafter", "legal-opinion-consult", "legal-opinion-letter", "legal-research", "legal-study",
   "najiz-optimizer", "sayegh-v2", "wargaming",
 ];
 
@@ -68,7 +68,7 @@ test("owner ٤١٧ (8 Nov): the role table — general guidance for every accoun
 });
 
 test("owner ١٢٢: government no longer reaches the legal opinion; the library assistant and the test tools keep their lists", () => {
-  for (const id of ["legal-opinion-consult", "legal-opinion-letter"]) assert.ok(!AI_TOOLS[id].roles.includes("government"), id);
+  for (const id of ["legal-opinion-consult", "legal-opinion-letter", "legal-research", "legal-study", "due-diligence"]) assert.ok(!AI_TOOLS[id].roles.includes("government"), id);
   assert.deepEqual(
     [...AI_TOOLS["library-assistant"].roles],
     ["individual", "lawyer", "firm", "corporate", "provider", "micro", "government", "ngo"],
@@ -226,7 +226,7 @@ test("each library tool's screen maps the gate's refusal to its own words", () =
   // l28 fix round 1 (item 11), changed on purpose: an optional-retrieval tool (analyze-strength)
   // is never refused at the library gate (it runs without the texts), so it has no refusal to map.
   const library = Object.values(AI_TOOLS).filter((t) => t.retrieval && !t.retrieval.optional).map((t) => t.id).sort();
-  assert.deepEqual(library, ["assistant", "canvas-card", "floating", "legal-drafter", "legal-opinion-consult", "library-assistant", "quick-answer", "sayegh-v2"]);
+  assert.deepEqual(library, ["assistant", "canvas-card", "floating", "legal-drafter", "legal-opinion-consult", "legal-research", "legal-study", "library-assistant", "quick-answer", "sayegh-v2"]);
   // Q181 (l13): the floating window says the gate's refusal in its own name.
   assert.match(src("components/chatbot/SiteAssistantWidget.tsx"), /libraryToolRefusal\(code, NAME_AR, "individual"\)/);
   // l19 (ق٢٦-٦): the quick answer also names the individual's smart plan, which opens it.

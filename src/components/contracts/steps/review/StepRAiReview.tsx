@@ -9,7 +9,12 @@ import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
 import { RUN_STILL_RUNNING_CODE } from "@/lib/ai/aiRunClient";
 import { CONTRACT_REVIEW_PRICE } from "@/lib/ai/tools";
 import { ContractReviewReport } from "@/components/contracts/ContractReviewReport";
-import type { ContractReview, ContractReviewSource } from "@/components/contracts/contractReviewRun";
+import { ContractReviewStages } from "@/components/contracts/ContractReviewStages";
+import { ContractStageBar } from "@/components/contracts/ContractStageBar";
+import { ReviewModePicker } from "@/components/contracts/ReviewModePicker";
+import type { ContractMap, ContractReview, ContractReviewSource, ReviewScope } from "@/components/contracts/contractReviewRun";
+import { REVIEW_STAGE_COPY } from "@/lib/contracts/reviewStaging";
+import type { useAiRun } from "@/hooks/useAiRun";
 import { StepSubmit, type StepSubmitAttachment, type StepSubmitRow } from "@/components/contracts/steps/StepSubmit";
 import type { AiRunPhase } from "@/hooks/useAiRun";
 
@@ -42,6 +47,14 @@ interface Props {
   /** The run's live progress, for the waiting stage. */
   run: AiStageRun;
   chargedPoints: number;
+  /** C2: the mode and its axes, chosen before the run. */
+  scope: ReviewScope;
+  onScope: (scope: ReviewScope) => void;
+  /** C2: the first run's map, its conversation, and the run that reviews its clauses. */
+  map: ContractMap | null;
+  conversationId: string | null;
+  clausesRun: ReturnType<typeof useAiRun>;
+  /** A whole report from the first run: only a workflow from before the stages answers so. */
   review: ContractReview | null;
   onRun: () => void;
   onRestart: () => void;
@@ -74,9 +87,11 @@ export function StepRAiReview(props: Props) {
 }
 
 function UsableReview({
-  isDark, rows, attachments, source, phase, error, run, chargedPoints, review, onRun, onRestart, humanSubmitting, humanErrors, onHumanOrder,
+  isDark, rows, attachments, source, phase, error, run, chargedPoints, scope, onScope, map, conversationId, clausesRun, review, onRun, onRestart, humanSubmitting, humanErrors, onHumanOrder,
 }: Props) {
   const [humanOpen, setHumanOpen] = useState(false);
+  const [axesMissing, setAxesMissing] = useState(false);
+  const needsAxis = scope.mode === "focused" && scope.focus.length === 0;
   const card = isDark ? "bg-zinc-900 border border-white/[0.07] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
   const muted = isDark ? "text-zinc-400" : "text-zinc-500";
   const busy = phase === "starting" || phase === "running";
@@ -93,8 +108,11 @@ function UsableReview({
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
       {review ? (
         <ContractReviewReport review={review} isDark={isDark} chargedPoints={chargedPoints} onRestart={onRestart} />
+      ) : map && conversationId ? (
+        <ContractReviewStages map={map} conversationId={conversationId} run={clausesRun} chargedPoints={chargedPoints} onRestart={onRestart} isDark={isDark} />
       ) : (
         <>
+          <ContractStageBar at={busy ? 1 : 0} isDark={isDark} />
           <AiThinkingStage run={run} isDark={isDark} toolLabel={aiToolLabelAr("contract-review")} />
           {phase === "review" && (
             <p role="status" className={`rounded-2xl border px-4 py-3 text-[13px] ${isDark ? "border-amber-900/40 bg-amber-900/10 text-amber-400" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
@@ -121,19 +139,22 @@ function UsableReview({
               </p>
             </div>
           ) : (
+            <>
+            <ReviewModePicker scope={scope} onChange={(next) => { setAxesMissing(false); onScope(next); }} disabled={busy} isDark={isDark} />
             <StepSubmit
               isDark={isDark}
               heading={`مراجعة العقد بالذكاء الاصطناعي — ${points} نقطة`}
-              description={`يقرأ الذكاء الاصطناعي عقدك (حتى ١٥ صفحة) ويحدد مخاطر كل بند لمصلحة الطرف الذي تمثّله، مع تعديل دفاعي وآخر تفاوضي، وتتحقق المنصة من المواد المذكورة في مكتبتها. التكلفة ${points} نقطة تُخصم مرة واحدة، وتُعاد إن تعذّرت المراجعة.`}
+              description={`يقرأ الذكاء الاصطناعي عقدك (حتى ١٥ صفحة) ويعرض عليك خريطة بنوده والمواد التي تحكمه وفحص القواعد الآمرة، ثم يتوقف حتى تعتمدها. بعدها يراجع البنود التي اعتمدتها لمصلحة الطرف الذي تمثّله، مع تعديل دفاعي وآخر تفاوضي. التكلفة ${points} نقطة تُخصم مرة واحدة عند البدء وتشمل المرحلتين، وتُعاد إن تعذّرت قراءة العقد.`}
               rows={rows}
               attachments={sent}
               consentText="أقر بأن البيانات المدخلة صحيحة، وأن الناتج مراجعة آلية أراجعها قبل استخدامها."
-              submitLabel={`راجع العقد الآن — ${points} نقطة`}
-              submittingLabel="جارٍ مراجعة العقد..."
+              submitLabel={`اقرأ العقد وابدأ — ${points} نقطة`}
+              submittingLabel="جارٍ قراءة العقد..."
               submitting={busy}
-              submitErrors={phase === "error" && error ? [error] : []}
-              onSubmit={onRun}
+              submitErrors={axesMissing && needsAxis ? [REVIEW_STAGE_COPY.focus] : phase === "error" && error ? [error] : []}
+              onSubmit={() => (needsAxis ? setAxesMissing(true) : onRun())}
             />
+            </>
           )}
           {!settled && (left.length > 0 || pasteIgnored) && (
             <p className={`flex items-start gap-1.5 text-[11px] leading-relaxed ${muted}`}>

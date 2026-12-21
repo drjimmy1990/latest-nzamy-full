@@ -13,6 +13,7 @@ import CitationCheckList from "@/components/ai/CitationCheckList";
 import { AiThinkingStage } from "@/components/ai/AiThinkingStage";
 import LibraryToolRefusalNote from "@/components/ai/LibraryToolRefusalNote";
 import { libraryToolRefusal } from "@/lib/ai/libraryToolRefusal";
+import { freeStageFailure } from "@/lib/ai/runErrors";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
 import { RUN_STILL_RUNNING_CODE } from "@/lib/ai/aiRunClient";
@@ -383,7 +384,7 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
 
             {!pleading && (
               <div className="space-y-2">
-                <RunStatus isDark={isDark} run={writing} />
+                <RunStatus isDark={isDark} run={writing} free />
                 {blocker && <p className={`text-[11px] ${isDark ? "text-amber-400" : "text-amber-700"}`}>{blocker}</p>}
                 {/* While a run may still be going a retry answers 409 conversation_full and wipes the link. */}
                 {writing.code !== RUN_STILL_RUNNING_CODE && (<>
@@ -441,7 +442,7 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
                     <p className={`text-[12px] font-bold ${quote.free ? (isDark ? "text-emerald-400" : "text-emerald-700") : "text-[#C8A762]"}`}>
                       {sectionEditPriceText(quote)}
                     </p>
-                    <RunStatus isDark={isDark} run={editing} />
+                    <RunStatus isDark={isDark} run={editing} free />
                     {editing.code !== RUN_STILL_RUNNING_CODE && (
                       <div className="flex flex-wrap items-center gap-2">
                         <button type="button" onClick={() => startEdit(n)}
@@ -500,7 +501,8 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
   );
 }
 
-function RunStatus({ isDark, run }: { isDark: boolean; run: ReturnType<typeof useAiRun> }) {
+/** `free`: a run the analysis already paid for, so its failure returned nothing. */
+function RunStatus({ isDark, run, free = false }: { isDark: boolean; run: ReturnType<typeof useAiRun>; free?: boolean }) {
   const stage = <AiThinkingStage run={run} isDark={isDark} toolLabel={aiToolLabelAr("legal-drafter")} />;
   // Lawyers and firms (owner ٤١٧, 8 Nov); the library's AI tier still gates the drafter.
   // `library_tier` hands over to the team order (onToolOff); `library_closed` is said here.
@@ -510,7 +512,7 @@ function RunStatus({ isDark, run }: { isDark: boolean; run: ReturnType<typeof us
     return (
       <div className="space-y-2">
         <p role="alert" className={`rounded-xl border px-3 py-2 text-[12px] ${isDark ? "border-red-900/40 bg-red-900/10 text-red-400" : "border-red-200 bg-red-50 text-red-600"}`}>
-          {run.error}
+          {free ? freeStageFailure(run.error) : run.error}
         </p>
         {stage}
       </div>

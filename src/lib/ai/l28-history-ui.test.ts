@@ -101,13 +101,13 @@ test("«أعد الطرح» copies the whole question when the list shows an exc
 test("/ai/runs/<id>: copy, Word and print beside «حفظ في القضية»; the save button's block is unchanged", () => {
   const p = read("app/ai/runs/[id]/page.tsx");
   // sayeghV2View.test.ts pins this block's shape.
-  assert.match(p, /\{view\.kind === "output" && !sayeghMemo && view\.blocks\.length > 0 && \(\s*<SaveToCaseButton/);
+  assert.match(p, /\{view\.kind === "output" && !sayeghMemo && !ownView && view\.blocks\.length > 0 && \(\s*<SaveToCaseButton/);
   assert.ok(p.includes("<SaveToCaseButton\n          text={resultText}"));
   const bar = p.slice(p.indexOf("<AiResultActions"), p.indexOf("/>", p.indexOf("<AiResultActions")));
   assert.ok(bar.includes("text={resultText}"));
   assert.ok(bar.includes("showSaveToCase={false}"), "one «حفظ في القضية», not two");
   assert.ok(bar.includes("showCollector={false}"));
-  assert.ok(p.includes("{view.kind === \"output\" && !sayeghMemo && !notCourtReady && resultText.trim() !== \"\" && ("), "a memo with blanks is not exported");
+  assert.ok(p.includes("{view.kind === \"output\" && !sayeghMemo && !ownView && !notCourtReady && resultText.trim() !== \"\" && ("), "a memo with blanks is not exported");
   assert.ok(p.includes(".filter((b) => b.heading !== FOLLOWUPS_LABEL_AR)"), "the suggested questions are not part of the exported answer");
   const actions = read("components/AiResultActions.tsx");
   assert.ok(actions.includes('import("@/lib/docx/plainDocx")'), "Word is the plain package");

@@ -6,6 +6,10 @@
  *
  * Pure: `node --test` runs it.
  */
+import { documentParagraphs } from "../../../lib/docx/exportPolicy.ts";
+import { stripCitationMarkers } from "../../../lib/ai/citationMarkers.ts";
+import type { DocBlock } from "../../../lib/docx/ooxml.ts";
+
 export type SimSource = "opponent" | "court" | "critique" | "plea";
 
 export interface SimResultPoint {
@@ -41,7 +45,8 @@ export function asSimResult(output: Record<string, unknown> | null): SimResult |
   if (!output || typeof output.summary !== "string" || !Array.isArray(output.points)) return null;
   return {
     summary: output.summary,
-    points: output.points as SimResultPoint[],
+    // SIM-2: a title is a heading, so a source marker in it is dropped; the chips are in the text under it.
+    points: (output.points as SimResultPoint[]).map((p) => ({ ...p, title: stripCitationMarkers(String(p.title ?? "")).trim() })),
     plea_script: typeof output.plea_script === "string" ? output.plea_script : "",
     citation_check: Array.isArray(output.citation_check) ? output.citation_check : [],
   };
@@ -109,8 +114,9 @@ export function axesOpenByDefault(groups: readonly { source: SimSource; points: 
   return groups.length > 0 ? [groups[0].source] : [];
 }
 
+/** The text that leaves the screen: without the library markers (SIM-2: on the screen they are the source chips). */
 export function simResultText(r: SimResult): string {
-  return [
+  return stripCitationMarkers([
     r.summary,
     "",
     ...groupPoints(r.points).flatMap((g) => [
@@ -119,5 +125,27 @@ export function simResultText(r: SimResult): string {
       "",
     ]),
     ...(r.plea_script ? ["سكريبت المرافعة:", r.plea_script] : []),
-  ].join("\n").trim();
+  ].join("\n")).trim();
+}
+
+/** The line under every result, on screen and last in the letterhead copy (owner ١٩٣: no probability). */
+export const SIM_DISCLAIMER =
+  "محاكاة آلية مبدئية لا تتوقع الحكم؛ المحكمة تحكم بقناعتها والقرار للمحامي. حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.";
+
+/** Owner 20 Dec 2026 (SIM-1): the result on the office letterhead — Word and print, as the legal opinion's. */
+export function simResultBlocks(r: SimResult): DocBlock[] {
+  const blocks: DocBlock[] = [{ kind: "title", text: "المحاكاة الشاملة للقضية" }, ...documentParagraphs(r.summary)];
+  for (const g of groupPoints(r.points)) {
+    blocks.push(
+      { kind: "heading", text: SOURCE_LABEL[g.source] },
+      {
+        kind: "list",
+        ordered: false,
+        items: g.points.map((p) => stripCitationMarkers(`[${severityLabel(p.severity)}] ${p.title} — ${p.detail}${p.counter ? ` — ما تفعله: ${p.counter}` : ""}`).trim()),
+      },
+    );
+  }
+  if (r.plea_script) blocks.push({ kind: "heading", text: "سكريبت المرافعة" }, ...documentParagraphs(r.plea_script));
+  blocks.push({ kind: "para", text: SIM_DISCLAIMER });
+  return blocks;
 }

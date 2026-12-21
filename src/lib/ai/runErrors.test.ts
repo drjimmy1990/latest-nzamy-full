@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { mergeProgressEvents, RUN_ERROR_AR, runFailureMessage } from "./runErrors.ts";
+import { freeStageFailure, mergeProgressEvents, RUN_ERROR_AR, runFailureMessage } from "./runErrors.ts";
 import { AI_COPY } from "./runCore.ts";
 import { runPageView } from "./runPageView.ts";
 import { FOUNDER_CREDIT_REFUNDED_FAILURE } from "../membership/founderPlan.ts";
@@ -47,6 +47,18 @@ test("useAiRun: a failed poll reads the one message, and its review branch is un
   assert.match(hook, /runFailureMessage\(/);
   assert.doesNotMatch(hook, /"تعذّر إكمال الطلب، وأُعيدت نقاطك"/, "no second copy of the sentence");
   assert.doesNotMatch(hook, /reviewPollDelay/);
+});
+
+test("a free later stage claims neither a refund nor that nothing was charged: the first stage's points stay taken", () => {
+  for (const text of [...Object.values(RUN_ERROR_AR), AI_COPY.failed, AI_COPY.timeout, AI_COPY.truncated]) {
+    const said = freeStageFailure(text);
+    assert.doesNotMatch(said, /نقاط|حصت|أُعيد/, text);
+    assert.doesNotMatch(said, /[،\s]$|\s{2}/, text);
+    assert.equal(said.slice(0, 12), text.slice(0, 12), "the reason stays");
+  }
+  assert.equal(freeStageFailure(AI_COPY.failed), "تعذّر إكمال الطلب");
+  assert.equal(freeStageFailure(AI_COPY.citationInvented), "تضمّنت النتيجة إحالة نظامية لا نجدها في مكتبتنا ولا في نص مستندك، فلم نسلّمها — أعد المحاولة");
+  assert.equal(freeStageFailure(AI_COPY.daily), AI_COPY.daily, "any other message is left as it is");
 });
 
 test("E4: a refunded run names its failure; the copies equal their AI_COPY twins", () => {

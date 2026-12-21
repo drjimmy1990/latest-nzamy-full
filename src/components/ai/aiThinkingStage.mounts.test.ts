@@ -110,7 +110,7 @@ test("while a run is still going, the named screens offer no charged button: a r
   // A retry here answers 409 conversation_full and wipes the link: only the run link stays.
   const draft = src("components/draft/steps/StepAiDraft.tsx");
   assert.match(draft, /\{writing\.code !== RUN_STILL_RUNNING_CODE && \(<>\n\s*<button[\s\S]{0,120}onClick=\{startDraft\}[\s\S]*?الصياغة مشمولة بنقاط التحليل\.<\/p>\n\s*<\/>\)\}/);
-  assert.match(draft, /<RunStatus isDark=\{isDark\} run=\{writing\} \/>/, "the link itself stays");
+  assert.match(draft, /<RunStatus isDark=\{isDark\} run=\{writing\} free \/>/, "the link itself stays");
 });
 
 test("the drafter's analysis offers no charged button while its run may still be going", () => {

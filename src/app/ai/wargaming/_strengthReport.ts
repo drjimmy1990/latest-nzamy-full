@@ -13,6 +13,8 @@
  */
 import { normalizeCitationMarkers, stripCitationMarkers } from "../../../lib/ai/citationMarkers.ts";
 
+import { documentParagraphs } from "../../../lib/docx/exportPolicy.ts";
+import type { DocBlock } from "../../../lib/docx/ooxml.ts";
 export type Level = "strong" | "medium" | "weak";
 export type Severity = "high" | "medium" | "low";
 
@@ -84,4 +86,24 @@ export function strengthReportText(r: StrengthReport): string {
     ...lines("المخاطر الإجرائية:", r.risks.map((x) => `${x.risk} (${(x.level && RISK_LABEL[x.level]) || UNRATED_LABEL}) — ${x.mitigation}`)),
     ...lines("محامي الشيطان:", r.devil.map((d) => `${d.label}: ${d.text}`)),
   ].join("\n").trim() + `\n\n${STRENGTH_DISCLAIMER}`;
+}
+
+/** Owner 20 Dec 2026 (SIM-1): the report on the office letterhead, the same parts as the copied text. */
+export function strengthReportBlocks(r: StrengthReport): DocBlock[] {
+  const blocks: DocBlock[] = [
+    { kind: "title", text: "تقييم قوة الموقف" },
+    { kind: "para", text: `تقدير الموقف: ${levelLabel(r.grounds.level)}` },
+    ...documentParagraphs(r.grounds.summary),
+  ];
+  const section = (heading: string, items: string[]) => {
+    if (items.length) blocks.push({ kind: "heading", text: heading }, { kind: "list", ordered: false, items });
+  };
+  section("نقاط القوة", r.grounds.strengths);
+  section("نقاط الضعف", r.grounds.weaknesses);
+  section("التوصيات", r.grounds.recommendations);
+  section("تحركات الخصم المتوقعة", r.opponent.map((m) => `${m.move} — الرد: ${m.counter}`));
+  section("المخاطر الإجرائية", r.risks.map((x) => `${x.risk} (${(x.level && RISK_LABEL[x.level]) || UNRATED_LABEL}) — ${x.mitigation}`));
+  section("محامي الشيطان", r.devil.map((d) => `${d.label}: ${d.text}`));
+  blocks.push({ kind: "para", text: STRENGTH_DISCLAIMER });
+  return blocks;
 }

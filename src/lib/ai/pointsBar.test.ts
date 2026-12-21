@@ -149,7 +149,7 @@ test("the wizards carry the bar at their head too, one bar at a time, only where
   assert.match(opinion, /tool="legal-opinion-consult"/);
   assert.match(opinion, /currentStep === "submit" && selectedType === "consult"/);
   const letter = read("../../app/ai/legal-opinion/_components/LetterWorkflow.tsx");
-  assert.match(letter, /\{letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later"/);
+  assert.match(letter, /\{letterUsable === true && letterStep < 4 && <AiPointsBar tool="legal-opinion-letter" showCost="later"/);
   // no price for a tool this account may not run yet
   assert.match(read("../../app/ai/draft/_BriefReviewTab.tsx"), /\{signedIn && access\?\.usable === true && <AiPointsBar tool="brief-check"/);
   assert.match(read("../../app/ai/contracts/page.tsx"), /showCost=\{s\.contractMode !== "review" && draftReserved === false\}/);
@@ -173,4 +173,13 @@ test("the bar component: the server's numbers, a retry on a failed read, a refre
   assert.doesNotMatch(bar, /available - |price \* |< price/, "nothing computed in the browser");
   // an ind-ai subscriber (the server sent his quota) tops up from his wallet, like ToolPointsAvailable
   assert.match(bar, /individual \|\| answer\?\.planAllowance \? PLAN_ALLOWANCE_TOPUP_HREF : "\/pricing"/);
+});
+
+test("SIM-1: both simulator paths carry the bar at their head; the simulation's cost waits for its targets", () => {
+  const full = read("../../app/ai/wargaming/page.tsx");
+  assert.match(full, /\{aiUsable === true && <AiPointsBar tool="wargaming" showCost="later" paidByCredit=\{useCredit\} recheck=\{ai\.phase\} \/>\}/);
+  const strength = read("../../app/ai/wargaming/_StrengthPath.tsx");
+  assert.match(strength, /<AiPointsBar tool="analyze-strength" recheck=\{ai\.phase\} \/>/);
+  const gate = strength.indexOf("<StrengthUsableGate");
+  assert.ok(gate > 0 && gate < strength.indexOf("<AiPointsBar"), "only where the tool is open to the account");
 });

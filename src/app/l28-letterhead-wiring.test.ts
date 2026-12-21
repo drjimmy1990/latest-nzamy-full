@@ -96,7 +96,8 @@ test("legal-opinion: the consultation and the letter fold the bar into the resul
   const rel = "app/ai/legal-opinion/_components/AiOpinionPanel.tsx";
   const [tag, ...rest] = mounts(rel);
   assert.equal(rest.length, 0);
-  assert.match(tag, /letterhead=\{\{\s*title: letter \? letter\.title : "استشارة قانونية",\s*blocks: answer \? consultAnswerBlocks\(answer\) : letter \? letterDraftBlocks\(letter\) : \[\],\s*\}\}/);
+  // SIM-3 / OP-5: the export carries «حالة الجاهزية» last.
+  assert.match(tag, /letterhead=\{\{\s*title: letter \? letter\.title : "استشارة قانونية",\s*blocks: withReadinessBlocks\(answer \? consultAnswerBlocks\(answer\) : letter \? letterDraftBlocks\(letter\) : \[\], readiness\),\s*\}\}/);
   assert.doesNotMatch(tag, /letterheadBeside/);
   assert.doesNotMatch(code(rel), /<LetterheadExportBar|import LetterheadExportBar/, "no second pair beside it");
 });
@@ -133,11 +134,11 @@ test("contracts: contract-drafter (the bar folded in), contracts-pro and the con
   assert.doesNotMatch(tag, /letterheadBeside/);
   assert.doesNotMatch(code(drafter), /<LetterheadExportBar|import LetterheadExportBar/);
 
-  const [pro] = mounts("components/contracts/steps/draft/StepGenerate.tsx");
+  const [pro] = mounts("components/contracts/ContractDraftView.tsx");
   assert.ok(pro.includes("letterhead={{ title: draft.title, blocks: contractsProBlocks(draft) }}"));
 
   const [review] = mounts("components/contracts/ContractReviewReport.tsx");
-  assert.ok(review.includes("text={contractReviewText(review, manual)}"));
+  assert.ok(review.includes("text={contractReviewText(review, manual, decisions, gaps)}"));
   assert.ok(review.includes('letterhead={{ title: "تقرير مراجعة العقد" }}'));
 });
 

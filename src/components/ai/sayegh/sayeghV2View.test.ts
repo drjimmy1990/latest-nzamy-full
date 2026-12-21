@@ -84,8 +84,8 @@ test("V3: the page gives a v2 memo its own view; export only when no blank is le
   const page = read("app/ai/runs/[id]/page.tsx");
   assert.match(page, /const sayeghMemo = view\.kind === "output" && run\.tool === "sayegh-v2"/);
   assert.match(page, /\{sayeghMemo && <SayeghV2RunView /);
-  assert.match(page, /\{!sayeghMemo && view\.blocks\.length > 0 && \(/, "no generic blocks for a v2 memo");
-  assert.match(page, /\{view\.kind === "output" && !sayeghMemo && view\.blocks\.length > 0 && \(\s*<SaveToCaseButton/, "no save-to-case outside the view's export bar");
+  assert.match(page, /\{!sayeghMemo && !ownView && view\.blocks\.length > 0 && \(/, "no generic blocks for a v2 memo");
+  assert.match(page, /\{view\.kind === "output" && !sayeghMemo && !ownView && view\.blocks\.length > 0 && \(\s*<SaveToCaseButton/, "no save-to-case outside the view's export bar");
   const v = read("components/ai/sayegh/SayeghV2RunView.tsx");
   assert.match(v, /const refusal = memoExportRefusal\(shown\);/);
   assert.match(v, /\{!refusal && \(\s*<AiResultActions/, "the export bar only with no blank left");

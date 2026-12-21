@@ -35,10 +35,14 @@ import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 import { AttachmentPreviewButton } from "@/components/attachments/AttachmentPreviewModal";
 import { WARGAMING_PASTE_MAX, WARGAMING_PASTE_MIN, WARGAMING_PRICE, WARGAMING_SINGLE_TARGET_PRICE, WAVE4_FILES, wargamingPrice } from "@/lib/ai/tools";
 import { asSimResult } from "./_simResult";
+import { TeamOrderDivider } from "@/app/ai/legal-opinion/_components/AiOpinionPanel";
 import SimResultView from "./_SimResultView";
+import { asCitations } from "@/components/ai/CitedAnswer";
 import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { founderCreditChoiceKey, FOUNDER_CREDIT_PRICE_TEXT } from "@/lib/membership/founderPlan";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 import { StrengthPath } from "./_StrengthPath";
 import { SIMULATOR_TITLE_AR, SIM_PATHS, simPathFor, simPathHref, simPathPrices, type SimPath } from "./_paths";
 import { arabicPoints, pointsNounAr } from "@/lib/ai/toolPointsDisplay";
@@ -286,7 +290,7 @@ function TargetSelect({
       </div>
 
       <p className={`text-[13px] font-bold ${D?"text-zinc-200":"text-zinc-700"}`}>اختر ما تريد محاكاته:</p>
-      <p className={`text-[11px] -mt-2 ${D?"text-zinc-500":"text-slate-400"}`}>يمكنك اختيار أكثر من هدف — سيراجع الفريق كل هدف تختاره على حدة</p>
+      <p className={`text-[11px] -mt-2 ${D?"text-zinc-500":"text-slate-400"}`}>يمكنك اختيار أكثر من هدف — تتناول المحاكاة كل هدف تختاره على حدة</p>
 
       {/* Target chips grid */}
       <div className="grid grid-cols-2 gap-3">
@@ -424,7 +428,7 @@ function TargetSelect({
 
       <motion.button whileHover={{scale:1.02}} whileTap={{scale:0.98}} onClick={onRun} disabled={targets.size===0}
         className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0B3D2E] to-[#1a6b50] py-3.5 text-[13px] font-bold text-white disabled:opacity-40 shadow-lg">
-        <PaperPlaneTilt size={15} weight="duotone"/>مراجعة الطلب وإرساله
+        <PaperPlaneTilt size={15} weight="duotone"/>{aiUsable ? "متابعة إلى المحاكاة" : "مراجعة الطلب وإرساله"}
       </motion.button>
     </motion.div>
   );
@@ -453,7 +457,7 @@ function SubmitReview({
     <motion.div initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} className="space-y-4">
       <div className={`${card} p-5 space-y-5`}>
         <div>
-          <h2 className={`text-[15px] font-bold ${D?"text-white":"text-zinc-900"}`}>مراجعة الطلب وإرساله</h2>
+          <h2 className={`text-[15px] font-bold ${D?"text-white":"text-zinc-900"}`}>طلب تحليل مكتوب من فريق نظامي</h2>
           <p className={`text-[12px] ${D?"text-zinc-500":"text-zinc-400"}`}>
             سيراجع فريق نظامي بيانات القضية والأهداف المحددة ويُعدّ لك تحليلاً مكتوباً، وسيصلك إشعار عند جهوزيته.
           </p>
@@ -702,6 +706,11 @@ function AIWargamingPage() {
   // simulation instead of points. A consultant never gets here (ConsultantGate),
   // so the choice is never offered where the run would be refused.
   const [useCredit, setUseCredit] = useState(false);
+
+  // SIM-1: the guide's example fills the summary box; it never runs anything.
+  function fillSummary(text: string) {
+    setCtx((cur) => ({ ...cur, summary: text }));
+  }
   const simResult = ai.phase === "done" ? asSimResult(ai.output) : null;
   const { ids: aiFileIds, skipped: aiSkipped } = splitAiReadable(attachments, AI_TEXT_FILES_ON);
   const critique = targets.has(WARGAMING_CRITIQUE_TARGET);
@@ -827,7 +836,7 @@ function AIWargamingPage() {
   }
 
   const stepLabels: Record<PageStep,string> = {
-    setup:"بيانات القضية", targets:"أهداف المحاكاة", submit:"مراجعة وإرسال"
+    setup:"بيانات القضية", targets:"أهداف المحاكاة", submit: aiUsable === true ? "المحاكاة" : "مراجعة وإرسال"
   };
   const stepNums: Record<PageStep,number> = { setup:1, targets:2, submit:3 };
 
@@ -835,7 +844,11 @@ function AIWargamingPage() {
     <div className={`max-w-3xl mx-auto space-y-5 ${D?"text-zinc-100":"text-zinc-900"}`} dir="rtl">
 
       {/* Header — l28: the title and the path switch are SimulatorRoute's. */}
-      <p className={`text-[12px] ${D?"text-zinc-400":"text-zinc-500"}`}>حدد القضية → اختر الأهداف → راجع الطلب وأرسله</p>
+      <p className={`text-[12px] ${D?"text-zinc-400":"text-zinc-500"}`}>{aiUsable === true ? "حدد القضية → اختر الأهداف → شغّل المحاكاة" : "حدد القضية → اختر الأهداف → راجع الطلب وأرسله"}</p>
+
+      {/* SIM-1 (owner 20 Dec 2026): the guide and the balance at the head, as on every other tool. */}
+      {step==="setup" && <HowToUseGuide guide="case-simulation" value={ctx.summary} onFill={fillSummary} priced={aiUsable === true} />}
+      {aiUsable === true && <AiPointsBar tool="wargaming" showCost="later" paidByCredit={useCredit} recheck={ai.phase} />}
 
       {/* Progress steps */}
       <div className={`flex items-center gap-1 p-3 rounded-2xl border ${D?"border-white/[0.05] bg-white/[0.02]":"border-slate-100 bg-slate-50/60"}`}>
@@ -901,17 +914,13 @@ function AIWargamingPage() {
 
         {step==="submit" && (
           <motion.div key="submit" initial={{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0}}>
-            <SubmitReview D={D} ctx={ctx} areaLabel={areaLabel} roleLabel={roleLabel}
-              targets={targets} memoText={memoText} memoAttachmentIds={memoAttachmentIds} attachments={attachments}
-              submitting={submitting} submitErrors={submitErrors}
-              onBack={()=>{setSubmitErrors([]);setStep("targets");}} onSubmit={submitOrder}/>
-
             {aiUsable === false && (
-              <p role="status" className={`mt-4 text-[11px] ${D?"text-zinc-400":"text-zinc-500"}`}>المحاكاة الفورية بالذكاء الاصطناعي غير متاحة لحسابك بعد — أرسل الطلب للفريق أعلاه.</p>
+              <p role="status" className={`mb-4 text-[11px] ${D?"text-zinc-400":"text-zinc-500"}`}>المحاكاة بالذكاء الاصطناعي غير متاحة لحسابك بعد — يمكنك طلب التحليل من فريق نظامي أدناه.</p>
             )}
             {aiUsable === true && (
-            <div className={`mt-4 rounded-2xl border p-4 space-y-2 ${D?"border-[#C8A762]/20 bg-[#C8A762]/[0.04]":"border-[#0B3D2E]/15 bg-[#0B3D2E]/[0.03]"}`}>
-              <p className={`text-[12px] font-bold ${D?"text-zinc-200":"text-zinc-800"}`}>أو: محاكاة فورية بالذكاء الاصطناعي</p>
+            <div className={`rounded-2xl border p-4 space-y-2 ${D?"border-[#C8A762]/20 bg-[#C8A762]/[0.04]":"border-[#0B3D2E]/15 bg-[#0B3D2E]/[0.03]"}`}>
+              <p className={`text-[12px] font-bold ${D?"text-zinc-200":"text-zinc-800"}`}>المحاكاة بالذكاء الاصطناعي</p>
+              <p className={`text-[11px] leading-relaxed ${D?"text-zinc-400":"text-zinc-500"}`}>تظهر النتيجة هنا آلياً، ولا يراجعها محامٍ من فريق نظامي إلا إذا طلبت المراجعة أدناه.</p>
               <p className={`text-[11px] leading-relaxed ${D?"text-zinc-400":"text-zinc-500"}`}>
                 تُجري المحاكاة على الأهداف المختارة الآن وتعرض النتيجة هنا، وتتحقق المنصة من كل مادة تستند إليها في مكتبة الأنظمة ·
                 {" "}{useCredit ? FOUNDER_CREDIT_PRICE_TEXT : <>{`${aiPrice.toLocaleString("ar-SA")} نقطة`}<ToolPointsAvailable tool="wargaming" price={aiPrice} leading=" · " recheck={ai.phase} /></>} · تُرسل نسخة من الملخص والمرفقات إلى مزوّد ذكاء اصطناعي خارج المملكة.
@@ -950,9 +959,17 @@ function AIWargamingPage() {
 
             {simResult && (
               <div className="mt-4">
-                <SimResultView result={simResult} isDark={D} chargedPoints={ai.chargedPoints} creditUsed={ai.creditUsed} onReset={ai.reset}/>
+                <SimResultView result={simResult} cites={asCitations(ai.citations)} isDark={D} chargedPoints={ai.chargedPoints} creditUsed={ai.creditUsed} onReset={ai.reset}/>
               </div>
             )}
+
+            {aiUsable === true && <div className="mt-6"><TeamOrderDivider isDark={D} /></div>}
+            <div className="mt-4">
+              <SubmitReview D={D} ctx={ctx} areaLabel={areaLabel} roleLabel={roleLabel}
+                targets={targets} memoText={memoText} memoAttachmentIds={memoAttachmentIds} attachments={attachments}
+                submitting={submitting} submitErrors={submitErrors}
+                onBack={()=>{setSubmitErrors([]);setStep("targets");}} onSubmit={submitOrder}/>
+            </div>
           </motion.div>
         )}
 

@@ -509,6 +509,84 @@ test("l28 D (owner ٩): contract-review asks for three short stances and a fallb
   assert.ok(p.indexOf("stances") < p.indexOf("لا تذكر نسبة مئوية"));
 });
 
+test("C1: contract-review rates six levels, flags mandatory rules with their article, and never writes the verdict", () => {
+  const body = { ...pkg("contract-review", { represented_party: "المستأجر" }), files: [{ url: "u1" }] };
+  const p = runAll(def("contract-review").prepare, body, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json.prompt as string;
+  assert.ok(p.includes('"level":"critical|high|medium|low|neutral|favourable"'), "the six levels");
+  assert.ok(p.includes('"mandatory":{"status":"breach|check","basis":"","note":""}'));
+  assert.ok(p.includes('"missing":[{"title":"","why":"","basis":"","wording":""}]'));
+  // The app of release 34 refuses a run whose `risk` is not one of three words, or with over 40 clauses:
+  // this prompt must pass it too, whichever of the two is installed first.
+  assert.ok(p.includes('"risk":"high|medium|low"'));
+  assert.match(p, /critical وhigh يقابلهما high/);
+  assert.match(p, /حتى ٢٠ بنداً/);
+  assert.match(p, /أهم البنود المحايدة والبنود التي في مصلحة هذا الطرف، حتى ١٠ بنود/);
+  assert.match(p, /ولا تكتب مادة من ذاكرتك/);
+  assert.match(p, /لا تكتب توصية بالتوقيع أو عدمه ولا درجة رقمية/, "the app computes the card and the score");
+  assert.match(p, /لا يزيد عدد المواد المختلفة في المراجعة كلها على ٢٠/, "over 30 references the app refuses the run");
+});
+
+test("C1: a reply in the prompt's own shape passes the validator with all its parts", () => {
+  const report = {
+    citation_passages: [], summary: "ملخص", overall_risk: "high",
+    clauses: [
+      { ref: "البند ٤", quote: "لا يتحمل المورد", category: "liability", risk: "high", level: "critical", issue: "إعفاء مطلق", defensive_edit: "سقف", negotiating_edit: "سقف متبادل",
+        stances: { firm: "أ", balanced: "ب", flexible: "ج" }, fallback: "د", mandatory: { status: "breach", basis: "المادة ١٧٣ من نظام المعاملات المدنية", note: "شرط باطل" } },
+      { ref: "البند ٧", quote: "", category: "confidentiality", risk: "low", level: "neutral", issue: "سرية متبادلة", defensive_edit: "", negotiating_edit: "" },
+    ],
+    missing: [{ title: "البيانات", why: "لا تنظيم", basis: "", wording: "يلتزم المورد" }], cited: [],
+  };
+  const r = runCode(def("contract-review").parse, pkg("contract-review", {}), { content: { parts: [{ text: JSON.stringify(report) }] } })[0].json;
+  const out = AI_TOOLS["contract-review"].validateOutput(r.output, {}) as { clauses: Array<Record<string, unknown>>; missing: unknown[] };
+  assert.deepEqual(out.clauses.map((c) => [c.level, (c.mandatory as { status?: string } | undefined)?.status]), [["critical", "breach"], ["neutral", undefined]]);
+  assert.deepEqual(out.missing, [{ title: "البيانات", why: "لا تنظيم", wording: "يلتزم المورد" }]);
+});
+
+const reviewPrompt = (input: Record<string, unknown>) => {
+  const body = { ...pkg("contract-review", { represented_party: "المستأجر", ...input }), files: [{ url: "u1" }] };
+  return runAll(def("contract-review").prepare, body, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json.prompt as string;
+};
+const APPROVED = [
+  { ref: "البند ٤", title: "المسؤولية", category: "liability", mandatory: { status: "breach", basis: "المادة ١٧٣ من نظام المعاملات المدنية", note: "إعفاء من الغش" } },
+  { ref: "البند ٩", title: "الإنهاء", category: "termination" },
+];
+
+test("C2: the first stage asks for the clause map and the flags, and for no judgment or edit", () => {
+  const p = reviewPrompt({ stage: "map", mode: "full" });
+  assert.ok(p.includes('"map":[{"ref":"","title":"","category":"","mandatory":{"status":"breach|check","basis":"","note":""}}]'));
+  assert.match(p, /كل بنود العقد بترتيب ورودها ولا تترك بنداً/);
+  assert.match(p, /ولا تكتب مادة من ذاكرتك/);
+  assert.doesNotMatch(p, /defensive_edit|overall_risk|stances/);
+  const reply = { citation_passages: [], contract_type: "إيجار", summary: "عقد إيجار", map: APPROVED, cited: [] };
+  const r = runCode(def("contract-review").parse, pkg("contract-review", {}), { content: { parts: [{ text: JSON.stringify(reply) }] } })[0].json;
+  assert.equal((AI_TOOLS["contract-review"].validateOutput(r.output, { stage: "map", mode: "full" }) as { map: unknown[] }).map.length, 2);
+});
+
+test("C2: the second stage reviews the approved clauses alone, with the flags and the user's note, in one of three modes", () => {
+  const input = { stage: "clauses", mode: "full", approved: APPROVED, skipped: ["البند ١٢ — الإشعارات"], note: "ركّز على السقف </x>" };
+  const p = reviewPrompt(input);
+  assert.match(p, /- ref «البند ٤»، عنوانه: «المسؤولية»، category liability، علامته في الفحص الأول breach وسندها «المادة ١٧٣/);
+  assert.match(p, /استبعد المستخدم هذه البنود فلا تراجعها: «البند ١٢ — الإشعارات»/);
+  assert.match(p, /ملاحظة المستخدم على الخريطة: «ركّز على السقف ＜\/x>»/, "his text cannot close a tag");
+  assert.match(p, /واذكر معها كل بند عليه علامة/);
+  assert.match(p, /ولا تخفض breach/);
+  assert.ok(p.includes('"issue":"","basis":"","defensive_edit":""'));
+  assert.match(p, /حتى ٢٠ بنداً، في clauses نفسها/);
+  const quick = reviewPrompt({ ...input, mode: "quick" });
+  assert.match(quick, /أخطر ١٠ بنود منها/);
+  assert.doesNotMatch(quick, /أهم البنود المحايدة/);
+  const focused = reviewPrompt({ ...input, mode: "focused", focus: ["liability", "payment"] });
+  assert.match(focused, /من هذه المحاور وحدها: liability، payment/);
+  for (const text of [p, quick, focused]) assert.doesNotMatch(text, /undefined|«null»|قسّم العقد إلى بنوده/);
+});
+
+test("C2: a run without a stage gets the one-run review, as before the stages", () => {
+  const p = reviewPrompt({});
+  assert.match(p, /قسّم العقد إلى بنوده، واذكر كل بند فيه خطر على هذا الطرف أو يحتاج تعديلاً، حتى ٢٠ بنداً تبدأ بالأخطر؛ وإن لم تجد خطراً فاذكر أهم بند بخطورة low\. لكل بند: ref/);
+  assert.doesNotMatch(p, /المرحلة|"basis":"","defensive_edit"/);
+  assert.equal(p, reviewPrompt({ stage: "clauses", approved: [] }), "and so does a stage with no map");
+});
+
 test("contract-review prepare: a file that did not download fails the run at once (the app refunds it)", () => {
   const body = { ...pkg("contract-review", { represented_party: "المستأجر" }), files: [{ url: "u1" }] };
   const out = runAll(def("contract-review").prepare, body, [])[0].json;
@@ -528,8 +606,8 @@ test("contract-review parse: Gemini's reply becomes a report the app accepts, an
   const r = runCode(def("contract-review").parse, body, { content: { parts: [{ text: "```json\n" + JSON.stringify(report) + "\n```" }] } })[0].json;
   assert.equal(r.status, "succeeded");
   assert.ok(AI_TOOLS["contract-review"].validateOutput(r.output, {}));
-  // l28 D (owner ٩): 12000 → 24000 for the stances (the Ruling is in the def's comment).
-  assert.equal(def("contract-review").maxOutputTokens, 24000);
+  // l28 D (owner ٩): 12000 → 24000 for the stances; C1: → 32000 (the sums are in the def's comment).
+  assert.equal(def("contract-review").maxOutputTokens, 32000);
 });
 
 test("model error: a failed model call becomes a failed result, with the provider's reason kept", () => {
@@ -917,7 +995,7 @@ test("B10: drafter prompt with a branch quotes it and asks for no inference", ()
 type Wf = { name?: string; nodes: Node[]; connections: Record<string, any> };
 const READING = "Progress · reading";
 const DRAFTING = "Progress · drafting";
-const CASE_JOBS = ["wargaming", "analyze-strength", "contract-drafter", "simple-contract", "contract-negotiator", "legal-opinion-consult", "legal-opinion-letter", "legal-drafter"];
+const CASE_JOBS = ["wargaming", "analyze-strength", "contract-drafter", "simple-contract", "contract-negotiator", "legal-opinion-consult", "legal-research", "legal-study", "due-diligence", "legal-opinion-letter", "legal-drafter"];
 const DOC_JOBS = ["case-brief", "brief-check", "contract-review"];
 const JOBS = [...DOC_JOBS, ...CASE_JOBS, "contracts-pro"];
 const wfOf = (tool: string) => toWorkflow(def(tool)) as Wf;
@@ -1029,7 +1107,7 @@ test("the two contract prompts ask for what their validators keep: no Arabic enu
     assert.match(prompt, /وفي summary لخّص[^']*\(حتى ١٥٠٠ حرف\)/, "summary: 3000 at the validator");
   }
   assert.match(review, /ref موضعه في العقد كما ورد \(حتى ١٠٠ حرف\)/, "ref: 200 at the validator");
-  assert.ok(review.includes("أما category وrisk وoverall_risk فبالإنجليزية كما وردت"));
+  assert.ok(review.includes("أما category وrisk وlevel وstatus وoverall_risk فبالإنجليزية كما وردت"));
   assert.ok(negotiator.includes("أما risk وstance فبالإنجليزية كما وردت"));
 });
 
@@ -1305,7 +1383,7 @@ test("l16 (422 ungrounded): marker variants are read as [S1] in n8n and in the a
 const PARTIAL_RULE =
   "إن أجاب أيّ نص في <sources> عن السؤال ولو جزئياً فأجب منه وحده مع معرّفاته، وبيّن في جملة ما لا تغطيه النصوص. لا تكتب جملة «لا تجيب النصوص المتاحة في المكتبة عن هذا السؤال.» إلا إذا لم يتصل أيّ نص بالسؤال أصلاً.";
 /** The tools whose prompt has the library's no-answer sentence: each gets the rule. */
-const REFUSING_TOOLS = ["quick-answer", "library-assistant", "assistant", "legal-opinion-consult"];
+const REFUSING_TOOLS = ["quick-answer", "library-assistant", "assistant", "legal-opinion-consult", "legal-research", "legal-study"];
 const systemOf = (tool: string) =>
   runCode(def(tool).build, { ...pkg(tool, { question: "س", message: "س", context: "general" }), sources: [{ sid: "S1", kind: "article", title: "ن", text: "نص" }] })[0].json.system as string;
 
@@ -1338,9 +1416,8 @@ test("l26: a tool the app sends no library texts never gets the rule or the no-a
     assert.equal(file.includes(PARTIAL_RULE), has, `${d.tool}: the rule ${has ? "missing" : "where no <sources> is sent"}`);
     if (!AI_TOOLS[d.tool]?.retrieval) assert.ok(!file.includes(LIBRARY_NO_ANSWER), `${d.tool}: no library texts, so no «no answer» sentence`);
   }
-  for (const tool of ["communicate", "wargaming"]) {
-    assert.equal(AI_TOOLS[tool]?.retrieval, undefined, `${tool} is sent no library texts`);
-  }
+  // SIM-2 (owner 20 Dec 2026) took «wargaming» off this list: it now gets the texts, by the case tools' own rule.
+  assert.equal(AI_TOOLS.communicate?.retrieval, undefined, "communicate is sent no library texts");
 });
 
 test("l26: usage.model is never a fixed name in any workflow — the node's model or the stage models used", () => {
@@ -1789,8 +1866,8 @@ test("Claude (10 Dec): every document reader has a Claude twin behind the same s
       assert.equal(claude.parameters.options.timeout, 300000);
     }
   }
-  // 11 tools read files, each with «Read» and «Read again».
-  assert.equal(reads, 22, `${reads} document readers`);
+  // 14 case and document jobs, each with «Read» and «Read again» (the consultation and the research share the shape, and are sent no files).
+  assert.equal(reads, 28, `${reads} document readers`);
 });
 
 test("Claude (10 Dec): the files go as blocks before the prompt — PDF, image, text — with the chosen model and room to think", async () => {

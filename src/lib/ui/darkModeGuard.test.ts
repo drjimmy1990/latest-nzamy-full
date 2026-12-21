@@ -46,7 +46,6 @@ const ALLOW: [string, string | null, string][] = [
   ["components/services/ServiceRequestWizard.tsx", "w-5 h-5 rounded-full bg-white shadow transition-all", TOGGLE],
   // marks on a coloured fill
   ["app/dashboard/ngo/page.tsx", "w-1.5 h-1.5 rounded-full bg-white", `${ON_FILL}: the timeline dot`],
-  ["components/legal-opinion/ContextStudy.tsx", "w-1.5 h-1.5 bg-white rounded-full", `${ON_FILL}: the chosen-goal radio dot`],
   ["app/lawyers/browse/page.tsx", "border-white bg-white", `${ON_FILL}: the ticked state of the emerald «accepting clients» toggle`],
   ["components/consultation/steps/StepScheduling.tsx", "bg-white/50", `${ON_FILL}: the free-slot dot on the selected (green) day`],
   ["components/dashboard/SessionChatPane.tsx", "bg-white/70", `${ON_FILL}: the voice-note waveform inside the sender's own (green) bubble`],

@@ -54,9 +54,10 @@ test("the prices come from the functions the server charges with: 75; 150 for tw
 
 // Changed on purpose in l28 fix round 1 (item 11, owner ٩ «إمدادهما بالجراف والمكتبة»):
 // the strength path is supplied the library and the graph, optionally (optionalRetrieval.test.ts).
-test("retrieval: the strength path has the library and the graph as an optional help; the full simulation has none yet", () => {
+// Changed on purpose by SIM-2 (owner 20 Dec 2026, A-G4): the full simulation reads the library the same way.
+test("retrieval: both simulator paths have the library and the graph as an optional help", () => {
   assert.equal(AI_TOOLS["analyze-strength"].retrieval?.optional, true);
-  assert.equal(AI_TOOLS.wargaming.retrieval, undefined);
+  assert.deepEqual(AI_TOOLS.wargaming.retrieval, AI_TOOLS["analyze-strength"].retrieval);
 });
 
 test("the page reads ?path under Suspense inside the Art. 18 lock, keeps its address, and mounts both tools", () => {

@@ -284,6 +284,8 @@ export const INTAKE_VALUE_AR: Record<string, string> = {
   "researchType:text": "بحث في نص محدد",
   "researchType:topic": "بحث في موضوع عام",
   "researchType:compare": "بحث مقارن",
+  "researchDirection:general": "عام",
+  "researchDirection:directed": "موجَّه إلى موقف",
   // src/app/ai/legal-opinion/_components/SettingsStep.tsx:166-168. Field-
   // scoped rather than plain on purpose: the letter flow stores
   // `deadlineDays: "10"` (LetterWorkflow.tsx:63), and a plain "10" key would
@@ -573,12 +575,29 @@ export const INTAKE_LABELS: Record<string, string> = {
   // across more than one sub-flow with a shared, still-accurate Arabic label.
   searchDepth: "عمق البحث",
   studyGoal: "هدف الدراسة",
+  // OP-1 (owner 20 Dec 2026): the study's classification card.
+  classification: "تصنيف الدراسة",
+  "classification:caseType": "نوع القضية",
+  "classification:stage": "المرحلة الإجرائية",
+  "classification:position": "موقف العميل",
+  "classification:focus": "محور التركيز",
+  // OP-4: the due diligence's deal card (dueDiligenceDeal.ts); its values are stored in Arabic.
+  deal: "بيانات الصفقة",
+  "deal:structure": "هيكل الصفقة",
+  "deal:legalForm": "الشكل القانوني للهدف",
+  "deal:listed": "المدرج في السوق المالية",
+  "deal:foreign": "الطرف الأجنبي",
+  "deal:room": "غرفة البيانات",
+  "deal:sector": "قطاع الهدف ونشاطه",
+  "deal:cutoff": "تاريخ القطع",
   litigationStage: "مرحلة التقاضي",
   memoStructure: "هيكل المذكرة",
   memoDetailLevel: "مستوى التفصيل",
   audience: "الجهة المخاطَبة",
   side: "الجهة الممثَّلة",
   researchType: "نوع البحث",
+  researchDirection: "اتجاه البحث",
+  researchPosition: "الموقف المطلوب البحث في سنده",
   compareWith: "المقارنة مع",
   keywords: "الكلمات المفتاحية",
   researchSources: "مصادر البحث",
@@ -608,15 +627,19 @@ export const INTAKE_LABELS: Record<string, string> = {
   "researchSources:laws": "الأنظمة واللوائح",
   "researchSources:judgments": "الأحكام القضائية",
   "researchSources:decrees": "المراسيم الملكية",
-  // src/components/legal-opinion/ContextDueDiligence.tsx:32-37 (DD_SCOPE_ITEMS).
+  // src/lib/services/dueDiligenceDeal.ts (DD_SCOPE_ITEMS).
   // Field-scoped rather than plain for a concrete reason: `scope` contains a
   // `contracts` and an `ip`, and a plain key for either would collide with the
   // contract-type and intellectual-property fields elsewhere in this map.
   "scope:legal_structure": "الهيكل القانوني",
   "scope:regulatory": "الالتزامات التنظيمية",
   "scope:contracts": "العقود القائمة",
+  "scope:employment": "الموظفون والتأمينات",
+  "scope:tax": "الزكاة والضريبة والجمارك",
   "scope:disputes": "النزاعات المعلقة",
+  "scope:real_estate": "العقارات",
   "scope:ip": "الملكية الفكرية",
+  "scope:data": "حماية البيانات الشخصية",
   "scope:financial": "البنية المالية (للاطلاع فقط)",
 };
 
