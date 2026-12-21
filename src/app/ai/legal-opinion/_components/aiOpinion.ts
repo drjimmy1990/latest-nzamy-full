@@ -31,11 +31,13 @@ export interface LetterDraft {
 }
 
 /**
- * SIM-3 / OP-5: the consultation's sections that cite no library source ([S#]):
+ * SIM-3 / OP-5: the consultation's legal sections that cite no library source ([S#]):
  * each shows «غير متحقق منه» (owner's preview) and keeps the result «تحتاج استيفاء».
+ * The recommendation and «ما يحتاج إلى تحقق أو مستند» are advice, not law: never marked.
  */
+const PRACTICAL_HEADING = /توصي|يحتاج|مستند/;
 export function consultSectionsWithoutSource(a: ConsultAnswer): number[] {
-  return a.sections.flatMap((s, i) => (citedSourceIds(s.body).length === 0 ? [i] : []));
+  return a.sections.flatMap((s, i) => (citedSourceIds(s.body).length === 0 && !PRACTICAL_HEADING.test(s.heading) ? [i] : []));
 }
 
 /** The consultation's input: the question, and the area's Arabic label when one was picked. */

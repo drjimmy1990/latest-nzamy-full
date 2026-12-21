@@ -58,6 +58,12 @@ test("a consultation section with no library marker is unconfirmed", () => {
   assert.deepEqual(consultSectionsWithoutSource({ summary: "خ [S1]", sections: [{ heading: "أ", body: "نص [S2]" }, { heading: "ب", body: "بلا مصدر" }] }), [1]);
 });
 
+test("the practical sections of a consultation need no library source; its legal ones do (owner's preview)", () => {
+  const body = "بلا مصدر";
+  const sections = ["التكييف النظامي للمسألة", "ما تقوله النصوص فيها", "التوصية العملية", "ما يحتاج إلى تحقق أو مستند"].map((heading) => ({ heading, body }));
+  assert.deepEqual(consultSectionsWithoutSource({ summary: "خ", sections }), [0, 1]);
+});
+
 // ── The screens (source-read: .tsx cannot load under node --test; comments stripped) ──
 const strip = (src: string) =>
   src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "").replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
