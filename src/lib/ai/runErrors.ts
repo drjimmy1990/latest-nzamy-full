@@ -14,6 +14,7 @@
 import { FOUNDER_CREDIT_REFUNDED_FAILURE } from "../membership/founderPlan.ts";
 
 const REFUNDED_FAILURE = "تعذّر إكمال الطلب، وأُعيدت نقاطك";
+const UNREFUNDED_FAILURE = "تعذّر إكمال الطلب";
 
 /**
  * A job's failure now reaches the user by polling, as its error_code, so the
@@ -41,17 +42,19 @@ export const RUN_ERROR_AR: Readonly<Record<string, string>> = {
 export function runFailureMessage(code: string | null, refunded: boolean, creditUsed: boolean): string {
   if (code === "output_truncated") return RUN_ERROR_AR.output_truncated;
   if (creditUsed) return FOUNDER_CREDIT_REFUNDED_FAILURE;
-  if (!refunded) return "تعذّر إكمال الطلب";
+  if (!refunded) return UNREFUNDED_FAILURE;
   return code !== null && Object.prototype.hasOwnProperty.call(RUN_ERROR_AR, code) ? RUN_ERROR_AR[code] : REFUNDED_FAILURE;
 }
 
 /**
  * C2, C3: the same sentence for a tool's free later stage. A run that fails as it starts
  * answers with the texts above, but this one took no points: the first stage's stay paid,
- * so the screen must claim neither a refund nor that nothing was charged.
+ * so the screen must claim neither a refund nor that nothing was charged. One that ended
+ * failed has no refund stored either, so its message is the general one: `code` names why.
  */
-export function freeStageFailure(message: string): string {
-  return message.replace(/،? وأُعيدت نقاطك/, "").replace("، فلم يُحسب عليك شيء من نقاطك ولا من حصتك", "");
+export function freeStageFailure(message: string, code?: string | null): string {
+  const named = message === UNREFUNDED_FAILURE && code && Object.prototype.hasOwnProperty.call(RUN_ERROR_AR, code) ? RUN_ERROR_AR[code] : message;
+  return named.replace(/،? وأُعيدت نقاطك/, "").replace("، فلم يُحسب عليك شيء من نقاطك ولا من حصتك", "");
 }
 
 /**

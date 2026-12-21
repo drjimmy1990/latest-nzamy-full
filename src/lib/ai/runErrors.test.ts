@@ -61,6 +61,14 @@ test("a free later stage claims neither a refund nor that nothing was charged: t
   assert.equal(freeStageFailure(AI_COPY.daily), AI_COPY.daily, "any other message is left as it is");
 });
 
+test("a free stage that ended names why by its code: no refund is stored for it, so its sentence alone is the general one", () => {
+  const ended = runFailureMessage("citation_invented", false, false);
+  assert.equal(freeStageFailure(ended, "citation_invented"), freeStageFailure(AI_COPY.citationInvented));
+  assert.equal(freeStageFailure(ended, "model_error"), ended);
+  assert.equal(freeStageFailure(ended, "constructor"), ended);
+  assert.equal(freeStageFailure(AI_COPY.daily, "daily_limit"), AI_COPY.daily);
+});
+
 test("E4: a refunded run names its failure; the copies equal their AI_COPY twins", () => {
   assert.equal(RUN_ERROR_AR.no_sources, AI_COPY.noSources);
   assert.equal(RUN_ERROR_AR.ungrounded, AI_COPY.ungrounded);

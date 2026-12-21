@@ -24,6 +24,9 @@ import type { FilesFactsKind } from "./filesFacts.ts";
 import { normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
 import { courtReadiness } from "./memoBlanks.ts";
 import {
+  isMemoReviewInput, MEMO_EDITS_MAX, MEMO_REVIEW_OPEN, memoReviewFromPrior, memoReviewInput, memoReviewOutput, memoReviewTurn,
+} from "./memoReview.ts";
+import {
   isStagedInput, isStagedStage, STAGED_PATH, STAGED_RUNS_MAX, STAGED_STAGES, stagedCarry, stagedFromPrior, stagedPrior, stagedTurn,
   type CarryPlan, type PriorRun, type StagedStage,
 } from "./sayeghStaged.ts";
@@ -202,6 +205,10 @@ export interface AiToolSpec {
    * input is valid, and again when its result arrives. null = the tool's own settings.
    */
   variant?: (input: Record<string, unknown>) => AiToolSpec | null;
+  /** The super admin alone runs it, whatever the tool's mode is: a stage tried on a tool that is already open. */
+  superAdminOnly?: boolean;
+  /** The library's gate is asked though this run reads no text of it: the work it starts will. */
+  asksLibrary?: true;
   /** The input field that holds signed library texts (sealedTexts.ts): opened before the charge, refused when one is not this user's. */
   sealedTexts?: string;
   /** Library texts taken from an earlier run of the conversation, before a search or instead of it (carriedSources.ts). */
@@ -295,6 +302,8 @@ export interface AiToolSpec {
     keepConsulted?: boolean;
     /** OP-2: the searches the app ran travel in the package as `searches`, so the result can say where it looked. */
     sendSearches?: boolean;
+    /** A search that broke down fails the run, though its answer may cite nothing: «no basis» must mean the library holds none. */
+    orFail?: true;
     /** The texts are stored on the run beside their references: a later stage of the memo is sent the same ones (carriedSources.ts). */
     keepTexts?: true;
     /**
@@ -851,6 +860,7 @@ function pastedText(v: unknown, limits: { min: number; max: number; tooShort: st
 /** L8 مراجعة وتدقيق مذكرة: the client's capacity and the case's frame for the memo's gaps report. */
 function briefCheckInput(raw: unknown): InputCheck {
   if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
+  if (raw.path !== undefined) return memoReviewInput(raw);
   const capacity = boundedText(raw.client_capacity, 100);
   if (!capacity) return { ok: false, error: "اختر صفة موكّلك" };
   const optional = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
@@ -2754,6 +2764,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     filesRequired: (input) => !input.memo_text,
     filesRequiredCopy: "أرفق ملفاً واحداً على الأقل",
     pasteAsFile: { field: "memo_text", name: "نص المذكرة (ملصق).txt", maxChars: BRIEF_CHECK_PASTE_MAX },
+    variant: (input) => (isMemoReviewInput(input) ? memoReviewSpec(input) : null),
     validateInput: briefCheckInput,
     validateOutput: briefCheckOutput,
   },
@@ -3111,6 +3122,34 @@ function stagedSpec(stage: StagedStage): AiToolSpec {
       : { from: "search_text", laws: stage === "sources" ? 14 : 12, principles: stage === "sources" ? 8 : 6, regulations: 6, ...(searches ? { keepTexts: true as const } : {}) },
     citationsOptional: () => !STAGED_CITING.has(stage),
     validateOutput: (raw) => stagedOutput(raw, stage),
+  };
+}
+
+/** brief-check for one stage of «مراجعة المذكرة فقرة فقرة» (memoReview.ts). */
+function memoReviewSpec(input: Record<string, unknown>): AiToolSpec {
+  const base = AI_TOOLS["brief-check"];
+  const reads = input.stage === "read";
+  return {
+    ...base,
+    n8nPath: "nzamy-ai/brief-check-stages",
+    superAdminOnly: !MEMO_REVIEW_OPEN,
+    // Paid once, with its first run; the review of a memo read from its file, and the edits, are part of it.
+    price: (given, ctx) => ((ctx.turn ?? 0) === 0 ? base.price(given, ctx) : 0),
+    conversation: { maxMessages: MEMO_EDITS_MAX + 4, historyPairs: 1, field: "path", replyField: "none" },
+    // The day's limit counts memos; the database counts runs.
+    runsPerUse: MEMO_EDITS_MAX + 2,
+    checkTurn: memoReviewTurn,
+    fromPrior: memoReviewFromPrior,
+    asksLibrary: true,
+    files: reads ? base.files : undefined,
+    filesRequired: () => reads,
+    pasteAsFile: undefined,
+    retrieval: input.search_text === undefined
+      ? undefined
+      : { from: "search_text", ...(input.stage === "edit" ? { laws: 6, principles: 4, regulations: 3 } : { laws: 14, principles: 8, regulations: 6 }), orFail: true },
+    // A note with no basis is said to have none; memoReviewSettle.ts judges what the answer names.
+    citationsOptional: () => true,
+    validateOutput: memoReviewOutput,
   };
 }
 

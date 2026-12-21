@@ -151,7 +151,7 @@ export default function StagedDrafter({ page, conversation, onBegun, preview, is
     memo?.stages[stage] ? { left: memo.left[stage], run: (feedback: string) => start(stage, { again: true, feedback }) } : undefined;
 
   const findings = Array.isArray(noteOf(memo, "adversary").findings) ? (noteOf(memo, "adversary").findings as unknown[]).length : 0;
-  const failure = ai.phase === "error" && !over && ai.error ? (memo ? freeStageFailure(ai.error) : ai.error) : null;
+  const failure = ai.phase === "error" && !over && ai.error ? (memo ? freeStageFailure(ai.error, ai.code) : ai.error) : null;
   const shared = { isDark };
 
   return (

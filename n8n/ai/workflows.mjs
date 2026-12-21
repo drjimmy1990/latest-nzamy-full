@@ -389,7 +389,7 @@ export const PROMPT_CANARY = "NZQ7K4LIBGUARD";
 // limit is not a finished answer, whatever text came before the cut: the run
 // fails (output_truncated) and the app counts nothing. `partialOk` is the
 // search writer's alone (lib-queries): the lines it did write still search.
-const CUT_AT_LIMIT = String.raw`if (/^ \(finish: (?:MAX_TOKENS|MODEL_CONTEXT_WINDOW_EXCEEDED)\b/.test(whyEmpty($json))) return fail('output_truncated', 'the reply was cut at the length limit' + whyEmpty($json));
+export const CUT_AT_LIMIT = String.raw`if (/^ \(finish: (?:MAX_TOKENS|MODEL_CONTEXT_WINDOW_EXCEEDED)\b/.test(whyEmpty($json))) return fail('output_truncated', 'the reply was cut at the length limit' + whyEmpty($json));
 `;
 const parse = (shape, { before = "", citations = "[]", partialOk = false } = {}) => String.raw`const b = $('Webhook').first().json.body;
 ${REPLY}
@@ -510,7 +510,7 @@ if (queries.length === 0) return fail('schema_invalid', 'no search lines');`;
 // data inside tags. The model cites inline as [S1]; Parse collects the ids and
 // the app keeps only those it sent (runCore.mapCitations), refunding an answer
 // that cites none.
-const SOURCES_XML = String.raw`const attr = (s) => String(s ?? '').replace(/[<"&]/g, ' ');
+export const SOURCES_XML = String.raw`const attr = (s) => String(s ?? '').replace(/[<"&]/g, ' ');
 const sourcesXml = (list) => '<sources>\n' + (Array.isArray(list) ? list : []).map((s) =>
   '<source id="' + attr(s.sid) + '" kind="' + attr(s.kind) + '" title="' + attr(s.title) + '"' + (s.pinned === true ? ' open="yes"' : '') + '>\n' + esc(s.text) + '\n</source>'
 ).join('\n') + '\n</sources>';`;
@@ -858,7 +858,7 @@ if (!t) return fail('schema_invalid', 'the reply holds only suggested questions'
 // saved: their items carry the client's files.
 
 /** Every downloaded file as `file0…fileN` on one item, then the prompt; or a ready=false failure body. */
-const docPrepare = (promptCode) => String.raw`const b = $('Webhook').first().json.body;
+export const docPrepare = (promptCode) => String.raw`const b = $('Webhook').first().json.body;
 const want = Array.isArray(b.files) ? b.files.length : 0;
 const binary = {};
 let n = 0;
@@ -1201,14 +1201,14 @@ const prompt = [
 ].filter(Boolean).join('\n');`;
 
 /** Without files: the same prompt as the Agent's user text, under a brace-free system line. */
-const caseBuild = (promptCode) => String.raw`const b = $('Webhook').first().json.body;
+export const caseBuild = (promptCode) => String.raw`const b = $('Webhook').first().json.body;
 const i = b.input || {};
 const esc = (s) => String(s ?? '').replace(/</g, '＜');
 ${promptCode}
 return [{ json: { system: 'أنت محامٍ سعودي خبير. اتبع التعليمات في رسالة المستخدم بدقة، وأعد كائن JSON واحداً فقط.', content: prompt } }];`;
 
 /** Either reply → the JSON object in it: Gemini's document parts, or the Agent's output text. */
-const CASE_PARSE = String.raw`const b = $('Webhook').first().json.body;
+export const CASE_PARSE = String.raw`const b = $('Webhook').first().json.body;
 // 8 Dec: a reply refused for its form was billed: its tokens go with the failure.
 const fail = (code, message) => [{ json: { run_id: b.run_id, status: 'failed', output: null, citations: [], usage: { model: modelOf($json), ...usageOf($json) }, error: { code, message } } }];
 ${REPLY}

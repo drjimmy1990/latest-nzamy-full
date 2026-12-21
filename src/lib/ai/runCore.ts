@@ -101,6 +101,8 @@ import { textPages } from "./textExtract.ts";
 import { withBlankFills } from "./blankFillCore.ts";
 import { keptTexts, readCarried, withCarried, type Sent, type SentSource } from "./carriedSources.ts";
 import { withinSources, type PriorRun } from "./sayeghStaged.ts";
+import { isMemoReviewInput } from "./memoReview.ts";
+import { settleMemoReview } from "./memoReviewSettle.ts";
 import type { SealedText } from "./sealedTexts.ts";
 import { readDraftPrices } from "./draftKinds.ts";
 import {
@@ -111,6 +113,7 @@ import {
   promptsPackage,
   readActivePrompts,
   readSayeghV2Enabled,
+  readStaffRoleSafe,
   sayeghV2StaffRefusedWith,
   stageDoneLineAr,
   stageDoneOf,
@@ -772,10 +775,21 @@ export async function settleRunWith(
       return fail(OUTPUT_BLOCKED, "the memo repeats a stage text");
     }
   }
-  const enrich = OUTPUT_ENRICHERS[ctx.spec.id];
+  const memoStage = isMemoReviewInput(ctx.input);
+  const enrich = memoStage ? undefined : OUTPUT_ENRICHERS[ctx.spec.id];
   let output = checked;
   const strict = DOCUMENT_TOOLS.has(ctx.spec.id);
-  if (strict) {
+  if (memoStage) {
+    try {
+      const settled = await settleMemoReview(admin as never, checked, ctx.input, ctx.sources);
+      if (!settled.ok) return fail(settled.code, settled.message);
+      output = settled.output;
+      rawCitations = settled.cited;
+    } catch (err) {
+      console.error("[ai] checking the reviewed memo failed for", ctx.runId, errorName(err));
+      return fail("store_failed", "the result could not be completed");
+    }
+  } else if (strict) {
     const refusal = unsupportedCitation(checked, rawCitations, ctx.sources) ??
       (isPlainObject(rawOutput) ? unsupportedCitation({ cited: rawOutput.cited }, [], ctx.sources) : null);
     if (refusal) return fail(refusal, "a reference is malformed or was not supplied to this run");
@@ -1003,7 +1017,7 @@ export async function startRunWith(
   if (!spec) return { status: 404, body: { error: AI_COPY.unknownTool, code: "unknown_tool" } };
 
   const isAdmin = actor.userType === "admin";
-  const libraryTool = spec.retrieval !== undefined;
+  let libraryTool = spec.retrieval !== undefined;
   // The same helpers answer GET /api/v1/ai/tool-status (R5).
   const refused = toolRoleRefusal(spec, actor);
   if (refused === "role") return { status: 403, body: { error: AI_COPY.role, code: "role" } };
@@ -1066,6 +1080,10 @@ export async function startRunWith(
   const checked = spec.validateInput(req.input);
   if (!checked.ok) return { status: 422, body: { error: checked.error, code: "invalid_input" } };
   spec = spec.variant?.(checked.input) ?? spec;
+  libraryTool ||= spec.retrieval !== undefined || spec.asksLibrary === true;
+  if (spec.superAdminOnly && !(isAdmin && (await readStaffRoleSafe(admin, actor.userId)) === "super_admin")) {
+    return { status: 423, body: { error: AI_COPY.off, code: "tool_off" } };
+  }
   if (spec.sealedTexts && checked.input[spec.sealedTexts] !== undefined) {
     const texts = deps.openTexts?.(checked.input[spec.sealedTexts], actor.userId);
     if (!texts) return { status: 422, body: { error: AI_COPY.sealedTexts, code: "invalid_input" } };
@@ -1694,7 +1712,8 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     // data, a preamble) is not refused for finding no library text: it goes on
     // with no sources, as its answer may cite none (citationsOptional).
     // A stage that adds to approved texts goes on when the library holds no more, not when the search broke down.
-    let sourcesOptional = spec.citationsOptional?.(checked.input) === true && !(carried && searchFailure);
+    const mayFail = !carried && !spec.retrieval.orFail;
+    let sourcesOptional = spec.citationsOptional?.(checked.input) === true && (mayFail || !searchFailure);
     let found: Sent = { sources: [], map: {} };
     if (queries.length === 0 && !hasVector && !pin.articleId && !named) {
       if (!sourcesOptional) {
@@ -1714,7 +1733,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
       } catch (err) {
         console.error("[ai] retrieval threw for", run.run_id, errorName(err));
         found = { sources: [], map: {} };
-        if (carried) sourcesOptional = false;
+        if (!mayFail) sourcesOptional = false;
       }
     }
     if (found.sources.length === 0 && !sourcesOptional) {

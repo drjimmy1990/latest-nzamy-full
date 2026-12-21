@@ -7,7 +7,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/components/ai/CitedAnswer";
 import { AI_TOOL_PAGES, aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { runPageView, runStatusLabelAr } from "@/lib/ai/runPageView";
-import { STAGED_PAGE } from "@/lib/ai/sayeghStaged";
+import { memoHref } from "@/lib/ai/aiHistory";
 import SaveToCaseButton from "@/components/ai/SaveToCaseButton";
 import AiResultActions from "@/components/AiResultActions";
 import { FOLLOWUPS_LABEL_AR, isUngroundedRun, UNGROUNDED_LABEL_AR, withUngroundedLabel } from "@/lib/ai/runOutputBlocks";
@@ -146,8 +146,8 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   // l23 (owner س١٣ / س١٤): a memo of the integrated drafter has its own view — the memo,
   // «تعبئة الفراغات», and the export bar only once no blank is left (SayeghV2RunView).
   const out = run.output as Record<string, unknown> | null | undefined;
-  // One stage of «الصائغ المرحلي» (the one-run path has no conversation): it is read and gone on with in the memo's own page.
-  const stagedHref = run.tool === "sayegh-v2" && run.conversation_id ? `${STAGED_PAGE}?c=${run.conversation_id}` : null;
+  // One stage of «الصائغ المرحلي» or of a memo's review (a one-run result has no conversation): it is read and gone on with in the memo's own page.
+  const stagedHref = memoHref(run.tool, run.conversation_id);
   const sayeghMemo = view.kind === "output" && run.tool === "sayegh-v2" && !stagedHref && !!out && typeof out === "object" && out.pipeline === "v2";
   // SIM-1 (owner 20 Dec 2026, A-G9): a past simulation or strength report reopens in its own screen —
   // the same cards and the same export bar (copy, Word, print, letterhead, «حفظ في القضية») as a fresh
@@ -235,7 +235,7 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
 
       {stagedHref && (
         <div className={`${card} space-y-3`}>
-          <p className={`text-[13px] leading-relaxed ${body}`}>هذه مرحلة من مذكرة تُكتب مرحلة بمرحلة.</p>
+          <p className={`text-[13px] leading-relaxed ${body}`}>{run.tool === "brief-check" ? "هذه مراجعة تُعرض على فقرات المذكرة." : "هذه مرحلة من مذكرة تُكتب مرحلة بمرحلة."}</p>
           <Link href={stagedHref} className={`inline-block ${button}`}>افتح المذكرة</Link>
         </div>
       )}

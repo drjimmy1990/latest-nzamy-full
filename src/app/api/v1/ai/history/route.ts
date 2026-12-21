@@ -7,6 +7,7 @@ import {
   AI_HISTORY_RECENT,
   AI_RUN_HIDE_CLEARS,
   HISTORY_ONE_LINE_A_MEMO,
+  MEMO_TOOLS,
   historyCursor,
   historyDetail,
   historyItem,
@@ -130,7 +131,7 @@ export async function DELETE(request: NextRequest) {
     if (!isRunId(id)) return NextResponse.json({ error: "غير موجود" }, { status: 404, headers: NO_STORE });
 
     const admin = await createServiceClient();
-    const staged = await admin.from("ai_runs").select("conversation_id").eq("id", id).eq("user_id", userId).eq("tool", "sayegh-v2").maybeSingle();
+    const staged = await admin.from("ai_runs").select("conversation_id").eq("id", id).eq("user_id", userId).in("tool", MEMO_TOOLS).maybeSingle();
     const memo = (staged.data as { conversation_id?: string | null } | null)?.conversation_id ?? null;
     const working = memo
       ? await admin.from("ai_runs").select("id").eq("conversation_id", memo).eq("user_id", userId).eq("status", "running").limit(1)

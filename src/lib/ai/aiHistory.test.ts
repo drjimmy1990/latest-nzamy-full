@@ -108,10 +108,23 @@ test("a memo written stage by stage is one line: its first, paid stage, which op
   const read = item({ ...row, input: { path: "staged", stage: "intake", kind: "appeal" }, output: { path: "staged", stage: "intake", lawyer_notes: { intake: { brief: "الأطراف: سالم" } } } })!;
   assert.deepEqual([read.question, read.answer], ["لائحة اعتراض بالاستئناف من ملف مرفق", "الأطراف: سالم"]);
   assert.equal(item({ ...row, conversation_id: null, input: { facts: "وقائع" }, output: { title: "مذكرة" } })!.href, `/ai/runs/${row.id}`);
-  assert.equal(HISTORY_ONE_LINE_A_MEMO, "tool.neq.sayegh-v2,conversation_id.is.null,price_points.gt.0");
+  assert.equal(HISTORY_ONE_LINE_A_MEMO, "and(tool.neq.sayegh-v2,tool.neq.brief-check),conversation_id.is.null,price_points.gt.0");
   const src = readFileSync(join(APP, "api/v1/ai/history/route.ts"), "utf8");
   assert.ok(src.includes("if (!one) q = q.or(HISTORY_ONE_LINE_A_MEMO);"));
   assert.match(src, /memo \? \w+\.eq\("conversation_id", memo\) : \w+\.eq\("id", id\)/);
+  assert.ok(src.includes('.in("tool", MEMO_TOOLS)'), "either kind of memo is deleted whole");
+});
+
+test("a memo reviewed paragraph by paragraph is one line too, and opens in its page; a one-run review does not", async () => {
+  const { historyItem: item } = await import("./aiHistory.ts");
+  const conversation = "22222222-2222-4333-8444-555555555555";
+  const row = { id: "11111111-2222-4333-8444-555555555555", tool: "brief-check", status: "succeeded", created_at: "2026-12-22T10:00:00Z", conversation_id: conversation };
+  const frame = { path: "paragraphs", client_capacity: "المدعي", notes: "ركّز على الطلبات" };
+  const read = item({ ...row, input: { ...frame, stage: "read" }, output: { path: "paragraphs", stage: "read", paragraphs: ["أولاً", "ثانياً"], unreadable: [] } })!;
+  assert.deepEqual([read.question, read.answer, read.href], ["مذكرة من ملف مرفق", "قُرئت المذكرة من ملفها — افتحها لترى فقراتها ومراجعتها.", `/ai/draft/review?c=${conversation}`]);
+  const pasted = item({ ...row, input: { ...frame, stage: "review", paragraphs: ["لائحة دعوى", "الوقائع"] }, output: { path: "paragraphs", stage: "review", summary: "خلاصة", findings: [] } })!;
+  assert.deepEqual([pasted.question, pasted.answer], ["لائحة دعوى الوقائع", "خلاصة"]);
+  assert.equal(item({ ...row, conversation_id: null, input: { client_capacity: "المدعي", notes: "ملاحظة" }, output: { summary: "خلاصة" } })!.href, `/ai/runs/${row.id}`);
 });
 
 test("a deleted run is gone from its owner's run page too", () => {

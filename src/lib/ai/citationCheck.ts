@@ -456,7 +456,7 @@ const UNNAMED_MAX = 10;
  * checked rather than dropped. A number the memo already cites with its law is that article again, and the
  * numbers of the contract or another document are not articles.
  */
-function unnamedArticles(texts: readonly string[], named: readonly CitationResult[]): CitationResult[] {
+export function unnamedArticles(texts: readonly string[], named: readonly CitationResult[]): CitationResult[] {
   const known = new Set(named.map((c) => c.article));
   const out: CitationResult[] = [];
   for (const line of texts.flatMap((t) => t.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").split(/[.؛!؟\n]+/u))) {

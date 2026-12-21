@@ -1,5 +1,5 @@
 import { citedSourceIds } from "./citationMarkers.ts";
-import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
+import { checkCitations, cleanCited, documentRefs, unnamedArticles, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
 import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
 import { draftQuestion } from "../contracts/dealStaging.ts";
 import { clausesQuestion } from "../contracts/reviewStaging.ts";
@@ -196,4 +196,23 @@ export async function checkDocumentRefs(
   const unread = checks.filter((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin);
   if (unread.length > 0) return { ok: false, code: "citation_unavailable", refs: refusedRefs(unread) };
   return { ok: true, checks: checks.filter((c) => c.origin !== "notes" || c.status === "not_found" || c.status === "unchecked") };
+}
+
+/**
+ * For each text, the articles it names that neither `own` (the client's words) names nor the library's records
+ * among those `sent` to the tool hold: they came from the model's memory. A library that does not answer
+ * confirms none of them.
+ */
+export async function unsupportedRefs(
+  admin: Parameters<typeof checkCitations>[0], texts: readonly string[], own: readonly string[], sent: ReadonlySet<string>,
+): Promise<string[][]> {
+  const ownRefs = documentRefs(own, { max: INPUT_REFS_MAX });
+  const written = named(ownRefs);
+  const numbers = [...ownRefs, ...unnamedArticles(own, [])].map((r): CitationResult => ({ cited: "", law: "", article: r.article, status: "unchecked" }));
+  const each = texts.map((t) => documentRefs([t], { context: own }).filter((r) => !refKeys(r).some((key) => written.has(key))));
+  const checks = await checkCitations(admin, each.flat());
+  return each.map((refs, n) => [
+    ...checks.splice(0, refs.length).filter((c) => !c.library_id || !sent.has(c.library_id)),
+    ...unnamedArticles([texts[n]], [...numbers, ...refs.map((r): CitationResult => ({ cited: "", law: "", article: r.article, status: "unchecked" }))]),
+  ].map((c) => c.cited));
 }
