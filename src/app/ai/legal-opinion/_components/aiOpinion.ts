@@ -5,7 +5,7 @@
  * these only shape them. Pure, so node --test reads them.
  */
 import type { CitationVerdict } from "@/components/ai/CitationCheckList";
-import { stripCitationMarkers } from "../../../../lib/ai/citationMarkers.ts";
+import { citedSourceIds, stripCitationMarkers } from "../../../../lib/ai/citationMarkers.ts";
 import { documentParagraphs } from "../../../../lib/docx/exportPolicy.ts";
 import type { DocBlock } from "../../../../lib/docx/ooxml.ts";
 
@@ -26,6 +26,14 @@ export interface LetterDraft {
   title: string;
   body: string;
   citation_check: CitationVerdict[];
+}
+
+/**
+ * SIM-3 / OP-5: the consultation's sections that cite no library source ([S#]):
+ * each shows «غير متحقق منه» (owner's preview) and keeps the result «تحتاج استيفاء».
+ */
+export function consultSectionsWithoutSource(a: ConsultAnswer): number[] {
+  return a.sections.flatMap((s, i) => (citedSourceIds(s.body).length === 0 ? [i] : []));
 }
 
 /** The consultation's input: the question, and the area's Arabic label when one was picked. */

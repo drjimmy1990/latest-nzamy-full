@@ -96,7 +96,8 @@ test("legal-opinion: the consultation and the letter fold the bar into the resul
   const rel = "app/ai/legal-opinion/_components/AiOpinionPanel.tsx";
   const [tag, ...rest] = mounts(rel);
   assert.equal(rest.length, 0);
-  assert.match(tag, /letterhead=\{\{\s*title: letter \? letter\.title : "استشارة قانونية",\s*blocks: answer \? consultAnswerBlocks\(answer\) : letter \? letterDraftBlocks\(letter\) : \[\],\s*\}\}/);
+  // SIM-3 / OP-5: the export carries «حالة الجاهزية» last.
+  assert.match(tag, /letterhead=\{\{\s*title: letter \? letter\.title : "استشارة قانونية",\s*blocks: withReadinessBlocks\(answer \? consultAnswerBlocks\(answer\) : letter \? letterDraftBlocks\(letter\) : \[\], readiness\),\s*\}\}/);
   assert.doesNotMatch(tag, /letterheadBeside/);
   assert.doesNotMatch(code(rel), /<LetterheadExportBar|import LetterheadExportBar/, "no second pair beside it");
 });

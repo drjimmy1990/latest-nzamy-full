@@ -101,7 +101,8 @@ test("l27: the screen — accessible fold per axis, severity in words, every poi
   // The plea script, the library's verdicts, the export and the charge line stay.
   assert.match(view, /result\.plea_script/);
   assert.match(view, /<CitationCheckList/);
-  assert.match(view, /<AiResultActions text=\{simResultText\(result\)\}/);
+  // SIM-3: the copy carries «حالة الجاهزية».
+  assert.match(view, /<AiResultActions text=\{withReadinessText\(simResultText\(result\), readiness\)\}/);
   assert.match(view, /خُصمت/);
   assert.match(view, /onClick=\{onReset\}/);
   // Dark mode: no surface gray as text.
@@ -133,7 +134,7 @@ test("SIM-1: the letterhead copy — a title, the summary, one heading per targe
 
 test("SIM-1: both result screens hand the letterhead copy to the export bar", () => {
   const view = readFileSync(new URL("./_SimResultView.tsx", import.meta.url), "utf8");
-  assert.match(view, /letterhead=\{\{ title: "المحاكاة الشاملة للقضية", blocks: simResultBlocks\(result\) \}\}/);
+  assert.match(view, /letterhead=\{\{ title: "المحاكاة الشاملة للقضية", blocks: withReadinessBlocks\(simResultBlocks\(result\), readiness\) \}\}/);
   assert.match(view, /\{SIM_DISCLAIMER\}/);
   const strength = readFileSync(new URL("./_StrengthPath.tsx", import.meta.url), "utf8");
   assert.match(strength, /letterhead=\{\{ title: "تقييم قوة الموقف", blocks: strengthReportBlocks\(report\) \}\}/);

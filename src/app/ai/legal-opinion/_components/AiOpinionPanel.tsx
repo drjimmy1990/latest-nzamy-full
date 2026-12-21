@@ -24,7 +24,10 @@ import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { founderCreditChoiceKey, FOUNDER_CREDIT_PRICE_TEXT, FOUNDER_CREDIT_USED_TEXT } from "@/lib/membership/founderPlan";
 import {
   AI_OPINION_TOOL, aiOpinionErrorText, asConsultAnswer, asLetterDraft, letterDraftBlocks, consultAnswerBlocks, consultAnswerText, type AiOpinionKind,
+  consultSectionsWithoutSource,
 } from "./aiOpinion";
+import ReviewStagesBar, { ApprovePartButton, VerifyStepButton } from "@/components/ai/ReviewStagesBar";
+import { readinessOf, unverifiedCount, withReadinessBlocks, withReadinessText, type ReviewState } from "@/lib/ai/reviewStages";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import AiPointsBar from "@/components/ai/AiPointsBar";
 
@@ -40,6 +43,12 @@ interface Props {
   isDark: boolean;
   card: string;
 }
+
+/** SIM-3 / OP-5: the steps behind the user once the result shows (owner's preview: المعطيات → الصياغة → المراجعة). */
+const OPINION_DONE_STEPS: Record<AiOpinionKind, readonly string[]> = {
+  consult: ["المعطيات", "الصياغة"],
+  letter: ["بيانات الخطاب", "الصياغة"],
+};
 
 const COPY: Record<AiOpinionKind, { title: string; lead: string; button: string; note: string }> = {
   consult: {
@@ -66,12 +75,33 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
   const letter = kind === "letter" && run.phase === "done" ? asLetterDraft(run.output) : null;
   const cites = asCitations(run.citations);
   const resultText = answer ? stripCitationMarkers(consultAnswerText(answer)) : letter ? `${letter.title}\n\n${letter.body}` : "";
+  // OP-5: the user's approvals (each consultation section, or the letter) and the verify step,
+  // reset when a new result arrives. His own review in the browser — no server pause.
+  const [reviewFor, setReviewFor] = useState<{ output: unknown; approved: ReadonlySet<number>; verified: boolean }>({ output: null, approved: new Set(), verified: false });
+  const mine = reviewFor.output === run.output ? reviewFor : { output: run.output, approved: new Set<number>(), verified: false };
+  const unsupported = answer ? consultSectionsWithoutSource(answer) : [];
+  const partCount = answer ? answer.sections.length : letter ? 1 : 0;
+  const review: ReviewState = {
+    parts: partCount,
+    approved: [...mine.approved].filter((i) => i < partCount).length,
+    unverified: answer ? unsupported.length : letter ? unverifiedCount(letter.citation_check) : 0,
+    verified: mine.verified,
+  };
+  const readiness = readinessOf(review);
+  const approve = (i: number) => {
+    const approved = new Set(mine.approved);
+    const taking = !approved.has(i);
+    if (taking) approved.add(i);
+    else approved.delete(i);
+    setReviewFor({ output: run.output, approved, verified: taking ? mine.verified : false });
+  };
+  const deliverText = withReadinessText(resultText, readiness);
   const charged = run.creditUsed
     ? ` · ${FOUNDER_CREDIT_USED_TEXT}`
     : run.chargedPoints > 0 ? ` · خُصمت ${run.chargedPoints.toLocaleString("ar-SA")} نقطة` : "";
 
   function copy() {
-    navigator.clipboard.writeText(resultText);
+    navigator.clipboard.writeText(deliverText);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }
@@ -119,6 +149,8 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
         </div>
       )}
 
+      {(answer || letter) && <ReviewStagesBar done={OPINION_DONE_STEPS[kind]} state={review} isDark={isDark} />}
+
       {answer && (
         <div className="space-y-4">
           <CitedText text={answer.summary} cites={cites} isDark={isDark}
@@ -128,6 +160,12 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
               <h3 className={`mb-1 text-[13px] font-bold ${isDark ? "text-[#C8A762]" : "text-[#0B3D2E]"}`}>{s.heading}</h3>
               <CitedText text={s.body} cites={cites} isDark={isDark}
                 className={`text-[13px] leading-loose ${isDark ? "text-zinc-300" : "text-zinc-700"}`} />
+              {unsupported.includes(i) && (
+                <p className={`mt-1 text-[11px] font-bold ${isDark ? "text-amber-300" : "text-amber-700"}`}>غير متحقق منه — لا سند مقروء في المكتبة لهذه الفقرة.</p>
+              )}
+              <div className="mt-2 flex justify-end">
+                <ApprovePartButton approved={mine.approved.has(i)} onToggle={() => approve(i)} isDark={isDark} />
+              </div>
             </div>
           ))}
           <div>
@@ -151,7 +189,14 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
             title="المواد التي يستند إليها الخطاب وحالتها في مكتبة الأنظمة"
             empty="لا يستند الخطاب إلى مواد نظامية مرقّمة."
           />
+          <div className="flex justify-end">
+            <ApprovePartButton approved={mine.approved.has(0)} onToggle={() => approve(0)} isDark={isDark} />
+          </div>
         </div>
+      )}
+
+      {(answer || letter) && (
+        <VerifyStepButton state={review} onVerify={() => setReviewFor({ output: run.output, approved: mine.approved, verified: true })} isDark={isDark} />
       )}
 
       {(answer || letter) && (
@@ -169,7 +214,7 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
           </div>
           {/* l28 Track L: the letterhead is folded into the result bar (toggle, ON by default). */}
           <AiResultActions
-            text={resultText}
+            text={deliverText}
             filename={kind === "consult" ? "legal-consultation" : "legal-letter"}
             showCollector
             collectorSource="legal-opinion"
@@ -177,7 +222,7 @@ export function AiOpinionPanel({ kind, run, input, draftState, blocked, price, i
             className="justify-start"
             letterhead={{
               title: letter ? letter.title : "استشارة قانونية",
-              blocks: answer ? consultAnswerBlocks(answer) : letter ? letterDraftBlocks(letter) : [],
+              blocks: withReadinessBlocks(answer ? consultAnswerBlocks(answer) : letter ? letterDraftBlocks(letter) : [], readiness),
             }}
           />
         </div>
