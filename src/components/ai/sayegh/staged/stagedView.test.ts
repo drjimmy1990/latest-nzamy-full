@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  adversaryInput, analysisInput, blocked, caseForm, caseInput, decisionsReady, draftsOf, move, openAt, refineInput, openScreens, inSources, EMPTY_CASE, reportBlocks, sameAsApproved, STAGED_SCREENS, startInput, type CaseForm, type StagedMemoView,
+  adversaryInput, analysisInput, blocked, caseForm, caseInput, decisionsReady, draftsOf, move, openAt, refineInput, openScreens, inSources, EMPTY_CASE, reportBlocks, sameAsApproved, STAGED_SCREENS, startInput, type CaseForm, type StagedMemoView, begunHere, NO_MEMOS, pageKey, unfinished,
 } from "./stagedView.ts";
 
 const run = (output: object) => ({ runId: "r", output: output as Record<string, unknown>, citations: [] });
@@ -161,4 +161,25 @@ test("a text added for a gap is told apart from what the memo was first written 
   ]);
   assert.equal(inSources(m, "/x"), true, "the search finds a text the memo already stands on");
   assert.equal(inSources(m, "/y"), false, "one he removed may come back for a gap");
+});
+
+test("a memo that begins on the page keeps the page as it is, however many were tried before it", () => {
+  let own = NO_MEMOS;
+  assert.equal(pageKey(own, null), "here");
+  own = begunHere(own, "here", "c1");
+  assert.deepEqual([pageKey(own, null), pageKey(own, "c1")], ["here", "here"], "before the address changes, and after");
+  own = begunHere(own, "here", "c2");
+  assert.deepEqual([pageKey(own, "c1"), pageKey(own, "c2")], ["here", "here"], "a first stage that failed is started again as another memo");
+  assert.equal(begunHere(own, "here", "c2"), own, "said again, it changes nothing");
+  assert.equal(pageKey(own, "x"), "x", "another memo from the history starts the page afresh");
+  own = begunHere(own, "x", "c3");
+  assert.deepEqual([pageKey(own, "x"), pageKey(own, "c3"), pageKey(own, "c1"), pageKey(own, null)], ["x", "x", "c1", "here"]);
+});
+
+test("a stage watched from another page is known to have failed by its own run, not by an older version of it", () => {
+  const watched = { runId: "r9", stage: "write" as const };
+  assert.equal(unfinished(memo({ stages: { write: run({}) }, running: watched }), watched), false, "still at work");
+  assert.equal(unfinished(memo({ stages: { write: { ...run({}), runId: "r9" } } }), watched), false);
+  assert.equal(unfinished(memo({ stages: { write: { ...run({}), runId: "r1" } } }), watched), true, "the version before it is still there");
+  assert.equal(unfinished(memo({ stages: {} }), watched), true);
 });

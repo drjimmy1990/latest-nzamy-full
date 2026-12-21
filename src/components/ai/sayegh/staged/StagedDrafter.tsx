@@ -10,7 +10,7 @@ import { DeliveryScreen, MemoScreen } from "@/components/ai/sayegh/staged/Staged
 import { StageActions, StagedStepper, stagedUi } from "@/components/ai/sayegh/staged/StagedParts";
 import {
   adversaryInput, analysisInput, blocked, caseInput, decisionsReady, draftsOf, noteOf, openAt, openScreens, refineInput, sameAsApproved, SCREEN_OF,
-  STAGED_SCREENS, startInput, writeInput, type CaseForm, type Drafts, type ScreenId, type StagedMemoView,
+  STAGED_SCREENS, startInput, unfinished, writeInput, type CaseForm, type Drafts, type ScreenId, type StagedMemoView,
 } from "@/components/ai/sayegh/staged/stagedView";
 import { useAiRun } from "@/hooks/useAiRun";
 import { useOrderAttachments } from "@/hooks/useOrderAttachments";
@@ -27,14 +27,18 @@ import { SAYEGH_V2_TOOL } from "@/lib/ai/sayeghV2Platform";
  */
 
 const LOAD_FAILED = "تعذّر تحميل المذكرة — حاول بعد قليل";
+const WATCH_FAILED = "تعذّر تحديث حالة المرحلة — تُعاد المحاولة تلقائياً";
+const NOTHING_KEPT = "لا توجد مراحل محفوظة لهذه المذكرة — ابدأها من جديد";
 /** How often a stage started elsewhere is looked at again. */
 const WATCH_MS = 6000;
 
-export default function StagedDrafter({ conversation, onBegun, preview, isDark }: {
+export default function StagedDrafter({ page, conversation, onBegun, preview, isDark }: {
+  /** The key it stands under (stagedView.pageKey). */
+  page: string;
   /** The memo the page was opened on; read once, for the address changes when a memo begins here. */
   conversation: string | null;
   /** A memo began on this page. */
-  onBegun: (conversation: string) => void;
+  onBegun: (page: string, conversation: string) => void;
   preview: boolean;
   isDark: boolean;
 }) {
@@ -46,37 +50,48 @@ export default function StagedDrafter({ conversation, onBegun, preview, isDark }
   const [drafts, setDrafts] = useState<Drafts>(() => draftsOf(null));
   const [mode, setMode] = useState<"files" | "typed">("files");
   const [screen, setScreen] = useState<ScreenId>("kind");
-  const [loading, setLoading] = useState(opened !== null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The memo the page was opened on is still to be read. */
+  const [unopened, setUnopened] = useState(opened !== null);
+  /** The last stage started here whose memo was read after it. */
+  const [readRun, setReadRun] = useState<string | null>(null);
+  const [misses, setMisses] = useState(0);
   const top = useRef<HTMLDivElement>(null);
-  const handled = useRef<string | null>(null);
 
   const go = useCallback((id: ScreenId) => {
     setScreen(id);
     top.current?.scrollIntoView({ block: "start" });
   }, []);
 
-  /** The memo as the server keeps it now; `watched`: the stage this page was waiting for. */
-  const load = useCallback(async (id: string, watched?: StagedStage) => {
-    setProblem(null);
+  /**
+   * The memo as the server keeps it now, after `run` ended here or while `watched` is at work. Until it
+   * answers, what the page holds is not the memo: a stage started on it could be another memo, paid again.
+   */
+  const load = useCallback(async (id: string, { run, watched }: { run?: string; watched?: StagedMemoView["running"] } = {}) => {
+    const missed = (why?: string) => {
+      setProblem(watched ? WATCH_FAILED : why || LOAD_FAILED);
+      setMisses((n) => n + 1);
+    };
     try {
       const res = await fetch(`/api/v1/ai/drafter-stages/${encodeURIComponent(id)}`, { cache: "no-store" });
       const json = (await res.json().catch(() => ({}))) as Partial<StagedMemoView> & { error?: string };
-      if (!res.ok || !json.stages) {
-        setProblem(watched && res.status === 404 ? "لم تكتمل المرحلة الأولى — ابدأ المذكرة من جديد" : json.error || LOAD_FAILED);
-        if (res.status === 404) setMemo(null);
-        return;
+      if (res.status === 404) {
+        setMemo(null);
+        setProblem(NOTHING_KEPT);
+      } else if (!res.ok || !json.stages) {
+        return missed(json.error);
+      } else {
+        const next = json as StagedMemoView;
+        setMemo(next);
+        setDrafts(draftsOf(next));
+        setMode(next.stages.intake || next.running?.stage === "intake" ? "files" : "typed");
+        if (!watched || !next.running) go(openAt(next));
+        setProblem(watched && unfinished(next, watched) ? "لم تكتمل المرحلة الأخيرة، وبقيت المذكرة كما كانت قبلها — أعدها بلا نقاط إضافية" : null);
       }
-      const next = json as StagedMemoView;
-      setMemo(next);
-      setDrafts(draftsOf(next));
-      setMode(next.stages.intake || next.running?.stage === "intake" ? "files" : "typed");
-      go(openAt(next));
-      if (watched && !next.running && !next.stages[watched]) setProblem("لم تكتمل المرحلة الأخيرة — اعتمد مرة أخرى لتُعاد بلا نقاط إضافية");
+      setUnopened(false);
+      if (run) setReadRun(run);
     } catch {
-      setProblem(LOAD_FAILED);
-    } finally {
-      setLoading(false);
+      missed();
     }
   }, [go]);
 
@@ -88,31 +103,38 @@ export default function StagedDrafter({ conversation, onBegun, preview, isDark }
   // takes the new address as its own; given its own state back it would put the old address on again.
   useEffect(() => {
     if (!ai.conversationId || ai.conversationId === opened) return;
-    onBegun(ai.conversationId);
+    onBegun(page, ai.conversationId);
     window.history.replaceState(null, "", `${STAGED_PAGE}?c=${ai.conversationId}`);
-  }, [ai.conversationId, opened, onBegun]);
+  }, [page, ai.conversationId, opened, onBegun]);
 
   // A stage ended here, or this page stopped watching one that may still be at work: read the memo again.
+  const over = !!ai.runId && !!ai.conversationId && (ai.phase === "done" || (ai.phase === "error" && ai.code === RUN_STILL_RUNNING_CODE));
+  const unread = unopened || (over && readRun !== ai.runId);
+  const { runId: lastRun, conversationId: lastMemo } = ai;
   useEffect(() => {
-    const over = ai.phase === "done" || (ai.phase === "error" && ai.code === RUN_STILL_RUNNING_CODE);
-    if (!over || !ai.runId || !ai.conversationId || handled.current === ai.runId) return;
-    handled.current = ai.runId;
-    void load(ai.conversationId);
-  }, [ai.phase, ai.code, ai.runId, ai.conversationId, load]);
+    if (over && lastRun && lastMemo && readRun !== lastRun) void Promise.resolve().then(() => load(lastMemo, { run: lastRun }));
+  }, [over, lastRun, lastMemo, readRun, load]);
+  const readAgain = () => {
+    setProblem(null);
+    if (over && ai.conversationId && ai.runId) void load(ai.conversationId, { run: ai.runId });
+    else if (opened) void load(opened);
+  };
 
   const running = ai.busy ? null : memo?.running ?? null;
   useEffect(() => {
     if (!running || !memo) return;
-    const timer = setTimeout(() => void load(memo.conversationId, running.stage), WATCH_MS);
+    const timer = setTimeout(() => void load(memo.conversationId, { watched: running }), WATCH_MS);
     return () => clearTimeout(timer);
-  }, [running, memo, load]);
+  }, [running, memo, misses, load]);
+
+  const working = ai.busy || running !== null || unread;
 
   const form = drafts.case;
   const onForm = (part: Partial<CaseForm>) => setDrafts((d) => ({ ...d, case: { ...d.case, ...part } }));
   const put = (part: Partial<Drafts>) => setDrafts((d) => ({ ...d, ...part }));
 
   function start(stage: StagedStage, input: Record<string, unknown>, fileIds?: string[]) {
-    if (ai.busy || memo?.running) return;
+    if (working || memo?.running) return;
     setProblem(null);
     void ai.start(SAYEGH_V2_TOOL, startInput(stage, input), memo ? { conversationId: memo.conversationId, expectedPrice: 0 } : fileIds ? { fileIds } : undefined);
   }
@@ -128,11 +150,8 @@ export default function StagedDrafter({ conversation, onBegun, preview, isDark }
   const redo = (stage: StagedStage) =>
     memo?.stages[stage] ? { left: memo.left[stage], run: (feedback: string) => start(stage, { again: true, feedback }) } : undefined;
 
-  if (loading) return <p aria-busy="true" className={ui.muted}>جارٍ تحميل المذكرة…</p>;
-
-  const working = ai.busy || running !== null;
   const findings = Array.isArray(noteOf(memo, "adversary").findings) ? (noteOf(memo, "adversary").findings as unknown[]).length : 0;
-  const failure = ai.phase === "error" && ai.code !== RUN_STILL_RUNNING_CODE && ai.error ? (memo ? freeStageFailure(ai.error) : ai.error) : null;
+  const failure = ai.phase === "error" && !over && ai.error ? (memo ? freeStageFailure(ai.error) : ai.error) : null;
   const shared = { isDark };
 
   return (
@@ -142,10 +161,11 @@ export default function StagedDrafter({ conversation, onBegun, preview, isDark }
       {(problem || failure) && (
         <div role="alert" className={`${ui.card} space-y-2`}>
           <p className={ui.error}>{problem ?? failure}</p>
-          {problem === LOAD_FAILED && <button type="button" className={ui.button} onClick={() => void load(memo?.conversationId ?? ai.conversationId ?? opened ?? "")}>إعادة المحاولة</button>}
+          {unread && problem && <button type="button" className={ui.button} onClick={readAgain}>إعادة المحاولة</button>}
         </div>
       )}
 
+      {unread && !problem && <p aria-busy="true" className={ui.muted}>جارٍ تحميل المذكرة…</p>}
       {ai.busy && <AiThinkingStage run={ai} isDark={isDark} toolLabel="الصائغ القانوني" />}
       {running && (
         <p role="status" className={`${ui.card} flex items-center gap-2 ${ui.body}`}>

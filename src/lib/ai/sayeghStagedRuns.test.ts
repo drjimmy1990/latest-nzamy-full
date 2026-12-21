@@ -169,12 +169,13 @@ test("an article only the adversary named never passes into the memo as the clie
   await p.start({ stage: "write", dropped_sids: [], own_texts: [] });
   await p.finish(memo("نص [S1]"), ["S1"]);
   await p.start({ stage: "extraction" });
-  assert.equal((await p.finish({ lawyer_notes: { extraction: { items: [{ sid: "S1", law: "نظام العمل", article: 80, verbatim: "نص المادة 80", supports: "الوجه الأول", verified: true }], gaps: ["المادة 81 من نظام العمل"], conflicts: [] } } })).status, "succeeded");
+  assert.equal((await p.finish({ lawyer_notes: { extraction: { items: [{ sid: "S1", law: "نظام العمل", article: 80, verbatim: "نص المادة 80", supports: "الوجه الأول", verified: true }, { sid: "S2", law: "نظام العمل", article: 77, verbatim: "نص المادة 77", supports: "الوجه الأول", verified: true }], gaps: ["المادة 81 من نظام العمل"], conflicts: [] } } })).status, "succeeded");
   const token = sealText({ ...art(5), sent: "نظام العمل — المادة 5 (مادة ملغاة)" }, USER, KEY)!;
-  const adversary = await p.start({ stage: "adversary", dropped_items: [], gap_texts: [], library_texts: [token] });
+  const adversary = await p.start({ stage: "adversary", dropped_items: [1], gap_texts: [], library_texts: [token] });
   assert.equal(adversary.status, 202, JSON.stringify(adversary.body));
   assert.deepEqual([adversary.pkg.sources.at(-1)!.sid, adversary.pkg.sources.at(-1)!.title], ["S201", "نظام العمل — المادة 5 (مادة ملغاة)"]);
   assert.equal((adversary.pkg.prior!.memo as { title: string }).title, "لائحة اعتراضية");
+  assert.deepEqual((adversary.pkg.prior!.extraction as { items: Array<{ article: number }> }).items.map((x) => x.article), [80], "a text he set aside does not reach the adversary");
   const finding = "الوجه الأول ضعيف، وتنظمه المادة 998 من نظام العمل";
   assert.equal((await p.finish({ lawyer_notes: { adversary: { verdict: "تحتاج عملاً", findings: [{ severity: "high", where: "الوجه الأول", issue: finding, suggestion: "" }] } } })).status, "succeeded");
   const undecided = await p.start({ stage: "refine", decisions: [] });

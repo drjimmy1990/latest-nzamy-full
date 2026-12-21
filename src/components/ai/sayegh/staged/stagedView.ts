@@ -40,6 +40,24 @@ export function openAt(memo: StagedMemoView | null): ScreenId {
   return last ? SCREEN_OF[last] : "kind";
 }
 
+/** Whether a stage watched from here ended without being written; the version before it, when there is one, is still the memo's. */
+export const unfinished = (memo: StagedMemoView, watched: { runId: string; stage: StagedStage }): boolean =>
+  !memo.running && memo.stages[watched.stage]?.runId !== watched.runId;
+
+/** The memos that began on the page as it stands, and the key it stands under. */
+export interface OwnMemos {
+  key: string;
+  ids: readonly string[];
+}
+export const NO_MEMOS: OwnMemos = { key: "here", ids: [] };
+/** The page's key: another memo starts it afresh; one that began on it only gets its address. */
+export const pageKey = (own: OwnMemos, conversation: string | null): string =>
+  conversation === null ? "here" : own.ids.includes(conversation) ? own.key : conversation;
+export function begunHere(own: OwnMemos, key: string, id: string): OwnMemos {
+  if (own.key !== key) return { key, ids: [id] };
+  return own.ids.includes(id) ? own : { key, ids: [...own.ids, id] };
+}
+
 /** The screens that have something to show; `mode`: the case comes from its files, or is typed. */
 export function openScreens(memo: StagedMemoView | null, form: CaseForm, mode: "files" | "typed"): ReadonlySet<ScreenId> {
   const open = new Set<ScreenId>(["kind"]);
