@@ -91,12 +91,27 @@ test("«سجلّي» route: every query is the SESSION user's own rows; no user 
   assert.ok(src.includes("requireApiUser(supabase, SIGN_IN)"));
   // both verbs pin the owner to the verified session
   assert.equal((src.match(/const userId = auth\.user\.id;/g) ?? []).length, 2);
-  assert.equal((src.match(/\.eq\("user_id", userId\)/g) ?? []).length, 2, "the GET read and the DELETE update");
+  assert.equal((src.match(/\.eq\("user_id", userId\)/g) ?? []).length, 4, "the GET read, the DELETE update, and a staged memo's conversation and its stage at work");
   assert.doesNotMatch(src, /searchParams\.get\("user/, "no user id from the query");
   assert.doesNotMatch(src, /request\.json\(/, "no body is read (no user id from a body)");
   // the delete never touches a running run and keeps money facts
   assert.ok(src.includes('.neq("status", "running")'));
   assert.ok(src.includes("...AI_RUN_HIDE_CLEARS"));
+});
+
+test("a memo written stage by stage is one line: its first, paid stage, which opens the memo and takes the others with it when deleted", async () => {
+  const { historyItem: item, HISTORY_ONE_LINE_A_MEMO } = await import("./aiHistory.ts");
+  const conversation = "22222222-2222-4333-8444-555555555555";
+  const row = { id: "11111111-2222-4333-8444-555555555555", tool: "sayegh-v2", status: "succeeded", created_at: "2026-12-22T10:00:00Z", conversation_id: conversation };
+  const typed = item({ ...row, input: { path: "staged", stage: "issues", kind: "appeal", facts: "وقائع الدعوى" }, output: { path: "staged", stage: "issues", facts_summary: "ملخص الوقائع" } })!;
+  assert.deepEqual([typed.question, typed.answer, typed.href], ["وقائع الدعوى", "ملخص الوقائع", `/ai/draft/stages?c=${conversation}`]);
+  const read = item({ ...row, input: { path: "staged", stage: "intake", kind: "appeal" }, output: { path: "staged", stage: "intake", lawyer_notes: { intake: { brief: "الأطراف: سالم" } } } })!;
+  assert.deepEqual([read.question, read.answer], ["لائحة اعتراض بالاستئناف من ملف مرفق", "الأطراف: سالم"]);
+  assert.equal(item({ ...row, conversation_id: null, input: { facts: "وقائع" }, output: { title: "مذكرة" } })!.href, `/ai/runs/${row.id}`);
+  assert.equal(HISTORY_ONE_LINE_A_MEMO, "tool.neq.sayegh-v2,conversation_id.is.null,price_points.gt.0");
+  const src = readFileSync(join(APP, "api/v1/ai/history/route.ts"), "utf8");
+  assert.ok(src.includes("if (!one) q = q.or(HISTORY_ONE_LINE_A_MEMO);"));
+  assert.match(src, /memo \? \w+\.eq\("conversation_id", memo\) : \w+\.eq\("id", id\)/);
 });
 
 test("a deleted run is gone from its owner's run page too", () => {

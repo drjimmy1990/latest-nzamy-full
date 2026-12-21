@@ -18,6 +18,11 @@ interface Props {
   runId: string;
   gaps: readonly string[];
   isDark: boolean;
+  /**
+   * «الصائغ المرحلي»: a text he picks joins the sources of the stages still to come, and the page keeps the list.
+   * Without it the texts gather in the box below, to copy.
+   */
+  sources?: { has: (t: GapText) => boolean; toggle: (t: GapText) => void; full: boolean; /** Already among them before this search. */ kept: (t: GapText) => boolean };
 }
 
 type Search =
@@ -31,7 +36,7 @@ const isExcerpt = (t: GapText) => t.text.endsWith("…");
 const ar = (n: number) => n.toLocaleString("ar-SA");
 const KIND_AR: Record<GapText["kind"], string> = { article: "", principle: "مبدأ قضائي", decree: "مرسوم أو قرار", feqh: "كتاب فقهي" };
 
-export default function SayeghGapsSearch({ runId, gaps, isDark }: Props) {
+export default function SayeghGapsSearch({ runId, gaps, isDark, sources }: Props) {
   const [searches, setSearches] = useState<Record<number, Search>>({});
   const [approved, setApproved] = useState<GapText[]>([]);
   const [ignored, setIgnored] = useState<readonly string[]>([]);
@@ -102,7 +107,8 @@ export default function SayeghGapsSearch({ runId, gaps, isDark }: Props) {
                 {s?.phase === "done" && s.results.length === 0 && <p className={`text-[12px] ${muted}`}>لم يجد البحث نصاً يغطي هذه النقطة. قد يرد حكمها في المكتبة بعبارة أخرى، فابحث عنه بنفسك في <Link href="/laws" target="_blank" className="font-bold underline underline-offset-4">المكتبة</Link>.</p>}
                 {s?.phase === "done" && s.results.length > 0 && shown.length === 0 && <p className={`text-[12px] ${muted}`}>تجاهلت كل ما وُجد لهذه النقطة.</p>}
                 {shown.map((t) => {
-                  const on = approved.some((x) => x.url === t.url);
+                  const on = sources ? sources.has(t) : approved.some((x) => x.url === t.url);
+                  const kept = !on && !!sources?.kept(t);
                   return (
                     <article key={t.url} className={`space-y-1.5 border-t pt-2 ${isDark ? "border-white/[0.06]" : "border-zinc-200"}`}>
                       <div className="flex flex-wrap items-center gap-2">
@@ -115,8 +121,14 @@ export default function SayeghGapsSearch({ runId, gaps, isDark }: Props) {
                       <blockquote className={`max-h-48 overflow-y-auto border-r-2 pr-3 text-[13px] leading-relaxed whitespace-pre-line ${isDark ? "border-[#C8A762]/40" : "border-[#0B3D2E]/30"} ${body}`}>{t.text}</blockquote>
                       {isExcerpt(t) && <p className={`text-[11px] ${muted}`}>مقتطف — النص كاملاً في رابط العنوان.</p>}
                       <div className="flex flex-wrap gap-2">
-                        <button type="button" aria-pressed={on} onClick={() => toggle(t)} className={on ? chosen : button}>
-                          <CheckCircle size={14} weight={on ? "fill" : "regular"} /> {on ? "معتمد — اضغط للتراجع" : "أعتمده"}
+                        <button
+                          type="button"
+                          aria-pressed={on}
+                          disabled={!!sources && !on && (kept || sources.full || !t.token)}
+                          onClick={() => (sources ? sources.toggle(t) : toggle(t))}
+                          className={on ? chosen : button}
+                        >
+                          <CheckCircle size={14} weight={on ? "fill" : "regular"} /> {sources ? (kept ? "من مصادر المسودة بالفعل" : on ? "أُضيف إلى المصادر — اضغط للتراجع" : "أضفه إلى المصادر") : on ? "معتمد — اضغط للتراجع" : "أعتمده"}
                         </button>
                         {!on && (
                           <button type="button" onClick={() => setIgnored((list) => [...list, `${i}:${t.url}`])} className={button}>

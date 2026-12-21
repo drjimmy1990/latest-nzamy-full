@@ -95,13 +95,15 @@ const REVIEW_TOOLS = new Set(["contract-review", "contract-negotiator"]);
 /** A client's contract may cite as much as it likes; this only bounds the reading. */
 const INPUT_REFS_MAX = 400;
 
-/** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out. */
-const REVIEW_STAGES = ["extraction", "adversary", "refine"];
+/** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out, or (`sources`) to say the library was not found to hold it. */
+const REVIEW_STAGES = ["sources", "extraction", "adversary", "refine"];
 
 /** C2, C3: what a first stage wrote travels in the second one's input, but its words are the tool's, not the client's. */
 const TOOL_WRITTEN: Readonly<Record<string, readonly string[]>> = {
   "contract-review": ["approved", "skipped"],
   "contracts-pro": ["deal", "quiet"],
+  // «الصائغ المرحلي»: the reading of the files (below), and texts of the library.
+  "sayegh-v2": ["read_brief", "library_texts"],
 };
 function clientInput(tool: string, input: Record<string, unknown>): Record<string, unknown> {
   const written = TOOL_WRITTEN[tool];
@@ -123,14 +125,15 @@ const refKeys = (r: CitedRef) => [...new Set([r.long ?? r.law, r.law])].map((nam
 const named = (refs: readonly CitedRef[]) => new Set(refs.flatMap(refKeys));
 
 /** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files, the study's facts, the findings of a due diligence. */
-function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown): string[] {
+function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown, input: Record<string, unknown>): string[] {
   const passages = isObject(raw) && Array.isArray(raw.citation_passages)
     ? raw.citation_passages.slice(0, 40).filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 600))
     : [];
   if (tool === "contract-review" && Array.isArray(output.clauses)) {
     return [...passages, ...output.clauses.flatMap((c) => (isObject(c) ? documentStrings([c.ref, c.quote]) : []))];
   }
-  if (tool === "sayegh-v2" && isObject(output.lawyer_notes)) return documentStrings(output.lawyer_notes.intake);
+  // Its own reading of the files, or the one an earlier stage of the memo made (sayeghStaged.ts).
+  if (tool === "sayegh-v2") return documentStrings([isObject(output.lawyer_notes) ? output.lawyer_notes.intake : null, input.read_brief]);
   // OP-3: the study's facts and its list of the papers are what it read in them.
   if (tool === "legal-study") return [...passages, ...documentStrings([output.facts, output.documents])];
   // OP-4: so are the list of the papers and what was found in each.
@@ -170,7 +173,7 @@ export async function checkDocumentRefs(
 
   const clientRefs = documentRefs([...documentStrings(clientInput(run.tool, run.input)), ...run.files], { contract, max: INPUT_REFS_MAX });
   const written = named(clientRefs);
-  const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw), { contract, max: INPUT_REFS_MAX }) : []);
+  const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw, run.input), { contract, max: INPUT_REFS_MAX }) : []);
   const cited = named(own);
   const reported = REVIEW_TOOLS.has(run.tool) ? clientRefs.filter((r) => !refKeys(r).some((key) => cited.has(key))) : [];
   const noted = documentRefs(notes, { contract, context: documentStrings(document) }).filter((r) => !refKeys(r).some((key) => cited.has(key)));

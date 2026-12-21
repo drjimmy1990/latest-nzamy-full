@@ -136,6 +136,8 @@ function CitationSheet({ cite, n, isDark, onClose }: { cite: Citation; n: number
   const status = preview ? preview.status : cite.status;
   const muted = isDark ? "text-zinc-400" : "text-zinc-500";
   const KindIcon = cite.kind === "principle" ? Gavel : BookOpen;
+  // A text the lawyer added to a memo himself has no page in the library.
+  const own = cite.kind === "own";
 
   return (
     <ModalShell
@@ -168,7 +170,7 @@ function CitationSheet({ cite, n, isDark, onClose }: { cite: Citation; n: number
             </div>
           )}
           {state.phase === "error" && <p className={`text-[13px] ${isDark ? "text-amber-300" : "text-amber-700"}`}>{state.message} يمكنك فتحه في المكتبة.</p>}
-          {state.phase === "none" && <p className={`text-[13px] ${muted}`}>لا معاينة لهذا النوع من المصادر هنا بعد — افتحه في المكتبة.</p>}
+          {state.phase === "none" && <p className={`text-[13px] ${muted}`}>{own ? "نص أضفته بنفسك إلى مصادر المذكرة، وليس من المكتبة." : "لا معاينة لهذا النوع من المصادر هنا بعد — افتحه في المكتبة."}</p>}
           {preview && (
             <>
               {preview.excerpt ? (
@@ -191,7 +193,7 @@ function CitationSheet({ cite, n, isDark, onClose }: { cite: Citation; n: number
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
+          {!own && <a
             href={cite.url}
             target="_blank"
             rel="noopener noreferrer"
@@ -200,7 +202,7 @@ function CitationSheet({ cite, n, isDark, onClose }: { cite: Citation; n: number
             افتح في المكتبة
             <ArrowSquareOut size={14} aria-hidden="true" />
             <span className="sr-only">(في تبويب جديد، وتبقى المحادثة مفتوحة هنا)</span>
-          </a>
+          </a>}
           <button
             type="button"
             onClick={onClose}

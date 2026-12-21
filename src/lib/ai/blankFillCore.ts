@@ -17,7 +17,7 @@
  * Pure apart from the client it is handed, so `node --test` runs it.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { checkFillValues, fillMemoBlanks, FILL_COPY, listMemoBlanks, type BlankSlot } from "./memoBlankFill.ts";
+import { checkFillValues, fillMemoBlanks, FILL_COPY, listMemoBlanks, outputWithFill, type BlankSlot } from "./memoBlankFill.ts";
 import { SAYEGH_V2_TOOL } from "./sayeghV2Platform.ts";
 
 export interface BlankFillReply {
@@ -112,6 +112,18 @@ function viewOf(output: Record<string, unknown>, row: FillRow | null): BlankFill
     filled: stored && isObject(stored.filled) ? stored.filled : null,
     savedAt: stored?.updated_at ?? null,
   };
+}
+
+/** A user's runs with each memo as he filled its blanks; null when his values could not be read. */
+export async function withBlankFills<T extends { id?: unknown; output: unknown }>(admin: SupabaseClient, userId: string, runs: readonly T[]): Promise<T[] | null> {
+  const { data, error } = await admin.from("ai_run_blank_fills").select("run_id, filled").eq("user_id", userId).in("run_id", runs.map((r) => r.id));
+  if (error) {
+    if (MISSING_TABLE.has(error.code ?? "")) return [...runs];
+    console.error("[ai] blank fills read failed:", error.code);
+    return null;
+  }
+  const fills = (Array.isArray(data) ? data : []) as Array<{ run_id: unknown; filled: unknown }>;
+  return runs.map((r) => ({ ...r, output: outputWithFill(r.output, fills.find((f) => f.run_id === r.id)) }));
 }
 
 export async function blankFillGetWith(admin: SupabaseClient, userId: string, runId: string): Promise<BlankFillReply> {

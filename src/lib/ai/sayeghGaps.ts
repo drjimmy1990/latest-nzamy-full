@@ -13,7 +13,8 @@
  *     library «ميعاد الاعتراض بالاستئناف» did not meet the law's own «مدة
  *     الاعتراض بطلب الاستئناف» word for word. A failed search is an error.
  *
- * The memo is not changed here: the drafter does not take texts back yet (R2).
+ * The memo is not changed here. One written stage by stage takes a text he approves (sealedTexts.ts); a memo of the
+ * one-run path does not.
  */
 import type { createServiceClient } from "../supabase/server.ts";
 import type { CitedStatus } from "./citationStatus.ts";
@@ -23,6 +24,7 @@ import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames } from "./q
 import { concepts, coverage, enough, enoughElsewhere, foldWord } from "./questionSearch.ts";
 import { RETRIEVAL_BUDGET_MS, type RetrievalLimits, type Retrieved, type SourceKind } from "./retrieval.ts";
 import { stagesGetWith } from "./sayeghV2StagesCore.ts";
+import type { SealedText } from "./sealedTexts.ts";
 
 type ServiceClient = Awaited<ReturnType<typeof createServiceClient>>;
 
@@ -46,6 +48,8 @@ export interface GapText {
   match: "named" | "near";
   /** The drafter had this text while it wrote. */
   seen?: true;
+  /** The text signed (sealedTexts.ts): what the page hands back to add it to a memo written stage by stage. */
+  token?: string;
 }
 
 export interface GapReply {
@@ -175,6 +179,7 @@ export async function gapsPostWith(
   index: unknown,
   search: GapSearch,
   now: () => number = Date.now,
+  seal: (text: SealedText) => string | null = () => null,
 ): Promise<GapReply> {
   const stages = await stagesGetWith(admin, userId, runId);
   if (!("stages" in stages.body)) return { status: stages.status, body: stages.body };
@@ -198,10 +203,14 @@ export async function gapsPostWith(
       const ref = found.map[s.sid];
       const fit = ref ? fitOf(gap, { title: ref.title, text: s.text, url: ref.url }) : null;
       if (!ref || !fit) continue;
+      const token = seal({
+        kind: ref.kind, id: ref.id, title: ref.title, url: ref.url, text: s.text,
+        ...(s.title !== ref.title ? { sent: s.title } : {}), ...(ref.status ? { status: ref.status } : {}),
+      });
       texts.push({
         // Its named article, then the texts by how much of the gap they hold; a repealed one, or one not yet in force, after those in force.
         order: (fit.match === "named" ? 2000 : fit.score) - (ref.status === "repealed" ? 500 : ref.status === "pending" ? 250 : 0),
-        text: { kind: ref.kind, title: ref.title, text: s.text, url: ref.url, ...(ref.status ? { status: ref.status } : {}), match: fit.match, ...(seen.has(ref.id) ? { seen: true as const } : {}) },
+        text: { kind: ref.kind, title: ref.title, text: s.text, url: ref.url, ...(ref.status ? { status: ref.status } : {}), match: fit.match, ...(seen.has(ref.id) ? { seen: true as const } : {}), ...(token ? { token } : {}) },
       });
     }
     const results = texts.sort((a, b) => b.order - a.order).slice(0, GAP_TEXTS_MAX).map((t) => t.text);

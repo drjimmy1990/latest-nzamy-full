@@ -6,6 +6,7 @@ import {
   AI_HISTORY_PAGE,
   AI_HISTORY_RECENT,
   AI_RUN_HIDE_CLEARS,
+  HISTORY_ONE_LINE_A_MEMO,
   historyCursor,
   historyDetail,
   historyItem,
@@ -33,7 +34,8 @@ import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
  * DELETE  ?id=<run>: the user's own delete. Stamps user_hidden_at and clears
  *         the question, the answer and the sources at once; the price, the
  *         charge and the dates stay. A running run cannot be deleted (its
- *         result is still on the way).
+ *         result is still on the way). A memo written stage by stage is one
+ *         line, so all its stages go together, or none while one is at work.
  *
  * WHOSE ROWS: ai_runs.input is column-locked from the session roles
  * (20261027_10), so both verbs use the service role and EVERY query carries
@@ -78,6 +80,7 @@ export async function GET(request: NextRequest) {
         .limit(limit + 1);
       if (withHiddenFilter) q = q.is("user_hidden_at", null);
       if (one) q = q.eq("id", one);
+      if (!one) q = q.or(HISTORY_ONE_LINE_A_MEMO);
       if (none) q = q.eq("id", NO_RUN_ID);
       else if (tools) q = q.in("tool", tools);
       else if (tool) q = q.eq("tool", tool);
@@ -127,14 +130,25 @@ export async function DELETE(request: NextRequest) {
     if (!isRunId(id)) return NextResponse.json({ error: "غير موجود" }, { status: 404, headers: NO_STORE });
 
     const admin = await createServiceClient();
-    const { data, error } = await admin
+    const staged = await admin.from("ai_runs").select("conversation_id").eq("id", id).eq("user_id", userId).eq("tool", "sayegh-v2").maybeSingle();
+    const memo = (staged.data as { conversation_id?: string | null } | null)?.conversation_id ?? null;
+    const working = memo
+      ? await admin.from("ai_runs").select("id").eq("conversation_id", memo).eq("user_id", userId).eq("status", "running").limit(1)
+      : null;
+    if (staged.error || working?.error) {
+      console.error("[ai/history] reading the run before its delete failed:", (staged.error ?? working?.error)?.code);
+      return NextResponse.json({ error: "تعذّر الحذف — حاول مرة أخرى" }, { status: 503, headers: NO_STORE });
+    }
+    if (working?.data?.length) {
+      return NextResponse.json({ error: "مرحلة من هذه المذكرة قيد العمل — احذفها بعد اكتمالها" }, { status: 409, headers: NO_STORE });
+    }
+    const hide = admin
       .from("ai_runs")
       .update({ user_hidden_at: new Date().toISOString(), ...AI_RUN_HIDE_CLEARS })
-      .eq("id", id)
       .eq("user_id", userId)
       .neq("status", "running")
-      .is("user_hidden_at", null)
-      .select("id");
+      .is("user_hidden_at", null);
+    const { data, error } = await (memo ? hide.eq("conversation_id", memo) : hide.eq("id", id)).select("id");
     if (error) {
       if (isMissingHiddenColumn(error)) {
         return NextResponse.json({ error: "الحذف غير متاح بعد — حاول لاحقاً" }, { status: 503, headers: NO_STORE });

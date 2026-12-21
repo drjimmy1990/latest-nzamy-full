@@ -184,6 +184,15 @@ test("G6 the searches are the gap's subject, not its framing", () => {
   assert.doesNotMatch(gapQuestion("لم يُعثر في المصادر على نص بشأن ميعاد الاستئناف"), /يُعثر|المصادر/);
 });
 
+test("G9 each text found is signed as the library holds it, so the memo's next stage can take it back; without a key no text is", async () => {
+  const signed: unknown[] = [];
+  const reply = await gapsPostWith(fake(), ME, RUN, 0, searching(found({ ...NOTICE, status: "repealed" })), undefined, (t) => (signed.push(t), "sealed"));
+  assert.deepEqual(signed, [{ kind: "article", id: NOTICE.id, title: NOTICE.title, url: "/laws/x#a75", text: NOTICE.text, sent: `${NOTICE.title} (مادة ملغاة)`, status: "repealed" }]);
+  assert.equal("results" in reply.body && reply.body.results[0].token, "sealed");
+  const plain = await gapsPostWith(fake(), ME, RUN, 0, searching(found(NOTICE)));
+  assert.ok("results" in plain.body && !("token" in plain.body.results[0]));
+});
+
 const read = (rel: string) => readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8");
 
 test("G7 the route: signed in, the device rule, the library's switch, the drafter's own rule and a limit, all before the search; it charges nothing", () => {

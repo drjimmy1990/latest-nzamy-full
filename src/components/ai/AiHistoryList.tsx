@@ -33,6 +33,7 @@ import { useRouter } from "next/navigation";
 import { ArrowClockwise, ArrowSquareOut, ClockCounterClockwise, Trash } from "@phosphor-icons/react";
 import { AI_HISTORY_TOOLS, type AiHistoryItem } from "@/lib/ai/aiHistory";
 import { canOpenFullHistory, FULL_HISTORY_PATH, markReopenIntent, reopenHref } from "@/lib/ai/aiToolHistory";
+import { STAGED_PAGE } from "@/lib/ai/sayeghStaged";
 import { countPhraseAr } from "@/lib/services/arabicCount";
 import { useUser } from "@/hooks/useUser";
 
@@ -260,8 +261,9 @@ export default function AiHistoryList({
           )}
           <div className="mt-3 flex flex-wrap gap-2">
             {openInTool && run.status === "succeeded" && (() => {
+              // A memo written stage by stage opens in its own page, by its one link.
               const href = reopenHref(run.tool, run.id);
-              return href && href !== run.href ? (
+              return !run.href.startsWith(STAGED_PAGE) && href && href !== run.href ? (
                 <Link
                   href={href}
                   onClick={(e) => { markReopenIntent(sessionStore(), run.id); onNavigate?.(); reopenLoad(href, e); }}
@@ -273,7 +275,7 @@ export default function AiHistoryList({
               ) : null;
             })()}
             <Link href={run.href} onClick={() => onNavigate?.()} className={chip}>
-              <ArrowSquareOut size={13} /> الجواب كاملاً
+              <ArrowSquareOut size={13} /> {run.href.startsWith(STAGED_PAGE) ? "افتح المذكرة" : "الجواب كاملاً"}
             </Link>
             {run.toolHref && (
               <button type="button" onClick={() => askAgain(run)} className={chip} title="يُنسخ سؤالك وتُفتح الأداة لتلصقه فيها">

@@ -23,6 +23,10 @@ import type { FileRules } from "./aiFiles.ts";
 import type { FilesFactsKind } from "./filesFacts.ts";
 import { normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
 import { courtReadiness } from "./memoBlanks.ts";
+import {
+  isStagedInput, isStagedStage, STAGED_PATH, STAGED_RUNS_MAX, STAGED_STAGES, stagedCarry, stagedFromPrior, stagedPrior, stagedTurn,
+  type CarryPlan, type PriorRun, type StagedStage,
+} from "./sayeghStaged.ts";
 import { V2_DONE_STAGES } from "./sayeghV2Platform.ts";
 import {
   SIMPLE_CONTRACT_DEFAULT_PRICE,
@@ -166,6 +170,8 @@ export interface AiToolSpec {
     turnMax?: number;
     /** l27 P0: a chat whose short follow-up («نعم») is searched with the conversation (runCore followUpSearchText). */
     chat?: boolean;
+    /** The earlier runs are read with their ids (a later stage takes its texts from one of them). */
+    ids?: true;
   };
   /**
    * A conversation tool whose turns are different steps (L14: the analysis,
@@ -175,7 +181,7 @@ export interface AiToolSpec {
   checkTurn?: (
     input: Record<string, unknown>,
     turn: number,
-    prior: ReadonlyArray<{ input: unknown; output: unknown; status: string }>,
+    prior: readonly PriorRun[],
     /** Owner ١٦٦ (l13): the memo's included section edits (admin setting), read by runCore for a section edit. */
     ctx?: { sectionEditsIncluded?: number },
   ) => string | null;
@@ -185,9 +191,25 @@ export interface AiToolSpec {
    * the section being edited as it now reads, whether it cited, the memo's
    * frame). Runs right after checkTurn passed; a refusal is uncharged.
    */
-  fromPrior?: (input: Record<string, unknown>, prior: ReadonlyArray<{ input: unknown; output: unknown; status: string }>) => InputCheck;
+  fromPrior?: (input: Record<string, unknown>, prior: readonly PriorRun[]) => InputCheck;
   /** C2: a later turn reads the files the first one was started with (ai_runs.file_ids), never the browser's list. */
   filesFromFirstTurn?: boolean;
+  /** `false`: the run keeps its files for the check of its references, and the workflow is not sent them (it read them in an earlier stage). */
+  sendsFiles?: false;
+  /**
+   * R2 «الصائغ المرحلي»: the settings an input runs under, when they are not the tool's own. The tool stays one (its id,
+   * gate, prices and texts); its stage decides the workflow, the search and the shape of the answer. Asked once the
+   * input is valid, and again when its result arrives. null = the tool's own settings.
+   */
+  variant?: (input: Record<string, unknown>) => AiToolSpec | null;
+  /** The input field that holds signed library texts (sealedTexts.ts): opened before the charge, refused when one is not this user's. */
+  sealedTexts?: string;
+  /** Library texts taken from an earlier run of the conversation, before a search or instead of it (carriedSources.ts). */
+  carry?: (input: Record<string, unknown>) => CarryPlan | null;
+  /** What the workflow reads of the earlier runs' own work: sent as `prior`, never stored in the run's input. */
+  priorForPackage?: (input: Record<string, unknown>, prior: readonly PriorRun[]) => Record<string, unknown> | null;
+  /** The earlier runs' memos are read with the blanks the lawyer filled (blankFillCore.ts); the stored runs stay as written. */
+  priorFilled?: true;
   /** C2: how many runs one work takes; the day's limit is multiplied by it, so it counts works. */
   runsPerUse?: number;
   /** The input says its facts are in the files (L14): the run is refused, before the charge, without any. */
@@ -273,6 +295,8 @@ export interface AiToolSpec {
     keepConsulted?: boolean;
     /** OP-2: the searches the app ran travel in the package as `searches`, so the result can say where it looked. */
     sendSearches?: boolean;
+    /** The texts are stored on the run beside their references: a later stage of the memo is sent the same ones (carriedSources.ts). */
+    keepTexts?: true;
     /**
      * l28 fix round 1, item 11 (owner ٩: «إمدادهما بالجراف والمكتبة»): the library
      * texts are a help to the tool, never a gate. The library's own gate refusing
@@ -2264,6 +2288,7 @@ const V2_LATER_STAGES = V2_DONE_STAGES.filter((s) => s !== "intake" && s !== "wr
  */
 function sayeghV2Input(raw: unknown): InputCheck {
   if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
+  if (raw.path !== undefined) return stagedInput(raw);
   const stage = raw.stage === undefined || raw.stage === null ? "pipeline" : raw.stage;
   if (stage !== "pipeline" && stage !== "draft") return { ok: false, error: "هذه المرحلة غير متاحة منفردة بعد — شغّل المسار كاملاً أو مرحلة الكتابة فقط" };
   if (raw.dossier_id !== undefined || raw.parent_run_id !== undefined) return { ok: false, error: "ملف القضية والتشغيل الأب غير متاحين بعد" };
@@ -2300,6 +2325,169 @@ function sayeghV2Input(raw: unknown): InputCheck {
       search_text: search,
     },
   };
+}
+
+const STAGED_LIMITS = { feedback: 1500, ownTexts: 5, ownText: 4000, tokens: 10, token: 40_000, reason: 600 } as const;
+const STAGED_INPUT_COPY = {
+  invalid: "المدخلات غير صالحة",
+  ownText: `كل نص تلصقه له عنوان ونص لا يزيد على ${STAGED_LIMITS.ownText.toLocaleString("ar-SA")} حرف، وبحد أقصى ${STAGED_LIMITS.ownTexts.toLocaleString("ar-SA")} نصوص`,
+  requests: "الطلبات أطول من المسموح",
+  feedback: "اكتب تعقيبك على هذه المرحلة",
+} as const;
+
+/** Texts the lawyer pasted: a title and the words, none cut. */
+function ownTextsOf(v: unknown): Array<{ title: string; text: string }> | null {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > STAGED_LIMITS.ownTexts) return null;
+  const out: Array<{ title: string; text: string }> = [];
+  for (const x of v) {
+    const title = isPlainObject(x) ? boundedText(x.title, 200) : null;
+    const text = isPlainObject(x) ? boundedText(x.text, STAGED_LIMITS.ownText) : null;
+    if (!title || !text) return null;
+    out.push({ title, text });
+  }
+  return out;
+}
+
+/**
+ * One stage of «الصائغ المرحلي» as the browser sends it: the lawyer's decisions on that stage, and nothing it says of
+ * another (stagedFromPrior takes those from the stored runs).
+ */
+function stagedInput(raw: Record<string, unknown>): InputCheck {
+  const refuse = (error: string): InputCheck => ({ ok: false, error });
+  if (raw.path !== STAGED_PATH || !isStagedStage(raw.stage)) return refuse(STAGED_INPUT_COPY.invalid);
+  const { stage } = raw;
+  const base = { path: STAGED_PATH, stage, phase: stage === "issues" ? "issues" : "draft", pipeline: "v2" };
+  // The stage once more as he had approved it: his comment is all the browser adds.
+  if (raw.again === true) {
+    const feedback = optionalField(raw.feedback, STAGED_LIMITS.feedback);
+    return feedback ? { ok: true, input: { ...base, again: true, feedback } } : refuse(feedback === null ? DRAFT_COPY.tooLong("تعقيبك") : STAGED_INPUT_COPY.feedback);
+  }
+
+  if (stage === "intake" || stage === "issues") {
+    if (!isDraftKind(raw.kind)) return refuse(DRAFT_COPY.kind);
+    if (!(DRAFT_ROLES as readonly unknown[]).includes(raw.client_role)) return refuse(DRAFT_COPY.role);
+    const frame = pleadingFrame(raw);
+    if (!frame.ok) return frame;
+    const caseNumber = optionalField(raw.case_number, 100);
+    if (caseNumber === null) return refuse(DRAFT_COPY.tooLong("رقم القضية"));
+    const facts = typeof raw.facts === "string" ? raw.facts.trim() : "";
+    if (facts.length > DRAFT_FACTS_MAX) return refuse(DRAFT_COPY.factsLong);
+    if (stage === "issues" && facts.length < DRAFT_FACTS_MIN) return refuse(DRAFT_COPY.facts);
+    const { branch, fields, judgment } = frame;
+    return { ok: true, input: {
+      ...base, kind: raw.kind, client_role: raw.client_role, ...(branch ? { branch } : {}), ...fields, ...(judgment ? { judgment } : {}),
+      ...(caseNumber ? { case_number: caseNumber } : {}), ...(facts ? { facts } : {}),
+      ...(stage === "issues" ? { search_text: facts.slice(0, DRAFT_SEARCH_MAX) } : {}),
+    } };
+  }
+  if (stage === "sources") {
+    const issues = titledList(raw.issues, 12, "detail", 2000);
+    if (!issues?.length) return refuse(issues ? DRAFT_COPY.issues : DRAFT_COPY.tooLong("المسائل"));
+    const defenses = titledList(raw.defenses, 15, "basis", 3000);
+    if (!defenses?.length) return refuse(defenses ? DRAFT_COPY.defenses : DRAFT_COPY.tooLong("الدفوع"));
+    const requests = textList(raw.requests, 10, 500);
+    if (!requests) return refuse(STAGED_INPUT_COPY.requests);
+    const words = [...defenses.map((d) => d.title), ...issues.map((i) => i.title), ...defenses.map((d) => stripCitationMarkers(String(d.basis)))];
+    return { ok: true, input: { ...base, issues, defenses, requests, search_text: words.filter(Boolean).join("\n").slice(0, DRAFT_SEARCH_MAX) } };
+  }
+  if (stage === "write") {
+    const dropped = raw.dropped_sids ?? [];
+    if (!Array.isArray(dropped) || dropped.length > 99 || dropped.some((s) => typeof s !== "string" || !/^S\d{1,3}$/.test(s))) return refuse(STAGED_INPUT_COPY.invalid);
+    const own = ownTextsOf(raw.own_texts);
+    return own ? { ok: true, input: { ...base, dropped_sids: dropped, own_texts: own } } : refuse(STAGED_INPUT_COPY.ownText);
+  }
+  if (stage === "adversary") {
+    const dropped = raw.dropped_items ?? [];
+    const tokens = raw.library_texts ?? [];
+    if (!Array.isArray(dropped) || dropped.length > 60 || dropped.some((n) => !Number.isInteger(n))) return refuse(STAGED_INPUT_COPY.invalid);
+    if (!Array.isArray(tokens) || tokens.length > STAGED_LIMITS.tokens || tokens.some((t) => typeof t !== "string" || t.length > STAGED_LIMITS.token)) return refuse(STAGED_INPUT_COPY.invalid);
+    const own = ownTextsOf(raw.gap_texts);
+    return own ? { ok: true, input: { ...base, dropped_items: dropped, gap_texts: own, library_texts: tokens } } : refuse(STAGED_INPUT_COPY.ownText);
+  }
+  if (stage === "refine") {
+    if (!Array.isArray(raw.decisions) || raw.decisions.length > 40) return refuse(STAGED_INPUT_COPY.invalid);
+    const decisions: Array<{ n: number; accept: boolean; reason: string }> = [];
+    for (const d of raw.decisions) {
+      const reason = isPlainObject(d) ? optionalField(d.reason, STAGED_LIMITS.reason) : null;
+      if (!isPlainObject(d) || !Number.isInteger(d.n) || typeof d.accept !== "boolean" || reason === null) return refuse(STAGED_INPUT_COPY.invalid);
+      decisions.push({ n: d.n as number, accept: d.accept, reason: reason ?? "" });
+    }
+    return { ok: true, input: { ...base, decisions } };
+  }
+  return { ok: true, input: base };
+}
+
+/** What one stage answers: the drafter's own shapes (the memo's page and every reader of a stage know them), marked with its stage. */
+function stagedOutput(raw: unknown, stage: StagedStage): Record<string, unknown> | null {
+  if (!isPlainObject(raw)) return null;
+  const mark = { path: STAGED_PATH, stage };
+  if (stage === "issues") {
+    const analysis = legalDrafterOutput(raw, { phase: "issues" });
+    return analysis && { ...analysis, ...mark };
+  }
+  if (stage === "write" || stage === "refine") {
+    const memo = sayeghV2Output({ ...raw, najiz: undefined, lawyer_notes: undefined });
+    const notes = stage === "refine" ? stageNote(raw, "refine") : null;
+    return memo && { ...memo, ...mark, ...(notes ? { lawyer_notes: { refine: { changes: noteRows(notes.changes, 60, { where: 300, what: 600 }, "what") } } } : {}) };
+  }
+  if (stage === "najiz") {
+    const najiz = najizOf(raw.najiz);
+    return najiz && { ...mark, phase: "najiz", najiz };
+  }
+  const note = stageNote(raw, stage);
+  const read = note && readStageNote(note, stage);
+  return read && { ...mark, lawyer_notes: { [stage]: read } };
+}
+
+const stageNote = (raw: Record<string, unknown>, stage: string) =>
+  isPlainObject(raw.lawyer_notes) && isPlainObject(raw.lawyer_notes[stage]) ? raw.lawyer_notes[stage] : null;
+const cutText = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const cutList = (v: unknown, max: number, len: number) => (Array.isArray(v) ? v : []).map((x) => cutText(x, len)).filter(Boolean).slice(0, max);
+/** Rows of short texts, each with its `key` text; what is not named is dropped. */
+const noteRows = (v: unknown, max: number, fields: Readonly<Record<string, number>>, key: string) =>
+  (Array.isArray(v) ? v : []).filter(isPlainObject).slice(0, max)
+    .map((r) => Object.fromEntries(Object.entries(fields).map(([k, len]) => [k, cutText(r[k], len)])))
+    .filter((r) => r[key]);
+
+const CASE_FIELDS = { plaintiff_name: 200, defendant_name: 200, court: 200, case_number: 100, judgment_number: 100, judgment_date: 40, ruling: 8000, reasons: 8000 } as const;
+
+function readStageNote(note: Record<string, unknown>, stage: "intake" | "sources" | "extraction" | "adversary"): Record<string, unknown> | null {
+  if (stage === "intake") {
+    const brief = cutText(note.brief, 60_000);
+    if (!brief) return null;
+    const c = isPlainObject(note.case) ? note.case : {};
+    const pages = isPlainObject(note.pages) ? note.pages : {};
+    const keys = Object.keys(CASE_FIELDS) as Array<keyof typeof CASE_FIELDS>;
+    const said = keys.map((k) => [k, cutText(c[k], CASE_FIELDS[k])] as const).filter(([, v]) => v);
+    return {
+      brief, facts: cutList(note.facts, 60, 600), case_facts: cutText(note.case_facts, DRAFT_FACTS_MAX), case: Object.fromEntries(said),
+      pages: Object.fromEntries(said.map(([k]) => [k, pages[k]]).filter(([, p]) => Number.isInteger(p) && (p as number) > 0)),
+    };
+  }
+  if (stage === "sources") {
+    const numbers = (v: unknown) => (Array.isArray(v) ? v.filter((n): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 15) : []);
+    const uses = (Array.isArray(note.uses) ? note.uses : []).filter(isPlainObject)
+      .filter((u) => typeof u.sid === "string" && /^S\d{1,3}$/.test(u.sid)).slice(0, 60)
+      .map((u) => ({ sid: u.sid, defenses: numbers(u.defenses), why: cutText(u.why, 400) }));
+    const missing = (Array.isArray(note.missing) ? note.missing : []).filter(isPlainObject)
+      .map((m) => ({ what: cutText(m.what, 400), defense: numbers([m.defense])[0] ?? null })).filter((m) => m.what).slice(0, 20);
+    return { uses, missing };
+  }
+  if (stage === "extraction") {
+    if (!Array.isArray(note.items)) return null;
+    const items = note.items.filter(isPlainObject).slice(0, 60).map((x) => ({
+      sid: cutText(x.sid, 8), law: cutText(x.law, 200), article: Number.isInteger(x.article) ? x.article : null,
+      verbatim: cutText(x.verbatim, 1500), supports: cutText(x.supports, 400), verified: x.verified === true,
+    })).filter((x) => x.verbatim);
+    return { items, gaps: cutList(note.gaps, 20, 600), conflicts: cutList(note.conflicts, 20, 600) };
+  }
+  if (!Array.isArray(note.findings)) return null;
+  const severity = (v: unknown) => (v === "high" || v === "low" ? v : "medium");
+  const findings = note.findings.filter(isPlainObject).slice(0, 40)
+    .map((f) => ({ severity: severity(f.severity), where: cutText(f.where, 300), issue: cutText(f.issue, 1200), suggestion: cutText(f.suggestion, 1200) }))
+    .filter((f) => f.issue);
+  return { verdict: cutText(note.verdict, 1200), findings };
 }
 
 /** An intake run reads the attachments: refused with none (runCore filesRequired, before the charge). */
@@ -2877,6 +3065,9 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     // l21 T14: the admin's prices (ai_draft_prices, read by runCore) as legal-drafter's; the code defaults otherwise.
     price: (input, ctx) => draftKindPrice(input.kind, ctx.draftPrices),
     dailyLimit: 10,
+    // The day's limit counts memos: one written stage by stage is a run a stage, and the database counts them all.
+    runsPerUse: STAGED_STAGES.length,
+    variant: (input) => (isStagedInput(input) ? stagedSpec(input.stage) : null),
     // Staff only until the owner opens it: admins run it on production first.
     defaultMode: "staff",
     jobDeadlineSeconds: 20 * 60,
@@ -2891,6 +3082,37 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     validateOutput: sayeghV2Output,
   },
 };
+
+/** The stages whose answer must stand on a library text: the analysis and the two that write the memo. */
+const STAGED_CITING: ReadonlySet<StagedStage> = new Set(["issues", "write", "refine"]);
+
+/** sayegh-v2 for one stage of «الصائغ المرحلي» (sayeghStaged.ts). */
+function stagedSpec(stage: StagedStage): AiToolSpec {
+  const base = AI_TOOLS["sayegh-v2"];
+  const searches = stage === "issues" || stage === "sources";
+  return {
+    ...base,
+    n8nPath: "nzamy-ai/legal-drafter-stages",
+    // The memo's price is paid with its first stage; every stage after it, and doing one again, is part of it.
+    price: (input, ctx) => ((ctx.turn ?? 0) === 0 ? base.price(input, ctx) : 0),
+    conversation: { maxMessages: STAGED_RUNS_MAX, historyPairs: 1, field: "path", replyField: "none", ids: true },
+    checkTurn: stagedTurn,
+    fromPrior: stagedFromPrior,
+    carry: stagedCarry,
+    priorForPackage: stagedPrior,
+    filesFromFirstTurn: true,
+    filesRequired: () => stage === "intake",
+    filesRequiredCopy: "أرفق ملف القضية أو الحكم ليُستخلص منه",
+    ...(stage === "intake" ? {} : { sendsFiles: false as const }),
+    ...(stage === "adversary" ? { sealedTexts: "library_texts" } : {}),
+    ...(stage === "najiz" ? { priorFilled: true as const } : {}),
+    retrieval: stage === "intake"
+      ? undefined
+      : { from: "search_text", laws: stage === "sources" ? 14 : 12, principles: stage === "sources" ? 8 : 6, regulations: 6, ...(searches ? { keepTexts: true as const } : {}) },
+    citationsOptional: () => !STAGED_CITING.has(stage),
+    validateOutput: (raw) => stagedOutput(raw, stage),
+  };
+}
 
 export function getAiTool(id: unknown): AiToolSpec | null {
   if (typeof id !== "string" || !Object.prototype.hasOwnProperty.call(AI_TOOLS, id)) return null;

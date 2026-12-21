@@ -7,6 +7,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/components/ai/CitedAnswer";
 import { AI_TOOL_PAGES, aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { runPageView, runStatusLabelAr } from "@/lib/ai/runPageView";
+import { STAGED_PAGE } from "@/lib/ai/sayeghStaged";
 import SaveToCaseButton from "@/components/ai/SaveToCaseButton";
 import AiResultActions from "@/components/AiResultActions";
 import { FOLLOWUPS_LABEL_AR, isUngroundedRun, UNGROUNDED_LABEL_AR, withUngroundedLabel } from "@/lib/ai/runOutputBlocks";
@@ -145,7 +146,9 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   // l23 (owner س١٣ / س١٤): a memo of the integrated drafter has its own view — the memo,
   // «تعبئة الفراغات», and the export bar only once no blank is left (SayeghV2RunView).
   const out = run.output as Record<string, unknown> | null | undefined;
-  const sayeghMemo = view.kind === "output" && run.tool === "sayegh-v2" && !!out && typeof out === "object" && out.pipeline === "v2";
+  // One stage of «الصائغ المرحلي» (the one-run path has no conversation): it is read and gone on with in the memo's own page.
+  const stagedHref = run.tool === "sayegh-v2" && run.conversation_id ? `${STAGED_PAGE}?c=${run.conversation_id}` : null;
+  const sayeghMemo = view.kind === "output" && run.tool === "sayegh-v2" && !stagedHref && !!out && typeof out === "object" && out.pipeline === "v2";
   // SIM-1 (owner 20 Dec 2026, A-G9): a past simulation or strength report reopens in its own screen —
   // the same cards and the same export bar (copy, Word, print, letterhead, «حفظ في القضية») as a fresh
   // one — not as the plain reading below.
@@ -165,7 +168,7 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   const study = view.kind === "output" && run.tool === "legal-study" ? asStudy(outObj) : null;
   // OP-4: a due diligence, the same way.
   const diligence = view.kind === "output" && run.tool === "due-diligence" ? asDueDiligence(outObj) : null;
-  const ownView = [simResult, strengthReport, contractReview, contractMap, contractDeal, contractDraft, research, study, diligence].some((v) => v !== null);
+  const ownView = [stagedHref, simResult, strengthReport, contractReview, contractMap, contractDeal, contractDraft, research, study, diligence].some((v) => v !== null);
   // l21 T09 (owner س٢٢٥): a memo that still carries [....] / [يحتاج تحقق] is not court-ready.
   const notCourtReady = view.kind === "output" && !sayeghMemo && !ownView ? memoExportRefusal(run.output) : null;
   // Owner ٤١٣ option A (review I-4): a general answer with no library text behind it keeps its label here too.
@@ -230,11 +233,18 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
         </p>
       )}
 
+      {stagedHref && (
+        <div className={`${card} space-y-3`}>
+          <p className={`text-[13px] leading-relaxed ${body}`}>هذه مرحلة من مذكرة تُكتب مرحلة بمرحلة.</p>
+          <Link href={stagedHref} className={`inline-block ${button}`}>افتح المذكرة</Link>
+        </div>
+      )}
+
       {sayeghMemo && <SayeghV2RunView runId={run.id} output={out as Record<string, unknown>} cites={cites} isDark={isDark} />}
 
       {/* owner 20 Dec 2026 (release T1): what each stage produced — any state, so a running run shows
           its stages so far and a failed one the stages it reached. */}
-      {run.tool === "sayegh-v2" && <SayeghV2StagesPanel runId={run.id} cites={cites} isDark={isDark} />}
+      {run.tool === "sayegh-v2" && !stagedHref && <SayeghV2StagesPanel runId={run.id} cites={cites} isDark={isDark} />}
 
       {simResult && (
         <SimResultView result={simResult} cites={cites} isDark={isDark} chargedPoints={charged} runId={run.id} onReset={() => router.push("/ai/wargaming?path=full")} />

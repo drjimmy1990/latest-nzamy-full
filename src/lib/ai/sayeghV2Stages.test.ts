@@ -206,10 +206,11 @@ test("S9 the super admin reads which stage texts are loaded now; nobody else doe
   assert.equal("textsNote" in (lawyer.body as object), false);
 });
 
-test("S10 wiring: the run page mounts the panel for every integrated-drafter run, and the panel reads /stages", async () => {
+test("S10 wiring: the run page mounts the panel for every one-run memo, sends a memo written stage by stage to its own page, and the panel reads /stages", async () => {
   const { readFileSync } = await import("node:fs");
   const page = readFileSync(new URL("../../app/ai/runs/[id]/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /\{run\.tool === "sayegh-v2" && <SayeghV2StagesPanel runId=\{run\.id\}/);
+  assert.match(page, /\{run\.tool === "sayegh-v2" && !stagedHref && <SayeghV2StagesPanel runId=\{run\.id\}/);
+  assert.match(page, /const stagedHref = run\.tool === "sayegh-v2" && run\.conversation_id \?/, "only a run that belongs to a staged memo");
   const panel = readFileSync(new URL("../../components/ai/sayegh/SayeghV2StagesPanel.tsx", import.meta.url), "utf8");
   assert.match(panel, /\/api\/v1\/ai\/runs\/\$\{encodeURIComponent\(runId\)\}\/stages/);
   const route = readFileSync(new URL("../../app/api/v1/ai/runs/[id]/stages/route.ts", import.meta.url), "utf8");

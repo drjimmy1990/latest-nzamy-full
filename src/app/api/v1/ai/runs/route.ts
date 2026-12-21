@@ -6,6 +6,7 @@ import { practiceKindFromRead } from "@/lib/auth/courtPracticeDecision";
 import { callN8n } from "@/lib/ai/n8nClient";
 import { embedQueryWithin, graphRagEnabled } from "@/lib/ai/graphRagSwitch";
 import { retrieveLibrary } from "@/lib/ai/retrieval";
+import { openSealedTexts } from "@/lib/ai/sealedTexts";
 import { articleOpenForViewer } from "@/lib/library/articleOpenServer";
 import { withGraphCallLog } from "@/lib/ai/graphCallLog";
 import { resolveAiFiles } from "@/lib/ai/aiFiles";
@@ -248,6 +249,8 @@ export async function POST(request: NextRequest) {
           }
         }),
         onRunCreated: libraryRunCreatedFor(user.id),
+        // «الصائغ المرحلي»: the library texts he added at «سدّ الفجوات», as this server signed them.
+        openTexts: (tokens, userId) => openSealedTexts(tokens, userId, process.env.NZAMY_AI_KEY ?? ""),
         // The founder's 100 library points (20 questions) pay for library-assistant first.
         founderLibraryCredit: (userId) => founderLibraryCredit(admin, userId),
         // Owner ٣٠ (l7): the account's free questions, once (10 lawyer on the library

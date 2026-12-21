@@ -106,7 +106,7 @@ test("toolsForPath: the hub, a page with no tool of its own, a sub-page and noth
 });
 
 test("the extra-tools map: «الصائغ القانوني» (sayegh-v2) runs on /ai/draft with no page of its own in the map; its runs open on /ai/runs/<id>", () => {
-  assert.deepEqual(AI_HISTORY_EXTRA_TOOLS, { "/ai/draft": ["sayegh-v2"] });
+  assert.deepEqual(AI_HISTORY_EXTRA_TOOLS, { "/ai/draft": ["sayegh-v2"], "/ai/draft/stages": ["sayegh-v2"] });
   assert.equal(TARGET["sayegh-v2"], null, "not a page of the map: the map is Track M's");
   assert.deepEqual(sorted(toolsForPath("/ai/draft?tab=review", TARGET)), ["brief-check", "legal-drafter", "sayegh-v2"]);
   assert.deepEqual(sorted(toolsForPath("/ai/draft", TARGET, {})), ["brief-check", "legal-drafter"], "sayegh-v2 only through the extra map");
@@ -273,8 +273,8 @@ test("historyDetail: the whole question and the whole answer (a held or failed r
 
 test("the history route: ?tools= and ?id= inside the ONE read, still only the session user's rows and never a hidden one", () => {
   const src = read("app/api/v1/ai/history/route.ts");
-  // aiHistory.test.ts counts these: one read for GET, one update for DELETE.
-  assert.equal((src.match(/\.eq\("user_id", userId\)/g) ?? []).length, 2);
+  // aiHistory.test.ts counts these: one read for GET; for DELETE one update, and the two reads of a memo written stage by stage.
+  assert.equal((src.match(/\.eq\("user_id", userId\)/g) ?? []).length, 4);
   assert.equal((src.match(/const userId = auth\.user\.id;/g) ?? []).length, 2);
   assert.ok(src.includes('const tools = historyToolsFilter(params.get("tools"));'));
   assert.ok(src.includes('if (tools) q = q.in("tool", tools);'));

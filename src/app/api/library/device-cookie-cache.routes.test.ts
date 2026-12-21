@@ -40,7 +40,7 @@ function jsonCalls(src: string): string[] {
   return out;
 }
 
-test("the routes that call enforceLibraryDevice are exactly these (six library + four AI)", () => {
+test("the routes that call enforceLibraryDevice are exactly these (six library + five AI)", () => {
   const found: string[] = [];
   const walk = (dir: string) => {
     for (const name of fs.readdirSync(dir)) {
@@ -82,9 +82,10 @@ const EXPORT_ROUTES = ["app/api/library/draft-export/route.ts"] as const;
  * so they can mint the cookie too — every response of theirs that follows the
  * check is private, no-store (the site assistant's public GET, which runs no
  * check, keeps its one-minute cache). R9: so does the search for a drafter run's
- * gaps, which answers library texts.
+ * gaps, which answers library texts. R2: and the reading of a memo written stage
+ * by stage, which hands its approved texts back.
  */
-const AI_ROUTES = ["app/api/v1/ai/runs/route.ts", "app/api/v1/ai/runs/[id]/gaps/route.ts", "app/api/v1/ai/free-question/route.ts", "app/api/v1/chatbot/route.ts"] as const;
+const AI_ROUTES = ["app/api/v1/ai/runs/route.ts", "app/api/v1/ai/runs/[id]/gaps/route.ts", "app/api/v1/ai/drafter-stages/[conversation]/route.ts", "app/api/v1/ai/free-question/route.ts", "app/api/v1/chatbot/route.ts"] as const;
 
 for (const rel of AI_ROUTES) {
   test(`${rel}: every response after the device check is private, no-store`, () => {

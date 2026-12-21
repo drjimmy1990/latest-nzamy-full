@@ -81,6 +81,9 @@ function memoTexts(output: Record<string, unknown>): string[] {
     push(output.preamble);
     const najiz = output.najiz;
     if (najiz && typeof najiz === "object") push((najiz as Record<string, unknown>).text);
+  } else if (output.phase === "najiz") {
+    // «الصائغ المرحلي»: the Najiz copy is a stage of its own.
+    if (output.najiz && typeof output.najiz === "object") push((output.najiz as Record<string, unknown>).text);
   } else if (output.phase === "section") {
     push(output.heading);
     push(output.body);

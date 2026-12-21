@@ -10,6 +10,7 @@ import { GAP_LIMITS, gapQueries, gapQuestion, gapsPostWith, GAPS_COPY } from "@/
 import { retrieveLibrary } from "@/lib/ai/retrieval";
 import { embedQueryWithin, graphRagEnabled } from "@/lib/ai/graphRagSwitch";
 import { withGraphCallLog } from "@/lib/ai/graphCallLog";
+import { sealText } from "@/lib/ai/sealedTexts";
 
 /**
  * POST /api/v1/ai/runs/<id>/gaps { gap: <index> } — the library's texts on one
@@ -52,7 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const embedded = graphOn ? await embedQueryWithin(gapQuestion(gap)).catch(() => null) : null;
       const options = graphOn ? { useGraph: true, ...(embedded ? { queryEmbedding: embedded.literal, modelId: embedded.modelId } : {}) } : undefined;
       return retrieveLibrary(admin, gapQueries(gap), GAP_LIMITS, { question: gapQuestion(gap) }, undefined, withGraphCallLog(options, admin, "ai_run"));
-    });
+    }, undefined, (text) => sealText(text, auth.user.id, process.env.NZAMY_AI_KEY ?? ""));
     return NextResponse.json(reply.body, { status: reply.status, headers: NO_STORE });
   } catch (err) {
     console.error("[ai/runs/:id/gaps] POST threw:", (err as { name?: string } | null)?.name ?? "error");

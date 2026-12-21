@@ -98,6 +98,10 @@ import {
   type PlanAllowanceState,
 } from "./planAllowance.ts";
 import { textPages } from "./textExtract.ts";
+import { withBlankFills } from "./blankFillCore.ts";
+import { keptTexts, readCarried, withCarried, type Sent, type SentSource } from "./carriedSources.ts";
+import { withinSources, type PriorRun } from "./sayeghStaged.ts";
+import type { SealedText } from "./sealedTexts.ts";
 import { readDraftPrices } from "./draftKinds.ts";
 import {
   SAYEGH_V2_LAWYER_PATH_BUILT,
@@ -223,6 +227,8 @@ export interface StartRunDeps {
    * (fail closed, owner v9, 16 Dec 2026). No dep or `none` → the normal path.
    */
   planAllowance?: (userId: string, kind: PlanAllowanceKind) => Promise<PlanAllowanceState>;
+  /** The library texts behind signed tokens this user was shown (sealedTexts.openSealedTexts); null when one is not valid. */
+  openTexts?: (tokens: unknown, userId: string) => SealedText[] | null;
   /** Library tools only: the searches → the texts (retrieval.retrieveLibrary). */
   retrieve?: (
     queries: string[],
@@ -302,7 +308,7 @@ export interface StartRunDeps {
 export type ProgressReporter = (runId: string, userId: string, events: ProgressEvent[]) => void;
 
 /** The source map stored on the run: short id in the prompt → the library item. */
-export type SourceMap = Record<string, { kind: string; id: string; title?: string; url?: string }>;
+export type SourceMap = Record<string, { kind: string; id: string; title?: string; url?: string; given?: { title: string; text: string } }>;
 
 export const AI_COPY = {
   unknownTool: "أداة غير معروفة",
@@ -310,6 +316,7 @@ export const AI_COPY = {
   off: "هذه الأداة غير متاحة حالياً",
   key: "مفتاح الطلب غير صالح — أعد المحاولة",
   noFiles: "هذه الأداة لا تقبل ملفات",
+  sealedTexts: "انتهت صلاحية نص أضفته من المكتبة — أعد البحث عن الفجوة وأضفه من جديد",
   caseNotFound: "لم نجد هذه القضية بين قضاياك — اخترها من القائمة مرة أخرى",
   points: "رصيدك من النقاط لا يكفي لهذه الأداة",
   daily: "بلغت الحد اليومي لهذه الأداة — حاول غداً",
@@ -583,9 +590,16 @@ export function consultedSources(sources: SourceMap, citations: unknown[], max: 
   for (const [sid, entry] of Object.entries(sources)) {
     if (out.length >= max) break;
     if (cited.has(sid) || !isPlainObject(entry) || entry.kind !== "principle") continue;
-    out.push({ sid, ...entry });
+    out.push({ sid, ...refOnly(entry) });
   }
   return out;
+}
+
+/** A source as the user may read it: the text kept for a later stage (carriedSources.keptTexts) stays on the server. */
+function refOnly(entry: SourceMap[string]): Omit<SourceMap[string], "given"> {
+  const { given: _given, ...ref } = entry;
+  void _given;
+  return ref;
 }
 
 export function mapCitations(raw: unknown, sources: SourceMap): unknown[] {
@@ -595,7 +609,7 @@ export function mapCitations(raw: unknown, sources: SourceMap): unknown[] {
   for (const sid of raw) {
     if (typeof sid !== "string" || seen.has(sid) || !Object.prototype.hasOwnProperty.call(sources, sid)) continue;
     seen.add(sid);
-    out.push({ sid, ...sources[sid] });
+    out.push({ sid, ...refOnly(sources[sid]) });
     if (out.length >= 50) break;
   }
   return out;
@@ -905,6 +919,8 @@ export interface DispatchContext {
    * to the dispatch (a job's runs after its 202), which then reads no library text.
    */
   skipRetrieval?: boolean;
+  /** The conversation's earlier runs, for a tool that sends some of their work (AiToolSpec.priorForPackage). */
+  prior?: readonly PriorRun[];
 }
 
 /**
@@ -983,10 +999,11 @@ export async function startRunWith(
   body: unknown,
 ): Promise<RouteReply> {
   const req = isPlainObject(body) ? body : {};
-  const spec = getAiTool(req.tool);
+  let spec = getAiTool(req.tool);
   if (!spec) return { status: 404, body: { error: AI_COPY.unknownTool, code: "unknown_tool" } };
 
   const isAdmin = actor.userType === "admin";
+  const libraryTool = spec.retrieval !== undefined;
   // The same helpers answer GET /api/v1/ai/tool-status (R5).
   const refused = toolRoleRefusal(spec, actor);
   if (refused === "role") return { status: 403, body: { error: AI_COPY.role, code: "role" } };
@@ -1048,6 +1065,12 @@ export async function startRunWith(
 
   const checked = spec.validateInput(req.input);
   if (!checked.ok) return { status: 422, body: { error: checked.error, code: "invalid_input" } };
+  spec = spec.variant?.(checked.input) ?? spec;
+  if (spec.sealedTexts && checked.input[spec.sealedTexts] !== undefined) {
+    const texts = deps.openTexts?.(checked.input[spec.sealedTexts], actor.userId);
+    if (!texts) return { status: 422, body: { error: AI_COPY.sealedTexts, code: "invalid_input" } };
+    checked.input[spec.sealedTexts] = texts;
+  }
   // Owner ١٣ / ٢٢ (assistantGuard.ts): a blocked user, or a message that asks
   // for the hidden instructions, is refused here, before the charge and n8n.
   if (spec.promptGuard) {
@@ -1095,9 +1118,10 @@ export async function startRunWith(
   // so does the library lock for the library's own AI (the route decides).
   // l28 fix round 1, item 11: for an optional-retrieval tool the library is a help,
   // never a gate — refused (or not wired) means the run goes on WITHOUT its texts.
+  // (A stage that reads no text of the library asks too: the memo it starts will.)
   let skipRetrieval = false;
-  if (spec.retrieval) {
-    const optional = spec.retrieval.optional === true;
+  if (libraryTool) {
+    const optional = spec.retrieval?.optional === true;
     if (!deps.libraryAccess || !deps.retrieve) {
       if (!optional) {
         console.error("[ai] a library tool without libraryAccess / retrieve:", spec.id);
@@ -1124,7 +1148,7 @@ export async function startRunWith(
   // user only, so a conversation id from another account reads as a new one.
   let conversationId: string | null = null;
   let history: Array<{ role: "user" | "assistant"; text: string }> = [];
-  let prior: Array<{ input: unknown; output: unknown; status: string; price_points?: unknown; file_ids?: unknown }> = [];
+  let prior: Array<PriorRun & { price_points?: unknown; file_ids?: unknown }> = [];
   let turn = 0;
   if (spec.conversation) {
     const cid = req.conversationId;
@@ -1135,7 +1159,7 @@ export async function startRunWith(
     if (typeof cid === "string") {
       const read = await admin
         .from("ai_runs")
-        .select(spec.filesFromFirstTurn ? "input, output, status, price_points, file_ids" : "input, output, status, price_points")
+        .select(`${spec.conversation.ids ? "id, " : ""}input, output, status, price_points${spec.filesFromFirstTurn ? ", file_ids" : ""}`)
         .eq("user_id", actor.userId)
         .eq("tool", spec.id)
         .eq("conversation_id", conversationId)
@@ -1147,7 +1171,9 @@ export async function startRunWith(
         return { status: 503, body: { error: AI_COPY.unavailable, code: "unavailable" } };
       }
       const rows = (Array.isArray(read.data) ? read.data : []) as unknown as typeof prior;
-      prior = rows;
+      const filled = spec.priorFilled ? await withBlankFills(admin, actor.userId, rows) : rows;
+      if (!filled) return { status: 503, body: { error: AI_COPY.unavailable, code: "unavailable" } };
+      prior = filled;
       turn = rows.length;
       if (turn >= spec.conversation.maxMessages) {
         return { status: 409, body: { error: AI_COPY.conversationFull, code: "conversation_full", conversationId } };
@@ -1493,9 +1519,11 @@ export async function startRunWith(
     }
   }
 
-  report(deps.progress, run.run_id, actor.userId, fileEvents(files));
+  // Files an earlier stage read stay on the run (the check of its references needs them); the workflow is not sent them again.
+  const sentFiles = spec.sendsFiles === false ? [] : files;
+  report(deps.progress, run.run_id, actor.userId, fileEvents(sentFiles));
 
-  const ctx: DispatchContext = { spec, run, checked, files, pages, history, conversationId, isAdmin, deadline, startedAt, actor, caseContext, skipRetrieval };
+  const ctx: DispatchContext = { spec, run, checked, files: sentFiles, pages, history, conversationId, isAdmin, deadline, startedAt, actor, caseContext, skipRetrieval, prior };
   // l24 (owner item ١٥): a page that polls asks for it; anything but `true` is the in-request answer.
   const polled = spec.class === "fast" && req.poll === true && POLLED_FAST_TOOLS.has(spec.id);
   if ((spec.class === "job" || polled) && deps.defer) {
@@ -1557,10 +1585,34 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
 
   // Charged first, so the daily limit and the balance hold for the searches
   // too; every way out below refunds.
-  let pkgSources: PackageSource[] = [];
+  let pkgSources: SentSource[] = [];
   // OP-2: the searches run, for a tool whose result says where it looked (retrieval.sendSearches).
   let searches: string[] = [];
-  if (spec.retrieval && deps.retrieve && !ctx.skipRetrieval) {
+  /** Stores what the run is sent, so its citations can be read back; false when it could not be. */
+  const storeSources = async (sent: Sent): Promise<boolean> => {
+    sources = sent.map as SourceMap;
+    pkgSources = sent.sources;
+    const source_ids = spec.retrieval?.keepTexts ? keptTexts(sent) : sources;
+    const stored = await admin
+      .from("ai_runs")
+      .update(searchUsage ? { source_ids, usage: searchUsage } : { source_ids })
+      .eq("id", run.run_id)
+      .eq("status", "running");
+    if (stored.error) console.error("[ai] storing the sources failed for", run.run_id, stored.error.code, stored.error.message);
+    return !stored.error;
+  };
+  const plan = spec.carry?.(checked.input) ?? null;
+  const carried = plan ? await readCarried(admin, actor.userId, plan) : null;
+  if (plan && !carried) {
+    await failRun(admin, run.run_id, "store_failed", "the approved sources could not be read");
+    return { status: 502, body: { error: AI_COPY.failed, code: "tool_failed", runId: run.run_id } };
+  }
+  if (carried && !plan?.search) {
+    if (!(await storeSources(carried))) {
+      await failRun(admin, run.run_id, "store_failed", "the sources could not be stored");
+      return { status: 502, body: { error: AI_COPY.failed, code: "tool_failed", runId: run.run_id } };
+    }
+  } else if (spec.retrieval && deps.retrieve && !ctx.skipRetrieval) {
     const { from, pinFrom, pinRegulationFrom, scopeFrom, limitsFor } = spec.retrieval;
     // T14-Q485: the type chips choose the limits; no chip → the tool's own.
     const limits = limitsFor?.(checked.input) ?? {
@@ -1641,8 +1693,9 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     // Owner ٤١٠: a section edit of a section that cited nothing (the parties'
     // data, a preamble) is not refused for finding no library text: it goes on
     // with no sources, as its answer may cite none (citationsOptional).
-    const sourcesOptional = spec.citationsOptional?.(checked.input) === true;
-    let found: Retrieved = { sources: [], map: {} };
+    // A stage that adds to approved texts goes on when the library holds no more, not when the search broke down.
+    let sourcesOptional = spec.citationsOptional?.(checked.input) === true && !(carried && searchFailure);
+    let found: Sent = { sources: [], map: {} };
     if (queries.length === 0 && !hasVector && !pin.articleId && !named) {
       if (!sourcesOptional) {
         await failSearch("no_queries", `${searchFailure || "the search writer returned no searches"}${filesFactsMiss ? ` (${filesFactsMiss})` : ""}`);
@@ -1661,22 +1714,17 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
       } catch (err) {
         console.error("[ai] retrieval threw for", run.run_id, errorName(err));
         found = { sources: [], map: {} };
+        if (carried) sourcesOptional = false;
       }
     }
     if (found.sources.length === 0 && !sourcesOptional) {
       await failSearch("no_sources", `no library text matched: ${queries.join(" | ")}${searchFailure ? ` (${searchFailure})` : ""}${filesFactsMiss ? ` (${filesFactsMiss})` : ""}`);
       return { status: 422, body: { error: AI_COPY.noSources, code: "no_sources", runId: run.run_id } };
     }
+    const searchFound = toSourceRefs(found.sources as PackageSource[]);
+    if (carried) found = withCarried(carried, found);
     if (found.sources.length > 0) {
-      sources = found.map as SourceMap;
-      pkgSources = found.sources;
-      const stored = await admin
-        .from("ai_runs")
-        .update(searchUsage ? { source_ids: sources, usage: searchUsage } : { source_ids: sources })
-        .eq("id", run.run_id)
-        .eq("status", "running");
-      if (stored.error) {
-        console.error("[ai] storing the sources failed for", run.run_id, stored.error.code, stored.error.message);
+      if (!(await storeSources(found))) {
         if (spec.retrieval.optional) {
           // l28 fix round 1, item 11: the callback could not resolve their markers, so
           // the tool runs without them rather than failing the run.
@@ -1687,7 +1735,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
           return { status: 502, body: { error: AI_COPY.failed, code: "tool_failed", runId: run.run_id } };
         }
       }
-      if (pkgSources.length > 0) report(deps.progress, run.run_id, actor.userId, sourceEvents(toSourceRefs(found.sources)));
+      if (pkgSources.length > 0) report(deps.progress, run.run_id, actor.userId, sourceEvents(searchFound));
     }
   }
 
@@ -1700,6 +1748,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   // workflow's own stand-ins run and say so in the lawyer's notes.
   const v2Extras = spec.id === SAYEGH_V2_TOOL ? promptsPackage(await readActivePrompts(admin, SAYEGH_V2_TOOL)) : null;
   const presentation = actor.presentation ?? answerPresentationFor(actor.userType);
+  const earlier = spec.priorForPackage?.(checked.input, ctx.prior ?? []) ?? null;
   const pkg = {
     v: 1,
     run_id: run.run_id,
@@ -1725,6 +1774,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     respond: sync ? { mode: "sync" } : { mode: "async", callback_url: deps.callbackUrl },
     deadline_at: deadline.toISOString(),
     ...(searches.length ? { searches } : {}),
+    ...(earlier ? { prior: withinSources(earlier, new Set(pkgSources.map((s) => s.sid))) } : {}),
     ...(v2Extras && Object.keys(v2Extras.prompts).length ? { prompts: v2Extras.prompts } : {}),
     ...(v2Extras && Object.keys(v2Extras.models).length ? { models: v2Extras.models } : {}),
   };
@@ -1761,7 +1811,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
   let finalResult = outcome.result;
   const needsRewrite = (value: unknown) => isPlainObject(value) && value.run_id === run.run_id &&
     value.status === "succeeded" && isPlainObject(value.output) && typeof value.output.answer === "string" &&
-    needsPracticalRewrite(value.output.answer, pkgSources);
+    needsPracticalRewrite(value.output.answer, pkgSources as PackageSource[]);
   if ((spec.id === "quick-answer" || spec.id === "floating") &&
       presentation === "practical" && needsRewrite(finalResult)) {
     // One regeneration inside this charged run; never send the copied answer back.
@@ -1869,8 +1919,8 @@ export async function callbackWith(
 
   // Already final: answer 200 so n8n stops retrying; nothing changes.
   if (run.status !== "running") return { status: 200, body: { ok: true, final: run.status } };
-  const spec = getAiTool(run.tool);
-  if (!spec || run.class !== "job") {
+  const tool = getAiTool(run.tool);
+  if (!tool || run.class !== "job") {
     await failRun(admin, runId, "bad_reply", "a callback for a tool that does not call back");
     return { status: 200, body: { ok: true, final: "failed" } };
   }
@@ -1879,6 +1929,7 @@ export async function callbackWith(
   // while its tool was stored as "review" settles as succeeded and is shown.
   const sources = (isPlainObject(run.source_ids) ? run.source_ids : {}) as SourceMap;
   const input = (isPlainObject(run.input) ? run.input : {}) as Record<string, unknown>;
+  const spec = tool.variant?.(input) ?? tool;
   // Owner ١٥٦ (l13): the search writer's tokens stored at dispatch join the job's own.
   const files = (spec.id === "brief-check" || DOCUMENT_TOOLS.has(spec.id)) && Array.isArray(run.file_ids)
     ? { userId: run.user_id, ids: run.file_ids.filter((id): id is string => typeof id === "string").slice(0, spec.files?.max) }
