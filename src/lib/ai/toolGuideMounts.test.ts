@@ -23,6 +23,8 @@ const MOUNTS: [string, string[], RegExp][] = [
   ["app/ai/contracts/page.tsx", ["contract-review", "contract-draft"], /onFill=\{reviewGuide \? fillFears : fillIdea\}/],
   ["app/ai/legal-opinion/page.tsx", ["legal-opinion"], /onFill=\{fillOpinion\}/],
   ["app/ai/legal-opinion/_components/LetterWorkflow.tsx", ["legal-letter"], /onFill=\{fillSubject\}/],
+  ["app/ai/wargaming/page.tsx", ["case-simulation"], /onFill=\{fillSummary\}/],
+  ["app/ai/wargaming/_StrengthPath.tsx", ["position-strength"], /onFill=\{fillSummary\}/],
 ];
 
 test("each listed screen opens its own guide and hands it its box", () => {
@@ -55,6 +57,8 @@ test("filling the box never sends: no fill handler starts a run or submits", () 
     ["app/ai/contracts/page.tsx", "fillFears"],
     ["app/ai/legal-opinion/page.tsx", "fillOpinion"],
     ["app/ai/legal-opinion/_components/LetterWorkflow.tsx", "fillSubject"],
+    ["app/ai/wargaming/page.tsx", "fillSummary"],
+    ["app/ai/wargaming/_StrengthPath.tsx", "fillSummary"],
   ]) {
     assert.doesNotMatch(bodyOf(file, name), /send|\.start\(|submit\(|submitOrder|ask\(\)|fetch\(/i, `${file}: ${name}`);
   }

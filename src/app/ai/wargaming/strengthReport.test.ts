@@ -54,3 +54,15 @@ test("٤١٤: the owner's level words and his disclaimer, last in the exported t
   assert.match(route, /<ConsultantGate>/, "R1: part of the simulator, so Art. 18 applies (the route's lock covers both paths)");
   assert.doesNotMatch(page, /٪|%\}/);
 });
+
+test("SIM-1: the letterhead copy — level, summary, one heading per list, the disclaimer last; no number", async () => {
+  const { strengthReportBlocks } = await import("./_strengthReport.ts");
+  const blocks = strengthReportBlocks(asStrengthReport(output)!);
+  assert.deepEqual(blocks[0], { kind: "title", text: "تقييم قوة الموقف" });
+  assert.deepEqual(blocks[1], { kind: "para", text: "تقدير الموقف: يحتاج تدعيماً" });
+  const headings = blocks.filter((b) => b.kind === "heading").map((b) => (b as { text: string }).text);
+  assert.ok(headings.includes("المخاطر الإجرائية"));
+  assert.ok(!headings.includes("التوصيات"), "an empty list is left out");
+  assert.deepEqual(blocks.at(-1), { kind: "para", text: STRENGTH_DISCLAIMER });
+  assert.doesNotMatch(JSON.stringify(blocks), /[0-9٠-٩]|٪|%/);
+});

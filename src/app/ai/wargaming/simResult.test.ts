@@ -115,3 +115,58 @@ test("l27: an axis's count in Arabic", () => {
   assert.equal(pointsCountAr(10), "١٠ نقاط");
   assert.equal(pointsCountAr(11), "١١ نقطة");
 });
+
+// ── owner 20 Dec 2026 (release SIM-1): the result on the office letterhead ─────
+
+test("SIM-1: the letterhead copy — a title, the summary, one heading per target with its points, the disclaimer last; no marker, no percentage", async () => {
+  const { simResultBlocks, SIM_DISCLAIMER } = await import("./_simResult.ts");
+  const blocks = simResultBlocks({ ...asSimResult(output)!, summary: "الموقف متماسك [S1]", plea_script: "يا أصحاب الفضيلة" });
+  assert.deepEqual(blocks[0], { kind: "title", text: "المحاكاة الشاملة للقضية" });
+  assert.deepEqual(blocks[1], { kind: "para", text: "الموقف متماسك" });
+  const headings = blocks.filter((b) => b.kind === "heading").map((b) => (b as { text: string }).text);
+  assert.deepEqual(headings, ["محاكاة الخصم", "ما ستفحصه المحكمة", "سكريبت المرافعة"]);
+  const list = blocks.find((b) => b.kind === "list") as { items: string[] };
+  assert.deepEqual(list.items, ["[خطر عالٍ] التقادم — سيدفع بالتقادم — ما تفعله: العلم تأخر", "[خطر متوسط] الإنذار — سيقول إنه أنذر"]);
+  assert.deepEqual(blocks.at(-1), { kind: "para", text: SIM_DISCLAIMER });
+  assert.doesNotMatch(JSON.stringify(blocks), /\[S\d|٪|%/);
+});
+
+test("SIM-1: both result screens hand the letterhead copy to the export bar", () => {
+  const view = readFileSync(new URL("./_SimResultView.tsx", import.meta.url), "utf8");
+  assert.match(view, /letterhead=\{\{ title: "المحاكاة الشاملة للقضية", blocks: simResultBlocks\(result\) \}\}/);
+  assert.match(view, /\{SIM_DISCLAIMER\}/);
+  const strength = readFileSync(new URL("./_StrengthPath.tsx", import.meta.url), "utf8");
+  assert.match(strength, /letterhead=\{\{ title: "تقييم قوة الموقف", blocks: strengthReportBlocks\(report\) \}\}/);
+});
+
+test("SIM-1: the full simulation's last step — the AI simulation first, then the divider, then the optional team order; honest words", () => {
+  const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "");
+  const page = strip(readFileSync(new URL("./page.tsx", import.meta.url), "utf8"));
+  const submit = page.slice(page.indexOf('{step==="submit" && ('));
+  const ai = submit.indexOf("onClick={runAi}");
+  const divider = submit.indexOf("<TeamOrderDivider");
+  const order = submit.indexOf("<SubmitReview");
+  assert.ok(ai > 0 && ai < divider && divider < order, "AI → divider → team order");
+  assert.match(submit, /ولا يراجعها محامٍ من فريق نظامي إلا إذا طلبت المراجعة أدناه/);
+  assert.doesNotMatch(page, /سيراجع الفريق كل هدف|أو: محاكاة فورية/);
+  // an account the AI is not open to sees the team order alone: no «المحاكاة» step, no «شغّل المحاكاة»
+  assert.match(page, /submit: aiUsable === true \? "المحاكاة" : "مراجعة وإرسال"/);
+  assert.match(page, /aiUsable === true \? "حدد القضية → اختر الأهداف → شغّل المحاكاة" : "حدد القضية → اختر الأهداف → راجع الطلب وأرسله"/);
+  const layout = readFileSync(new URL("./layout.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(layout, /يراجع فريق نظامي بيانات قضيتك|prepared manually/);
+});
+
+test("SIM-1: a past simulation reopens in its own screen (cards, letterhead export), not as plain text", () => {
+  const page = readFileSync(new URL("../runs/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /run\.tool === "wargaming" \? asSimResult\(/);
+  assert.match(page, /<SimResultView result=\{simResult\} isDark=\{isDark\} chargedPoints=\{charged\}/);
+  assert.match(page, /run\.tool === "analyze-strength" \? asStrengthReport\(/);
+  assert.match(page, /<StoredStrengthReport report=\{strengthReport\}[^>]*runId=\{run\.id\}/);
+  assert.match(page, /<SimResultView [^>]*runId=\{run\.id\}/, "«حفظ في القضية» keeps linking the run to the case");
+  const view = readFileSync(new URL("./_SimResultView.tsx", import.meta.url), "utf8");
+  assert.match(view, /collectorSource="other" runId=\{runId\}/);
+  assert.match(page, /!sayeghMemo && !ownView && view\.blocks\.length > 0/, "the plain reading is not drawn twice");
+  const strength = readFileSync(new URL("./_StrengthPath.tsx", import.meta.url), "utf8");
+  assert.match(strength, /export function StoredStrengthReport\(/);
+  assert.match(strength, /collectorSource="other" runId=\{runId\}/);
+});

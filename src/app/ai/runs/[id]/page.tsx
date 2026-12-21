@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
 import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/components/ai/CitedAnswer";
 import { AI_TOOL_PAGES, aiToolLabelAr } from "@/lib/ai/toolLabels";
@@ -14,6 +15,10 @@ import SayeghV2RunView from "@/components/ai/sayegh/SayeghV2RunView";
 import SayeghV2StagesPanel from "@/components/ai/sayegh/SayeghV2StagesPanel";
 import PracticalInvitation from "@/components/ai/PracticalInvitation";
 import { isPracticalOutput } from "@/lib/ai/answerPresentation";
+import SimResultView from "@/app/ai/wargaming/_SimResultView";
+import { StoredStrengthReport } from "@/app/ai/wargaming/_StrengthPath";
+import { asSimResult } from "@/app/ai/wargaming/_simResult";
+import { asStrengthReport } from "@/app/ai/wargaming/_strengthReport";
 
 /**
  * /ai/runs/<id> — one AI run of the signed-in user, in plain reading: the tool,
@@ -67,6 +72,7 @@ async function loadRun(id: string): Promise<Load> {
 export default function AiRunPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { isDark } = useTheme();
+  const router = useRouter();
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   const refresh = useCallback(() => {
@@ -122,8 +128,15 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   // «تعبئة الفراغات», and the export bar only once no blank is left (SayeghV2RunView).
   const out = run.output as Record<string, unknown> | null | undefined;
   const sayeghMemo = view.kind === "output" && run.tool === "sayegh-v2" && !!out && typeof out === "object" && out.pipeline === "v2";
+  // SIM-1 (owner 20 Dec 2026, A-G9): a past simulation or strength report reopens in its own screen —
+  // the same cards and the same export bar (copy, Word, print, letterhead, «حفظ في القضية») as a fresh
+  // one — not as the plain reading below.
+  const outObj = out && typeof out === "object" ? out : null;
+  const simResult = view.kind === "output" && run.tool === "wargaming" ? asSimResult(outObj) : null;
+  const strengthReport = view.kind === "output" && run.tool === "analyze-strength" ? asStrengthReport(outObj) : null;
+  const ownView = simResult !== null || strengthReport !== null;
   // l21 T09 (owner س٢٢٥): a memo that still carries [....] / [يحتاج تحقق] is not court-ready.
-  const notCourtReady = view.kind === "output" && !sayeghMemo ? memoExportRefusal(run.output) : null;
+  const notCourtReady = view.kind === "output" && !sayeghMemo && !ownView ? memoExportRefusal(run.output) : null;
   // Owner ٤١٣ option A (review I-4): a general answer with no library text behind it keeps its label here too.
   const ungrounded = view.kind === "output" && isUngroundedRun(run.output);
   // Owner v3 (09 item 3): the server stamped an individual's run practical (GET /api/v1/ai/runs/<id>
@@ -192,7 +205,14 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
           its stages so far and a failed one the stages it reached. */}
       {run.tool === "sayegh-v2" && <SayeghV2StagesPanel runId={run.id} cites={cites} isDark={isDark} />}
 
-      {!sayeghMemo && view.blocks.length > 0 && (
+      {simResult && (
+        <SimResultView result={simResult} isDark={isDark} chargedPoints={charged} runId={run.id} onReset={() => router.push("/ai/wargaming?path=full")} />
+      )}
+      {strengthReport && (
+        <StoredStrengthReport report={strengthReport} cites={cites} isDark={isDark} chargedPoints={charged} runId={run.id} onReset={() => router.push("/ai/wargaming?path=strength")} />
+      )}
+
+      {!sayeghMemo && !ownView && view.blocks.length > 0 && (
         <div className={`${card} space-y-4`}>
           {ungrounded && (
             <p role="note" className={`rounded-xl border px-3 py-2 text-[12px] font-bold ${isDark ? "border-amber-900/40 bg-amber-900/10 text-amber-400" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
@@ -221,7 +241,7 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
         </div>
       )}
 
-      {view.kind === "output" && !sayeghMemo && view.blocks.length > 0 && (
+      {view.kind === "output" && !sayeghMemo && !ownView && view.blocks.length > 0 && (
         <SaveToCaseButton
           text={resultText}
           title={aiToolLabelAr(run.tool)}
@@ -230,7 +250,7 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
       )}
 
       {/* l28 Track H: copy, Word and print beside «حفظ في القضية» (a memo that still has blanks is not exported). */}
-      {view.kind === "output" && !sayeghMemo && !notCourtReady && resultText.trim() !== "" && (
+      {view.kind === "output" && !sayeghMemo && !ownView && !notCourtReady && resultText.trim() !== "" && (
         <AiResultActions
           text={resultText}
           filename={`nzamy-${run.tool}`}
@@ -243,7 +263,7 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
 
       {practical && <PracticalInvitation tool={run.tool} runId={run.id} isDark={isDark} />}
 
-      {!practical && cites.length > 0 && (
+      {!practical && !strengthReport && cites.length > 0 && (
         <div className={`${card} space-y-2`}>
           <h2 className={`text-[13px] font-black ${heading}`}>المصادر</h2>
           <SourceList cites={cites} isDark={isDark} />

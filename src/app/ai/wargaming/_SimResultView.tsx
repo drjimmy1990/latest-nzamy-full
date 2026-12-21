@@ -44,6 +44,8 @@ import {
   groupPoints,
   pointsCountAr,
   severityLabel,
+  SIM_DISCLAIMER,
+  simResultBlocks,
   simResultText,
   type SeverityKey,
   type SimResult,
@@ -104,8 +106,10 @@ function AxisCounts({ points, isDark, bar = false }: { points: readonly SimResul
   );
 }
 
-export default function SimResultView({ result, isDark, chargedPoints, creditUsed = false, onReset }: {
+export default function SimResultView({ result, isDark, chargedPoints, creditUsed = false, onReset, runId = null }: {
   result: SimResult; isDark: boolean; chargedPoints: number; creditUsed?: boolean; onReset: () => void;
+  /** A stored run reopened from «سجلّي»: «حفظ في القضية» links it to the case. */
+  runId?: string | null;
 }) {
   const card = isDark ? "bg-zinc-900 border border-white/[0.06] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
   const head = `text-[11px] font-black uppercase tracking-wider ${isDark ? "text-zinc-500" : "text-zinc-400"}`;
@@ -153,7 +157,8 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
         <AssistIndicatorNote isDark={isDark} className="mt-2" />
       </div>
 
-      <AiResultActions text={simResultText(result)} filename="nzamy-wargaming" collectorSource="other" />
+      <AiResultActions text={simResultText(result)} filename="nzamy-wargaming" collectorSource="other" runId={runId}
+        letterhead={{ title: "المحاكاة الشاملة للقضية", blocks: simResultBlocks(result) }} />
 
       {/* The axes side by side: how many points each raised, and how serious. */}
       {groups.length >= 2 && (
@@ -283,7 +288,7 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
       />
 
       <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>
-        محاكاة آلية مبدئية لا تتوقع الحكم؛ المحكمة تحكم بقناعتها والقرار للمحامي. حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.
+        {SIM_DISCLAIMER}
         {creditUsed ? <> · {FOUNDER_CREDIT_USED_TEXT}</> : chargedPoints > 0 && <> · خُصمت {chargedPoints.toLocaleString("ar-SA")} نقطة</>}
       </p>
     </div>

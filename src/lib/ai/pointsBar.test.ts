@@ -174,3 +174,12 @@ test("the bar component: the server's numbers, a retry on a failed read, a refre
   // an ind-ai subscriber (the server sent his quota) tops up from his wallet, like ToolPointsAvailable
   assert.match(bar, /individual \|\| answer\?\.planAllowance \? PLAN_ALLOWANCE_TOPUP_HREF : "\/pricing"/);
 });
+
+test("SIM-1: both simulator paths carry the bar at their head; the simulation's cost waits for its targets", () => {
+  const full = read("../../app/ai/wargaming/page.tsx");
+  assert.match(full, /\{aiUsable === true && <AiPointsBar tool="wargaming" showCost="later" paidByCredit=\{useCredit\} recheck=\{ai\.phase\} \/>\}/);
+  const strength = read("../../app/ai/wargaming/_StrengthPath.tsx");
+  assert.match(strength, /<AiPointsBar tool="analyze-strength" recheck=\{ai\.phase\} \/>/);
+  const gate = strength.indexOf("<StrengthUsableGate");
+  assert.ok(gate > 0 && gate < strength.indexOf("<AiPointsBar"), "only where the tool is open to the account");
+});

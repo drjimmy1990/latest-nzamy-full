@@ -45,7 +45,7 @@ test("/ai/runs/<id>: practical → plain text (no chips), no «المصادر»,
   const src = read("app/ai/runs/[id]/page.tsx");
   assert.match(src, /const practical = view\.kind === "output" && isPracticalOutput\(run\.output\);/);
   assert.match(src, /practical \? \(\s*<p key=\{j\} className=\{`whitespace-pre-wrap /);
-  assert.match(src, /\{!practical && cites\.length > 0 && \(/);
+  assert.match(src, /\{!practical && !strengthReport && cites\.length > 0 && \(/, "a stored strength report lists its sources in its own screen");
   assert.match(src, /\{practical && <PracticalInvitation tool=\{run\.tool\} runId=\{run\.id\} isDark=\{isDark\} \/>\}/);
 });
 

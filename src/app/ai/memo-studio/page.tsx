@@ -1,11 +1,7 @@
 "use client";
 
-// Litigation Studio — المحاكي الشامل للقضايا
-// This page is the unified entry point combining:
-//   • Wargaming (محاكي الخصم)
-//   • Position Strength (قوة الموقف)
-//   • Memo Builder (بناء المذكرة)
-// Instead of re-building, we re-export the unified wargaming page directly.
-// The wargaming component already covers all 3 use-cases via its tabs.
+// «المحاكي الشامل للقضايا» under its older address: the same page as /ai/wargaming,
+// re-exported. Two paths at the top: «تقييم قوة الموقف السريع» (analyze-strength) and
+// «محاكاة الخصم والمحكمة الشاملة» (wargaming). Drafting a memo is /ai/draft, not here.
 
 export { default } from "@/app/ai/wargaming/page";

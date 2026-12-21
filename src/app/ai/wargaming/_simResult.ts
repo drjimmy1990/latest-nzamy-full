@@ -6,6 +6,10 @@
  *
  * Pure: `node --test` runs it.
  */
+import { documentParagraphs } from "../../../lib/docx/exportPolicy.ts";
+import { stripCitationMarkers } from "../../../lib/ai/citationMarkers.ts";
+import type { DocBlock } from "../../../lib/docx/ooxml.ts";
+
 export type SimSource = "opponent" | "court" | "critique" | "plea";
 
 export interface SimResultPoint {
@@ -120,4 +124,26 @@ export function simResultText(r: SimResult): string {
     ]),
     ...(r.plea_script ? ["سكريبت المرافعة:", r.plea_script] : []),
   ].join("\n").trim();
+}
+
+/** The line under every result, on screen and last in the letterhead copy (owner ١٩٣: no probability). */
+export const SIM_DISCLAIMER =
+  "محاكاة آلية مبدئية لا تتوقع الحكم؛ المحكمة تحكم بقناعتها والقرار للمحامي. حالة كل مادة من مكتبة نظامي لا من الذكاء الاصطناعي.";
+
+/** Owner 20 Dec 2026 (SIM-1): the result on the office letterhead — Word and print, as the legal opinion's. */
+export function simResultBlocks(r: SimResult): DocBlock[] {
+  const blocks: DocBlock[] = [{ kind: "title", text: "المحاكاة الشاملة للقضية" }, ...documentParagraphs(r.summary)];
+  for (const g of groupPoints(r.points)) {
+    blocks.push(
+      { kind: "heading", text: SOURCE_LABEL[g.source] },
+      {
+        kind: "list",
+        ordered: false,
+        items: g.points.map((p) => stripCitationMarkers(`[${severityLabel(p.severity)}] ${p.title} — ${p.detail}${p.counter ? ` — ما تفعله: ${p.counter}` : ""}`).trim()),
+      },
+    );
+  }
+  if (r.plea_script) blocks.push({ kind: "heading", text: "سكريبت المرافعة" }, ...documentParagraphs(r.plea_script));
+  blocks.push({ kind: "para", text: SIM_DISCLAIMER });
+  return blocks;
 }

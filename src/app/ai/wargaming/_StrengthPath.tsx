@@ -45,12 +45,14 @@ import { asCitations, SourceList, type Citation } from "@/components/ai/CitedAns
 import { aiReadableAccept, isAiReadable, splitAiReadable } from "@/components/ai/aiReadable";
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 import { ANALYZE_STRENGTH_PRICE, CASE_SUMMARY_MAX, CASE_SUMMARY_MIN, WAVE4_FILES } from "@/lib/ai/tools";
-import { asStrengthReport, strengthReportText, levelLabel, RISK_LABEL, STRENGTH_DISCLAIMER, UNRATED_LABEL, type StrengthReport } from "./_strengthReport";
+import { asStrengthReport, strengthReportBlocks, strengthReportText, levelLabel, RISK_LABEL, STRENGTH_DISCLAIMER, UNRATED_LABEL, type StrengthReport } from "./_strengthReport";
 import { useToolUsable } from "@/hooks/useToolUsable";
 import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftText } from "@/lib/payments/topUpDraft";
 import AssistIndicatorNote from "@/components/ai/AssistIndicatorNote";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
+import HowToUseGuide from "@/components/ai/HowToUseGuide";
+import AiPointsBar from "@/components/ai/AiPointsBar";
 
 type TabKey = "strength" | "opponent" | "risks" | "devil";
 const TABS: { key: TabKey; label: string; icon: typeof Gauge }[] = [
@@ -120,6 +122,11 @@ export function StrengthPath() {
     }
   }
 
+  // SIM-1: the guide's example fills the summary box; it never runs anything.
+  function fillSummary(text: string) {
+    setSummary(text.slice(0, CASE_SUMMARY_MAX));
+  }
+
   function run() {
     if (!canRun) return;
     setActiveTab("strength");
@@ -165,6 +172,10 @@ export function StrengthPath() {
 
       {signedIn && !report && (
         <StrengthUsableGate isDark={isDark}>
+        {/* SIM-1 (owner 20 Dec 2026): the guide and the balance at the head, as on every other tool. */}
+        <div className="space-y-4">
+        <HowToUseGuide guide="position-strength" value={summary} onFill={fillSummary} />
+        <AiPointsBar tool="analyze-strength" recheck={ai.phase} />
         <div className={`${card} p-5 md:p-6 space-y-6`}>
           <div>
             <p className={label}>١. صفتك في القضية أو صفة موكّلك</p>
@@ -244,6 +255,7 @@ export function StrengthPath() {
             <AiThinkingStage run={ai} isDark={isDark} toolLabel={aiToolLabelAr("analyze-strength")} />
           </div>
         </div>
+        </div>
         </StrengthUsableGate>
       )}
 
@@ -281,9 +293,19 @@ function StrengthUsableGate({ isDark, children }: { isDark: boolean; children: R
   return <>{children}</>;
 }
 
-function StrengthReportView({ report, cites, isDark, activeTab, setActiveTab, chargedPoints, onReset }: {
+/** SIM-1 (A-G9): a stored report reopened from «سجلّي» (/ai/runs/<id>) in the same screen as a fresh one. */
+export function StoredStrengthReport({ report, cites, isDark, chargedPoints, onReset, runId }: {
+  report: StrengthReport; cites: Citation[]; isDark: boolean; chargedPoints: number; onReset: () => void; runId: string;
+}) {
+  const [activeTab, setActiveTab] = useState<TabKey>("strength");
+  return <StrengthReportView report={report} cites={cites} isDark={isDark} activeTab={activeTab} setActiveTab={setActiveTab} chargedPoints={chargedPoints} onReset={onReset} runId={runId} />;
+}
+
+function StrengthReportView({ report, cites, isDark, activeTab, setActiveTab, chargedPoints, onReset, runId = null }: {
   /** Item 11 (l28 fix round 1): the library texts the run cited — only ids the app sent (runCore.mapCitations). */
   report: StrengthReport; cites: Citation[]; isDark: boolean; activeTab: TabKey; setActiveTab: (t: TabKey) => void; chargedPoints: number; onReset: () => void;
+  /** A stored run reopened from «سجلّي»: «حفظ في القضية» links it to the case. */
+  runId?: string | null;
 }) {
   const card = isDark ? "bg-zinc-900 border border-white/[0.06] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
   const head = `text-[11px] font-black uppercase tracking-wider ${isDark ? "text-zinc-500" : "text-zinc-400"}`;
@@ -318,7 +340,8 @@ function StrengthReportView({ report, cites, isDark, activeTab, setActiveTab, ch
         </button>
       </div>
 
-      <AiResultActions text={strengthReportText(report)} filename="nzamy-strength-analysis" collectorSource="other" />
+      <AiResultActions text={strengthReportText(report)} filename="nzamy-strength-analysis" collectorSource="other" runId={runId}
+        letterhead={{ title: "تقييم قوة الموقف", blocks: strengthReportBlocks(report) }} />
 
       {activeTab === "strength" && (
         <div className="space-y-4">
