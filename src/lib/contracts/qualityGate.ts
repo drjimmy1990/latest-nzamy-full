@@ -119,11 +119,12 @@ export function qualityGate(d: GateContract, checks: readonly CitationResult[]):
   if (d.sections.some((s) => s.basis !== undefined)) {
     const bare = d.sections.filter((s) => clauseSources(s, checks).length === 0);
     const sourced = d.sections.length - bare.length;
+    const amended = d.sections.filter((s) => clauseSources(s, checks).some((c) => c.status === "amended")).map((s) => s.heading);
     lines.push({
       id: "sources",
-      state: bare.length === 0 ? "ok" : "check",
-      text: `سند البنود: ${number(sourced)} من ${number(d.sections.length)} تستند إلى مادة مؤكدة في مكتبة نظامي.${bare.length > 0 ? " والباقي صياغة الأداة، غير متحقق من سنده." : ""}`,
-      clauses: [],
+      state: bare.length === 0 && amended.length === 0 ? "ok" : "check",
+      text: `سند البنود: ${number(sourced)} من ${number(d.sections.length)} تستند إلى مادة مؤكدة في مكتبة نظامي${amended.length > 0 ? "، ومنها مادة معدّلة: راجع نصها الحالي" : ""}.${bare.length > 0 ? " والباقي صياغة الأداة، غير متحقق من سنده." : ""}`,
+      clauses: amended,
     });
   }
   lines.push(

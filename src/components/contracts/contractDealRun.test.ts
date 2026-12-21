@@ -65,6 +65,19 @@ test("the contract is written from the understanding's conversation, after the c
   assert.ok(s.includes("أعد المحاولة من الزر أدناه بلا نقاط إضافية."));
 });
 
+test("a second stage that fails as it starts never says the points came back (contract, review, pleading)", () => {
+  for (const rel of [STAGES, "components/contracts/ContractReviewStages.tsx"]) {
+    const s = code(rel);
+    assert.ok(s.includes("{freeStageFailure(run.error)}"), rel);
+    assert.equal((s.match(/\{run\.error\}/g) ?? []).length, 0, rel);
+  }
+  const pleading = code("components/draft/steps/StepAiDraft.tsx");
+  assert.match(pleading, /<RunStatus isDark=\{isDark\} run=\{analysis\} \/>/, "the analysis is the paid one");
+  assert.match(pleading, /<RunStatus isDark=\{isDark\} run=\{writing\} free \/>/);
+  assert.match(pleading, /<RunStatus isDark=\{isDark\} run=\{editing\} free \/>/);
+  assert.ok(pleading.includes("{free ? freeStageFailure(run.error) : run.error}"));
+});
+
 test("the start form asks whom the user represents, says when the points are taken, and never charges twice", () => {
   const s = code(START);
   assert.match(s, /onSubmit=\{\(\) => \(side \? onGenerate\(\) : setSideMissing\(true\)\)\}/);

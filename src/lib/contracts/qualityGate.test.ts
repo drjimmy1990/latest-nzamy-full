@@ -40,6 +40,16 @@ test("sources: only an article the library confirmed counts, and a contract from
   assert.equal(line(contract([{ heading: "المحل", body: "س" }]), "sources"), undefined);
 });
 
+test("sources: an amended article counts, and the line asks for its current text", () => {
+  const cited: GateSection = { heading: "التعويض", body: "س", basis: [{ law: "نظام المعاملات المدنية", article: 107 }] };
+  const amended = CHECKS.map((c) => (c.article === 107 ? { ...c, status: "amended" as const } : c));
+  const l = qualityGate(contract([cited]), amended).find((x) => x.id === "sources");
+  assert.equal(l?.state, "check");
+  assert.match(l!.text, /^سند البنود: ١ من ١ .*معدّلة: راجع نصها الحالي/);
+  assert.deepEqual(l?.clauses, ["التعويض"]);
+  assert.doesNotMatch(line(contract([cited]), "sources")!.text, /معدّلة/);
+});
+
 test("blanks are counted once, by clause", () => {
   const l = line(contract([
     { heading: "المقابل", body: "القيمة [....] ريال تُدفع في [....].", heading_alt: "Fees", body_alt: "SAR [....] on [....]." },

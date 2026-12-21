@@ -8,6 +8,7 @@ import { ContractStageBar } from "@/components/contracts/ContractStageBar";
 import { asContractsProDraft } from "@/components/contracts/contractsProRun";
 import type { useAiRun } from "@/hooks/useAiRun";
 import { RUN_STILL_RUNNING_CODE } from "@/lib/ai/aiRunClient";
+import { freeStageFailure } from "@/lib/ai/runErrors";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
 import {
@@ -220,7 +221,7 @@ export function ContractDealStages({ deal, conversationId, run, chargedPoints, c
               className={`w-full resize-y rounded-xl border px-3 py-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-[#C8A762] ${isDark ? "border-white/[0.07] bg-zinc-950 text-zinc-200 placeholder:text-zinc-500" : "border-zinc-200 bg-white text-zinc-800 placeholder:text-zinc-400"}`}
             />
           </div>
-          {run.phase === "error" && run.error && message("alert", <>{run.error}{run.code !== "turn_refused" && <span className="block">أعد المحاولة من الزر أدناه بلا نقاط إضافية.</span>}</>)}
+          {run.phase === "error" && run.error && message("alert", <>{freeStageFailure(run.error)}{run.code !== "turn_refused" && <span className="block">أعد المحاولة من الزر أدناه بلا نقاط إضافية.</span>}</>)}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className={primary} onClick={start}>أكّد وانطلق للصياغة — بلا نقاط إضافية <ArrowLeft size={13} aria-hidden="true" /></button>
             <button type="button" className={secondary} onClick={() => go("questions")}><ArrowRight size={13} aria-hidden="true" /> عد إلى الأسئلة</button>
