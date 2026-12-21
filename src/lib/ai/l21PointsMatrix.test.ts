@@ -89,7 +89,8 @@ const MATRIX: Record<string, Row> = {
   // l23 sayegh (owner س١٢): the super_admin runs it exempt, never charged, while the tool is not «live».
   // l26: its one starter is the studio in /ai/draft (the admin page's test form is gone). Its kinds' prices are the drafter's.
   "sayegh-v2": { price: [200, 1500], paths: ["plain"], starters: [["components/ai/sayegh/SayeghV2Studio.tsx", "ai-modal"]] },
-  "contract-review": { price: [250, 250], paths: ["plain"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]] },
+  // C2: its second stage starts from the page's own useAiRun, in a component, and takes no points.
+  "contract-review": { price: [250, 250], paths: ["plain"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]], clients: ["components/contracts/ContractReviewStages.tsx"] },
   // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): the tool id and its price stay
   // (old runs, the ledger), and no screen starts it any more.
   "contract-negotiator": { price: [150, 150], paths: ["plain"], starters: [] },

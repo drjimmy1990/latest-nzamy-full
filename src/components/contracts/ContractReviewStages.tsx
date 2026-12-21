@@ -9,6 +9,7 @@ import { MandatoryWord } from "@/components/contracts/ContractReviewVerdict";
 import { ContractStageBar } from "@/components/contracts/ContractStageBar";
 import { asContractReview, REVIEW_CATEGORY_AR, REVIEW_MODE_AR, type ContractMap } from "@/components/contracts/contractReviewRun";
 import type { useAiRun } from "@/hooks/useAiRun";
+import { RUN_STILL_RUNNING_CODE } from "@/lib/ai/aiRunClient";
 import { aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { RUN_HELD_MESSAGE_AR } from "@/lib/ai/runPageView";
 import { mapClauseName, REVIEW_NOTE_MAX, startingSkip } from "@/lib/contracts/reviewStaging";
@@ -55,10 +56,13 @@ export function ContractReviewStages({ map, conversationId, run, chargedPoints, 
   const message = (role: "status" | "alert", children: ReactNode) => (
     <p role={role} className={`rounded-2xl border px-4 py-3 text-[13px] leading-relaxed ${isDark ? "border-amber-900/40 bg-amber-900/10 text-amber-400" : "border-amber-200 bg-amber-50 text-amber-800"}`}>{children}</p>
   );
-  if (run.busy) {
+  // The page stopped watching a run that may still be going: its own page, not a second start.
+  const stillRunning = run.phase === "error" && run.code === RUN_STILL_RUNNING_CODE;
+  if (run.busy || stillRunning) {
     return (
       <div className="space-y-4">
         <ContractStageBar at={3} isDark={isDark} />
+        {stillRunning && run.error && message("alert", run.error)}
         <AiThinkingStage run={run} isDark={isDark} toolLabel={aiToolLabelAr("contract-review")} />
       </div>
     );
@@ -167,7 +171,7 @@ export function ContractReviewStages({ map, conversationId, run, chargedPoints, 
             />
           </div>
 
-          {run.phase === "error" && run.error && message("alert", run.error)}
+          {run.phase === "error" && run.error && message("alert", <>{run.error}{run.code !== "turn_refused" && <> أعد المحاولة من الزر أدناه بلا نقاط إضافية.</>}</>)}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className={primary} onClick={start}>اعتمد وتابع إلى البنود — بلا نقاط إضافية <ArrowLeft size={13} aria-hidden="true" /></button>
             <button type="button" className={secondary} onClick={() => go("map")}><ArrowRight size={13} aria-hidden="true" /> عد إلى الخريطة</button>

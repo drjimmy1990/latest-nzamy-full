@@ -416,6 +416,8 @@ test("C2: the clauses start from the map's conversation with the user's decision
   assert.ok(raw.includes("disabled={!!c.mandatory}"), "a flagged clause cannot be taken out");
   assert.ok(raw.includes("بلا نقاط إضافية"));
   assert.ok(raw.includes("startingSkip("));
+  assert.ok(raw.includes("أعد المحاولة من الزر أدناه بلا نقاط إضافية."), "a failed second stage took nothing, and its retry is free");
+  assert.match(raw, /if \(run\.busy \|\| stillRunning\)/, "a run that may still be going offers its page, not a second start");
   assert.doesNotMatch(readFileSync(join(SRC, STAGES), "utf8"), /[%٪]|MOCK|setTimeout/);
 });
 

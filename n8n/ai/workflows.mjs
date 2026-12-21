@@ -1694,6 +1694,8 @@ export const AI_WORKFLOWS = [
     // clauses and ten wordings add about 10,000 characters: ~62,000 (~25k tokens).
     // Claude Haiku 5.5 wrote ~200 tokens a second on 12 and 20 Dec, so the whole cap
     // (with the thinking's room) fits the call's 5 minutes; a slower model may not.
+    // C2: «full» may add ten more one-line neutral clauses, and every clause its article
+    // (~5,000 characters, ~2k tokens): ~27k at the limits, still inside the same cap.
     maxOutputTokens: 32000,
   },
   {

@@ -154,17 +154,19 @@ test("refused before anything starts: clauses with no map, twice, while running,
   }
 });
 
-test("other conversation tools read the columns they read before", async () => {
+test("another conversation tool reads the columns it read before, and its day's limit is not multiplied", async () => {
   const { client, log } = fakeDb((q: FakeQuery) => {
-    if (q.table === "platform_settings") return { data: { value: { "legal-drafter": { mode: "live" } } } };
-    return { data: [] };
+    if (q.table === "platform_settings") return { data: { value: { assistant: { mode: "live", daily_limit: 7 } } } };
+    if (q.op === "rpc" && q.table === "ai_start_run") return { data: [{ run_id: RUN, created: true, status: "running", charged: false, charged_points: 0 }] };
+    if (q.table === "ai_runs" && q.op === "select") return { data: [{ input: { message: "س" }, output: { reply: "ج" }, status: "succeeded", price_points: 30 }] };
+    return {};
   });
-  await startRunWith(client as never, deps().d, LAWYER, {
-    tool: "legal-drafter", idempotencyKey: "key-stage-0002", conversationId: CONV,
-    input: { phase: "draft", kind: "claim", client_role: "plaintiff", facts: "وقائع", issues: [], defenses: [], requests: [] },
-  });
+  const d: StartRunDeps = { ...deps().d, retrieve: async () => ({ sources: [], map: {} }), libraryAccess: async () => null };
+  await startRunWith(client as never, d, LAWYER, { tool: "assistant", idempotencyKey: "key-stage-0002", conversationId: CONV, input: { message: "ما مدة الإشعار في عقد العمل؟" } });
   const read = log.find((q) => q.table === "ai_runs" && q.op === "select");
-  if (read) assert.equal(String(read.columns), "input, output, status, price_points");
+  assert.ok(read, "the conversation is read");
+  assert.equal(String(read.columns), "input, output, status, price_points");
+  assert.equal(start(log)?.p_daily_limit, 7);
 });
 
 // ── the outputs ──────────────────────────────────────────────────────────────
