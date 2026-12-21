@@ -19,10 +19,11 @@ import { useToolDraft } from "@/hooks/useToolDraft";
 import { draftChoice, draftText as draftField, draftTextList, draftTextMap } from "@/lib/payments/topUpDraft";
 import { AI_TEXT_FILES_ON } from "@/lib/ai/aiTextFilesFlag";
 import { CONTRACTS_PRO_PRICE } from "@/lib/ai/tools";
-import { asContractsProDraft, contractsProInput, contractsProText } from "@/components/contracts/contractsProRun";
+import { asContractsProDraft, contractsProInput, contractsProText, type ContractsProDraft } from "@/components/contracts/contractsProRun";
 import { asContractMap, asContractReview, contractReviewInput, contractReviewSource, reviewScopeInput, type ReviewScope } from "@/components/contracts/contractReviewRun";
 import { REVIEW_CATEGORIES } from "@/lib/ai/tools";
 import { REVIEW_MODES } from "@/lib/contracts/reviewStaging";
+import { DEAL_SIDES, storedDeal, type DealSide } from "@/lib/contracts/dealStaging";
 import { CONTRACT_TYPES } from "@/components/contracts/constants";
 import type { PartyData } from "@/components/contracts/types";
 import { getContract } from "@/lib/services/contractsService";
@@ -115,8 +116,16 @@ function AIContractsPageInner() {
   // P3: a founder lawyer may spend his one independent output here instead of
   // points (FounderCreditChoice in StepGenerate drives it; false when hidden).
   const [useCredit, setUseCredit] = useState(false);
+  // C3: two runs of one conversation — «فهمي للصفقة», then the contract the user confirmed.
+  const draftRun = useAiRun();
+  const draftBusy = run.busy || draftRun.busy;
+  const [draftSide, setDraftSide] = useState<DealSide | null>(null);
+  const deal = run.phase === "done" ? storedDeal(run.output) : null;
   const draft = run.phase === "done" ? asContractsProDraft(run.output) : null;
-  const draftText = draft ? contractsProText(draft) : "";
+  function resetDraft() {
+    run.reset();
+    draftRun.reset();
+  }
   // l11 (T8-Q511a): back from a top-up, the whole draft wizard as it was, on
   // its last step (attachments are not kept: they are uploaded again)
   useToolDraft("contracts-pro", (d) => {
@@ -155,6 +164,8 @@ function AIContractsPageInner() {
     }
     const extra = draftTextList(d, "additionalClauses", 100);
     if (extra) s.setAdditionalClauses(extra);
+    const side = draftChoice(d, "draftSide", DEAL_SIDES);
+    if (side) setDraftSide(side);
     s.setStep("submit");
   });
   // C2: the review's mode, and the axes of «الفحص البؤري».
@@ -179,7 +190,8 @@ function AIContractsPageInner() {
   });
 
   function generateContract() {
-    if (run.busy || !s.contractComplexity) return;
+    if (draftBusy || !s.contractComplexity || !draftSide) return;
+    draftRun.reset();
     void run.start("contracts-pro", contractsProInput({
       complexity: s.contractComplexity,
       contractType: s.contractType,
@@ -193,6 +205,7 @@ function AIContractsPageInner() {
       courtType: s.courtType,
       selectedClauses: s.clauses.filter(c => c.checked).map(c => s.clauseEdits[c.id]?.trim() || c.title),
       additionalClauses: s.additionalClauses,
+      side: draftSide,
     }), useCredit ? { useCredit: true } : {}, {
       complexity: s.contractComplexity,
       contractType: s.contractType,
@@ -207,6 +220,7 @@ function AIContractsPageInner() {
       checkedClauses: s.clauses.filter((c) => c.checked).map((c) => String(c.id)),
       clauseEdits: Object.fromEntries(Object.entries(s.clauseEdits).map(([k, v]) => [String(k), v])),
       additionalClauses: s.additionalClauses,
+      draftSide,
     });
   }
 
@@ -231,12 +245,23 @@ function AIContractsPageInner() {
   /** The guide's example: into «وصف الفكرة», never sent. */
   function fillIdea(text: string) {
     s.setContractDesc(text);
-    if (s.contractMode === "draft" && s.step === "submit" && !run.busy) s.setStep("context");
+    if (s.contractMode === "draft" && s.step === "submit" && !draftBusy) s.setStep("context");
   }
   /** The same for the review: into the worries of its first step. */
   function fillFears(text: string) {
     s.setRFears(text);
     if (s.contractMode === "review" && s.step === "submit" && !reviewBusy) s.setStep("r_identity");
+  }
+  /** C3 (row 25): the finished contract into the review's own fields. It opens the review; it starts no run. */
+  function reviewDraft(written: ContractsProDraft | null) {
+    if (!written) return;
+    resetReview();
+    s.attachments.forEach((a) => s.removeAttachment(a.documentId));
+    s.setRContractText(contractsProText(written));
+    s.setRPartyFocus(draftSide === "first" ? `الطرف الأول: ${partyLabel(s.party1Data)}` : draftSide === "second" ? `الطرف الثاني: ${partyLabel(s.party2Data)}` : "");
+    s.setROtherParty("");
+    s.setContractMode("review");
+    s.setStep("r_identity");
   }
   const reviewSource = contractReviewSource(s.attachments, s.rContractText, AI_TEXT_FILES_ON);
   function runContractReview() {
@@ -356,7 +381,7 @@ function AIContractsPageInner() {
 
       {/* OWN18-04 (owner v10, 19 Dec 2026): quota, points and this draft's cost, read again when a run starts or ends.
           The review's price is not shown before it is live (q296), nor the draft's to an account it is reserved from: there, the points only. */}
-      <AiPointsBar tool="contracts-pro" showCost={s.contractMode !== "review" && draftReserved === false} paidByCredit={useCredit} recheck={`${run.phase}|${reviewRun.phase}|${clausesRun.phase}`} />
+      <AiPointsBar tool="contracts-pro" showCost={s.contractMode !== "review" && draftReserved === false} paidByCredit={useCredit} recheck={`${run.phase}|${draftRun.phase}|${reviewRun.phase}|${clausesRun.phase}`} />
 
       {/* Linked-contract banner — item 115: opened from an existing contract's
           «افحص العقد بالذكاء الاصطناعي» link. Stays visible across every step
@@ -590,10 +615,16 @@ function AIContractsPageInner() {
               creditUsed={run.creditUsed}
               useCredit={useCredit}
               onUseCreditChange={setUseCredit}
+              side={draftSide}
+              onSide={setDraftSide}
+              partyNames={{ first: partyLabel(s.party1Data), second: partyLabel(s.party2Data) }}
+              deal={deal}
+              conversationId={run.conversationId}
+              draftRun={draftRun}
               draft={draft}
-              draftText={draftText}
+              onReview={reviewDraft}
               onGenerate={generateContract}
-              onRestart={() => { run.reset(); s.setStep("parties"); }}
+              onRestart={() => { resetDraft(); s.setStep("parties"); }}
               humanSubmitting={s.submitting}
               humanErrors={s.submitErrors}
               onHumanOrder={s.submitOrder}
@@ -644,7 +675,7 @@ function AIContractsPageInner() {
 
           {/* Navigation */}
           <div className="flex items-center justify-between pt-2">
-            <button onClick={s.prevStep} disabled={s.currentStepIndex === 0 || run.busy || reviewBusy}
+            <button onClick={s.prevStep} disabled={s.currentStepIndex === 0 || draftBusy || reviewBusy}
               className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-[12px] font-semibold border disabled:opacity-30 ${isDark ? "border-white/[0.07] bg-zinc-800 text-zinc-300" : "border-zinc-200 bg-white text-zinc-600"}`}>
               <ArrowRight size={13} /> السابق
             </button>
@@ -663,7 +694,7 @@ function AIContractsPageInner() {
           </div>
 
           <div className="flex justify-center mt-2">
-            <button onClick={() => { run.reset(); resetReview(); s.setContractMode(null); s.setContractComplexity(null); }} disabled={run.busy || reviewBusy}
+            <button onClick={() => { resetDraft(); resetReview(); s.setContractMode(null); s.setContractComplexity(null); }} disabled={draftBusy || reviewBusy}
               className={`text-[11px] underline transition-colors disabled:opacity-40 ${isDark ? "text-zinc-600 hover:text-zinc-400" : "text-zinc-400 hover:text-zinc-600"}`}>
               تغيير الوضع ({s.contractMode === "draft" ? "صياغة عقد" : "مراجعة عقد"})
             </button>

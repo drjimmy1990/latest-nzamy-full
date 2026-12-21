@@ -9,6 +9,15 @@ Only `wargaming` changed, in four nodes (**Prepare**, **Parse result**, **Parse 
 - **Order:** either one first. An app without SIM-2 sends no texts, and the prompt is then the one it was; a workflow without SIM-2 ignores the texts.
 - **Import:** `n8n/ai/wargaming.json`, or paste the code of those four nodes.
 
+## C3 (owner's «مهندس العقود», 20 Dec 2026): the contract stops after «فهمي للصفقة» — re-apply `contracts-pro`
+
+Two runs of one conversation, by `input.stage`: `deal` returns the understanding (no outline, no clause) through the branch that already answers without clauses; `draft` writes the contract from the stored understanding and the user's decisions.
+
+- **Changed:** the code of three nodes, **Build outline**, **Plan clauses** and **Assemble**. No node, connection, model or cap changed. A run with no stage gets the same prompts and result letter by letter.
+- **Order:** either one first. An app without C3 sends no stage. An app with C3 on an older workflow gets the whole contract from the first run and shows it at once, but its page promises a stop before the writing, so import the workflow first.
+- **Import:** `n8n/ai/contracts-pro.json`, or paste the three nodes' code.
+- **Ours, not the owner's:** the stage's prompt and the three protection levels' wording; his KB-10 and B-18/B-19 have not arrived.
+
 ## C2 (owner's five steps, 20 Dec 2026): the contract review stops after its map — re-apply `contract-review`
 
 Only `contract-review` changed, and only its **Prepare** node. The run's input now names a stage:

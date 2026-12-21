@@ -22,6 +22,10 @@ import { asStrengthReport } from "@/app/ai/wargaming/_strengthReport";
 import { ContractReviewReport } from "@/components/contracts/ContractReviewReport";
 import { ContractReviewStages } from "@/components/contracts/ContractReviewStages";
 import { asContractMap, asContractReview } from "@/components/contracts/contractReviewRun";
+import { ContractDealStages } from "@/components/contracts/ContractDealStages";
+import { ContractDraftView } from "@/components/contracts/ContractDraftView";
+import { asContractsProDraft } from "@/components/contracts/contractsProRun";
+import { storedDeal } from "@/lib/contracts/dealStaging";
 import { useAiRun } from "@/hooks/useAiRun";
 
 /**
@@ -80,7 +84,8 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   const { isDark } = useTheme();
   const router = useRouter();
   const [load, setLoad] = useState<Load>({ state: "loading" });
-  const clausesRun = useAiRun();
+  /** The second stage of a review or a contract that stopped after its first. */
+  const nextRun = useAiRun();
 
   const refresh = useCallback(() => {
     void loadRun(id).then(setLoad);
@@ -145,7 +150,10 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
   const contractReview = view.kind === "output" && run.tool === "contract-review" && !isPracticalOutput(run.output) ? asContractReview(outObj) : null;
   // C2: and a map whose clauses are still to be reviewed: it was paid for, and goes on from here.
   const contractMap = view.kind === "output" && run.tool === "contract-review" ? asContractMap(outObj) : null;
-  const ownView = simResult !== null || strengthReport !== null || contractReview !== null || contractMap !== null;
+  // C3: a contract, and an understanding whose contract is still to be written: it was paid for, and goes on from here.
+  const contractDeal = view.kind === "output" && run.tool === "contracts-pro" ? storedDeal(outObj) : null;
+  const contractDraft = view.kind === "output" && run.tool === "contracts-pro" && !isPracticalOutput(run.output) ? asContractsProDraft(outObj) : null;
+  const ownView = [simResult, strengthReport, contractReview, contractMap, contractDeal, contractDraft].some((v) => v !== null);
   // l21 T09 (owner س٢٢٥): a memo that still carries [....] / [يحتاج تحقق] is not court-ready.
   const notCourtReady = view.kind === "output" && !sayeghMemo && !ownView ? memoExportRefusal(run.output) : null;
   // Owner ٤١٣ option A (review I-4): a general answer with no library text behind it keeps its label here too.
@@ -230,9 +238,24 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
         <ContractReviewStages
           map={contractMap}
           conversationId={run.conversation_id}
-          run={clausesRun}
+          run={nextRun}
           chargedPoints={charged}
           onRestart={() => router.push("/ai/contracts?mode=review")}
+          isDark={isDark}
+        />
+      )}
+
+      {contractDraft && (
+        <ContractDraftView draft={contractDraft} chargedPoints={charged} creditUsed={false} runId={run.id} onRestart={() => router.push("/ai/contracts")} isDark={isDark} />
+      )}
+      {contractDeal && run.conversation_id && (
+        <ContractDealStages
+          deal={contractDeal}
+          conversationId={run.conversation_id}
+          run={nextRun}
+          chargedPoints={charged}
+          creditUsed={false}
+          onRestart={() => router.push("/ai/contracts")}
           isDark={isDark}
         />
       )}

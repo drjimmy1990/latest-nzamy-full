@@ -1,6 +1,7 @@
 import { citedSourceIds } from "./citationMarkers.ts";
 import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
 import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
+import { draftQuestion } from "../contracts/dealStaging.ts";
 import { clausesQuestion } from "../contracts/reviewStaging.ts";
 
 export const DOCUMENT_TOOLS = new Set([
@@ -27,7 +28,7 @@ export function documentQuestion(tool: string, input: Record<string, unknown>, f
     // C2: the second stage searches with the clauses the first one found, not with the contract's opening pages again.
     case "contract-review": parts = input.stage === "clauses" ? clausesQuestion(input) : [input.contract_type, input.concerns, input.contract_text]; break;
     case "contract-negotiator": parts = [input.contract_type, ...(Array.isArray(input.clauses) ? input.clauses.map(c => c?.text) : [])]; break;
-    case "contracts-pro": parts = [input.type_name, input.description]; break;
+    case "contracts-pro": parts = draftQuestion(input); break;
     case "legal-opinion-letter": parts = [input.subject, input.legal_ref]; break;
     default: return fallback;
   }
@@ -79,10 +80,14 @@ const INPUT_REFS_MAX = 400;
 /** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out. */
 const REVIEW_STAGES = ["extraction", "adversary", "refine"];
 
-/** C2: the approved map travels in the review's input, but its words are the tool's, not the client's. */
+/** C2, C3: what a first stage wrote travels in the second one's input, but its words are the tool's, not the client's. */
+const TOOL_WRITTEN: Readonly<Record<string, readonly string[]>> = {
+  "contract-review": ["approved", "skipped"],
+  "contracts-pro": ["deal", "quiet"],
+};
 function clientInput(tool: string, input: Record<string, unknown>): Record<string, unknown> {
-  if (tool !== "contract-review") return input;
-  return Object.fromEntries(Object.entries(input).filter(([key]) => key !== "approved" && key !== "skipped"));
+  const written = TOOL_WRITTEN[tool];
+  return written ? Object.fromEntries(Object.entries(input).filter(([key]) => !written.includes(key))) : input;
 }
 
 /** The document the client files, and what the tool noted about its own draft. */

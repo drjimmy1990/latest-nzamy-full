@@ -325,7 +325,7 @@ test("the page renders the AI review in the review submit step, from one tool-st
   assert.equal((page.match(/useToolUsable\("contract-review"\)/g) ?? []).length, 1);
   assert.match(page, /<StepRAiReview[\s\S]{0,300}usable=\{reviewUsable\}/);
   assert.match(page, /const reviewRun = useAiRun\(\)/, "the run lives in the page: leaving the step must not lose a charged run");
-  assert.match(page, /disabled=\{s\.currentStepIndex === 0 \|\| run\.busy \|\| reviewBusy\}/);
+  assert.match(page, /disabled=\{s\.currentStepIndex === 0 \|\| draftBusy \|\| reviewBusy\}/);
   assert.match(page, /reviewRun\.start\("contract-review"/);
 });
 
@@ -394,7 +394,7 @@ test("C1: the wording is ours until the owner's arrives, and only the super admi
 test("C1: a stored review reopens in its own report on /ai/runs/<id>, not as raw words like «critical»", () => {
   const page = code("app/ai/runs/[id]/page.tsx");
   assert.match(page, /const contractReview = view\.kind === "output" && run\.tool === "contract-review" && !isPracticalOutput\(run\.output\) \? asContractReview\(outObj\) : null;/);
-  assert.match(page, /const ownView = [^;]*contractReview !== null/);
+  assert.match(page, /const ownView = \[[^\]]*\bcontractReview\b/);
   assert.match(page, /<ContractReviewReport review=\{contractReview\} isDark=\{isDark\} chargedPoints=\{charged\} runId=\{run\.id\} onRestart=/);
 });
 
@@ -428,7 +428,7 @@ test("C2: his five steps, in his words", () => {
 test("C2: a map paid for and left is found in the record and goes on from there", () => {
   const page = code("app/ai/runs/[id]/page.tsx");
   assert.match(page, /const contractMap = view\.kind === "output" && run\.tool === "contract-review" \? asContractMap\(outObj\) : null;/);
-  assert.match(page, /const ownView = [^;]*contractMap !== null;/);
+  assert.match(page, /const ownView = \[[^\]]*\bcontractMap\b/);
   assert.match(page, /<ContractReviewStages[\s\S]{0,200}conversationId=\{run\.conversation_id\}/);
 });
 

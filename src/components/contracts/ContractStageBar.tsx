@@ -2,12 +2,18 @@ import { CheckCircle } from "@phosphor-icons/react";
 
 /** C2: the five steps of the owner's review (contracts.html), in his words and order. */
 export const CONTRACT_REVIEW_STEPS = ["بيانات العقد", "خريطة المراجع", "القواعد الآمرة", "البنود", "التقرير"] as const;
+/** C3: and the five of his drafting («مهندس العقود»). */
+export const CONTRACT_DRAFT_STEPS = ["المناقشة الاستراتيجية", "الأسئلة", "التأكيد", "الصياغة", "بوابة الجودة"] as const;
+const WORK = {
+  review: { name: "مراحل مراجعة العقد", steps: CONTRACT_REVIEW_STEPS },
+  draft: { name: "مراحل صياغة العقد", steps: CONTRACT_DRAFT_STEPS },
+} as const;
 
-export function ContractStageBar({ at, note, isDark }: { at: 0 | 1 | 2 | 3 | 4; note?: string; isDark: boolean }) {
+export function ContractStageBar({ of = "review", at, note, isDark }: { of?: keyof typeof WORK; at: 0 | 1 | 2 | 3 | 4; note?: string; isDark: boolean }) {
   return (
-    <nav aria-label="مراحل مراجعة العقد" className={`rounded-2xl border p-3 print:hidden ${isDark ? "border-white/[0.06] bg-zinc-900" : "border-zinc-200/70 bg-white"}`}>
+    <nav aria-label={WORK[of].name} className={`rounded-2xl border p-3 print:hidden ${isDark ? "border-white/[0.06] bg-zinc-900" : "border-zinc-200/70 bg-white"}`}>
       <ol className="flex flex-wrap items-center gap-1">
-        {CONTRACT_REVIEW_STEPS.map((label, n) => (
+        {WORK[of].steps.map((label, n) => (
           <li
             key={label}
             aria-current={n === at ? "step" : undefined}

@@ -134,7 +134,7 @@ test("contracts: contract-drafter (the bar folded in), contracts-pro and the con
   assert.doesNotMatch(tag, /letterheadBeside/);
   assert.doesNotMatch(code(drafter), /<LetterheadExportBar|import LetterheadExportBar/);
 
-  const [pro] = mounts("components/contracts/steps/draft/StepGenerate.tsx");
+  const [pro] = mounts("components/contracts/ContractDraftView.tsx");
   assert.ok(pro.includes("letterhead={{ title: draft.title, blocks: contractsProBlocks(draft) }}"));
 
   const [review] = mounts("components/contracts/ContractReviewReport.tsx");

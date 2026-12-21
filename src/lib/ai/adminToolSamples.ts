@@ -175,6 +175,7 @@ export const ADMIN_TOOL_SAMPLES: Readonly<Record<string, ToolSampleEntry>> = Obj
       party1: party("شركة المثال الأول"),
       party2: party("مؤسسة المثال الثاني"),
       contractDesc: CASE_FACTS_AR,
+      draftSide: "first",
     },
   },
   "contract-review": {

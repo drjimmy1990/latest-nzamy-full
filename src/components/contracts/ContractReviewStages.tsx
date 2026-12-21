@@ -171,7 +171,7 @@ export function ContractReviewStages({ map, conversationId, run, chargedPoints, 
             />
           </div>
 
-          {run.phase === "error" && run.error && message("alert", <>{run.error}{run.code !== "turn_refused" && <> أعد المحاولة من الزر أدناه بلا نقاط إضافية.</>}</>)}
+          {run.phase === "error" && run.error && message("alert", <>{run.error}{run.code !== "turn_refused" && <span className="block">أعد المحاولة من الزر أدناه بلا نقاط إضافية.</span>}</>)}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className={primary} onClick={start}>اعتمد وتابع إلى البنود — بلا نقاط إضافية <ArrowLeft size={13} aria-hidden="true" /></button>
             <button type="button" className={secondary} onClick={() => go("map")}><ArrowRight size={13} aria-hidden="true" /> عد إلى الخريطة</button>

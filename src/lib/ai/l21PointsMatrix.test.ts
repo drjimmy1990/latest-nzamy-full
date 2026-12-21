@@ -84,7 +84,8 @@ const MATRIX: Record<string, Row> = {
     paths: ["founder-credit"],
     starters: [["app/ai/legal-opinion/page.tsx", "ai-modal"], ["app/ai/legal-opinion/_components/LetterWorkflow.tsx", "ai-modal"]],
   },
-  "contracts-pro": { price: [1000, 1000], paths: ["founder-credit"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]] },
+  // C3: its second stage starts from the page's own useAiRun, in a component, and takes no points.
+  "contracts-pro": { price: [1000, 1000], paths: ["founder-credit"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]], clients: ["components/contracts/ContractDealStages.tsx"] },
   "legal-drafter": { price: [200, 1500], paths: ["founder-credit"], starters: [["components/draft/steps/StepAiDraft.tsx", "ai-modal"]] },
   // l23 sayegh (owner س١٢): the super_admin runs it exempt, never charged, while the tool is not «live».
   // l26: its one starter is the studio in /ai/draft (the admin page's test form is gone). Its kinds' prices are the drafter's.

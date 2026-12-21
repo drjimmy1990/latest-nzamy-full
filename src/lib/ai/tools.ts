@@ -52,6 +52,7 @@ import { quoteFinder } from "../contracts/quoteCheck.ts";
 import {
   carryFlags, clausesChoices, clausesFromMap, mapChoices, REVIEW_MAP_CLAUSES_MAX, REVIEW_RUNS, reviewTurn, stillSkipped, unmentioned, type MapClause,
 } from "../contracts/reviewStaging.ts";
+import { DEAL_RUNS, DEAL_SIDES, DEAL_STAGE_COPY, dealOutput, dealTurn, draftChoices, draftFromDeal } from "../contracts/dealStaging.ts";
 
 export type AiToolClass = "fast" | "job";
 export type AiModelTier = "fast" | "deep";
@@ -1433,20 +1434,21 @@ function contractsProOutput(raw: unknown, input: Record<string, unknown>): Recor
   if (!title || raw.sections.length < 2 || raw.sections.length > 40) return null;
   const titleAlt = alt ? boundedText(raw.title_alt, 200) : null;
   if (alt && !titleAlt) return null;
-  const sections: Array<Record<string, string>> = [];
+  const sections: Array<Record<string, unknown>> = [];
   for (const s of raw.sections) {
     if (!isPlainObject(s)) return null;
     const heading = boundedText(s.heading, 200);
     const body = boundedText(s.body, 12000);
     if (!heading || !body) return null;
+    const basis = clauseBasis(s.basis);
     if (!alt) {
-      sections.push({ heading, body });
+      sections.push({ heading, body, ...basis });
       continue;
     }
     const headingAlt = boundedText(s.heading_alt, 200);
     const bodyAlt = boundedText(s.body_alt, 12000);
     if (!headingAlt || !bodyAlt) return null;
-    sections.push({ heading, body, heading_alt: headingAlt, body_alt: bodyAlt });
+    sections.push({ heading, body, heading_alt: headingAlt, body_alt: bodyAlt, ...basis });
   }
   const optional = (v: unknown, max: number) => (v == null || v === "" ? "" : boundedText(v, max));
   const preamble = optional(raw.preamble, 4000);
@@ -1461,6 +1463,47 @@ function contractsProOutput(raw: unknown, input: Record<string, unknown>): Recor
     sections,
     cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
   };
+}
+
+/** C3: the articles one clause's own call listed; the library's word on each is in citation_check. */
+function clauseBasis(raw: unknown): { basis?: Array<{ law: string; article: number }> } {
+  if (!Array.isArray(raw)) return {};
+  return {
+    basis: raw.flatMap((b) => {
+      const law = isPlainObject(b) ? boundedText(b.law, 200) : null;
+      const article = isPlainObject(b) ? Number(b.article) : 0;
+      return law && Number.isInteger(article) && article > 0 ? [{ law, article }] : [];
+    }).slice(0, 6),
+  };
+}
+
+/**
+ * C3 (owner 20 Dec 2026): the first stage carries the wizard's answers and whom the user drafts
+ * for; the second only his decisions (dealStaging.ts). No stage: the contract in one run, as a
+ * tab opened before the stages sends it.
+ */
+function contractsProStageInput(raw: unknown): InputCheck {
+  if (isPlainObject(raw) && raw.stage === "draft") return draftChoices(raw);
+  const checked = contractsProInput(raw);
+  if (!checked.ok || !isPlainObject(raw) || raw.stage === undefined || raw.stage === null) return checked;
+  if (raw.stage !== "deal") return { ok: false, error: DEAL_STAGE_COPY.badInput };
+  if (!(DEAL_SIDES as readonly unknown[]).includes(raw.side)) return { ok: false, error: DEAL_STAGE_COPY.side };
+  return { ok: true, input: { ...checked.input, stage: "deal", side: raw.side } };
+}
+
+/**
+ * C3: the output of the stage the run was started for. A workflow from before the stages answers
+ * the first one with the whole contract: it is delivered as such, and the page shows it at once,
+ * so the app and the workflow may be updated in either order.
+ */
+function contractsProStageOutput(raw: unknown, input: Record<string, unknown>): Record<string, unknown> | null {
+  if (input.stage === "deal" && isPlainObject(raw) && !Array.isArray(raw.sections)) {
+    const deal = dealOutput(raw, input);
+    // Owner ١٩٣: no percentage the user did not state himself.
+    return deal && percentsOutsideInput(deal, [String(input.description), ...(input.clauses as string[])]).length === 0 ? deal : null;
+  }
+  const output = contractsProOutput(raw, input);
+  return output && input.stage === "draft" ? { ...output, stage: "draft", protection: input.protection } : output;
 }
 
 // ── contract review and the negotiator (the owner's canonical pricing, items 9, 10) ─
@@ -2646,15 +2689,25 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     // on the same page stays open to him.
     consultantBlocked: true,
     licenceRequired: true, // owner س٢١٤ (l16): a drafting tool
-    price: () => CONTRACTS_PRO_PRICE,
+    // C3: «فهمي للصفقة» pays for the whole contract; the draft that follows it is free, once (dealTurn).
+    price: (_input, ctx) => ((ctx.turn ?? 0) === 0 ? CONTRACTS_PRO_PRICE : 0),
     dailyLimit: 5,
+    runsPerUse: DEAL_RUNS,
     defaultMode: "off",
     // One call for the outline, then one per clause (up to 25): longer than L11.
     jobDeadlineSeconds: 20 * 60,
-    retrieval: { from: "description", laws: 5, principles: 0, optional: true },
+    // No history goes to the model: the first stage has no `note`, and its result is in the input.
+    // One turn more than the two stages, so a third gets dealTurn's own words.
+    conversation: { maxMessages: DEAL_RUNS + 1, historyPairs: 1, field: "note", replyField: "kind" },
+    checkTurn: dealTurn,
+    fromPrior: draftFromDeal,
+    retrieval: {
+      from: "description", laws: 5, principles: 0, optional: true,
+      limitsFor: (input) => (input.stage === "draft" ? { laws: 8, principles: 0 } : null),
+    },
     citationsOptional: () => true,
-    validateInput: contractsProInput,
-    validateOutput: contractsProOutput,
+    validateInput: contractsProStageInput,
+    validateOutput: contractsProStageOutput,
   },
   "contract-review": {
     id: "contract-review",
