@@ -2465,6 +2465,9 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     jobDeadlineSeconds: 15 * 60,
     files: WAVE4_FILES,
     pasteAsFile: { field: "docs_text", name: "نص المستندات (ملصق).txt", maxChars: WARGAMING_PASTE_MAX },
+    // SIM-2 (owner 20 Dec 2026, A-G4): the library and the graph, as for analyze-strength below.
+    retrieval: { from: "case_summary", laws: 6, principles: 0, optional: true },
+    citationsOptional: () => true,
     validateInput: wargamingInput,
     validateOutput: wargamingOutput,
   },

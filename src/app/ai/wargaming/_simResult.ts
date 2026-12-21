@@ -45,7 +45,8 @@ export function asSimResult(output: Record<string, unknown> | null): SimResult |
   if (!output || typeof output.summary !== "string" || !Array.isArray(output.points)) return null;
   return {
     summary: output.summary,
-    points: output.points as SimResultPoint[],
+    // SIM-2: a title is a heading, so a source marker in it is dropped; the chips are in the text under it.
+    points: (output.points as SimResultPoint[]).map((p) => ({ ...p, title: stripCitationMarkers(String(p.title ?? "")).trim() })),
     plea_script: typeof output.plea_script === "string" ? output.plea_script : "",
     citation_check: Array.isArray(output.citation_check) ? output.citation_check : [],
   };
@@ -113,8 +114,9 @@ export function axesOpenByDefault(groups: readonly { source: SimSource; points: 
   return groups.length > 0 ? [groups[0].source] : [];
 }
 
+/** The text that leaves the screen: without the library markers (SIM-2: on the screen they are the source chips). */
 export function simResultText(r: SimResult): string {
-  return [
+  return stripCitationMarkers([
     r.summary,
     "",
     ...groupPoints(r.points).flatMap((g) => [
@@ -123,7 +125,7 @@ export function simResultText(r: SimResult): string {
       "",
     ]),
     ...(r.plea_script ? ["سكريبت المرافعة:", r.plea_script] : []),
-  ].join("\n").trim();
+  ].join("\n")).trim();
 }
 
 /** The line under every result, on screen and last in the letterhead copy (owner ١٩٣: no probability). */

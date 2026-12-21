@@ -83,3 +83,39 @@ test("item 11: never the library tools' refusal wording", () => {
   assert.ok(file.includes("sourcesXml(b.sources)"), "the exported workflow is the generator's (node scripts/n8n-ai-export.mjs)");
   assert.equal(JSON.stringify(toWorkflow(def("analyze-strength")), null, 2).includes("sourcesXml(b.sources)"), true);
 });
+
+// ── SIM-2 (owner 20 Dec 2026): the full simulation, the same way ─────────────
+const SIM_INPUT = { role: "defendant", area: "عمالي", case_summary: INPUT.case_summary, targets: ["opponent", "plea"], memo_text: "", memo_in_files: false };
+const simBody = (sources: unknown, files: unknown[] = []) => ({ ...body(sources), tool: "wargaming", input: SIM_INPUT, files });
+const simBuilt = (sources: unknown) => String(runCode(def("wargaming").build, simBody(sources))[0].json.content);
+
+test("SIM-2: with no texts sent the simulation's prompt is the one it was; with texts they follow it as data", () => {
+  const bare = simBuilt([]);
+  assert.equal(simBuilt(undefined), bare);
+  assert.equal(bare.includes("<sources"), false);
+  assert.equal(bare.includes("[S1]"), false);
+  const p = simBuilt(SOURCES);
+  assert.ok(p.startsWith(bare), "the same prompt first, then the texts");
+  assert.ok(p.includes('<source id="S1" kind="article" title="نظام العمل — المادة الثمانون">'));
+  assert.ok(p.includes("فسخ العقد ＜إلا>"));
+  assert.ok(p.includes("[S1]"));
+});
+
+test("SIM-2: the document path gets the same texts", () => {
+  const file = [{ json: {}, binary: { data: { mimeType: "application/pdf" } } } as unknown as Item];
+  const out = runCode(def("wargaming").prepare, simBody(SOURCES, [{ id: "f1" }]), {}, file);
+  assert.equal(out[0].json.ready, true);
+  assert.ok(String(out[0].json.prompt).includes("<sources>"));
+});
+
+test("SIM-2: the points' markers come back as the run's citations; none is still a result", () => {
+  const reply = (o: unknown) => ({ output: JSON.stringify(o) });
+  const cited = runCode(def("wargaming").parse, simBody(SOURCES), reply({ summary: "خلاصة", points: [{ source: "opponent", detail: "سيدفع بالمادة [S1]" }] }))[0].json;
+  assert.deepEqual(cited.citations, ["S1"]);
+  const plain = runCode(def("wargaming").parse, simBody([]), reply({ summary: "خلاصة", points: [] }))[0].json;
+  assert.equal(plain.status, "succeeded");
+  assert.deepEqual(plain.citations, []);
+  const file = readFileSync(new URL("../../../n8n/ai/wargaming.json", import.meta.url), "utf8");
+  assert.ok(file.includes("sourcesXml(b.sources)"), "the exported workflow is the generator's");
+  assert.equal(file.includes(PARTIAL_SOURCES_RULE), false);
+});

@@ -25,6 +25,10 @@
  * script) → التحقق (the library's verdicts) → التسليم; the copy and the export
  * carry «حالة الجاهزية». The user's own review in the browser; the server does
  * not pause (real per-stage runs come with SIM-5).
+ *
+ * SIM-2 (same request): the simulation reads the library's texts; a point that
+ * relies on one shows its number, which opens the text, and the texts are listed
+ * at the end. An article named in the text opens the library's text of it.
  */
 import { useId, useMemo, useState } from "react";
 import {
@@ -42,6 +46,7 @@ import {
   ArrowsInSimple,
 } from "@phosphor-icons/react";
 import AiResultActions from "@/components/AiResultActions";
+import { CitedText, SourceList, type Citation } from "@/components/ai/CitedAnswer";
 import CitationCheckList, { asCitationVerdicts } from "@/components/ai/CitationCheckList";
 import {
   AXIS_VIEW,
@@ -118,8 +123,8 @@ function AxisCounts({ points, isDark, bar = false }: { points: readonly SimResul
   );
 }
 
-export default function SimResultView({ result, isDark, chargedPoints, creditUsed = false, onReset, runId = null }: {
-  result: SimResult; isDark: boolean; chargedPoints: number; creditUsed?: boolean; onReset: () => void;
+export default function SimResultView({ result, cites, isDark, chargedPoints, creditUsed = false, onReset, runId = null }: {
+  result: SimResult; cites: Citation[]; isDark: boolean; chargedPoints: number; creditUsed?: boolean; onReset: () => void;
   /** A stored run reopened from «سجلّي»: «حفظ في القضية» links it to the case. */
   runId?: string | null;
 }) {
@@ -195,7 +200,7 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
             <ArrowsCounterClockwise size={12} /> محاكاة جديدة
           </button>
         </div>
-        <p className={`text-[13px] leading-relaxed ${body}`}>{result.summary}</p>
+        <CitedText text={result.summary} cites={cites} isDark={isDark} className={`text-[13px] leading-relaxed ${body}`} />
         {/* Owner ٣٨: the severities below are an «مؤشر مساعد», never a prediction. */}
         <AssistIndicatorNote isDark={isDark} className="mt-2" />
       </div>
@@ -301,14 +306,14 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
                           <p className={`mb-1 flex items-center gap-1 text-[11px] font-bold ${muted}`}>
                             <Icon size={12} aria-hidden="true" /> {view.side}
                           </p>
-                          <p className={`text-[13px] leading-relaxed ${body}`}>{p.detail}</p>
+                          <CitedText text={p.detail} cites={cites} isDark={isDark} className={`text-[13px] leading-relaxed ${body}`} />
                         </div>
                         {p.counter && (
                           <div className={`rounded-lg border-s-4 border-emerald-500 px-3 py-2.5 ${isDark ? "bg-emerald-500/[0.07]" : "bg-emerald-50/70"}`}>
                             <p className={`mb-1 flex items-center gap-1 text-[11px] font-bold ${isDark ? "text-emerald-300" : "text-emerald-800"}`}>
                               <ShieldCheck size={12} weight="fill" aria-hidden="true" /> {view.reply}
                             </p>
-                            <p className={`text-[13px] leading-relaxed ${isDark ? "text-emerald-300/90" : "text-emerald-900"}`}>{p.counter}</p>
+                            <CitedText text={p.counter} cites={cites} isDark={isDark} className={`text-[13px] leading-relaxed ${isDark ? "text-emerald-300/90" : "text-emerald-900"}`} />
                           </div>
                         )}
                       </div>
@@ -327,7 +332,7 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
       {result.plea_script && (
         <div className={`${card} p-5`}>
           <p className={`${head} mb-2`}>سكريبت المرافعة</p>
-          <p className={`whitespace-pre-line text-[13px] leading-loose ${body}`}>{result.plea_script}</p>
+          <CitedText text={result.plea_script} cites={cites} isDark={isDark} className={`text-[13px] leading-loose ${body}`} />
           <div className="mt-3 flex justify-end">
             <ApprovePartButton approved={mine.approved.has(PLEA_PART)} onToggle={() => approve(PLEA_PART)} isDark={isDark} />
           </div>
@@ -340,6 +345,12 @@ export default function SimResultView({ result, isDark, chargedPoints, creditUse
         title="المواد التي استندت إليها المحاكاة — تحقّقت منها المنصة في مكتبة الأنظمة"
         empty="لم تستند المحاكاة إلى مواد نظامية مرقّمة."
       />
+      {cites.length > 0 && (
+        <div className={`${card} p-5`}>
+          <p className={`${head} mb-2`}>نصوص المكتبة التي استندت إليها المحاكاة</p>
+          <SourceList cites={cites} isDark={isDark} />
+        </div>
+      )}
       <VerifyStepButton state={review} onVerify={() => setReviewFor({ result, approved: mine.approved, verified: true })} isDark={isDark} />
 
       <p className={`text-[11px] leading-relaxed ${isDark ? "text-zinc-500" : "text-zinc-400"}`}>

@@ -37,6 +37,7 @@ import { WARGAMING_PASTE_MAX, WARGAMING_PASTE_MIN, WARGAMING_PRICE, WARGAMING_SI
 import { asSimResult } from "./_simResult";
 import { TeamOrderDivider } from "@/app/ai/legal-opinion/_components/AiOpinionPanel";
 import SimResultView from "./_SimResultView";
+import { asCitations } from "@/components/ai/CitedAnswer";
 import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { founderCreditChoiceKey, FOUNDER_CREDIT_PRICE_TEXT } from "@/lib/membership/founderPlan";
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
@@ -958,7 +959,7 @@ function AIWargamingPage() {
 
             {simResult && (
               <div className="mt-4">
-                <SimResultView result={simResult} isDark={D} chargedPoints={ai.chargedPoints} creditUsed={ai.creditUsed} onReset={ai.reset}/>
+                <SimResultView result={simResult} cites={asCitations(ai.citations)} isDark={D} chargedPoints={ai.chargedPoints} creditUsed={ai.creditUsed} onReset={ai.reset}/>
               </div>
             )}
 

@@ -96,8 +96,8 @@ test("l27: the screen — accessible fold per axis, severity in words, every poi
   assert.match(view, /<SeverityBadge severity=\{p\.severity\} isDark=\{isDark\} \/>/);
   // Every field of a point is still shown: title, detail, counter.
   assert.match(view, /\{p\.title\}/);
-  assert.match(view, /\{p\.detail\}/);
-  assert.match(view, /\{p\.counter\}/);
+  assert.match(view, /text=\{p\.detail\}/);
+  assert.match(view, /text=\{p\.counter\}/);
   // The plea script, the library's verdicts, the export and the charge line stay.
   assert.match(view, /result\.plea_script/);
   assert.match(view, /<CitationCheckList/);
@@ -160,7 +160,7 @@ test("SIM-1: the full simulation's last step — the AI simulation first, then t
 test("SIM-1: a past simulation reopens in its own screen (cards, letterhead export), not as plain text", () => {
   const page = readFileSync(new URL("../runs/[id]/page.tsx", import.meta.url), "utf8");
   assert.match(page, /run\.tool === "wargaming" \? asSimResult\(/);
-  assert.match(page, /<SimResultView result=\{simResult\} isDark=\{isDark\} chargedPoints=\{charged\}/);
+  assert.match(page, /<SimResultView result=\{simResult\} cites=\{cites\} isDark=\{isDark\} chargedPoints=\{charged\}/);
   assert.match(page, /run\.tool === "analyze-strength" \? asStrengthReport\(/);
   assert.match(page, /<StoredStrengthReport report=\{strengthReport\}[^>]*runId=\{run\.id\}/);
   assert.match(page, /<SimResultView [^>]*runId=\{run\.id\}/, "«حفظ في القضية» keeps linking the run to the case");
@@ -170,4 +170,30 @@ test("SIM-1: a past simulation reopens in its own screen (cards, letterhead expo
   const strength = readFileSync(new URL("./_StrengthPath.tsx", import.meta.url), "utf8");
   assert.match(strength, /export function StoredStrengthReport\(/);
   assert.match(strength, /collectorSource="other" runId=\{runId\}/);
+});
+
+// ── SIM-2 (owner 20 Dec 2026): the library texts the simulation relied on ─────
+test("SIM-2: the copied text and the letterhead carry no source marker, in any field", async () => {
+  const { simResultBlocks } = await import("./_simResult.ts");
+  const marked = asSimResult({
+    ...output,
+    summary: "الموقف متماسك [S1]",
+    points: [{ source: "opponent", severity: "high", title: "التقادم [S2]", detail: "سيدفع بالتقادم [S1][S2]", counter: "العلم تأخر [S1]" }],
+    plea_script: "يا أصحاب الفضيلة [S1]",
+  })!;
+  assert.equal(marked.points[0].detail, "سيدفع بالتقادم [S1][S2]", "the screen keeps them: they become the chips");
+  assert.equal(marked.points[0].title, "التقادم", "a title is a heading: no marker");
+  assert.doesNotMatch(simResultText(marked), /\[S\d/);
+  assert.doesNotMatch(JSON.stringify(simResultBlocks(marked)), /\[S\d/);
+});
+
+test("SIM-2: the screen shows each point's sources and the list of texts, live and from «سجلّي»", () => {
+  const view = readFileSync(new URL("./_SimResultView.tsx", import.meta.url), "utf8");
+  for (const field of ["result.summary", "p.detail", "p.counter", "result.plea_script"]) assert.ok(view.includes(`<CitedText text={${field}}`), field);
+  assert.match(view, /<SourceList cites=\{cites\}/);
+  assert.match(view, /نصوص المكتبة التي استندت إليها المحاكاة/);
+  const page = readFileSync(new URL("./page.tsx", import.meta.url), "utf8");
+  assert.match(page, /<SimResultView result=\{simResult\} cites=\{asCitations\(ai\.citations\)\}/);
+  const run = readFileSync(new URL("../runs/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(run, /<SimResultView result=\{simResult\} cites=\{cites\}/);
 });

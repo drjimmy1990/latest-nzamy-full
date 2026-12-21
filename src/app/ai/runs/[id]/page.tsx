@@ -210,7 +210,7 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
       {run.tool === "sayegh-v2" && <SayeghV2StagesPanel runId={run.id} cites={cites} isDark={isDark} />}
 
       {simResult && (
-        <SimResultView result={simResult} isDark={isDark} chargedPoints={charged} runId={run.id} onReset={() => router.push("/ai/wargaming?path=full")} />
+        <SimResultView result={simResult} cites={cites} isDark={isDark} chargedPoints={charged} runId={run.id} onReset={() => router.push("/ai/wargaming?path=full")} />
       )}
       {strengthReport && (
         <StoredStrengthReport report={strengthReport} cites={cites} isDark={isDark} chargedPoints={charged} runId={run.id} onReset={() => router.push("/ai/wargaming?path=strength")} />

@@ -1371,9 +1371,8 @@ test("l26: a tool the app sends no library texts never gets the rule or the no-a
     assert.equal(file.includes(PARTIAL_RULE), has, `${d.tool}: the rule ${has ? "missing" : "where no <sources> is sent"}`);
     if (!AI_TOOLS[d.tool]?.retrieval) assert.ok(!file.includes(LIBRARY_NO_ANSWER), `${d.tool}: no library texts, so no «no answer» sentence`);
   }
-  for (const tool of ["communicate", "wargaming"]) {
-    assert.equal(AI_TOOLS[tool]?.retrieval, undefined, `${tool} is sent no library texts`);
-  }
+  // SIM-2 (owner 20 Dec 2026) took «wargaming» off this list: it now gets the texts, by the case tools' own rule.
+  assert.equal(AI_TOOLS.communicate?.retrieval, undefined, "communicate is sent no library texts");
 });
 
 test("l26: usage.model is never a fixed name in any workflow — the node's model or the stage models used", () => {

@@ -2,6 +2,13 @@
 
 One self-contained workflow per AI tool. The plan is `docs/plans/2026-10-26-ai-services-n8n-plan.md`.
 
+## SIM-2 (owner 20 Dec 2026): the full simulation reads the library — re-apply `wargaming`
+
+Only `wargaming` changed, in four nodes (**Prepare**, **Parse result**, **Parse first read**, **Build prompt**): the library texts the app sends follow the task inside `<sources>`, with the case tools' own rule (cite a text as [S1] in the field that relies on it), and the reply's markers come back as the run's citations.
+
+- **Order:** either one first. An app without SIM-2 sends no texts, and the prompt is then the one it was; a workflow without SIM-2 ignores the texts.
+- **Import:** `n8n/ai/wargaming.json`, or paste the code of those four nodes.
+
 ## C1 (owner Q9, 20 Dec 2026): the contract review rates six levels — re-apply `contract-review`
 
 Only `contract-review` changed: its **Prepare** node asks for a `level` per clause, a `mandatory` flag with the article it rests on, up to ten neutral or favourable clauses in a line each, and a wording for a missing clause; its output cap is 32,000 tokens (was 24,000). The recommendation card and the score are computed by the app, never by the model.
