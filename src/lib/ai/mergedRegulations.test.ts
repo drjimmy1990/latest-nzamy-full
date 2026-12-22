@@ -135,9 +135,11 @@ test("words of the sentence after a law's name do not hide an article the run wa
     { slug: "civil", title: "نظام المعاملات المدنية", status: "active" }, { slug: "marks", title: "نظام العلامات التجارية", status: "active" },
     { slug: "customs", title: "نظام الجمارك الموحد لدول مجلس التعاون", status: "active" }, { slug: "labor", title: "نظام العمل", status: "active" },
     { slug: "work-reg", title: "لائحة العمل الموحدة", status: "active" }, { slug: "papers", title: "دليل المعاملات التجارية الإلكترونية", status: "active" },
+    // Titles that hold everyday words of a sentence, and a law kept under its name and its bylaw's.
+    { slug: "hours", title: "ضوابط ساعات الدوام وتحديد أوقاته دون إخلال", status: "active" }, { slug: "sharia", title: "نظام المرافعات الشرعية ولائحته التنفيذية", status: "active" },
   ];
-  const articles = [["387", "civil"], ["388", "civil"], ["494", "civil"], ["495", "civil"], ["5", "marks"], ["5", "labor"], ["5", "work-reg"]].map(([number, law_slug]) => ({ id: `${law_slug}__art-${number}`, number, status: "active", law_slug }));
-  const given = [["civil", 387], ["civil", 388], ["civil", 494], ["marks", 5], ["labor", 5], ["work-reg", 5]]
+  const articles = [["387", "civil"], ["388", "civil"], ["494", "civil"], ["495", "civil"], ["5", "marks"], ["5", "labor"], ["5", "work-reg"], ["76", "sharia"]].map(([number, law_slug]) => ({ id: `${law_slug}__art-${number}`, number, status: "active", law_slug }));
+  const given = [["civil", 387], ["civil", 388], ["civil", 494], ["marks", 5], ["labor", 5], ["work-reg", 5], ["sharia", 76]]
     .map(([slug, n]) => ({ id: `${slug}__art-${n}`, title: `${laws.find((l) => l.slug === slug)!.title} — المادة ${n}` }));
   const check = async (text: string, opts = {}, sent: typeof given = given) => checkCitations(lib({ laws, articles, ...opts }).admin, documentRefs([text]), sent);
   const short = async (text: string) => (await check(text)).map((c) => [c.article, c.status, c.law_title]);
@@ -146,12 +148,18 @@ test("words of the sentence after a law's name do not hide an article the run wa
   const [one] = await check("بدونها لا تقوم مخالفة المادة 494 من نظام المعاملات المدنية بثبوت، وقد يتحول التقييم");
   assert.deepEqual(await short("تضع المادة 387 من نظام المعاملات المدنية الحد الفاصل بين القرض والهبة"), [[387, "ok", CIVIL]]);
   assert.deepEqual([one.status, one.law, one.cited], ["ok", CIVIL, `المادة 494 من ${CIVIL}`], "the list shows the law's name, not the sentence");
+  // As the studies of 22 Dec went on after a name: a live run was refused for the first.
+  for (const on of [
+    "وتحديد بداية كل مدة", "وحدها", "ولا يثبت انطباقه", "وكان العقد بعد نفاذه", "دون بيان نصها", "أن الحكم في العربون", "عاماً بالنسبة إليه",
+    "لا تنطبق", "لأنه غير نافذ", "يمنع الدائن من الرجوع", "قبل معرفة تاريخ العقد", "التي تنظم الوفاء", "الذي يسري على العقد",
+  ]) assert.deepEqual(await short(`تقرر المادة 387 من نظام المعاملات المدنية ${on}`), [[387, "ok", CIVIL]], on);
+  assert.deepEqual(await short("تنص المادة 76 من نظام المرافعات الشرعية ولائحته التنفيذية لزوم التبليغ"), [[76, "ok", "نظام المرافعات الشرعية ولائحته التنفيذية"]]);
   // Still refused: a number the law lacks, a true article the run was not given, and a law the library lacks.
   assert.deepEqual(await short("تقرر المادة 9000 من نظام المعاملات المدنية لزوم الوفاء بالقرض"), [[9000, "not_found", undefined]]);
   assert.deepEqual(await short("المادة 495 من نظام المعاملات المدنية لزوم الوفاء"), [[495, "not_found", undefined]]);
   assert.deepEqual((await check("المادة 387 من نظام المعاملات المدنية لزوم الوفاء", {}, [])).map((c) => c.status), ["not_found"]);
   assert.deepEqual(await short("المادة 387 من نظام المعاملات التجارية لزوم الوفاء بالقرض"), [[387, "not_found", undefined]]);
-  // «لدول» goes on with a name in the library's own titles, so here it may be another law's: no «ok».
+  // «لدول» makes it another law's name: no «ok».
   assert.deepEqual(await short("المادة 5 من نظام العلامات التجارية لدول مجلس التعاون"), [[5, "not_found", undefined]]);
   // A bylaw's or a guide's name is too often the beginning of another's: only a «نظام» is read so.
   assert.deepEqual(await short("توجب المادة 5 من لائحة العمل الموحدة لزوم الإشعار"), [[5, "not_found", undefined]]);
@@ -159,7 +167,8 @@ test("words of the sentence after a law's name do not hide an article the run wa
   for (const theirs of [
     "قانون العمل لدولة الكويت", "قانون العمل بسلطنة عمان", "نظام العمل لمملكة البحرين", "قانون العمل بجمهورية مصر العربية", "قانون العمل الكويتي",
     // And a longer name that may be another law's: one more branch, a common law, a pair of words from another title.
-    "نظام العمل الموحد", "نظام العمل والتأمينات", "نظام العلامات التجارية الإلكترونية",
+    "نظام العمل الموحد", "نظام العمل والتأمينات", "نظام العمل والعمال",
+     "نظام العلامات التجارية الإلكترونية",
   ]) {
     assert.deepEqual(await short(`المادة 5 من ${theirs}`), [[5, "not_found", undefined]], theirs);
   }

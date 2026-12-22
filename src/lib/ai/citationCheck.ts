@@ -148,15 +148,15 @@ function namesToTry({ law, long }: CitedRef): string[] {
 /** A library article sent to the run: its id and its title, «نظام المعاملات المدنية — المادة 387». */
 export interface GivenSource { id: string; title?: string }
 
-/** After a law's whole name, one of these makes it another law's: a state, a nationality or branch («الكويتي»), «الموحد», «والتأمينات». */
-const ANOTHER_LAW = /^(?:[لب](?:دوله|مملكه|سلطنه|اماره|امارات|جمهوريه|ولايه)|ال\p{L}+ي|الموحد|و\p{L}+)$/u;
+/** After a law's whole name, one of these makes it another law's: a state, a nationality or branch («الكويتي»), «الموحد», «والعمال». */
+const ANOTHER_LAW = /^(?:[لب](?:دول|دوله|مملكه|سلطنه|اماره|امارات|جمهوريه|ولايه)|(?!(?:التي|الذي)$)ال\p{L}+ي|الموحد|وال\p{L}+)$/u;
 
 /**
  * The law of an article the run was given, when the name read goes on into the sentence after it («نظام
  * المعاملات المدنية | لزوم الوفاء بالقرض», «… | الحد الفاصل»). Asked for only when the library has no law by the
  * whole name, for a «نظام» only (a bylaw's name is too often the beginning of another's), and never when what
- * follows may belong to another law's name, as the library's own titles use it
- * («العلامات التجارية | لدول مجلس التعاون»): a doubt is never an «ok». Null when there is none; undefined when
+ * follows may belong to another law's name: a word of ANOTHER_LAW, or one that another title of the library has
+ * after the same word («التجارية الإلكترونية»). A doubt is never an «ok». Null when there is none; undefined when
  * the library could not be read.
  */
 async function givenLaw(admin: ServiceClient, name: string, given: readonly GivenSource[]): Promise<{ title: string; laws: LawRow[] } | null | undefined> {
@@ -168,13 +168,13 @@ async function givenLaw(admin: ServiceClient, name: string, given: readonly Give
   if (!law) return null;
   const next = whole.slice(law.key.length + 1).split(" ")[0];
   if (ANOTHER_LAW.test(next)) return null;
-  // «الحد» is in many titles: with «ال» it is the two words together that count.
-  const words = next.startsWith("ال") ? `${law.key.split(" ").pop()} ${next}` : next;
+  // The two words together: alone, «وتحديد» or «دون» is in many titles.
+  const words = `${law.key.split(" ").pop()} ${next}`;
   const read = (text: string) => twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", lawNamePattern(text)).limit(LAW_TITLES_READ));
   const [using, named] = await Promise.all([read(words), read(law.key)]);
   if (using.error || named.error) return undefined;
   const titles = (using.data ?? []) as LawRow[];
-  if (titles.length >= LAW_TITLES_READ || titles.some((l) => ` ${coreTitle(l.title)} `.includes(` ${words} `))) return null;
+  if (titles.length >= LAW_TITLES_READ || titles.some((l) => sameLawKey(l.title) !== law.key && ` ${coreTitle(l.title)} `.includes(` ${words} `))) return null;
   const laws = ((named.data ?? []) as LawRow[]).filter((l) => sameLawKey(l.title) === law.key);
   return laws.length > 0 ? { title: law.title, laws } : null;
 }
