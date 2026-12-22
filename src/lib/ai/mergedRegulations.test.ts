@@ -32,6 +32,10 @@ const ROWS: Row[] = [
   ...([["1/1", "amended"], ["1/8", "active"], ["2/8", "repealed"], ["1/15", "active"], ["3/2", "repealed"]] as const)
     .map(([n, status]) => item(n, `bog__art-${n.split("/")[1]}`, "نص", { id: `bog-${n}`, ref: "اللائحة التنفيذية لنظام المرافعات أمام ديوان المظالم", law_slug: "bog", status })),
   ...["1/76", "2/76", "1/113"].map((n) => item(n, `plead__art-${n.split("/")[1]}`, "نص", { id: `plead-${n}`, ref: "اللوائح التنفيذية لنظام المرافعات الشرعية", law_slug: "plead" })),
+  // A collection: each document in it numbers its own articles, and the library numbers the pieces.
+  ...([["17", "الإطار التنظيمي لإثبات الإجازة المرضية، وإثبات الإصابة بسبب العمل"], ["19", "المادة الثالثة: إذا أصيب الموظف أو شعر بالمرض أثناء العمل فعلى جهة عمله إحالته إلى أقرب جهة طبية."],
+    ["20", "**أطر العمل التنظيمية للائحة التنفيذية للموارد البشرية:**\n\nالمادة الثامنة: في حال عدم اقتناع الهيئة الطبية العامة بالتقرير الطبيّ المقدم أو بمدة الإجازة المرضية، فعليها أن تخطر جهة عمله بذلك رسمياً.\nالمادة التاسعة: تتولى إدارة الموارد البشرية في الجهة الحكومية التحقق من صحة التقارير الطبية المقدمة."]] as const)
+    .map(([n, text]) => item(n, "civil-service-law__art-39", text, { id: `frame-${n}`, ref: "أطر العمل التنظيمية للائحة التنفيذية للموارد البشرية" })),
 ];
 
 /** laws / articles / article_regulations with the filters the code uses; `reads` counts the queries per table. */
@@ -187,6 +191,27 @@ test("«اللائحة التنفيذية لنظام …» and «اللوائح 
   assert.deepEqual(lawNames("وفقاً للوائح التنفيذية لنظام المرافعات الشرعية"), ["اللوائح التنفيذية لنظام المرافعات الشرعية"]);
   // The word alone names no law.
   assert.deepEqual(lawNames("الأنظمة واللوائح المعمول بها، واللوائح التنفيذية ذات الصلة"), []);
+});
+
+// 22 Dec 2026: a rewritten memo listed article 8 of a framework it was given, word for word, by the framework's own name. The
+// library keeps the framework inside a collection, under another number, so the true article was refused as invented.
+test("a name the library has no title for: its article is confirmed by the very words the run was given, its number and its name", async () => {
+  const NAME = "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية - الإطار التنظيمي لإثبات الإجازة المرضية";
+  const QUOTE = "في حال عدم اقتناع الهيئة الطبية العامة بالتقرير الطبي المقدم أو بمدة الإجازة المرضية، فعليها أن تخطر جهة عمله بذلك رسمياً";
+  const given = [{ id: "civil-service-law__art-39", title: "نظام الخدمة المدنية — المادة 39" }];
+  const check = async (over: Row, sources: { id: string; title: string }[] = given) =>
+    (await checkCitations(lib().admin, cleanCited([{ law: NAME, article: 8, as_written: QUOTE, ...over }]), sources)).map((c) => [c.status, c.library_id, c.law_title]);
+  const held = [["ok", "frame-20", "أطر العمل التنظيمية للائحة التنفيذية للموارد البشرية"]];
+  assert.deepEqual(await check({}), held);
+  assert.deepEqual(await check({ law: "الإطار التنظيمي لإثبات الإجازة المرضية" }), held);
+  const refused = [["not_found", undefined, undefined]];
+  assert.deepEqual(await check({ article: 9 }), refused, "the words are article 8's, not 9's");
+  assert.deepEqual(await check({ article: 20 }), refused, "the library's number for the piece is not the article's");
+  assert.deepEqual(await check({ as_written: QUOTE.replace("رسمياً", "شفوياً") }), refused, "words that are not in it");
+  assert.deepEqual(await check({ as_written: "الهيئة الطبية العامة" }), refused, "too few words to tell an article");
+  assert.deepEqual(await check({ law: "الإطار التنظيمي لإجازات المعلمين" }), refused, "a name that is not in the collection");
+  assert.deepEqual(await check({}, [{ id: "civil-service-law__art-28", title: "نظام الخدمة المدنية — المادة 28" }]), refused, "the run was not given it");
+  assert.deepEqual(await check({}, []), refused);
 });
 
 test("«للائحة» after another word is «اللائحة», and a rule named in the question is read by its number", async () => {

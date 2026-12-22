@@ -20,7 +20,7 @@
  * Pure: relative imports only (type-only for Supabase), so `node --test` runs it.
  */
 import type { createServiceClient } from "../supabase/server.ts";
-import { normalizeSearch } from "../../utils/normalizeArabic.ts";
+import { normalizeSearch, normalizeTitle } from "../../utils/normalizeArabic.ts";
 import { articleRefs, bareArticleNumbers, BYLAW_WORD, isGenericLawName, lawNames } from "./questionRefs.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import { ANOTHER_LAW, backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
@@ -300,6 +300,53 @@ async function checkRegulation(
   });
 }
 
+/** Folded words between spaces, to find a passage in a text (coreTitle would end it at «عام»). */
+const wordsOf = (text: string): string => ` ${normalizeTitle(text)} `;
+/** A passage shorter than this may stand in many articles. */
+const QUOTE_WORDS_MIN = 6;
+const QUOTED_ITEMS_READ = 500;
+
+/**
+ * A document the library keeps inside a collection has no title of its own and its articles bear another number there
+ * («الإطار التنظيمي لإثبات الإجازة المرضية، المادة 8», the twentieth piece of «أطر العمل التنظيمية …»). The citation is
+ * confirmed only when all three agree: the passage it quotes stands word for word in a piece under an article this run
+ * was given, the last article number written before it there is the cited one, and the cited name, or its part after a
+ * dash, stands in that collection. Null for each that is not so; undefined when the library could not be read.
+ */
+async function quotedItems(admin: ServiceClient, refs: readonly CitedRef[], given: readonly GivenSource[], base: (c: CitedRef) => CitationResult): Promise<Array<CitationResult | null> | undefined> {
+  // cleanCited keeps 200 letters: the last word may be cut.
+  const quotes = refs.map((c) => wordsOf(c.as_written.length < 200 ? c.as_written : c.as_written.replace(/\s\S*$/u, ""))).map((q, i) => (refs[i].item || q.trim().split(" ").length < QUOTE_WORDS_MIN ? null : q));
+  const ids = [...new Set(given.map((s) => s.id).filter((id) => id.includes("__art-")))];
+  if (ids.length === 0 || quotes.every((q) => q === null)) return refs.map(() => null);
+  const read = await twice(() => admin.schema("library").from("article_regulations").select("id, article_id, law_slug, ref, status, text")
+    .in("article_id", ids).eq("is_secondary_display", false).limit(QUOTED_ITEMS_READ));
+  if (read.error) return undefined;
+  const items = (read.data ?? []) as { id: string; article_id: string; law_slug: string; ref: string; status: string | null; text: string | null }[];
+  return refs.map((c, i) => {
+    const quote = quotes[i];
+    if (quote === null) return null;
+    const names = c.law.split(/\s[-–—:]\s/u).map(wordsOf).filter((n) => n.trim().split(" ").length >= 3);
+    const hit = items.find((r) => {
+      const at = wordsOf(r.text ?? "").indexOf(quote);
+      return at >= 0 && articleBefore(r.text ?? "", quote) === c.article && names.some((n) => items.some((x) => x.ref === r.ref && wordsOf(`${x.ref} ${x.text ?? ""}`).includes(n)));
+    });
+    if (!hit) return null;
+    const { status } = articleStatus([{ id: hit.id, number: c.article, status: hit.status, law_slug: hit.law_slug }]);
+    return { ...base(c), status, law_title: regulationName(hit.ref), library_id: hit.id, url: `/laws/${apiSlug(hit.law_slug)}#${encodeURIComponent(hit.article_id)}` };
+  });
+}
+
+/** The number of the article a passage is under in a text that prints several: the last «المادة …:» before it. */
+function articleBefore(text: string, quote: string): number | null {
+  let number: number | null = null;
+  for (const line of text.split("\n")) {
+    const head = /^[\s#*>]*(المادة\s[^:：]{1,60})[:：]/u.exec(line);
+    if (head) number = bareArticleNumbers(head[1], 1)[0] ?? null;
+    if (wordsOf(line).includes(quote)) return number;
+  }
+  return null;
+}
+
 /** The model's list of what the memo cites, cleaned: a law name, a whole article number, each pair once. */
 export function cleanCited(raw: unknown): CitedRef[] {
   if (!Array.isArray(raw)) return [];
@@ -386,7 +433,8 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
         }
         const before = await givenLaw(admin, refs[0].law, given);
         if (!before) {
-          for (const c of refs) results.set(c, before === undefined ? base(c) : { ...base(c), status: "not_found", missing: "law" });
+          const quoted = before === undefined ? undefined : await quotedItems(admin, refs, given, base);
+          refs.forEach((c, i) => results.set(c, quoted === undefined ? base(c) : quoted[i] ?? { ...base(c), status: "not_found", missing: "law" }));
           return;
         }
         candidates = before.laws.sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
