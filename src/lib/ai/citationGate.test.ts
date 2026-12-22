@@ -286,14 +286,15 @@ test("an article the client's own text names is his, though the document's sente
 });
 
 // 22 Dec 2026: «… وفق المادة 170 من نظام المعاملات المدنية والمستندات المؤيدة» refused a whole memo.
-test("«and the …» after a law's name is the sentence going on, unless the library has a law by that name", async () => {
-  const OLD = { laws: [...LAWS, { slug: "old", title: "نظام العمل والعمال لعام 1389هـ", status: "repealed" }], articles: [...ARTICLES, { law_slug: "old", number: 77 }] };
+test("«and the documents», «and the contract» after a law's name are the sentence going on; «and the workers» may be a law's name", async () => {
+  const OLD = { laws: [...LAWS, { slug: "old", title: "نظام العمل والعمال لعام 1389هـ", status: "repealed" },
+    { slug: "money", title: "نظام مزاولة نقل النقود والمعادن الثمينة والمستندات ذات القيمة", status: "active" }], articles: [...ARTICLES, { law_slug: "old", number: 77 }, { law_slug: "money", number: 3 }] };
   const memo = (body: string) => { const t = TOOL["sayegh-v2"]("وقائع الدعوى", body); return settle("sayegh-v2", t.input, t.output, OLD); };
   const given = await memo("يطلب التعويض وفق المادة 80 من نظام العمل والمستندات المؤيدة.");
   assert.deepEqual([given.final, given.code, given.checks.map((c) => [c.library_id, c.status])], ["succeeded", undefined, [["labor__art-80", "ok"]]], "an article the run was given");
-  const named = await memo("توجب المادة 81 من نظام العمل ذلك. ويطلب التعويض وفق المادة 81 من نظام العمل والمستندات المؤيدة.");
-  assert.deepEqual([named.final, named.code, named.checks.map((c) => [c.library_id, c.status])], ["succeeded", undefined, [["labor__art-81", "ok"]]], "an article the memo names in full");
-  assert.equal((await memo("يطلب التعويض وفق المادة 81 من نظام العمل والمستندات المؤيدة.")).code, "citation_invented", "neither");
+  assert.equal((await memo("يطلب التعويض وفق المادة 998 من نظام العمل والعقد المبرم بين الطرفين.")).code, "citation_invented", "a number the law lacks");
+  assert.equal((await memo("يطلب التعويض وفق المادة 80 من نظام العمل والتأمينات.")).code, "citation_invented", "may be another law");
+  assert.deepEqual((await memo("توجب ذلك المادة 3 من نظام مزاولة نقل النقود والمعادن الثمينة والمستندات ذات القيمة.")).checks.map((c) => [c.library_id, c.status]), [["money__art-3", "ok"]], "a law whose own name holds the word");
   assert.deepEqual((await memo("كانت المادة 77 من نظام العمل والعمال تجيز ذلك.")).checks.map((c) => [c.library_id, c.status]), [["old__art-77", "repealed"]]);
   assert.equal((await memo("توجب المادة 80 من نظام العمل ذلك، وكذلك المادة 80 من نظام العمل والعمال.")).code, "citation_invented", "that law has no such article");
 });
