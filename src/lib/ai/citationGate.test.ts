@@ -9,12 +9,12 @@ import { callbackWith, AI_COPY } from "./runCore.ts";
 import { DOCUMENT_TOOLS } from "./draftingSources.ts";
 import { RUN_ERROR_AR, runFailureMessage } from "./runErrors.ts";
 import { aiRunErrorLabelAr } from "./aiAdminLabels.ts";
-import { fakeRun, RUN } from "./citationGate.test-helper.ts";
+import { ARTICLES, fakeRun, LAWS, RUN } from "./citationGate.test-helper.ts";
 import type { CitationResult } from "./citationCheck.ts";
 import { recommendation, type VerdictClause } from "../contracts/reviewVerdict.ts";
 
 type Opts = Parameters<typeof fakeRun>[2];
-interface Check { cited: string; law: string; article: number; status: string; origin?: string; missing?: string }
+interface Check { cited: string; law: string; article: number; status: string; origin?: string; missing?: string; library_id?: string }
 
 async function settle(tool: string, input: Record<string, unknown>, output: Record<string, unknown>, opts: Opts = {}) {
   const run = fakeRun(tool, input, opts);
@@ -258,6 +258,31 @@ test("an article the run was given is confirmed though the sentence runs on afte
   assert.deepEqual(twice.checks.map(brief), [["نظام العمل", 80, "ok", null]], "one article, one row");
   const no = await letter("توجب المادة 81 من نظام العمل لزوم إتاحة الفرصة للعامل قبل الفصل");
   assert.deepEqual([no.code, no.refunds], ["citation_invented", 1]);
+});
+
+// 22 Dec 2026: the analysis of a judgment named article 156 in full, then twice by a shorter name, and was refused whole.
+const HR = "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية";
+const HR_LIBRARY = { laws: [...LAWS, { slug: "hr", title: HR }], articles: [...ARTICLES, { law_slug: "hr", number: 156 }] };
+
+test("the same article of a law named in full beside it is that article: a shorter name, or one that runs on into the sentence", async () => {
+  const memo = (body: string, facts = "وقائع الدعوى") => { const t = TOOL["sayegh-v2"](facts, body); return settle("sayegh-v2", t.input, t.output, HR_LIBRARY); };
+  const full = `تجيز المادة 156 من ${HR} ذلك. `;
+  for (const short of ["المادة 156 من لائحة الموارد البشرية", "المادة 156 من اللائحة التنفيذية للموارد البشرية بحسم الأيام من رصيده"]) {
+    const r = await memo(`${full}ويطلب احتياطياً معاملته وفق ${short}.`);
+    assert.deepEqual([r.final, r.code, r.checks.map((c) => [c.library_id, c.status])], ["succeeded", undefined, [["hr__art-156", "ok"]]], short);
+    assert.equal((await memo(`يطلب معاملته وفق ${short}.`)).code, "citation_invented", `alone, no one says which bylaw: ${short}`);
+  }
+  assert.equal((await memo(`${full}ويطلب معاملته وفق المادة 157 من لائحة الموارد البشرية.`)).code, "citation_invented", "another article of it is not confirmed by this one");
+  assert.equal((await memo(`${full}ويطلب معاملته وفق المادة 156 من لائحة الموارد المائية.`)).code, "citation_invented", "nor is another law's");
+  assert.equal((await memo(`${full}ويطلب معاملته وفق المادة 156 من نظام الموارد البشرية.`)).code, "citation_invented", "nor a law by its bylaw");
+});
+
+test("an article the client's own text names is his, though the document's sentence runs on after the law's name", async () => {
+  const LAW = "نظام المرافعات أمام ديوان المظالم";
+  const memo = (body: string) => { const t = TOOL["sayegh-v2"](`قبلت الدائرة الدعوى شكلاً استناداً إلى المادة الثامنة من ${LAW}.`, body); return settle("sayegh-v2", t.input, t.output); };
+  const r = await memo(`يلزم التحقق من نص المادة الثامنة من ${LAW} ومدة السكوت ومدة رفع الدعوى.`);
+  assert.deepEqual([r.final, r.code, r.checks.map((c) => [c.article, c.status, c.origin])], ["succeeded", undefined, [[8, "not_found", "document"]]]);
+  assert.equal((await memo(`يلزم التحقق من نص المادة التاسعة من ${LAW} ومدة السكوت ومدة رفع الدعوى.`)).code, "citation_invented");
 });
 
 test("(e) more references than one check takes is its own cause", async () => {

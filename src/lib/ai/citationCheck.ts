@@ -23,7 +23,7 @@ import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch } from "../../utils/normalizeArabic.ts";
 import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames } from "./questionRefs.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
-import { backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
+import { ANOTHER_LAW, backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 import { startsLater } from "./lawInForce.ts";
 
@@ -147,9 +147,6 @@ function namesToTry({ law, long }: CitedRef): string[] {
 
 /** A library article sent to the run: its id and its title, «نظام المعاملات المدنية — المادة 387». */
 export interface GivenSource { id: string; title?: string }
-
-/** After a law's whole name, one of these makes it another law's: a state, a nationality or branch («الكويتي»), «الموحد», «والعمال». */
-const ANOTHER_LAW = /^(?:[لب](?:دول|دوله|مملكه|سلطنه|اماره|امارات|جمهوريه|ولايه)|(?!(?:التي|الذي)$)ال\p{L}+ي|الموحد|وال\p{L}+)$/u;
 
 /**
  * The law of an article the run was given, when the name read goes on into the sentence after it («نظام

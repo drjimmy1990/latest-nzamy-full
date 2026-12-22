@@ -1,6 +1,6 @@
 import { citedSourceIds } from "./citationMarkers.ts";
 import { checkCitations, cleanCited, documentRefs, unnamedArticles, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef, type GivenSource } from "./citationCheck.ts";
-import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
+import { backReference, namesNoLaw, namesPrinciple, namesSameLaw } from "./citationNames.ts";
 import { draftQuestion } from "../contracts/dealStaging.ts";
 import { clausesQuestion } from "../contracts/reviewStaging.ts";
 import { ddSearchText } from "./dueDiligence.ts";
@@ -124,6 +124,10 @@ function splitReviewNotes(output: Record<string, unknown>): { document: Record<s
 /** The reference's keys: its name, and the longer one the text may go on with (the library is asked for both). */
 const refKeys = (r: CitedRef) => [...new Set([r.long ?? r.law, r.law])].map((name) => `${sameLawKey(name)}:${r.article}`);
 const named = (refs: readonly CitedRef[]) => new Set(refs.flatMap(refKeys));
+/** The same article of the same law, one of them named shorter or run on (citationNames.ts namesSameLaw). */
+const sameArticle = (r: CitedRef, full: { names: readonly string[]; article: number }) =>
+  r.article === full.article && [r.long ?? r.law, r.law].some((name) => full.names.some((f) => namesSameLaw(sameLawKey(name), sameLawKey(f))));
+const asFull = (r: CitedRef) => ({ names: [r.long ?? r.law, r.law], article: r.article });
 
 /** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files, the study's facts, the findings of a due diligence. */
 function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown, input: Record<string, unknown>): string[] {
@@ -174,17 +178,26 @@ export async function checkDocumentRefs(
 
   const clientRefs = documentRefs([...documentStrings(clientInput(run.tool, run.input)), ...run.files], { contract, max: INPUT_REFS_MAX });
   const written = named(clientRefs);
-  const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw, run.input), { contract, max: INPUT_REFS_MAX }) : []);
+  const copiedRefs = run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw, run.input), { contract, max: INPUT_REFS_MAX }) : [];
+  const copied = named(copiedRefs);
   const cited = named(own);
   const reported = REVIEW_TOOLS.has(run.tool) ? clientRefs.filter((r) => !refKeys(r).some((key) => cited.has(key))) : [];
   const noted = documentRefs(notes, { contract, context: documentStrings(document) }).filter((r) => !refKeys(r).some((key) => cited.has(key)));
   const inNotes = named(noted);
   const refs = [...own, ...reported, ...noted].slice(0, MAX_CITATIONS);
 
-  const checks = (await checkCitations(admin, refs, Object.values(run.sources))).map((c, i): CitationResult => {
+  const read = (await checkCitations(admin, refs, Object.values(run.sources))).map((c, i): CitationResult => {
     const keys = refKeys(refs[i]);
     const origin = keys.some((key) => written.has(key)) ? "document" : keys.some((key) => copied.has(key)) ? "attachment"
       : keys.some((key) => inNotes.has(key)) ? "notes" : undefined;
+    return origin ? { ...c, origin } : c;
+  });
+  // A law the library has under no such name, whose very article the document or the client names in full: that one, never an invention.
+  const checks = read.map((c, i): CitationResult => {
+    if (c.status !== "not_found" || c.missing !== "law" || c.origin) return c;
+    const full = read.filter((x, n) => x.library_id && sameArticle(refs[i], { names: [x.law_title ?? x.law, ...asFull(refs[n]).names], article: x.article }));
+    if (new Set(full.map((x) => x.library_id)).size === 1) return full[0];
+    const origin = clientRefs.some((r) => sameArticle(refs[i], asFull(r))) ? "document" : copiedRefs.some((r) => sameArticle(refs[i], asFull(r))) ? "attachment" : undefined;
     return origin ? { ...c, origin } : c;
   });
   // One article read under two names («نظام العمل», «نظام العمل لزوم …») is one row.
