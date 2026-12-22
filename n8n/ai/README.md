@@ -120,8 +120,8 @@ The app charges these; `src/lib/ai/tools.ts` and `src/lib/ai/draftKinds.ts` are 
 | L6 بطاقة الكانفاس الذكية | `NZAMY · AI · canvas-card (L6 بطاقة الكانفاس الذكية)` | `1g4hsswaWsaafkN5` | `nzamy-ai/canvas-card` |
 | L7 عصارة المرفقات (job) | `NZAMY · AI · case-brief (L7 عصارة المرفقات)` | `snPDkKndPA9wjIKr` | `nzamy-ai/case-brief` |
 | L8 مراجعة وتدقيق مذكرة (job) | `NZAMY · AI · brief-check (L8 مراجعة وتدقيق مذكرة)` | `bu9guzNEhaLbyAPd` | `nzamy-ai/brief-check` |
-| مراجعة المذكرة فقرة فقرة (job, super admin only) | `NZAMY · AI · brief-check-stages (مراجعة المذكرة فقرة فقرة)` | not imported yet; import and publish it before the release that has `/ai/draft/review` | `nzamy-ai/brief-check-stages` |
-| مفاوض العقود جولة بجولة (job, super admin only) | `NZAMY · AI · contract-negotiator-rounds (مفاوض العقود جولة بجولة)` | not imported yet; import and publish it before the release that has `/ai/contracts/negotiate` | `nzamy-ai/contract-negotiator-rounds` |
+| مراجعة المذكرة فقرة فقرة (job, super admin only) | `NZAMY · AI · brief-check-stages (مراجعة المذكرة فقرة فقرة)` | `fuYgPDWzJtXX84BE` | `nzamy-ai/brief-check-stages` |
+| مفاوض العقود جولة بجولة (job, super admin only) | `NZAMY · AI · contract-negotiator-rounds (مفاوض العقود جولة بجولة)` | `ocaG4t3LAYNBF49u` | `nzamy-ai/contract-negotiator-rounds` |
 | L9 المحاكي الشامل (job) | `NZAMY · AI · wargaming (L9 المحاكي الشامل)` | `5CFEwAsuT0lRZRlK` | `nzamy-ai/wargaming` |
 | L10 محلل قوة الموقف (job) | `NZAMY · AI · analyze-strength (L10 محلل قوة الموقف)` | `MwONm9eg0IOGRRzt` | `nzamy-ai/analyze-strength` |
 | L11 محترف العقود المختصر (job) | `NZAMY · AI · contract-drafter (L11 محترف العقود المختصر)` | `r2s0JBMr8Q5Ti80O` | `nzamy-ai/contract-drafter` |
@@ -132,15 +132,17 @@ The app charges these; `src/lib/ai/tools.ts` and `src/lib/ai/draftKinds.ts` are 
 | ملخص الطلب المفتوح (app-internal, no points) | `NZAMY · AI · request-summary (ملخص الطلب المفتوح)` | `v6pPT2u12RTJzyhf` | `nzamy-ai/request-summary` |
 | L12 الرأي الفصل — استشارة (job) | `NZAMY · AI · legal-opinion-consult (L12 الرأي الفصل — استشارة)` | `jnejnjYKUcYwhNkR` | `nzamy-ai/legal-opinion-consult` |
 | L12 الرأي الفصل — خطاب (job) | `NZAMY · AI · legal-opinion-letter (L12 الرأي الفصل — خطاب)` | `wIdLCC7dIj64b6Rz` | `nzamy-ai/legal-opinion-letter` |
-| OP-2 الرأي الفصل — بحث قانوني (job) | `NZAMY · AI · legal-research (OP-2 الرأي الفصل — بحث قانوني)` | not imported yet | `nzamy-ai/legal-research` |
-| OP-3 الرأي الفصل — دراسة قانونية (job, files optional) | `NZAMY · AI · legal-study (OP-3 الرأي الفصل — دراسة قانونية)` | not imported yet | `nzamy-ai/legal-study` |
-| OP-4 الرأي الفصل — العناية الواجبة (job, files optional) | `NZAMY · AI · due-diligence (OP-4 الرأي الفصل — العناية الواجبة)` | not imported yet | `nzamy-ai/due-diligence` |
+| OP-2 الرأي الفصل — بحث قانوني (job) | `NZAMY · AI · legal-research (OP-2 الرأي الفصل — بحث قانوني)` | `eDwZli6d6XfnWTQw` | `nzamy-ai/legal-research` |
+| OP-3 الرأي الفصل — دراسة قانونية (job, files optional) | `NZAMY · AI · legal-study (OP-3 الرأي الفصل — دراسة قانونية)` | `Q5NQDhdnwYqHG8A2` | `nzamy-ai/legal-study` |
+| OP-4 الرأي الفصل — العناية الواجبة (job, files optional) | `NZAMY · AI · due-diligence (OP-4 الرأي الفصل — العناية الواجبة)` | `RE9qMDHUeiZ65pOt` | `nzamy-ai/due-diligence` |
 | L14 الصائغ القانوني (job) | `NZAMY · AI · legal-drafter (L14 الصائغ القانوني)` | `hhmOLkcaPj3bojmh` | `nzamy-ai/legal-drafter` |
-| الصائغ على مراحل (job, super admin only) | `NZAMY · AI · legal-drafter-stages` | not imported yet; import and publish it before the release that has `/ai/draft/stages` | `nzamy-ai/legal-drafter-stages` |
+| الصائغ على مراحل (job, super admin only) | `NZAMY · AI · legal-drafter-stages` | `WCAN72SwKfP1Zdqt` | `nzamy-ai/legal-drafter-stages` |
 | مراجعة المجتمع قبل النشر (app-internal) | `NZAMY · AI · community-review (مراجعة المجتمع قبل النشر)` | `vwXmpX3DtLcUHCKb` | `nzamy-ai/community-review` |
 | (wave 0 tests) | `NZAMY · AI · echo-fast (wave 0 test)` / `echo-job (wave 0 test)` | `m8vLkLlOrmWj6qeO` / `9qqzoHhFfhY3Esdj` | `nzamy-ai/echo-fast` / `nzamy-ai/echo-job` |
 | Sayegh v2 (staging, super admin only) | `NZAMY · AI · legal-drafter-v2 (staging)` | `uTz8wqoleqT1H6bc` | `nzamy-ai/legal-drafter-v2` |
 | (schedules) sweep 10 min + retention daily | `NZAMY · AI · schedules (sweep 10 min + retention daily)` | `8Skwnqn9WIPOxcml` | (schedule) |
+
+**Today's date (2026-12-22).** The app sends `today`, one line with today's date in both calendars (`src/lib/ai/todayLine.ts`). The workflows marked `dated` in `workflows.mjs`, the three stage-by-stage ones and `legal-drafter-v2.json` add it to the system text when it is there. The live copy of Sayegh v2 (`uTz8wqoleqT1H6bc`) is the owner's own work and does not have that line yet; nothing else in it differs because of this.
 
 **Sayegh v2 on n8n.nzamy.com (2026-12-10).** It was never on n8n.asra3.com. The live copy (`uTz8wqoleqT1H6bc`) was built on n8n.nzamy.com through the n8n MCP at 03:39 Riyadh, not imported from `legal-drafter-v2.json`, and it differs from this repo's file. Its **Write** is Google's direct Gemini node, not the Agent + chat-model pair. Its «Next stage» takes the app's `model` only when it is a `models/gemini-*` name, otherwise it falls back to `models/gemini-3.5-flash-lite`. So Sayegh v2 still runs on **Gemini**, the one AI tool without the Claude switch. Export the live copy before regenerating this file over it.
 
