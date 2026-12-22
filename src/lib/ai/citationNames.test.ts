@@ -145,7 +145,7 @@ test("(c) in a contract, a citation tied to its law is still read, the law befor
 });
 
 // 22 Dec 2026: article 88 of the commercial papers law, quoted word for word, was refused as «نظام الأحوال الآتية 88».
-test("a law called without «نظام» counts right after an article's number only, not wherever its word stands", () => {
+test("a law called without «نظام» is read where it names one, not wherever its word stands", () => {
   const papers = "نظام الأوراق التجارية";
   assert.deepEqual(refs(`${papers}: المادة 87 تنص على أن «يشتمل السند لأمر على البيانات الآتية:» [S7]، والمادة 88 تنص على أن «السند الخالي من أحد البيانات لا يعتبر سند لأمر إلا في الأحوال الآتية:» [S8]`), [[papers, 87], [papers, 88]]);
   assert.deepEqual(refs("المادة 80 من نظام العمل لا تسري في المعاملات المالية، والمادة 81 منه لا تمس الشركاء من الشركات الأجنبية"), [["نظام العمل", 80], ["نظام العمل", 81]]);
@@ -153,6 +153,23 @@ test("a law called without «نظام» counts right after an article's number o
   assert.deepEqual(refs("المادة 80 والمادة 81 من المرافعات الشرعية"), [["نظام المرافعات الشرعية", 80], ["نظام المرافعات الشرعية", 81]]);
   assert.deepEqual(refs("المواد 34 و46 من التنفيذ"), [["نظام التنفيذ", 34], ["نظام التنفيذ", 46]]);
   assert.deepEqual(refs("المادة الأولى في الأحوال الشخصية"), [["نظام الأحوال الشخصية", 1]]);
+  // An invented article 999 written so must reach the check too: one that is not read is delivered unchecked.
+  const shariah = "نظام المرافعات الشرعية";
+  for (const n of [76, 999]) {
+    for (const text of [
+      `المادة ${n} الفقرة الثانية من المرافعات الشرعية`, `المادة ${n} وما بعدها من المرافعات الشرعية`, `المادة ${n} المنصوص عليها في المرافعات الشرعية`,
+      `في المرافعات الشرعية، المادة ${n}`, `تقرر المادة ${n} وجوب التبليغ في المرافعات الشرعية`,
+    ]) assert.deepEqual(refs(text), [[shariah, n]], text);
+  }
+  assert.deepEqual(refs("المادة 14 فقرة 2 من الإثبات"), [["نظام الإثبات", 14]]);
+  assert.deepEqual(refs("المادة 34 الفقرة الأولى من التنفيذ"), [["نظام التنفيذ", 34]]);
+  assert.deepEqual(refs("في الإثبات، المادة 14"), [["نظام الإثبات", 14]]);
+  assert.deepEqual(refs("المادة 9 الفقرة (ب) من الأحوال الشخصية"), [["نظام الأحوال الشخصية", 9]]);
+  // The words of statutes, which name no law.
+  for (const text of [
+    "المادة (40): تمتنع الجمعية بأي حال من الأحوال عن طلب التبرعات", "حالات الإلغاء في الشركات القابضة بموجب المادة (23) من الضوابط",
+    "تكون له حجية الأصل في الإثبات، ويستثنى من ذلك ما ورد في المادة (8)", "إنذاره للبدء في التنفيذ خلال خمسة عشر يوماً وفق المادة 5",
+  ]) assert.deepEqual(refs(text), [], text);
 });
 
 test("an article the model invented is still read in a contract, however it is tied to the law", () => {

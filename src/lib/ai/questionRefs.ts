@@ -71,6 +71,10 @@ const NAME_STOP = new Set([
 const NAME_START = /^[وب]?(?:ال|ل|لل)?(?:نظام|لائحه|قانون)$/;
 /** A law called without «نظام» after «من» / «في» («المادة 1 من المرافعات الشرعية»). */
 const BARE_LAW = new Set(["المرافعات", "الاثبات", "المعاملات", "الاحوال", "التنفيذ", "الافلاس", "الشركات", "المرور"]);
+/** The word that makes one of them a law's whole title, not its everyday word («في الأحوال الآتية», «في المعاملات المالية»). */
+const TITLE_GOES_ON: Record<string, RegExp> = { المرافعات: /^(?:الشرعيه|امام)$/, الاحوال: /^(?:الشخصيه|المدنيه)$/, المعاملات: /^المدنيه$/, الشركات: /^المهنيه$/ };
+/** What may stand between an article's number and its law: «الفقرة الثانية من», «فقرة 2 من», «وما بعدها من», «المنصوص عليها في». */
+const PARAGRAPH = /^(?:و?(?:ال)?(?:فقره|فقرات|فقرتان|فقرتين|بند|بنود)|و?\p{L}|\d+|وما|بعدها|يليها|من|في|المنصوص|الوارده|المذكوره|عليها)$/u;
 const MAX_NAME_WORDS = 7;
 /** «م 81 عمل»: the short names lawyers write after a number (folded, without «ال»). */
 const SHORT_NAMES: Record<string, string> = {
@@ -167,8 +171,9 @@ function endsAt(ws: readonly string[], x: LawMention, at: number): boolean {
  * نظام العمل»), else the one right before («نظام العمل المادة 81»), else the
  * next one named («المادة 80 والمادة 81 من نظام العمل»), else the last one.
  * In brackets right after a law's name («نظام العمل (المادة 81)، ونظام …») it is
- * that law's, whatever follows. A law without the word «نظام» counts only right
- * after an article's numbers: «… لا يعتبر سنداً لأمر إلا في الأحوال الآتية» names none.
+ * that law's, whatever follows. A law without the word «نظام» counts by its whole
+ * title anywhere, by one word only beside an article: «المادة 14 فقرة 2 من الإثبات»,
+ * not «المادة 88 … إلا في الأحوال الآتية».
  */
 function allRefs(text: string): Array<{ article: number; law: LawMention | null }> {
   const src = normalizeForRefs(text);
@@ -181,7 +186,8 @@ function allRefs(text: string): Array<{ article: number; law: LawMention | null 
   });
   for (const { m, after, numbers, end, before, afterStart } of nouns) {
     const ws = [...before, "مادة", ...words(after)];
-    const mentions = lawMentions(ws).filter((x) => !x.bare || nouns.some((n) => x.from >= n.afterStart && x.from <= n.afterStart + 2));
+    const mentions = lawMentions(ws).filter((x) => !x.bare || TITLE_GOES_ON[fold(ws[x.from])]?.test(fold(ws[x.from + 1] ?? "")) || nouns.some((n) =>
+      (x.from > n.afterStart && ws.slice(n.afterStart, x.from).every((w) => PARAGRAPH.test(fold(w)) || articleNumber([w]))) || (x.to === n.before.length && x.to === x.from + 1)));
     const bracketed = /\(\s*$/.test(src.slice(0, m.index ?? 0)) && /^[^(]*\)/.test(after);
     const law =
       (bracketed ? mentions.filter((x) => x.from < before.length && endsAt(ws, x, before.length)).pop() : undefined) ??

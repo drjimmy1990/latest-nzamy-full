@@ -254,6 +254,8 @@ test("an article the run was given is confirmed though the sentence runs on afte
   const letter = (body: string) => settle("legal-opinion-letter", { type: "إنذار", subject: "مطالبة" }, { title: "إنذار", body, cited: [] });
   const ok = await letter("توجب المادة 80 من نظام العمل لزوم إتاحة الفرصة للعامل قبل الفصل");
   assert.deepEqual([ok.final, ok.checks.map(brief)], ["succeeded", [["نظام العمل", 80, "ok", null]]]);
+  const twice = await letter("توجب المادة 80 من نظام العمل لزوم إتاحة الفرصة للعامل قبل الفصل. وتنص المادة 80 من نظام العمل على ذلك.");
+  assert.deepEqual(twice.checks.map(brief), [["نظام العمل", 80, "ok", null]], "one article, one row");
   const no = await letter("توجب المادة 81 من نظام العمل لزوم إتاحة الفرصة للعامل قبل الفصل");
   assert.deepEqual([no.code, no.refunds], ["citation_invented", 1]);
 });
