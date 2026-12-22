@@ -314,7 +314,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify(Object.assign({ model: String($('Webhook').first().json.body.model).replace(/^models\\//, ''), max_tokens: 12000 }, $json.system ? { system: String($json.system) } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: 'medium' } })) }}",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ model: String($('Webhook').first().json.body.model).replace(/^models\\//, ''), max_tokens: 12000 }, ($json.system || $('Webhook').first().json.body.today) ? { system: [$json.system, $('Webhook').first().json.body.today].filter(Boolean).join('\\n') } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: 'medium' } })) }}",
         "options": {
           "timeout": 300000
         }
@@ -385,7 +385,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify(Object.assign({ model: String($('Webhook').first().json.body.model).replace(/^models\\//, ''), max_tokens: 14000 }, $json.system ? { system: String($json.system) } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: 'medium' } })) }}",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ model: String($('Webhook').first().json.body.model).replace(/^models\\//, ''), max_tokens: 14000 }, ($json.system || $('Webhook').first().json.body.today) ? { system: [$json.system, $('Webhook').first().json.body.today].filter(Boolean).join('\\n') } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: 'medium' } })) }}",
         "options": {
           "timeout": 300000,
           "batching": {

@@ -2113,3 +2113,37 @@ test("CHAT-13: the search writer keeps a partial list — a cut one still search
   }
   assert.equal(runCode(code, body, claudeReply("", undefined, "max_tokens"))[0].json.error.code, "output_truncated");
 });
+
+// ── 22 Dec: the tools of the owner's four services are told today's date (runCore's `today`) ──
+// A study read a period that had ended in November as still open: no tool was told the day.
+
+const DATED = ["contract-review", "wargaming", "legal-opinion-consult", "legal-research", "legal-study", "due-diligence", "legal-opinion-letter", "contracts-pro", "legal-drafter"];
+const TODAY = "تاريخ اليوم: 22 ديسمبر 2026.";
+
+test("today's date reaches every Claude call of the four services, with files and without", async () => {
+  for (const tool of DATED) {
+    let calls = 0;
+    for (const n of wfOf(tool).nodes) {
+      if (n.name.endsWith("(Claude)") && !n.parameters.jsonBody.includes("$json.claude")) {
+        const sent = (body: Record<string, unknown>, system: string) => JSON.parse(evalWith(n.parameters.jsonBody, body, { system, content: "طلب" }) as string);
+        assert.equal(sent({ model: "models/claude-haiku-5-5", today: TODAY }, "قواعد").system, `قواعد\n${TODAY}`, `${tool} ${n.name}`);
+        assert.equal(sent({ model: "models/claude-haiku-5-5", today: TODAY }, "").system, TODAY);
+        assert.equal(sent({ model: "models/claude-haiku-5-5" }, "قواعد").system, "قواعد", "an older app sends none");
+        assert.equal("system" in sent({ model: "models/claude-haiku-5-5" }, ""), false);
+        calls++;
+      }
+      if (n.name.startsWith("Claude files · ")) {
+        const read = async (body: Record<string, unknown>) => (await new Function("$", "$input", `return (async function () { ${n.parameters.jsCode} }).call({ helpers: {} });`)(
+          () => ({ first: () => ({ json: { body } }) }), { first: () => ({ json: { fields: "", prompt: "طلب" }, binary: {} }) }))[0].json.claude;
+        assert.equal((await read({ model: "models/claude-haiku-5-5", today: TODAY })).system, TODAY, `${tool} ${n.name}`);
+        assert.equal("system" in (await read({ model: "models/claude-haiku-5-5" })), false);
+        calls++;
+      }
+    }
+    assert.ok(calls > 0, tool);
+  }
+});
+
+test("no other workflow changes for it", () => {
+  for (const w of AI_WORKFLOWS as unknown as Def[]) if (!DATED.includes(w.tool)) assert.doesNotMatch(JSON.stringify(toWorkflow(w)), /\.today/, w.tool);
+});

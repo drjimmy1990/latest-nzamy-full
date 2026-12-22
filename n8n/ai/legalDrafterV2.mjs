@@ -245,7 +245,8 @@ const own = (k) => (typeof prompts[k] === 'string' && prompts[k].trim() ? prompt
   const m = typeof raw === 'string' && raw.trim() ? raw.trim() : (typeof tm === 'string' && tm.trim() ? tm.trim() : sent);
   return /^(models\/)?[A-Za-z0-9][A-Za-z0-9._-]{1,60}$/.test(m) ? (m.startsWith('models/') ? m : 'models/' + m) : DEFAULT_MODEL;
 };
-const SYSTEM = 'أنت محامٍ سعودي خبير. اتبع التعليمات في رسالة المستخدم بدقة، وأعد كائن JSON واحداً فقط.';
+// 22 Dec: today's date, a line of the app's (todayLine.ts); an older app sends none.
+const SYSTEM = 'أنت محامٍ سعودي خبير. اتبع التعليمات في رسالة المستخدم بدقة، وأعد كائن JSON واحداً فقط.' + (typeof b.today === 'string' && b.today ? '\n' + b.today : '');
 const memoXml = (m) => '<memo>\nالعنوان: ' + esc(m.title) + '\n' + (Array.isArray(m.sections) ? m.sections : []).map((s, n) => (n + 1) + '. ' + esc(s.heading) + '\n' + esc(s.body)).join('\n\n')
   + '\nالطلبات الختامية:\n' + (Array.isArray(m.requests) ? m.requests : []).map((x, n) => (n + 1) + '. ' + esc(x)).join('\n') + '\n</memo>';
 const flat = (m) => [m.title, ...(m.sections || []).flatMap((s) => [s.heading, s.body]), 'الطلبات:', ...(m.requests || []).map((x, n) => (n + 1) + '. ' + x)].join('\n\n');`,

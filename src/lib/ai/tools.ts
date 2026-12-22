@@ -2262,8 +2262,9 @@ function legalDrafterOutput(raw: unknown, input: Record<string, unknown>): Recor
   const issues = titledList(raw.issues, 12, "detail", 2000);
   const defenses = titledList(raw.defenses, 15, "basis", 3000, "issue");
   const requests = textList(raw.requests, 10, 500);
-  const missing = textList(raw.missing, 10, 300);
-  if (!facts_summary || !issues?.length || !defenses?.length || !requests || !missing) return null;
+  // Advice to the lawyer, and nothing he approves: cut, not refused. The model often writes more than ten.
+  const missing = cutList(raw.missing, 20, 600);
+  if (!facts_summary || !issues?.length || !defenses?.length || !requests) return null;
   return { phase: "issues", facts_summary, issues, defenses, requests, missing, cited };
 }
 

@@ -160,6 +160,7 @@ import {
   isLibraryNoAnswer,
   type AiToolSpec,
 } from "./tools.ts";
+import { todayLine } from "./todayLine.ts";
 
 export interface RouteReply {
   status: number;
@@ -1795,6 +1796,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     files,
     respond: sync ? { mode: "sync" } : { mode: "async", callback_url: deps.callbackUrl },
     deadline_at: deadline.toISOString(),
+    today: todayLine(deps.now?.() ?? new Date()),
     ...(searches.length ? { searches } : {}),
     ...(earlier ? { prior: withinSources(earlier, new Set(pkgSources.map((s) => s.sid))) } : {}),
     ...(v2Extras && Object.keys(v2Extras.prompts).length ? { prompts: v2Extras.prompts } : {}),

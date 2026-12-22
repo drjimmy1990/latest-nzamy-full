@@ -73,6 +73,7 @@ function once(from, what, to) {
 export function toNegotiatorRoundsWorkflow() {
   const wf = toWorkflow({
     tool: "contract-negotiator-rounds",
+    dated: true,
     kind: "caseJob",
     name: NEGOTIATOR_ROUNDS_NAME,
     path: NEGOTIATOR_ROUNDS_PATH,

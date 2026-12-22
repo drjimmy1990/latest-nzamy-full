@@ -70,6 +70,8 @@ export const MODEL = {
 export const MODEL_PATTERN = String.raw`/^models\/gemini-[0-9a-z.-]+$/`;
 const MODEL_NAME_MAX = 80;
 const SENT_MODEL = "$('Webhook').first().json.body.model";
+/** Today's date, a line of the app's (src/lib/ai/todayLine.ts), for the definitions marked `dated`. */
+const SENT_TODAY = "$('Webhook').first().json.body.today";
 export const MODEL_EXPR = `={{ (${MODEL_PATTERN}.test(String(${SENT_MODEL} || '')) && String(${SENT_MODEL}).length <= ${MODEL_NAME_MAX}) ? ${SENT_MODEL} : '${MODEL.modelName}' }}`;
 
 /**
@@ -95,8 +97,11 @@ export const CLAUDE_THINKING_ROOM = { fast: 2048, job: 8000 };
 export const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
 
 /** The Claude twin of one Gemini text call. */
-function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low" }) {
+function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low", dated = false }) {
   const max = gem.parameters.options.maxOutputTokens + (job ? CLAUDE_THINKING_ROOM.job : CLAUDE_THINKING_ROOM.fast);
+  const system = dated
+    ? `($json.system || ${SENT_TODAY}) ? { system: [$json.system, ${SENT_TODAY}].filter(Boolean).join('\\n') } : {}`
+    : "$json.system ? { system: String($json.system) } : {}";
   // contracts-pro's one call per clause: n8n sends an HTTP node's items together.
   const perItem = gem.name === "Write clause";
   return {
@@ -116,7 +121,7 @@ function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low" }) {
       headerParameters: { parameters: [{ name: "anthropic-version", value: "2023-06-01" }] },
       sendBody: true,
       specifyBody: "json",
-      jsonBody: `={{ JSON.stringify(Object.assign({ model: String(${SENT_MODEL}).replace(/^models\\//, ''), max_tokens: ${max} }, $json.system ? { system: String($json.system) } : {}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: '${effort}' } })) }}`,
+      jsonBody: `={{ JSON.stringify(Object.assign({ model: String(${SENT_MODEL}).replace(/^models\\//, ''), max_tokens: ${max} }, ${system}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: '${effort}' } })) }}`,
       // contracts-pro asks for every clause at once: a few at a time keeps under the key's rate limit.
       options: { timeout: job ? 300000 : Math.min(timeoutMs ?? 45000, 45000), ...(perItem ? { batching: { batch: { batchSize: 4, batchInterval: 0 } } } : {}) },
     },
@@ -128,7 +133,7 @@ function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low" }) {
  * Every Gemini text call of a workflow behind a Claude switch (see above). The
  * nodes from the call onward move right to make room for the switch.
  */
-export function withClaudeBranches(wf, { job, timeoutMs, effort }) {
+export function withClaudeBranches(wf, { job, timeoutMs, effort, dated }) {
   const calls = wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "message");
   for (const gem of calls) {
     const x = gem.position[0];
@@ -149,7 +154,7 @@ export function withClaudeBranches(wf, { job, timeoutMs, effort }) {
       },
     };
     gem.position = [gem.position[0], gem.position[1] - 100];
-    const claude = claudeCall(gem, { job, timeoutMs, effort });
+    const claude = claudeCall(gem, { job, timeoutMs, effort, dated });
     for (const conn of Object.values(wf.connections)) {
       for (const out of conn.main ?? []) for (const c of out) if (c.node === gem.name) c.node = sw.name;
     }
@@ -199,14 +204,14 @@ for (let i = 0; i < keys.length; i++) {
 blocks.push({ type: 'text', text: String(item.json.prompt || '') });`;
 export const CLAUDE_FILES = CLAUDE_FILE_READER + String.raw`
 const model = String(b.model).replace(/^models\//, '');
-return [{ json: { claude: { model, max_tokens: __MAX__, messages: [{ role: 'user', content: blocks }], output_config: { effort: '__EFFORT__' } } } }];`;
+return [{ json: { claude: { model, max_tokens: __MAX__,__SYSTEM__ messages: [{ role: 'user', content: blocks }], output_config: { effort: '__EFFORT__' } } } }];`;
 
 /** The same reader for a workflow whose item already carries its whole request (Sayegh v2: one model per stage). */
 export const CLAUDE_FILES_OF_ITEM = CLAUDE_FILE_READER + String.raw`
 return [{ json: { claude: { ...item.json.claude, messages: [{ role: 'user', content: blocks }] } } }];`;
 
 /** Every «Analyze document» node of a workflow behind a Claude switch (see above). */
-export function withClaudeReadBranches(wf, effort = "medium") {
+export function withClaudeReadBranches(wf, effort = "medium", dated = false) {
   const reads = wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "analyze");
   for (const doc of reads) {
     const [x, y] = doc.position;
@@ -234,7 +239,7 @@ export function withClaudeReadBranches(wf, effort = "medium") {
       typeVersion: 2,
       position: [x + 220, y + 200],
       onError: "continueErrorOutput",
-      parameters: { jsCode: CLAUDE_FILES.replace("__MAX__", String(max)).replace("__EFFORT__", effort) },
+      parameters: { jsCode: CLAUDE_FILES.replace("__MAX__", String(max)).replace("__EFFORT__", effort).replace("__SYSTEM__", dated ? " ...(b.today ? { system: String(b.today) } : {})," : "") },
     };
     const claude = {
       id: `${doc.id}c`,
@@ -1944,6 +1949,7 @@ export const AI_WORKFLOWS = [
   {
     // Imported AFTER the deploy (R34): the app it needs comes with the deploy.
     tool: "contract-review",
+    dated: true,
     kind: "docJob",
     name: "NZAMY · AI · contract-review (مراجع العقود)",
     path: "nzamy-ai/contract-review",
@@ -1966,6 +1972,7 @@ export const AI_WORKFLOWS = [
   },
   {
     tool: "wargaming",
+    dated: true,
     kind: "caseJob",
     name: "NZAMY · AI · wargaming (L9 المحاكي الشامل)",
     path: "nzamy-ai/wargaming",
@@ -2030,6 +2037,7 @@ export const AI_WORKFLOWS = [
   {
     // No files: the Agent branch, with the library texts the app sent.
     tool: "legal-opinion-consult",
+    dated: true,
     kind: "caseJob",
     name: "NZAMY · AI · legal-opinion-consult (L12 الرأي الفصل — استشارة)",
     path: "nzamy-ai/legal-opinion-consult",
@@ -2042,6 +2050,7 @@ export const AI_WORKFLOWS = [
   {
     // OP-2: no files; the sources and the searches the app ran are in the package.
     tool: "legal-research",
+    dated: true,
     kind: "caseJob",
     name: "NZAMY · AI · legal-research (OP-2 الرأي الفصل — بحث قانوني)",
     path: "nzamy-ai/legal-research",
@@ -2054,6 +2063,7 @@ export const AI_WORKFLOWS = [
   {
     // OP-3: files are optional, as the drafter's; the whole study in one call (his prompt: «دفعة واحدة»).
     tool: "legal-study",
+    dated: true,
     kind: "caseJob",
     name: "NZAMY · AI · legal-study (OP-3 الرأي الفصل — دراسة قانونية)",
     path: "nzamy-ai/legal-study",
@@ -2072,6 +2082,7 @@ export const AI_WORKFLOWS = [
   {
     // OP-4: files optional, as the study; twenty findings with a clause each are the length of it.
     tool: "due-diligence",
+    dated: true,
     kind: "caseJob",
     name: "NZAMY · AI · due-diligence (OP-4 الرأي الفصل — العناية الواجبة)",
     path: "nzamy-ai/due-diligence",
@@ -2083,6 +2094,7 @@ export const AI_WORKFLOWS = [
   },
   {
     tool: "legal-opinion-letter",
+    dated: true,
     kind: "caseJob",
     name: "NZAMY · AI · legal-opinion-letter (L12 الرأي الفصل — خطاب)",
     path: "nzamy-ai/legal-opinion-letter",
@@ -2095,6 +2107,7 @@ export const AI_WORKFLOWS = [
   {
     // No files: the outline, then one call per clause (toClauseJobWorkflow).
     tool: "contracts-pro",
+    dated: true,
     kind: "clauseJob",
     name: "NZAMY · AI · contracts-pro (L13 محترف العقود)",
     path: "nzamy-ai/contracts-pro",
@@ -2113,6 +2126,7 @@ export const AI_WORKFLOWS = [
   {
     // Files are optional: with them Gemini reads the documents, without them the Agent writes.
     tool: "legal-drafter",
+    dated: true,
     kind: "caseJob",
     name: "NZAMY · AI · legal-drafter (L14 الصائغ القانوني)",
     path: "nzamy-ai/legal-drafter",
@@ -2500,10 +2514,10 @@ function withProgressBranches(wf, { readingAfter, draftingAfter }) {
 
 /** The importable n8n workflow for one tool definition. */
 export function toWorkflow(def) {
-  if (def.kind === "docJob") return withProgressBranches(withClaudeReadBranches(toDocJobWorkflow(def)), { readingAfter: "Accepted 202", draftingAfter: ["Ready?"] });
+  if (def.kind === "docJob") return withProgressBranches(withClaudeReadBranches(toDocJobWorkflow(def), undefined, def.dated), { readingAfter: "Accepted 202", draftingAfter: ["Ready?"] });
   // 8 Dec: the Claude switches go in before the progress posts, which sit above their siblings.
-  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(withClaudeReadBranches(toCaseJobWorkflow(def), def.effort), { job: true, effort: def.effort }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
-  if (def.kind === "clauseJob") return withProgressBranches(withClaudeBranches(toClauseJobWorkflow(def), { job: true }), { draftingAfter: ["Outline ok?"] });
+  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(withClaudeReadBranches(toCaseJobWorkflow(def), def.effort, def.dated), { job: true, effort: def.effort, dated: def.dated }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
+  if (def.kind === "clauseJob") return withProgressBranches(withClaudeBranches(toClauseJobWorkflow(def), { job: true, dated: def.dated }), { draftingAfter: ["Outline ok?"] });
   return withClaudeBranches(toFastWorkflow(def), { job: false, timeoutMs: def.appWaitMs });
 }
 

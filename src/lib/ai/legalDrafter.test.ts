@@ -198,6 +198,21 @@ test("output: the analysis and the draft by the run's phase; one bad row refuses
   assert.equal(out({ ...pleading, sections: [...pleading.sections, { heading: "x", body: "" }] }, { phase: "draft" }), null);
 });
 
+test("a long list of what is missing is cut, never a reason to refuse the analysis (22 Dec: 11 and 14 rows refused every run)", () => {
+  const out = (missing: unknown, over: Record<string, unknown> = {}) => tool.validateOutput({ ...analysis, missing, ...over }, { phase: "issues" }) as Record<string, any> | null;
+  assert.equal(out(Array.from({ length: 14 }, (_, n) => `مستند ${n}`))!.missing.length, 14);
+  assert.equal(out(Array.from({ length: 40 }, (_, n) => `مستند ${n}`))!.missing.length, 20);
+  assert.equal(out(["ن".repeat(900)])!.missing[0].length, 600);
+  assert.deepEqual(out(undefined)!.missing, []);
+  // What the lawyer approves is still all or nothing.
+  assert.equal(out([], { issues: Array.from({ length: 13 }, () => analysis.issues[0]) }), null);
+  assert.equal(out([], { requests: Array.from({ length: 11 }, () => "طلب") }), null);
+  // The stage by stage drafter reads the same analysis.
+  const issuesStage = AI_TOOLS["sayegh-v2"].variant!({ path: "staged", stage: "issues" })!;
+  const staged = issuesStage.validateOutput({ ...analysis, missing: Array.from({ length: 14 }, () => "مستند") }, {}) as Record<string, any>;
+  assert.equal(staged.missing.length, 14);
+});
+
 test("output (v2): lawyer_notes and najiz pass on a draft, known keys only; a malformed one is dropped, never refuses the memo", () => {
   const out = tool.validateOutput;
   const notes = { adversary: { verdict: "ok", findings: [] }, refine: null, secret: "x" };

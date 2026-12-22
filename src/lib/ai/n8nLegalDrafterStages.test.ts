@@ -139,3 +139,7 @@ test("an answer cut at its limit is asked once more; one that is not a memo is a
   assert.equal(run("issues", "ليس JSON").final.status, "failed");
   assert.equal(run("nope" as StagedStage, {}).final.error.code, "schema_invalid");
 });
+
+test("22 Dec: a stage is told today's date when the app sends it", () => {
+  assert.match(String((toLegalDrafterStagesWorkflow().nodes as Array<{ name: string; parameters: { jsCode?: string } }>).find((n) => n.name === "Next stage")!.parameters.jsCode), /b\.today/);
+});

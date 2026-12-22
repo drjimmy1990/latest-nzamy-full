@@ -122,3 +122,11 @@ test("a prompt repeated in a wording is caught before it enters the memo", () =>
   assert.ok(textPurityIssue(promptOf("review")));
   assert.ok(textPurityIssue(promptOf("edit")));
 });
+
+test("22 Dec: its calls are told today's date when the app sends it", () => {
+  const nodes = toBriefCheckStagesWorkflow().nodes as Array<{ name: string; parameters: Record<string, any> }>;
+  const calls = nodes.filter((n) => n.name.endsWith("(Claude)") && !n.parameters.jsonBody.includes("$json.claude")).map((n) => n.parameters.jsonBody as string);
+  const readers = nodes.filter((n) => n.name.startsWith("Claude files · ")).map((n) => n.parameters.jsCode as string);
+  assert.ok(calls.length > 0 && readers.length > 0);
+  for (const code of [...calls, ...readers]) assert.match(code, /\.today/);
+});

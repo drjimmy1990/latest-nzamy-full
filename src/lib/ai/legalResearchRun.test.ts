@@ -88,7 +88,7 @@ test("the chosen sources and limit reach the search, the keywords help it, and t
 test("no other tool's package gains a key", async () => {
   const { seen } = await start("legal-opinion-consult", { question: INPUT.question });
   assert.deepEqual(Object.keys(seen.pkg ?? {}), [
-    "v", "run_id", "tool", "variant", "class", "model_tier", "model", "locale", "actor", "input", "sources", "case", "history", "files", "respond", "deadline_at",
+    "v", "run_id", "tool", "variant", "class", "model_tier", "model", "locale", "actor", "input", "sources", "case", "history", "files", "respond", "deadline_at", "today",
   ]);
 });
 

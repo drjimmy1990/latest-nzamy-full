@@ -116,6 +116,7 @@ t = t.trim()`);
 export function toBriefCheckStagesWorkflow() {
   const wf = toWorkflow({
     tool: "brief-check-stages",
+    dated: true,
     kind: "caseJob",
     name: BRIEF_STAGES_NAME,
     path: BRIEF_STAGES_PATH,
