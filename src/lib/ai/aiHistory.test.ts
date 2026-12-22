@@ -10,6 +10,7 @@ import {
   historyItem,
   historyToolFilter,
   isMissingHiddenColumn,
+  memoWords,
   parseRetentionMonths,
   retentionSettingIssue,
   runAnswer,
@@ -108,7 +109,7 @@ test("a memo written stage by stage is one line: its first, paid stage, which op
   const read = item({ ...row, input: { path: "staged", stage: "intake", kind: "appeal" }, output: { path: "staged", stage: "intake", lawyer_notes: { intake: { brief: "الأطراف: سالم" } } } })!;
   assert.deepEqual([read.question, read.answer], ["لائحة اعتراض بالاستئناف من ملف مرفق", "الأطراف: سالم"]);
   assert.equal(item({ ...row, conversation_id: null, input: { facts: "وقائع" }, output: { title: "مذكرة" } })!.href, `/ai/runs/${row.id}`);
-  assert.equal(HISTORY_ONE_LINE_A_MEMO, "and(tool.neq.sayegh-v2,tool.neq.brief-check),conversation_id.is.null,price_points.gt.0");
+  assert.equal(HISTORY_ONE_LINE_A_MEMO, "and(tool.neq.sayegh-v2,tool.neq.brief-check,tool.neq.contract-negotiator),conversation_id.is.null,price_points.gt.0");
   const src = readFileSync(join(APP, "api/v1/ai/history/route.ts"), "utf8");
   assert.ok(src.includes("if (!one) q = q.or(HISTORY_ONE_LINE_A_MEMO);"));
   assert.match(src, /memo \? \w+\.eq\("conversation_id", memo\) : \w+\.eq\("id", id\)/);
@@ -219,4 +220,20 @@ test("the request summary he consents to attach carries the contract's details a
   const long = { ...CONTRACT_RUN, output: { ...CONTRACT_RUN.output, sections: Array.from({ length: 30 }, (_, i) => ({ heading: `البند ${i + 1}`, body: "نص ".repeat(60) })) } };
   const cut = ctx.aiContextForRequest(true, m.historyDetail(long));
   assert.ok(cut && cut.answer.length <= ctx.AI_CONTEXT_ANSWER_MAX + 1 && cut.answer.endsWith("…"));
+});
+
+test("a negotiation is one line, opens in its page and takes its sheet with it when deleted; a one-shot one does not", async () => {
+  const { historyItem: item } = await import("./aiHistory.ts");
+  const row = { id: "11111111-2222-4333-8444-555555555555", tool: "contract-negotiator", status: "succeeded", created_at: "2026-12-22T10:00:00Z", conversation_id: "22222222-2222-4333-8444-555555555555" };
+  const input = { path: "rounds", round: 1, our_party: "العميل", other_party: "المورّد", issues: [{ title: "السقف" }, { title: "المدة" }] };
+  const line = item({ ...row, input, output: { path: "rounds", round: 1, summary: "ابدأ بالسقف", issues: [] } })!;
+  assert.deepEqual([line.question, line.answer, line.href], ["تفاوض العميل مع المورّد: السقف، المدة", "ابدأ بالسقف", `/ai/contracts/negotiate?c=${row.conversation_id}`]);
+  assert.equal(item({ ...row, conversation_id: null, input: { our_party: "العميل", clauses: [] }, output: { summary: "خلاصة" } })!.href, `/ai/runs/${row.id}`);
+  const route = readFileSync(new URL("../../app/api/v1/ai/history/route.ts", import.meta.url), "utf8");
+  assert.ok(route.indexOf("deleteSheet(") > route.indexOf('"running").limit(1)') && route.indexOf("deleteSheet(") < route.indexOf("user_hidden_at: new Date()"), "after no round is at work, before the words go");
+});
+
+test("a work done in several runs is named for what it is", () => {
+  assert.deepEqual(["contract-negotiator", "brief-check", "sayegh-v2"].map((t) => memoWords(t).open), ["افتح المفاوضة", "افتح المذكرة", "افتح المذكرة"]);
+  assert.equal(new Set(["contract-negotiator", "brief-check", "sayegh-v2"].map((t) => memoWords(t).part)).size, 3);
 });

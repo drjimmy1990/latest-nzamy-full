@@ -17,6 +17,7 @@ import {
   isRunId,
   type AiHistoryItem,
 } from "@/lib/ai/aiHistory";
+import { deleteSheet, NEGOTIATION_TOOL, STORE_COPY } from "@/lib/ai/negotiationStore";
 import { presentRunFor, readViewerPresentation } from "@/lib/ai/answerPresentation";
 import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
 
@@ -37,6 +38,7 @@ import { entityFullAnswersOf } from "@/lib/ai/entityFullAnswersServer";
  *         charge and the dates stay. A running run cannot be deleted (its
  *         result is still on the way). A memo written stage by stage is one
  *         line, so all its stages go together, or none while one is at work.
+ *         So is a negotiation, whose sheet goes first (negotiationStore.ts).
  *
  * WHOSE ROWS: ai_runs.input is column-locked from the session roles
  * (20261027_10), so both verbs use the service role and EVERY query carries
@@ -131,8 +133,9 @@ export async function DELETE(request: NextRequest) {
     if (!isRunId(id)) return NextResponse.json({ error: "غير موجود" }, { status: 404, headers: NO_STORE });
 
     const admin = await createServiceClient();
-    const staged = await admin.from("ai_runs").select("conversation_id").eq("id", id).eq("user_id", userId).in("tool", MEMO_TOOLS).maybeSingle();
+    const staged = await admin.from("ai_runs").select("tool, conversation_id").eq("id", id).eq("user_id", userId).in("tool", MEMO_TOOLS).maybeSingle();
     const memo = (staged.data as { conversation_id?: string | null } | null)?.conversation_id ?? null;
+    const negotiation = (staged.data as { tool?: string } | null)?.tool === NEGOTIATION_TOOL;
     const working = memo
       ? await admin.from("ai_runs").select("id").eq("conversation_id", memo).eq("user_id", userId).eq("status", "running").limit(1)
       : null;
@@ -141,7 +144,10 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "تعذّر الحذف — حاول مرة أخرى" }, { status: 503, headers: NO_STORE });
     }
     if (working?.data?.length) {
-      return NextResponse.json({ error: "مرحلة من هذه المذكرة قيد العمل — احذفها بعد اكتمالها" }, { status: 409, headers: NO_STORE });
+      return NextResponse.json({ error: negotiation ? STORE_COPY.working : "مرحلة من هذه المذكرة قيد العمل — احذفها بعد اكتمالها" }, { status: 409, headers: NO_STORE });
+    }
+    if (memo && negotiation && !(await deleteSheet(admin, userId, memo))) {
+      return NextResponse.json({ error: STORE_COPY.deleteFailed }, { status: 503, headers: NO_STORE });
     }
     const hide = admin
       .from("ai_runs")

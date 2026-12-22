@@ -28,7 +28,8 @@ export function documentQuestion(tool: string, input: Record<string, unknown>, f
     }
     // C2: the second stage searches with the clauses the first one found, not with the contract's opening pages again.
     case "contract-review": parts = input.stage === "clauses" ? clausesQuestion(input) : [input.contract_type, input.concerns, input.contract_text]; break;
-    case "contract-negotiator": parts = [input.contract_type, ...(Array.isArray(input.clauses) ? input.clauses.map(c => c?.text) : [])]; break;
+    // C4: a round's issues, the weightier first (negotiation.ts).
+    case "contract-negotiator": parts = input.search_text ? [input.search_text] : [input.contract_type, ...(Array.isArray(input.clauses) ? input.clauses.map(c => c?.text) : [])]; break;
     case "contracts-pro": parts = draftQuestion(input); break;
     case "legal-opinion-letter": parts = [input.subject, input.legal_ref]; break;
     // OP-2: the user's keywords first, so a long pasted text never pushes them out.

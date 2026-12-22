@@ -29,6 +29,7 @@ import type { PartyData } from "@/components/contracts/types";
 import { getContract } from "@/lib/services/contractsService";
 import { CONTRACT_TYPE_AR, type ContractType } from "@/lib/services/contractVocabulary";
 
+import NegotiationLink from "@/components/contracts/negotiation/NegotiationLink";
 import { StepParties } from "@/components/contracts/steps/draft/StepParties";
 import { StepDomain } from "@/components/contracts/steps/draft/StepDomain";
 import { StepContext } from "@/components/contracts/steps/draft/StepContext";
@@ -440,6 +441,7 @@ function AIContractsPageInner() {
               </div>
             </motion.button>
           </div>
+          <NegotiationLink />
           {/* Owner ١٤٦: contract drafting is reserved; a consultant keeps the review. */}
           {draftReserved && (
             <p id="contracts-draft-reserved" role="note" className={`text-center text-[12px] leading-relaxed ${isDark ? "text-zinc-300" : "text-zinc-600"}`}>
@@ -647,6 +649,7 @@ function AIContractsPageInner() {
               conversationId={reviewRun.conversationId}
               clausesRun={clausesRun}
               review={review}
+              parties={{ party: s.rPartyFocus, other: s.rOtherParty, contract_type: reviewContractLabel ?? "" }}
               onRun={runContractReview}
               onRestart={() => { resetReview(); s.setStep("r_identity"); }}
               humanSubmitting={s.submitting}

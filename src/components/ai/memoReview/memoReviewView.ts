@@ -39,13 +39,14 @@ export const unfinishedIn = (text: string): number => unreadIn(text) + (text.mat
 interface Source { sid: string; kind: string; title: string; url: string }
 
 /** What a note stands on, and what must be said when that is not enough. */
-export function basisOf<T extends Source>(note: Pick<MemoFinding, "basis">, cites: readonly T[]): { sources: T[]; says: string | null } {
+const NO_BASIS = "لا سند في المكتبة لهذه النقطة، فلا يُقال إنها خطأ جازمًا. تُراجع يدويًا";
+export function basisOf<T extends Source>(note: Pick<MemoFinding, "basis">, cites: readonly T[], none = NO_BASIS): { sources: T[]; says: string | null } {
   const sources = cites.filter((c) => note.basis.includes(c.sid));
-  if (sources.length === 0) return { sources, says: `${NOT_VERIFIED_AR} — لا سند في المكتبة لهذه النقطة، فلا يُقال إنها خطأ جازمًا. تُراجع يدويًا` };
+  if (sources.length === 0) return { sources, says: `${NOT_VERIFIED_AR} — ${none}` };
   return { sources, says: sources.some((c) => c.kind === "principle") ? null : JUDICIAL_NONE_AR };
 }
-export function basisText(note: Pick<MemoFinding, "basis">, cites: readonly Source[]): string {
-  const { sources, says } = basisOf(note, cites);
+export function basisText(note: Pick<MemoFinding, "basis">, cites: readonly Source[], none?: string): string {
+  const { sources, says } = basisOf(note, cites, none);
   return [sources.map((s) => s.title).join("، "), says].filter(Boolean).join(". ");
 }
 

@@ -31,7 +31,7 @@ import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowClockwise, ArrowSquareOut, ClockCounterClockwise, Trash } from "@phosphor-icons/react";
-import { AI_HISTORY_TOOLS, MEMO_TOOLS, type AiHistoryItem } from "@/lib/ai/aiHistory";
+import { AI_HISTORY_TOOLS, MEMO_TOOLS, memoWords, type AiHistoryItem } from "@/lib/ai/aiHistory";
 import { canOpenFullHistory, FULL_HISTORY_PATH, markReopenIntent, reopenHref } from "@/lib/ai/aiToolHistory";
 import { countPhraseAr } from "@/lib/services/arabicCount";
 import { useUser } from "@/hooks/useUser";
@@ -277,7 +277,7 @@ export default function AiHistoryList({
               ) : null;
             })()}
             <Link href={run.href} onClick={() => onNavigate?.()} className={chip}>
-              <ArrowSquareOut size={13} /> {ownsPage(run) ? "افتح المذكرة" : "الجواب كاملاً"}
+              <ArrowSquareOut size={13} /> {ownsPage(run) ? memoWords(run.tool).open : "الجواب كاملاً"}
             </Link>
             {run.toolHref && (
               <button type="button" onClick={() => askAgain(run)} className={chip} title="يُنسخ سؤالك وتُفتح الأداة لتلصقه فيها">

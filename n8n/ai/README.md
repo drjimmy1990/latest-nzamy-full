@@ -121,6 +121,7 @@ The app charges these; `src/lib/ai/tools.ts` and `src/lib/ai/draftKinds.ts` are 
 | L7 عصارة المرفقات (job) | `NZAMY · AI · case-brief (L7 عصارة المرفقات)` | `snPDkKndPA9wjIKr` | `nzamy-ai/case-brief` |
 | L8 مراجعة وتدقيق مذكرة (job) | `NZAMY · AI · brief-check (L8 مراجعة وتدقيق مذكرة)` | `bu9guzNEhaLbyAPd` | `nzamy-ai/brief-check` |
 | مراجعة المذكرة فقرة فقرة (job, super admin only) | `NZAMY · AI · brief-check-stages (مراجعة المذكرة فقرة فقرة)` | not imported yet; import and publish it before the release that has `/ai/draft/review` | `nzamy-ai/brief-check-stages` |
+| مفاوض العقود جولة بجولة (job, super admin only) | `NZAMY · AI · contract-negotiator-rounds (مفاوض العقود جولة بجولة)` | not imported yet; import and publish it before the release that has `/ai/contracts/negotiate` | `nzamy-ai/contract-negotiator-rounds` |
 | L9 المحاكي الشامل (job) | `NZAMY · AI · wargaming (L9 المحاكي الشامل)` | `5CFEwAsuT0lRZRlK` | `nzamy-ai/wargaming` |
 | L10 محلل قوة الموقف (job) | `NZAMY · AI · analyze-strength (L10 محلل قوة الموقف)` | `MwONm9eg0IOGRRzt` | `nzamy-ai/analyze-strength` |
 | L11 محترف العقود المختصر (job) | `NZAMY · AI · contract-drafter (L11 محترف العقود المختصر)` | `r2s0JBMr8Q5Ti80O` | `nzamy-ai/contract-drafter` |

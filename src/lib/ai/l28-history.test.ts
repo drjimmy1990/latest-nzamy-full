@@ -106,7 +106,7 @@ test("toolsForPath: the hub, a page with no tool of its own, a sub-page and noth
 });
 
 test("the extra-tools map: «الصائغ القانوني» (sayegh-v2) runs on /ai/draft with no page of its own in the map; its runs open on /ai/runs/<id>", () => {
-  assert.deepEqual(AI_HISTORY_EXTRA_TOOLS, { "/ai/draft": ["sayegh-v2"], "/ai/draft/stages": ["sayegh-v2"], "/ai/draft/review": ["brief-check"] });
+  assert.deepEqual(AI_HISTORY_EXTRA_TOOLS, { "/ai/draft": ["sayegh-v2"], "/ai/draft/stages": ["sayegh-v2"], "/ai/draft/review": ["brief-check"], "/ai/contracts/negotiate": ["contract-negotiator"] });
   assert.equal(TARGET["sayegh-v2"], null, "not a page of the map: the map is Track M's");
   assert.deepEqual(sorted(toolsForPath("/ai/draft?tab=review", TARGET)), ["brief-check", "legal-drafter", "sayegh-v2"]);
   assert.deepEqual(sorted(toolsForPath("/ai/draft", TARGET, {})), ["brief-check", "legal-drafter"], "sayegh-v2 only through the extra map");

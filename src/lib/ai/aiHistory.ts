@@ -27,17 +27,22 @@ import { AI_TOOL_LABELS_AR, AI_TOOL_PAGES, aiToolLabelAr } from "./toolLabels.ts
 import { stripCitationMarkers } from "./citationMarkers.ts";
 import { DRAFT_KINDS, isDraftKind } from "./draftKinds.ts";
 import { isMemoReviewInput, MEMO_REVIEW_PAGE } from "./memoReview.ts";
+import { isNegotiationInput, NEGOTIATION_PAGE } from "../contracts/negotiation.ts";
 import { isStagedInput, STAGED_PAGE } from "./sayeghStaged.ts";
 
 /** Columns the history reads. Never source_ids / usage / model / error_message. */
 export const AI_HISTORY_COLUMNS = "id, tool, status, charged, charged_points, refunded_at, input, output, created_at, conversation_id";
-/** The memos worked on in several runs of one conversation («الصائغ المرحلي», «مراجعة المذكرة فقرة فقرة»), and their pages. */
-const MEMO_PAGES: Readonly<Record<string, string>> = { "sayegh-v2": STAGED_PAGE, "brief-check": MEMO_REVIEW_PAGE };
+/** The works done in several runs of one conversation («الصائغ المرحلي», «مراجعة المذكرة فقرة فقرة», «مفاوض العقود»), and their pages. */
+const MEMO_PAGES: Readonly<Record<string, string>> = { "sayegh-v2": STAGED_PAGE, "brief-check": MEMO_REVIEW_PAGE, "contract-negotiator": NEGOTIATION_PAGE };
 export const MEMO_TOOLS = Object.keys(MEMO_PAGES);
-/** The page of the memo a run is part of; null for a run that stands alone (it has no conversation). */
+/** What a link to such a work says, and what a run of it is. */
+export const memoWords = (tool: string): { open: string; part: string } =>
+  tool === "contract-negotiator" ? { open: "افتح المفاوضة", part: "هذه جولة من مفاوضة تُقرأ مع جولاتها ومسائلها." }
+    : { open: "افتح المذكرة", part: tool === "brief-check" ? "هذه مراجعة تُعرض على فقرات المذكرة." : "هذه مرحلة من مذكرة تُكتب مرحلة بمرحلة." };
+/** The page of the work a run is part of; null for a run that stands alone (it has no conversation). */
 export const memoHref = (tool: string, conversationId: unknown): string | null =>
   Object.hasOwn(MEMO_PAGES, tool) && isRunId(conversationId) ? `${MEMO_PAGES[tool]}?c=${conversationId}` : null;
-/** Such a memo is one line here: the run that was paid for (the rest cost nothing). */
+/** Such a work is one line here: the run that was paid for (the rest cost nothing). */
 export const HISTORY_ONE_LINE_A_MEMO = `and(${MEMO_TOOLS.map((t) => `tool.neq.${t}`).join(",")}),conversation_id.is.null,price_points.gt.0`;
 /** Rows per page of «سجلّي». */
 export const AI_HISTORY_PAGE = 30;
@@ -184,7 +189,14 @@ function reviewedQuestion(input: unknown): string | null {
 const reviewedAnswer = (output: unknown): string | null =>
   !isMemoReviewInput(output) ? null : output.stage === "read" ? "قُرئت المذكرة من ملفها — افتحها لترى فقراتها ومراجعتها." : String(output.summary ?? "");
 
-const questionText = (input: unknown): string => stagedQuestion(input) ?? reviewedQuestion(input) ?? contractDraftQuestion(input) ?? firstText(input, QUESTION_KEYS);
+/** A negotiation's first round: between whom, and over what. */
+function negotiatedQuestion(input: unknown): string | null {
+  if (!isNegotiationInput(input) || !Array.isArray(input.issues)) return null;
+  const titles = input.issues.map((i) => String((i as { title?: unknown }).title ?? "")).filter(Boolean).join("، ");
+  return `تفاوض ${String(input.our_party)}${input.other_party ? ` مع ${String(input.other_party)}` : ""}: ${titles}`;
+}
+
+const questionText = (input: unknown): string => stagedQuestion(input) ?? reviewedQuestion(input) ?? negotiatedQuestion(input) ?? contractDraftQuestion(input) ?? firstText(input, QUESTION_KEYS);
 const answerText = (output: unknown): string => stagedAnswer(output) ?? reviewedAnswer(output) ?? contractDraftAnswer(output) ?? firstText(output, ANSWER_KEYS);
 
 /** What the user asked, as one line (≤ 300 characters), or "" when the run kept none. */

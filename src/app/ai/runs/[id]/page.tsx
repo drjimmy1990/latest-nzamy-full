@@ -7,7 +7,7 @@ import { useTheme } from "@/components/ThemeProvider";
 import { asCitations, CitedText, SourceList, stripCitationMarkers } from "@/components/ai/CitedAnswer";
 import { AI_TOOL_PAGES, aiToolLabelAr } from "@/lib/ai/toolLabels";
 import { runPageView, runStatusLabelAr } from "@/lib/ai/runPageView";
-import { memoHref } from "@/lib/ai/aiHistory";
+import { memoHref, memoWords } from "@/lib/ai/aiHistory";
 import SaveToCaseButton from "@/components/ai/SaveToCaseButton";
 import AiResultActions from "@/components/AiResultActions";
 import { FOLLOWUPS_LABEL_AR, isUngroundedRun, UNGROUNDED_LABEL_AR, withUngroundedLabel } from "@/lib/ai/runOutputBlocks";
@@ -235,8 +235,8 @@ export default function AiRunPage({ params }: { params: Promise<{ id: string }> 
 
       {stagedHref && (
         <div className={`${card} space-y-3`}>
-          <p className={`text-[13px] leading-relaxed ${body}`}>{run.tool === "brief-check" ? "هذه مراجعة تُعرض على فقرات المذكرة." : "هذه مرحلة من مذكرة تُكتب مرحلة بمرحلة."}</p>
-          <Link href={stagedHref} className={`inline-block ${button}`}>افتح المذكرة</Link>
+          <p className={`text-[13px] leading-relaxed ${body}`}>{memoWords(run.tool).part}</p>
+          <Link href={stagedHref} className={`inline-block ${button}`}>{memoWords(run.tool).open}</Link>
         </div>
       )}
 

@@ -65,11 +65,11 @@ export function StagedStepper({ at, open, onOpen, disabled, isDark }: { at: Scre
 }
 
 /** What is the lawyer's to read and never part of the memo (owner: calm green, and the separator). */
-export function InternalReport({ title, children, isDark }: { title?: string; children: ReactNode; isDark: boolean }) {
+export function InternalReport({ title, note = "تقرير داخلي للمحامي — ليس جزءًا من المذكرة", children, isDark }: { title?: string; note?: string; children: ReactNode; isDark: boolean }) {
   return (
     <section aria-label={title ?? "تقرير داخلي للمحامي"} className={`space-y-3 rounded-2xl border p-5 ${isDark ? "border-emerald-500/20 bg-emerald-950/30" : "border-emerald-200 bg-emerald-50/70"}`}>
       <p className={`border-b border-dashed pb-2 text-[11px] font-bold ${isDark ? "border-emerald-500/30 text-emerald-300" : "border-emerald-300 text-emerald-800"}`}>
-        تقرير داخلي للمحامي — ليس جزءًا من المذكرة
+        {note}
       </p>
       {title && <h2 className={stagedUi(isDark).title}>{title}</h2>}
       {children}

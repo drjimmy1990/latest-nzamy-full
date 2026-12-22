@@ -12,6 +12,7 @@ import { ContractReviewReport } from "@/components/contracts/ContractReviewRepor
 import { ContractReviewStages } from "@/components/contracts/ContractReviewStages";
 import { ContractStageBar } from "@/components/contracts/ContractStageBar";
 import { ReviewModePicker } from "@/components/contracts/ReviewModePicker";
+import type { ReviewParties } from "@/components/contracts/negotiation/SendToNegotiation";
 import type { ContractMap, ContractReview, ContractReviewSource, ReviewScope } from "@/components/contracts/contractReviewRun";
 import { REVIEW_STAGE_COPY } from "@/lib/contracts/reviewStaging";
 import type { useAiRun } from "@/hooks/useAiRun";
@@ -56,6 +57,8 @@ interface Props {
   clausesRun: ReturnType<typeof useAiRun>;
   /** A whole report from the first run: only a workflow from before the stages answers so. */
   review: ContractReview | null;
+  /** Whom it is reviewed for, for «مفاوض العقود». */
+  parties: ReviewParties;
   onRun: () => void;
   onRestart: () => void;
   humanSubmitting: boolean;
@@ -87,7 +90,7 @@ export function StepRAiReview(props: Props) {
 }
 
 function UsableReview({
-  isDark, rows, attachments, source, phase, error, run, chargedPoints, scope, onScope, map, conversationId, clausesRun, review, onRun, onRestart, humanSubmitting, humanErrors, onHumanOrder,
+  isDark, rows, attachments, source, phase, error, run, chargedPoints, scope, onScope, map, conversationId, clausesRun, review, parties, onRun, onRestart, humanSubmitting, humanErrors, onHumanOrder,
 }: Props) {
   const [humanOpen, setHumanOpen] = useState(false);
   const [axesMissing, setAxesMissing] = useState(false);
@@ -107,9 +110,9 @@ function UsableReview({
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
       {review ? (
-        <ContractReviewReport review={review} isDark={isDark} chargedPoints={chargedPoints} onRestart={onRestart} />
+        <ContractReviewReport review={review} isDark={isDark} chargedPoints={chargedPoints} onRestart={onRestart} parties={parties} />
       ) : map && conversationId ? (
-        <ContractReviewStages map={map} conversationId={conversationId} run={clausesRun} chargedPoints={chargedPoints} onRestart={onRestart} isDark={isDark} />
+        <ContractReviewStages map={map} conversationId={conversationId} run={clausesRun} chargedPoints={chargedPoints} onRestart={onRestart} parties={parties} isDark={isDark} />
       ) : (
         <>
           <ContractStageBar at={busy ? 1 : 0} isDark={isDark} />

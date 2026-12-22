@@ -10,9 +10,9 @@ import type { MemoFinding } from "@/lib/ai/memoReview";
 
 /** One note beside its paragraph: what is wrong, what that stands on, and the wording that would replace it. */
 
-export function Basis({ note, cites, isDark }: { note: Pick<MemoFinding, "basis">; cites: readonly Citation[]; isDark: boolean }) {
+export function Basis({ note, cites, none, isDark }: { note: Pick<MemoFinding, "basis">; cites: readonly Citation[]; /** What is said when nothing in the library bears it out. */ none?: string; isDark: boolean }) {
   const ui = stagedUi(isDark);
-  const { sources, says } = basisOf(note, cites);
+  const { sources, says } = basisOf(note, cites, none);
   return (
     <div>
       {sources.length > 0 && (

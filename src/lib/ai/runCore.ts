@@ -103,6 +103,8 @@ import { keptTexts, readCarried, withCarried, type Sent, type SentSource } from 
 import { withinSources, type PriorRun } from "./sayeghStaged.ts";
 import { isMemoReviewInput } from "./memoReview.ts";
 import { settleMemoReview } from "./memoReviewSettle.ts";
+import { isNegotiationInput } from "../contracts/negotiation.ts";
+import { settleNegotiation } from "./negotiationSettle.ts";
 import type { SealedText } from "./sealedTexts.ts";
 import { readDraftPrices } from "./draftKinds.ts";
 import {
@@ -775,18 +777,19 @@ export async function settleRunWith(
       return fail(OUTPUT_BLOCKED, "the memo repeats a stage text");
     }
   }
-  const memoStage = isMemoReviewInput(ctx.input);
-  const enrich = memoStage ? undefined : OUTPUT_ENRICHERS[ctx.spec.id];
+  // A tool worked on in several runs checks each of them its own way.
+  const settle = isMemoReviewInput(ctx.input) ? settleMemoReview : isNegotiationInput(ctx.input) ? settleNegotiation : null;
+  const enrich = settle ? undefined : OUTPUT_ENRICHERS[ctx.spec.id];
   let output = checked;
-  const strict = DOCUMENT_TOOLS.has(ctx.spec.id);
-  if (memoStage) {
+  const strict = !settle && DOCUMENT_TOOLS.has(ctx.spec.id);
+  if (settle) {
     try {
-      const settled = await settleMemoReview(admin as never, checked, ctx.input, ctx.sources);
+      const settled = await settle(admin as never, checked, ctx.input, ctx.sources);
       if (!settled.ok) return fail(settled.code, settled.message);
       output = settled.output;
       rawCitations = settled.cited;
     } catch (err) {
-      console.error("[ai] checking the reviewed memo failed for", ctx.runId, errorName(err));
+      console.error("[ai] checking the result failed for", ctx.runId, errorName(err));
       return fail("store_failed", "the result could not be completed");
     }
   } else if (strict) {

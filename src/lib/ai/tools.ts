@@ -24,6 +24,9 @@ import type { FilesFactsKind } from "./filesFacts.ts";
 import { normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
 import { courtReadiness } from "./memoBlanks.ts";
 import {
+  isNegotiationInput, negotiationInput, NEGOTIATION_OPEN, negotiationOutput, negotiationPrior, negotiationTexts, negotiationTurn, ROUNDS_MAX,
+} from "../contracts/negotiation.ts";
+import {
   isMemoReviewInput, MEMO_EDITS_MAX, MEMO_REVIEW_OPEN, memoReviewFromPrior, memoReviewInput, memoReviewOutput, memoReviewTurn,
 } from "./memoReview.ts";
 import {
@@ -1604,6 +1607,26 @@ export function percentsOutsideInput(output: unknown, inputTexts: readonly strin
 }
 
 /**
+ * A negotiation's answer with nothing in it he could not put in his contract: no source's mark, and in place
+ * of a rate none of his texts gives, a blank for his client to set. (A round answers up to ten issues at once:
+ * refusing it whole over one penalty clause would lose the nine others.)
+ */
+function negotiationWords(output: unknown, inputTexts: readonly string[]): unknown {
+  const stated = new Set(percentsIn(inputTexts, []));
+  const clean = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(clean);
+    if (isPlainObject(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)]));
+    if (typeof v !== "string") return v;
+    return stripCitationMarkers(normalizeCitationMarkers(v)).replace(PERCENT_PATTERN_ALL, (rate, _fraction, at: number, all: string) => {
+      if (stated.has(canonicalPercent(rate))) return rate;
+      const inBlank = all.lastIndexOf("[", at) > all.lastIndexOf("]", at);
+      return inBlank ? "نسبة يحددها الموكّل" : "[نسبة يحددها الموكّل]";
+    });
+  };
+  return clean(output);
+}
+
+/**
  * The accounts /ai/contracts admits: contracts-pro and the review inside it (R21).
  * Owner ٤١٧ (answer of 8 Nov 2026): lawyers and law firms only.
  */
@@ -1860,6 +1883,7 @@ const NEGOTIATOR_ALTERNATIVES_MAX = 3;
 
 function contractNegotiatorInput(raw: unknown): InputCheck {
   if (!isPlainObject(raw)) return { ok: false, error: "المدخلات غير صالحة" };
+  if (raw.path !== undefined) return negotiationInput(raw);
   const party = typeof raw.our_party === "string" ? raw.our_party.trim() : "";
   if (!party) return { ok: false, error: "حدّد الطرف الذي تمثّله" };
   if (party.length > 150) return { ok: false, error: "اسم الطرف الذي تمثّله أطول من ١٥٠ حرفاً" };
@@ -3024,6 +3048,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     jobDeadlineSeconds: 15 * 60,
     retrieval: { from: "clauses", laws: 5, principles: 0, optional: true },
     citationsOptional: () => true,
+    variant: (input) => (isNegotiationInput(input) ? negotiationSpec() : null),
     validateInput: contractNegotiatorInput,
     validateOutput: contractNegotiatorOutput,
   },
@@ -3150,6 +3175,28 @@ function memoReviewSpec(input: Record<string, unknown>): AiToolSpec {
     // A note with no basis is said to have none; memoReviewSettle.ts judges what the answer names.
     citationsOptional: () => true,
     validateOutput: memoReviewOutput,
+  };
+}
+
+/** contract-negotiator for one round of a negotiation (negotiation.ts). */
+function negotiationSpec(): AiToolSpec {
+  const base = AI_TOOLS["contract-negotiator"];
+  return {
+    ...base,
+    n8nPath: "nzamy-ai/contract-negotiator-rounds",
+    superAdminOnly: !NEGOTIATION_OPEN,
+    // Paid once, with its first round.
+    price: (given, ctx) => ((ctx.turn ?? 0) === 0 ? base.price(given, ctx) : 0),
+    // One more than it may have, so that a round too many gets checkTurn's own words.
+    conversation: { maxMessages: ROUNDS_MAX + 1, historyPairs: 1, field: "path", replyField: "none" },
+    // The day's limit counts negotiations; the database counts runs.
+    runsPerUse: ROUNDS_MAX,
+    checkTurn: negotiationTurn,
+    priorForPackage: negotiationPrior,
+    retrieval: { from: "search_text", laws: 12, principles: 6, regulations: 4, orFail: true },
+    // «No basis in the library» is said as such; negotiationSettle.ts judges what the answer names.
+    citationsOptional: () => true,
+    validateOutput: (raw, input) => negotiationOutput(negotiationWords(raw, negotiationTexts(input)), input),
   };
 }
 

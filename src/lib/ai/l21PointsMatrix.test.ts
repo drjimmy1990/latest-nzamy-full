@@ -100,7 +100,7 @@ const MATRIX: Record<string, Row> = {
   "contract-review": { price: [250, 250], paths: ["plain"], starters: [["app/ai/contracts/page.tsx", "ai-modal"]], clients: ["components/contracts/ContractReviewStages.tsx"] },
   // l28 item D (owner ٩): «مفاوض العقود» is deleted (308 to /ai/contracts?mode=review): the tool id and its price stay
   // (old runs, the ledger), and no screen starts it any more.
-  "contract-negotiator": { price: [150, 150], paths: ["plain"], starters: [] },
+  "contract-negotiator": { price: [150, 150], paths: ["plain"], starters: [["components/contracts/negotiation/NegotiationRoom.tsx", "ai-modal"]] },
   "simple-contract": {
     price: [100, 100],
     paths: ["admin-price", "plan-allowance"],
@@ -131,9 +131,10 @@ function topUpHandled(file: string, src: string, how: TopUp): boolean {
     // the 402 branch itself, returning the top-up (TOP_UP = «شحن النقاط», or the board's flag)
     return /code === "insufficient_points"\)\s*\{[\s\S]{0,300}?(\{ \.\.\.TOP_UP \}|topup: true)/.test(src);
   }
-  const underAi = (f: string) => f.startsWith("app/ai/");
-  const reachesAiLayout = underAi(file) || (importers(file).length > 0 && importers(file).every(underAi));
-  if (!reachesAiLayout) return false;
+  // On every way up, by whatever components stand between, it is a page under /ai.
+  const underAi = (f: string, below: string[] = []): boolean =>
+    f.startsWith("app/ai/") || (!below.includes(f) && importers(f).length > 0 && importers(f).every((i) => underAi(i, [...below, f])));
+  if (!underAi(file)) return false;
   if (how === "ai-modal") return /useAiRun\(/.test(src);
   // page-dispatch: its own client, so it sends the modal's event itself.
   return /INSUFFICIENT_POINTS_CODE/.test(src) && /dispatchEvent\(new CustomEvent\(INSUFFICIENT_POINTS_EVENT/.test(src);
