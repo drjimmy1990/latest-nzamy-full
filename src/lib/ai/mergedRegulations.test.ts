@@ -234,7 +234,14 @@ test("a law is found by its own name whatever its title begins with, however man
   const STAFF = "لائحة المستخدمين وسلم رواتب المستخدمين";
   assert.deepEqual(await check(`تنص المادة 14 من ${STAFF} على أن`, users), [["ok", "staff__art-14"]]);
   assert.deepEqual(await check("تنص المادة 14 من لائحة المستخدمين على أن", users), [["ok", "users__art-14"]], "the shorter name is still the other law's");
-  assert.deepEqual(await check("تنص المادة 14 من لائحة الموانئ على أن", [law("ports", "أمر سامٍ رقم (5) وتاريخ 1/1/1420هـ — الموافقة على لائحة الموانئ")]), [["ok", "ports__art-14"]]);
+  assert.deepEqual(await check("تنص المادة 14 من لائحة الموانئ على أن", [law("ports", "أمر سامٍ رقم (5) وتاريخ 1/1/1420هـ — الموافقة على لائحة الموانئ")]), [["not_found", undefined]], "nor is the decision that approves it");
+  // Last of all: a law by that very title, then a bylaw kept inside its law, stay what the name means.
+  const twin = law("decree-hr", `قرار وزاري رقم (1) وتاريخ 1/1/1440هـ — ${HR}`);
+  const [inside] = await check(`تنص المادة 231 من ${HR} على أن`, [{ ...twin, slug: "decree-hr" }]);
+  assert.equal(inside[0], "ok");
+  assert.ok(!String(inside[1]).startsWith("decree-hr"), "the bylaw inside its law, as before");
+  const repealed = [{ slug: "old", title: "لائحة الموانئ", status: "repealed" }, law("decree-ports", "قرار وزاري رقم (1) وتاريخ 1/1/1440هـ — لائحة الموانئ")];
+  assert.deepEqual(await check("تنص المادة 14 من لائحة الموانئ على أن", repealed), [["repealed", "old__art-14"]], "never the decree's copy in place of the law's own standing");
   assert.deepEqual(await check("تنص المادة 14 من نظام البريد على أن", [law("amend", "مرسوم ملكي رقم م/1 — تعديل نظام البريد")]), [["not_found", undefined]], "an amendment is not the law");
   // As a list of references names it: the whole title, with a hyphen for its dash, or the decree alone.
   for (const name of [users[0].title, users[0].title.replace("—", "-"), "قرار مجلس الخدمة المدنية رقم (3)"]) {

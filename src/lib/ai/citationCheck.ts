@@ -138,7 +138,7 @@ export function rankLaws(name: string, laws: LawRow[]): LawRow[] {
 }
 
 /** «قرار مجلس الخدمة المدنية رقم (3) … — لائحة المستخدمين»: some 370 titles are the decree's, then the name everyone cites. */
-const DECREE_THEN_NAME = /^(?:ال)?(?:قرار|قرارات|[أا]مر|مرسوم|تعميم)\s.*?\s[—–-]\s+(?:(?:ال)?موافقة على\s+|اعتماد\s+)?(?=\p{L})/u;
+const DECREE_THEN_NAME = /^(?:ال)?(?:قرار|قرارات|[أا]مر|مرسوم|تعميم)\s.*?\s[—–-]\s+(?=\p{L})/u;
 const ownTitle = (title: string): string => title.trim().replace(DECREE_THEN_NAME, "");
 
 /** Two names of one law have one key (citationNames.ts lawKey). */
@@ -412,6 +412,8 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
     [...byLaw.values()].map(async (refs) => {
       const base = (c: CitedRef): CitationResult => ({ cited: c.as_written, law: c.law, article: c.article, ...(c.item ? { item: c.item } : {}), status: "unchecked" });
       let candidates: LawRow[] = [];
+      // Titles that are a decree's, then this name: only when neither a law nor a regulation has the name itself.
+      let decreed: LawRow[] = [];
       let shorter: string | null = null;
       for (const tried of namesToTry(refs[0])) {
         const wanted = sameLawKey(tried);
@@ -423,14 +425,14 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
         }
         // A decision mentioning a law, or another law with a longer name,
         // cannot supply an article missing from the cited law.
-        candidates = rankLaws(tried, (laws.data ?? []) as LawRow[])
-          .filter((l) => wanted && (sameLawKey(l.title) === wanted || lawKey(coreTitle(l.title)) === wanted))
-          .sort((a, b) => inForceFirst(a) - inForceFirst(b))
-          .slice(0, CANDIDATES_PER_LAW);
-        if (candidates.length === 0) {
-          candidates = writtenWhole((laws.data ?? []) as LawRow[], (l) => ownTitle(l.title), refs).sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
-        }
+        const rows = rankLaws(tried, (laws.data ?? []) as LawRow[]);
+        const best = (nameOf: (l: LawRow) => string): LawRow[] => {
+          const same = rows.filter((l) => wanted && lawKey(coreTitle(nameOf(l))) === wanted);
+          return (same.length > 0 ? same : writtenWhole(rows, nameOf, refs)).sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
+        };
+        candidates = best((l) => l.title);
         if (candidates.length > 0) break;
+        if (decreed.length === 0) decreed = best((l) => ownTitle(l.title));
       }
       if (candidates.length === 0) {
         const own = await checkRegulation(admin, refs, base);
@@ -438,6 +440,9 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
           refs.forEach((c, i) => results.set(c, own[i]));
           return;
         }
+        candidates = decreed;
+      }
+      if (candidates.length === 0) {
         const before = await givenLaw(admin, refs[0].law, given);
         if (!before) {
           const quoted = before === undefined ? undefined : await quotedItems(admin, refs, given, base);
