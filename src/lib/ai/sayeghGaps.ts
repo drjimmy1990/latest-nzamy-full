@@ -199,8 +199,8 @@ export async function gapsPostWith(
       const fit = ref ? fitOf(gap, { title: ref.title, text: s.text, url: ref.url }) : null;
       if (!ref || !fit) continue;
       texts.push({
-        // Its named article, then the texts by how much of the gap they hold; a repealed one after those in force.
-        order: (fit.match === "named" ? 2000 : fit.score) - (ref.status === "repealed" ? 500 : 0),
+        // Its named article, then the texts by how much of the gap they hold; a repealed one, or one not yet in force, after those in force.
+        order: (fit.match === "named" ? 2000 : fit.score) - (ref.status === "repealed" ? 500 : ref.status === "pending" ? 250 : 0),
         text: { kind: ref.kind, title: ref.title, text: s.text, url: ref.url, ...(ref.status ? { status: ref.status } : {}), match: fit.match, ...(seen.has(ref.id) ? { seen: true as const } : {}) },
       });
     }

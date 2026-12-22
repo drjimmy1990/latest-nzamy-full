@@ -2061,7 +2061,7 @@ export const AI_WORKFLOWS = [
     prepare: docPrepare(STUDY_PROMPT),
     build: STUDY_BUILD,
     parse: STUDY_PARSE,
-    maxOutputTokens: 20000,
+    maxOutputTokens: 32000,
   },
   {
     // OP-4: files optional, as the study; twenty findings with a clause each are the length of it.
@@ -2073,7 +2073,7 @@ export const AI_WORKFLOWS = [
     prepare: docPrepare(DD_PROMPT),
     build: DD_BUILD,
     parse: DD_PARSE,
-    maxOutputTokens: 20000,
+    maxOutputTokens: 32000,
   },
   {
     tool: "legal-opinion-letter",

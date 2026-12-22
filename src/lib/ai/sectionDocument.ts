@@ -7,6 +7,7 @@
  */
 import type { DocBlock } from "../docx/ooxml.ts";
 import { stripCitationMarkers } from "./citationMarkers.ts";
+import { PENDING_AR } from "./citationLabels.ts";
 import { statusPill } from "./citationStatus.ts";
 
 export const JUDICIAL_NONE_AR = "لا تطبيق قضائي مثبت في المكتبة — لا يُدّعى اجتهاد.";
@@ -53,9 +54,9 @@ export interface SectionDocument {
 export function referencesToCheck(cites: readonly DocCitation[], checks: readonly DocVerdict[]): string[] {
   return [
     ...cites.filter((x) => x.kind === "article" && x.status !== "active").map((x) => `${x.title}: ${
-      x.status === "repealed" || x.status === "amended" ? `مادة ${statusPill(x.status)!.label}، راجع نصها الحالي قبل الاستشهاد` : "المكتبة لا تذكر حالة سريانها"}`),
-    ...checks.filter((x) => ["not_found", "unchecked", "repealed", "amended"].includes(x.status) && !cites.some((k) => x.url && k.url === x.url))
-      .map((x) => `${x.cited}: ${x.status === "repealed" ? "مادة ملغاة" : x.status === "amended" ? "مادة معدّلة، راجع نصها الحالي" : "لم تؤكدها المكتبة"}`),
+      x.status === "repealed" || x.status === "amended" ? `مادة ${statusPill(x.status)!.label}، راجع نصها الحالي قبل الاستشهاد` : x.status === "pending" ? PENDING_AR : "المكتبة لا تذكر حالة سريانها"}`),
+    ...checks.filter((x) => ["not_found", "unchecked", "repealed", "amended", "pending"].includes(x.status) && !cites.some((k) => x.url && k.url === x.url))
+      .map((x) => `${x.cited}: ${x.status === "repealed" ? "مادة ملغاة" : x.status === "amended" ? "مادة معدّلة، راجع نصها الحالي" : x.status === "pending" ? PENDING_AR : "لم تؤكدها المكتبة"}`),
   ];
 }
 

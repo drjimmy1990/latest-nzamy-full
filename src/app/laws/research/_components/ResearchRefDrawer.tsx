@@ -18,7 +18,7 @@ import {
   type Citation,
   type PreviewState,
 } from "@/components/ai/CitedAnswer";
-import { statusPill } from "@/lib/ai/citationStatus";
+import { cautionAr, statusPill } from "@/lib/ai/citationStatus";
 import { useDraftCart } from "@/hooks/useDraftCart";
 import { cartRefusal, citationCartEntry } from "./researchCart";
 
@@ -147,7 +147,7 @@ export function ResearchRefDrawer({
           )}
           {statusPill(status)?.tone === "caution" && (
             <p className={`rounded-xl border px-3 py-2 text-[12px] ${isDark ? "border-amber-500/25 bg-amber-500/10 text-amber-300" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
-              عُدّلت هذه المادة — راجع نصها النافذ وتعديلاتها في المكتبة.
+              {cautionAr(status)}
             </p>
           )}
           <div aria-live="polite" aria-busy={state.phase === "loading" || undefined}>

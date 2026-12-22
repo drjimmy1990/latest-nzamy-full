@@ -8,6 +8,7 @@ import { libraryAccountGate } from "@/lib/library/accountAccessServer";
 import { isLibraryAiTool } from "@/lib/library/readQuota";
 import { articleDisplayLabel } from "@/app/api/library/laws/[slug]/_article-label";
 import { citedStatus } from "@/lib/ai/citationStatus";
+import { startsLater } from "@/lib/ai/lawInForce";
 import { citedByFilter, consultedByFilter, parsePreviewQuery, previewExcerpt } from "@/lib/ai/sourcePreview";
 import { apiSlug } from "@/utils/apiSlug";
 import { readViewerPresentation, sourcePreviewAllowedFor } from "@/lib/ai/answerPresentation";
@@ -127,7 +128,7 @@ export async function GET(request: NextRequest) {
       if (!a) return NOT_FOUND();
       const slug = str((a as Row).law_slug);
       const [law, access] = await Promise.all([
-        serverOnly.schema("library").from("laws").select("title").eq("slug", slug).maybeSingle(),
+        serverOnly.schema("library").from("laws").select("title, status, effective_date_hijri").eq("slug", slug).maybeSingle(),
         isSubscriber ? Promise.resolve(null) : checkLibraryAccess(userId, slug, 0, "laws", { memo: accessMemo }),
       ]);
       const entitled = isSubscriber || access?.isWhitelisted === true;
@@ -141,7 +142,10 @@ export async function GET(request: NextRequest) {
           id: ref.id,
           lawTitle: str(law.data?.title) || null,
           label: label || null,
-          status: citedStatus((a as Row).status) ?? null,
+          // The rows of a repealed law, or of one not yet in force, may read «active».
+          status: (law.data?.status === "repealed" ? "repealed"
+            : (a as Row).status !== "repealed" && law.data && startsLater(law.data) !== null ? "pending"
+            : citedStatus((a as Row).status)) ?? null,
           excerpt,
           truncated,
           locked: !full,

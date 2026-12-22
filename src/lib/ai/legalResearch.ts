@@ -256,6 +256,7 @@ function rowOf(c: ResearchCitation, ref: ResearchRef | undefined, n: number): Re
   const inForce = !article || c.status === "active";
   const check = c.status === "repealed" && article ? "مادة ملغاة، لا يُستشهد بها"
     : c.status === "amended" && article ? "مادة معدّلة، راجع نصها الحالي"
+    : c.status === "pending" && article ? "لم يبدأ نفاذ نظامها بعد، راجع النظام الساري"
     : !inForce ? "المكتبة لا تذكر حالة سريانها"
     : !quote ? "لم يُنقل نصها بحروفه، افتحها قبل الاستشهاد" : "";
   return {

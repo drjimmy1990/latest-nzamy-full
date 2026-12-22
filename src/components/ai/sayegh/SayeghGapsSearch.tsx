@@ -61,7 +61,7 @@ export default function SayeghGapsSearch({ runId, gaps, isDark }: Props) {
 
   async function copyAll() {
     try {
-      await navigator.clipboard.writeText(approved.map((t) => `${t.title}${t.status === "repealed" ? " (ملغاة)" : ""}${isExcerpt(t) ? " — مقتطف، والنص كاملاً في الرابط" : ""}\n«${t.text}»\n${window.location.origin}${t.url}`).join("\n\n"));
+      await navigator.clipboard.writeText(approved.map((t) => `${t.title}${t.status === "repealed" ? " (ملغاة)" : ""}${t.status === "pending" ? " (لم يبدأ نفاذها)" : ""}${isExcerpt(t) ? " — مقتطف، والنص كاملاً في الرابط" : ""}\n«${t.text}»\n${window.location.origin}${t.url}`).join("\n\n"));
       setCopied("yes");
     } catch {
       setCopied("no");

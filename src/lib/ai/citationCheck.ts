@@ -25,6 +25,7 @@ import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames } from "./q
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
 import { backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
+import { startsLater } from "./lawInForce.ts";
 
 /** The service-role client (the alias library-column-lock.test.ts recognises). */
 type ServiceClient = Awaited<ReturnType<typeof createServiceClient>>;
@@ -43,7 +44,8 @@ export interface CitedRef {
 
 type LawName = Pick<CitedRef, "law" | "long" | "text">;
 
-export type CitationStatus = "ok" | "amended" | "repealed" | "not_found" | "unchecked";
+/** «pending»: the article is there, and its law is not yet in force (lawInForce.ts). */
+export type CitationStatus = "ok" | "amended" | "repealed" | "pending" | "not_found" | "unchecked";
 
 export interface CitationResult {
   cited: string;
@@ -64,7 +66,7 @@ export interface CitationResult {
   url?: string;
 }
 
-interface LawRow { slug: string; title: string; status: string | null }
+interface LawRow { slug: string; title: string; status: string | null; effective_date_hijri?: string | null }
 /** `number` is varchar in the library (PostgREST returns "75"); compare it with sameNumber. */
 interface ArticleRow { id: string; number: string | number | null; status: string | null; law_slug: string }
 
@@ -136,7 +138,7 @@ function namesToTry({ law, long }: CitedRef): string[] {
   return long.startsWith(`${law} `) && mayGoOn(long.slice(law.length + 1).split(" ")[0]) ? [long] : [long, law];
 }
 
-const inForceFirst = (l: LawRow): number => (String(l.status ?? "").trim() === "repealed" ? 1 : 0);
+const inForceFirst = (l: LawRow): number => (String(l.status ?? "").trim() === "repealed" ? 2 : startsLater(l) !== null ? 1 : 0);
 
 const STATUS_RANK: Record<string, number> = { active: 0, amended: 1, repealed: 2 };
 
@@ -288,7 +290,7 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[]): Promise<Cita
       let candidates: LawRow[] = [];
       for (const tried of namesToTry(refs[0])) {
         const wanted = sameLawKey(tried);
-        const laws = await twice(() => admin.schema("library").from("laws").select("slug, title, status").ilike("title", lawNamePattern(wanted)).limit(LAW_TITLES_READ));
+        const laws = await twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", lawNamePattern(wanted)).limit(LAW_TITLES_READ));
         if (laws.error) {
           console.warn("[ai/citations] laws", laws.error.code, laws.error.message);
           for (const c of refs) results.set(c, base(c));
@@ -344,7 +346,8 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[]): Promise<Cita
         const { status, row } = articleStatus(rows.filter((r) => r.law_slug === law.slug && sameNumber(r, c.article)));
         results.set(c, {
           ...base(c),
-          status,
+          // The law's own standing first: the rows of a repealed law, or of one not yet in force, may read «active».
+          status: String(law.status ?? "").trim() === "repealed" ? "repealed" : status !== "repealed" && startsLater(law) !== null ? "pending" : status,
           law_title: law.title,
           library_id: row.id,
           url: `/laws/${apiSlug(law.slug)}#${encodeURIComponent(row.id)}`,

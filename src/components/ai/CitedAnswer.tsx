@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowSquareOut, BookOpen, Gavel } from "@phosphor-icons/react";
 import ModalShell from "@/components/ui/ModalShell";
-import { statusPill } from "@/lib/ai/citationStatus";
+import { cautionAr, statusPill } from "@/lib/ai/citationStatus";
 import { mentionLookupUrl, readMentionLookup, splitAnswer, type AnswerPart, type MentionLookup } from "@/lib/ai/answerMentions";
 
 /**
@@ -155,7 +155,7 @@ function CitationSheet({ cite, n, isDark, onClose }: { cite: Citation; n: number
         )}
         {statusPill(status)?.tone === "caution" && (
           <p className={`rounded-xl border px-3 py-2 text-[12px] leading-relaxed ${isDark ? "border-amber-500/25 bg-amber-500/10 text-amber-300" : "border-amber-200 bg-amber-50 text-amber-800"}`}>
-            عُدّلت هذه المادة — راجع نصها النافذ وتعديلاتها في المكتبة.
+            {cautionAr(status)}
           </p>
         )}
 

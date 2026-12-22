@@ -29,6 +29,9 @@ export function citationNoteAr(c: Verdict): string | null {
   return null;
 }
 
+/** An article of a law that is issued and not yet in force (lawInForce.ts). */
+export const PENDING_AR = "لم يبدأ نفاذ نظامها بعد، راجع النظام الساري";
+
 /** The library's verdict as CitationCheckList prints it. */
 export function citationVerdictAr(c: Verdict): string {
   const note = citationNoteAr(c);
@@ -37,6 +40,7 @@ export function citationVerdictAr(c: Verdict): string {
     case "ok": return "سارية";
     case "amended": return "معدّلة — راجع نصها الحالي";
     case "repealed": return "ملغاة";
+    case "pending": return PENDING_AR;
     case "not_found": return c.missing === "law" ? "لم يُعثر على النظام في المكتبة" : "لا توجد مادة بهذا الرقم في النظام";
     default: return "لم يُتحقق منها";
   }
@@ -49,7 +53,7 @@ export function citationVerdictAr(c: Verdict): string {
 export function clientReferenceNoticeAr(checks: readonly CitationResult[]): string | null {
   const named = checks
     .filter((c) => c.origin && c.status !== "ok" && c.status !== "amended")
-    .map((c) => `المادة ${c.article} من ${c.law}${c.status === "repealed" ? " (ملغاة)" : ""}`);
+    .map((c) => `المادة ${c.article} من ${c.law}${c.status === "repealed" ? " (ملغاة)" : c.status === "pending" ? " (لم يبدأ نفاذ نظامها بعد)" : ""}`);
   return named.length > 0
     ? `تنبيه: لم تؤكد مكتبة نظامي إحالات وردت في بياناتك: ${named.join("، ")}. راجعها مع محامٍ قبل استخدام العقد.`
     : null;

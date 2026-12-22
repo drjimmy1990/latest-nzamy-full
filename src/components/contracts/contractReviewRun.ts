@@ -331,6 +331,7 @@ const VERDICT_AR: Readonly<Record<CitationVerdict["status"], string>> = {
   ok: "سارية",
   amended: "معدّلة",
   repealed: "ملغاة",
+  pending: "لم يبدأ نفاذ نظامها بعد",
   not_found: "غير موجودة في المكتبة",
   unchecked: "لم يُتحقق منها",
 };
