@@ -44,6 +44,9 @@ function pathOnly(href: string): string {
  */
 export const AI_HISTORY_EXTRA_TOOLS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   "/ai/draft": Object.freeze(["sayegh-v2"]),
+  "/ai/draft/stages": Object.freeze(["sayegh-v2"]),
+  "/ai/draft/review": Object.freeze(["brief-check"]),
+  "/ai/contracts/negotiate": Object.freeze(["contract-negotiator"]),
 });
 
 /**

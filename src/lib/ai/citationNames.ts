@@ -71,6 +71,11 @@ const PARTICLE_PROSE = new Set([
 ]);
 /** «و» + one of these, or + a present-tense verb in «ي», opens a new statement. */
 const AND_PROSE = /^و(?:ي\p{L}{2,}|[لب](?:ه|ها|هم|هما)|من(?:ه|ها)|عن(?:ه|ها)|علي(?:ها|هم)|لكل|هذ[اه]|اذا|كانت?|مع|ردت?|نص(?:ه|ها)|في(?:ه|ها)|الي|ذلك|عليه|بناء|بالتالي|فقا?|وفقا?|حيث|ان|انه|هو|هي|قد|كذلك|كل|لا|لم|لكن|بموجب|ت(?:سري|لتزم|نص|كون|جيز|منع|قضي|وجب|عد|عتبر|ستحق|حدد|طبق|نطبق|شترط|لزم|خول|منح|جوز))$/u;
+/** «و» + what a claim stands on beside the law («نظام المعاملات المدنية | والمستندات المؤيدة», «… | والعقد المبرم»). Checked
+ *  on 22 Dec 2026 against every title of the library: only two hold such a word, and AND_THING_NAMES keeps them whole. */
+const AND_THINGS = new Set(["المستندات", "المرفقات", "الوقائع", "القرائن", "العقد", "الاتفاق", "البنود", "المحضر", "الفاتورة", "الفواتير", "التعويض", "السوابق", "المطالبة", "المراسلات", "المحررات", "الإقرار"].map((w) => fold(`و${w}`)));
+const AND_THING_NAMES = new Set(["المستندات ذات", "العقد النموذجي"].map((w) => fold(`و${w}`)));
+const andThing = (word: string, next = "") => AND_THINGS.has(word) && !AND_THING_NAMES.has(`${word} ${next}`);
 /** A proper name may follow these without «ال»: «مدينة الملك عبدالله». */
 const BEFORE_PROPER_NAME = new Set(["الملك", "الامير", "الاميره", "الشيخ", "الامام"]);
 const DEFINITE = /^(?:[وفبك]?ال|و?لل)\p{L}/u;
@@ -86,7 +91,7 @@ export function lawNameLength(words: readonly string[]): number {
     // Until its last word is definite the name is not complete («نظام مكافحة غسل …»).
     const definite = DEFINITE.test(before) && !DEFINITE_PROSE.has(before);
     if (!definite && !OWNED_END.test(words[i - 1])) continue;
-    if (DEFINITE_PROSE.has(word) || PARTICLE_PROSE.has(word) || AND_PROSE.test(word)) return i;
+    if (DEFINITE_PROSE.has(word) || PARTICLE_PROSE.has(word) || AND_PROSE.test(word) || andThing(word, fold(words[i + 1] ?? ""))) return i;
     // «… في الخدمة المدنية على ذلك», «… من هذا»: the sentence goes on, not the name.
     if (PARSER_STOPS.has(word) && PROSE_AFTER_PREPOSITION.has(fold(words[i + 1] ?? ""))) return i;
     if (!definite || DEFINITE.test(word) || NAME_PREPOSITIONS.has(word) || BEFORE_PROPER_NAME.has(before)) continue;
@@ -99,7 +104,7 @@ export function lawNameLength(words: readonly string[]): number {
 }
 
 /** May this word after a whole title be more of a name («… ذوي الإعاقة | الذهنية»)? */
-export const mayGoOn = (word: string): boolean => DEFINITE.test(fold(word)) && !DEFINITE_PROSE.has(fold(word));
+export const mayGoOn = (word: string): boolean => DEFINITE.test(fold(word)) && !DEFINITE_PROSE.has(fold(word)) && !AND_THINGS.has(fold(word));
 
 const wordsOf = (text: string) => text.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").split(/\s+/).filter(Boolean);
 
@@ -188,6 +193,35 @@ export function backReference(name: string): "same" | "any" | null {
   if (/^(?:(?:ذات|نفس)(?:ه|ها)|المذكوره?|المشار)$/u.test(next)) return "same";
   if (DEFINITE_PROSE.has(next) || PARTICLE_PROSE.has(next) || AND_PROSE.test(next)) return "any";
   return DEFINITE.test(next) || next.startsWith("ل") ? null : "any";
+}
+
+/** After a law's whole name, one of these makes it another law's: a state, a nationality or branch («الكويتي»), «الموحد», «والعمال». */
+export const ANOTHER_LAW = /^(?:[لب](?:دول|دوله|مملكه|سلطنه|اماره|امارات|جمهوريه|ولايه)|(?!(?:التي|الذي)$)ال\p{L}+ي|الموحد|وال\p{L}+)$/u;
+
+/** «للموارد», «والموارد» → «الموارد»; «لنظام» → «نظام». Folded words, as in a law's key. */
+const bareWord = (w: string) => w.replace(/^[وفبك]?لل/u, "ال").replace(/^[وفبك](?=ال\p{L})/u, "").replace(/^ل(?=نظام$)/u, "");
+const kindOf = (w: string) => w.replace(/^ال/u, "");
+
+/**
+ * Is `name` the law that `full` names, written shorter («لائحة الموارد البشرية» for «اللائحة التنفيذية للموارد البشرية
+ * في الخدمة المدنية») or run on into its sentence («نظام المرافعات أمام ديوان المظالم | ومدة السكوت»)? Both are
+ * sameLawKey's. Only for the same article number, and only when the library has no law by `name` itself: a short
+ * form keeps the kind and at least the first two words that tell the law, and no word after it may belong to a name.
+ */
+export function namesSameLaw(name: string, full: string): boolean {
+  const words = name.split(" ");
+  const own = full.split(" ").map(bareWord);
+  if (kindOf(words[0]) !== kindOf(own[0])) return false;
+  const core = (ws: readonly string[]) => ws.slice(1).filter((w) => !HEAD_ADJECTIVES.has(w) && w !== "نظام");
+  const fullCore = core(own);
+  for (let n = words.length; n >= 2; n--) {
+    const next = words[n];
+    if (next !== undefined && (mayGoOn(next) || NAME_PREPOSITIONS.has(next) || ANOTHER_LAW.test(next))) continue;
+    const part = core(words.slice(0, n).map(bareWord));
+    if (part.length === 0 || !part.every((w, k) => w === fullCore[k])) continue;
+    if (part.length === fullCore.length || part.length >= 2) return true;
+  }
+  return false;
 }
 
 /** The word the text points back at («اللائحة التنفيذية وإلى» → «اللائحة التنفيذية»). */

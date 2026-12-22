@@ -34,18 +34,14 @@ const PROMPT_MARKUP: readonly RegExp[] = [
 const LATIN_OPERATIONAL =
   /\b(?:as an ai|ai language model|language model|system prompt|system message|chain of thought|here is the|here's the|i cannot|i can't|i'm sorry|as requested|json object|output format|lorem ipsum|todo)\b/i;
 
-/** A "[" with no "]" after it before the next "[" or the end of the text. */
+/** A "[" the text never closes. A blank inside a closed bracket is no fault: «[رقم الحوالة: [....]]». */
 function hasUnclosedBracket(text: string): boolean {
-  let open = false;
+  let open = 0;
   for (const ch of text) {
-    if (ch === "[") {
-      if (open) return true;
-      open = true;
-    } else if (ch === "]") {
-      open = false;
-    }
+    if (ch === "[") open += 1;
+    else if (ch === "]" && open > 0) open -= 1;
   }
-  return open;
+  return open > 0;
 }
 
 /** The first problem in one text, or null. */
@@ -81,6 +77,9 @@ function memoTexts(output: Record<string, unknown>): string[] {
     push(output.preamble);
     const najiz = output.najiz;
     if (najiz && typeof najiz === "object") push((najiz as Record<string, unknown>).text);
+  } else if (output.phase === "najiz") {
+    // «الصائغ المرحلي»: the Najiz copy is a stage of its own.
+    if (output.najiz && typeof output.najiz === "object") push((output.najiz as Record<string, unknown>).text);
   } else if (output.phase === "section") {
     push(output.heading);
     push(output.body);

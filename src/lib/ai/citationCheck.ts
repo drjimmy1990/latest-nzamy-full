@@ -23,7 +23,7 @@ import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch } from "../../utils/normalizeArabic.ts";
 import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames } from "./questionRefs.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
-import { backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
+import { ANOTHER_LAW, backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 import { startsLater } from "./lawInForce.ts";
 
@@ -136,20 +136,24 @@ function writtenWhole<T>(rows: readonly T[], titleOf: (row: T) => string, refs: 
 const LAW_THEN_BYLAW = /^(نظام\s.+?)\s(ال(?:لائحة|لوائح|أدلة|قواعد|ضوابط)\s.+)$/u;
 
 /**
+ * The evidence law's bylaw is «الأدلة الإجرائية», the only one in the library with another kind of name (22 Dec 2026). A run
+ * reads it under «اللائحة التنفيذية المرتبطة» and may call it so.
+ */
+const EVIDENCE_BYLAW = /^(?:ال)?لائحة (?:التنفيذية )?لنظام ال[إا]ثبات$/u;
+
+/**
  * The long name, then the short one, unless the parser's seven words cut it in the middle («… رد الاعتبار | الجنائي»).
  * A bylaw named after its law is asked for last by the name the library keeps: «الأدلة الإجرائية لنظام الإثبات».
  */
 function namesToTry({ law, long }: CitedRef): string[] {
   const names = !long ? [law] : long.startsWith(`${law} `) && mayGoOn(long.slice(law.length + 1).split(" ")[0]) ? [long] : [long, law];
+  if (EVIDENCE_BYLAW.test(names[0])) return [...names, "الأدلة الإجرائية لنظام الإثبات"];
   const [, ofLaw, bylaw] = LAW_THEN_BYLAW.exec(names[0]) ?? [];
   return bylaw ? [...names, `${bylaw} ل${ofLaw}`] : names;
 }
 
 /** A library article sent to the run: its id and its title, «نظام المعاملات المدنية — المادة 387». */
 export interface GivenSource { id: string; title?: string }
-
-/** After a law's whole name, one of these makes it another law's: a state, a nationality or branch («الكويتي»), «الموحد», «والعمال». */
-const ANOTHER_LAW = /^(?:[لب](?:دول|دوله|مملكه|سلطنه|اماره|امارات|جمهوريه|ولايه)|(?!(?:التي|الذي)$)ال\p{L}+ي|الموحد|وال\p{L}+)$/u;
 
 /**
  * The law of an article the run was given, when the name read goes on into the sentence after it («نظام
@@ -505,7 +509,7 @@ const UNNAMED_MAX = 10;
  * checked rather than dropped. A number the memo already cites with its law is that article again, and the
  * numbers of the contract or another document are not articles.
  */
-function unnamedArticles(texts: readonly string[], named: readonly CitationResult[]): CitationResult[] {
+export function unnamedArticles(texts: readonly string[], named: readonly CitationResult[]): CitationResult[] {
   const known = new Set(named.map((c) => c.article));
   const out: CitationResult[] = [];
   for (const line of texts.flatMap((t) => t.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").split(/[.؛!؟\n]+/u))) {

@@ -4,7 +4,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkCitations, cleanCited, documentRefs } from "./citationCheck.ts";
+import { checkCitations, cleanCited, documentRefs, sameLawKey } from "./citationCheck.ts";
+import { namesSameLaw } from "./citationNames.ts";
 import { ARTICLES, fakeLibrary, LAWS } from "./citationGate.test-helper.ts";
 
 const refs = (text: string, contract = false) => documentRefs([text], { contract }).map((r) => [r.law, r.article]);
@@ -153,6 +154,11 @@ test("a law called without «نظام» is read where it names one, not wherever
   assert.deepEqual(refs("المادة 80 والمادة 81 من المرافعات الشرعية"), [["نظام المرافعات الشرعية", 80], ["نظام المرافعات الشرعية", 81]]);
   assert.deepEqual(refs("المواد 34 و46 من التنفيذ"), [["نظام التنفيذ", 34], ["نظام التنفيذ", 46]]);
   assert.deepEqual(refs("المادة الأولى في الأحوال الشخصية"), [["نظام الأحوال الشخصية", 1]]);
+  // What a claim stands on beside the law is not its name; a name of the library that does hold such a word stays whole.
+  for (const on of ["والمستندات المؤيدة", "والعقد المبرم بين الطرفين", "والوقائع الثابتة", "والفواتير المرفقة", "والإقرار"]) {
+    assert.deepEqual(refs(`التعويض وفق المادة 170 من نظام المعاملات المدنية ${on}`), [["نظام المعاملات المدنية", 170]], on);
+  }
+  assert.deepEqual(refs("المادة 3 من نظام الوظائف المؤقتة والعقد النموذجي"), [["نظام الوظائف المؤقتة والعقد النموذجي", 3]]);
   // An invented article 999 written so must reach the check too: one that is not read is delivered unchecked.
   const shariah = "نظام المرافعات الشرعية";
   for (const n of [76, 999]) {
@@ -287,4 +293,18 @@ test("a source marker after a name is not part of it", async () => {
   const laws = [{ slug: "old", title: "نظام حقوق كبير السن ورعايته" }];
   assert.equal((await check("وذلك وفق المادة (5) من نظام حقوق كبير السن ورعايته [S1]، وهو ما يوجب الإلغاء", laws, [{ law_slug: "old", number: 5 }]))[0].status, "ok");
   assert.equal((await check("وذلك وفق المادة (80) [S1] من نظام العمل"))[0].status, "ok");
+});
+
+test("a shorter name, or one that runs on, is the law named in full; what may be another law's name is not", () => {
+  const same = (name: string, full: string) => namesSameLaw(sameLawKey(name), sameLawKey(full));
+  const HR = "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية";
+  for (const [name, full] of [
+    ["لائحة الموارد البشرية", HR], ["اللائحة التنفيذية للموارد البشرية بحسم الأيام", HR], ["لائحة الموارد البشرية المعدلة", HR],
+    ["نظام المرافعات أمام ديوان المظالم ومدة السكوت", "نظام المرافعات أمام ديوان المظالم"], ["نظام العمل وطلب التعويض", "نظام العمل"],
+  ]) assert.equal(same(name, full), true, name);
+  for (const [name, full] of [
+    ["نظام الموارد البشرية", HR], ["لائحة الموارد المائية", HR], ["لائحة الموارد", HR], ["اللائحة التنفيذية للموارد البشرية في القطاع الخاص", HR],
+    ["نظام العمل التطوعي", "نظام العمل"], ["لائحة الموارد البشرية والتنمية", HR], ["نظام العمل لدول مجلس التعاون", "نظام العمل"], ["نظام المحاكم التجارية الإلكترونية", "نظام المحاكم التجارية"],
+    ["اللائحة التنفيذية لنظام العمل", "اللائحة التنفيذية لنظام العمل التطوعي"], ["نظام ديوان المظالم", "نظام العمل"], ["نظام مكافحة غسل الأموال", "نظام مكافحة التستر"],
+  ]) assert.equal(same(name, full), false, `${name} / ${full}`);
 });

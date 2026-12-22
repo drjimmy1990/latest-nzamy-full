@@ -172,7 +172,7 @@ test("analysis input: kind and role required, branch optional; facts 30+ unless 
   assert.equal(v(issuesInput({ judgment: { text: "x".repeat(8001) } })).ok, false);
 });
 
-test("draft input: the confirmed facts, at least one issue and one defence, searched by their titles", () => {
+test("draft input: the confirmed facts, at least one issue and one defence, searched by their titles and what the defences stand on", () => {
   const v = tool.validateInput;
   assert.deepEqual(v(draftInput({ issues: [] })), { ok: false, error: DRAFT_COPY.issues });
   assert.deepEqual(v(draftInput({ defenses: [] })), { ok: false, error: DRAFT_COPY.defenses });
@@ -180,7 +180,16 @@ test("draft input: the confirmed facts, at least one issue and one defence, sear
   assert.equal(v(draftInput({ facts: "" })).ok, false, "the draft is written from typed, confirmed facts");
   const ok = v(draftInput());
   assert.ok(ok.ok);
-  assert.equal(ok.ok && ok.input.search_text, "مشروعية الفصل\nالفصل دون سبب مشروع");
+  assert.ok(ok.ok && String(ok.input.search_text).startsWith("مشروعية الفصل\nالفصل دون سبب مشروع"));
+  // 22 Dec 2026: the analysis of a supply contract listed «عدم انطباق نظام التجارة الإلكترونية»; the draft was then
+  // given eight articles of that very law, and none of the contract's.
+  const aside = v(draftInput({
+    issues: [{ title: "أثر الإخطار", detail: "…" }, { title: "عدم انطباق نظام التجارة الإلكترونية", detail: "…" }, { title: "نظام المنافسات لا ينطبق على العقد", detail: "…" }],
+    defenses: [{ title: "الفسخ بعد الإعذار", basis: "المادة 107 من نظام المعاملات المدنية [S2]" }, { title: "عدم سريان نظام العمل على العلاقة", basis: "المادة 7 من نظام العمل" }],
+  }));
+  assert.equal(aside.ok && aside.input.search_text, "أثر الإخطار\nالفسخ بعد الإعذار\nعدم سريان نظام العمل على العلاقة\nالمادة 107 من نظام المعاملات المدنية\nالمادة 7 من نظام العمل", "a defence that a law does not apply still needs that law");
+  const only = v(draftInput({ issues: [{ title: "عدم انطباق نظام العمل", detail: "…" }], defenses: [{ title: "الدفع", basis: "" }] }));
+  assert.equal(only.ok && only.input.search_text, "الدفع");
 });
 
 test("output: the analysis and the draft by the run's phase; one bad row refuses the whole result", () => {
@@ -196,6 +205,21 @@ test("output: the analysis and the draft by the run's phase; one bad row refuses
   assert.equal(d.sections.length, 2);
   assert.equal(out({ ...pleading, sections: [pleading.sections[0]] }, { phase: "draft" }), null, "one section is not a pleading");
   assert.equal(out({ ...pleading, sections: [...pleading.sections, { heading: "x", body: "" }] }, { phase: "draft" }), null);
+});
+
+test("a long list of what is missing is cut, never a reason to refuse the analysis (22 Dec: 11 and 14 rows refused every run)", () => {
+  const out = (missing: unknown, over: Record<string, unknown> = {}) => tool.validateOutput({ ...analysis, missing, ...over }, { phase: "issues" }) as Record<string, any> | null;
+  assert.equal(out(Array.from({ length: 14 }, (_, n) => `مستند ${n}`))!.missing.length, 14);
+  assert.equal(out(Array.from({ length: 40 }, (_, n) => `مستند ${n}`))!.missing.length, 20);
+  assert.equal(out(["ن".repeat(900)])!.missing[0].length, 600);
+  assert.deepEqual(out(undefined)!.missing, []);
+  // What the lawyer approves is still all or nothing.
+  assert.equal(out([], { issues: Array.from({ length: 13 }, () => analysis.issues[0]) }), null);
+  assert.equal(out([], { requests: Array.from({ length: 11 }, () => "طلب") }), null);
+  // The stage by stage drafter reads the same analysis.
+  const issuesStage = AI_TOOLS["sayegh-v2"].variant!({ path: "staged", stage: "issues" })!;
+  const staged = issuesStage.validateOutput({ ...analysis, missing: Array.from({ length: 14 }, () => "مستند") }, {}) as Record<string, any>;
+  assert.equal(staged.missing.length, 14);
 });
 
 test("output (v2): lawyer_notes and najiz pass on a draft, known keys only; a malformed one is dropped, never refuses the memo", () => {
@@ -415,4 +439,17 @@ test("l26: /ai/draft draws step 2 with caseStepLabel(s.memoType); the submit lab
   const page = readFileSync(join(import.meta.dirname, "..", "..", "app", "ai", "draft", "page.tsx"), "utf8");
   assert.match(page, /step\.key === "case" \? caseStepLabel\(s\.memoType\)/);
   assert.match(page, /step\.key === "submit" && aiOpen \? "الصياغة" : step\.label/);
+});
+
+test("a memo is not refused for a long title or heading (22 Dec: titles of 192, 192 and 201 characters, the limit 200)", () => {
+  const memo = (title: string, heading: string) => ({ title, sections: [{ heading: "الوقائع", body: "عمل خمس سنوات." }, { heading, body: "الإنهاء بلا سبب مشروع." }], requests: ["التعويض"], cited: [] });
+  const long = memo("لائحة دعوى ".repeat(40).trim(), "الوجه الأول ".repeat(25).trim());
+  const write = AI_TOOLS["sayegh-v2"].variant!({ path: "staged", stage: "write" })!;
+  for (const out of [AI_TOOLS["legal-drafter"].validateOutput(long, { phase: "draft" }), AI_TOOLS["sayegh-v2"].validateOutput(long, {}), write.validateOutput(long, {})]) {
+    assert.equal(out?.title, long.title, "whole, never cut");
+    assert.equal((out?.sections as Array<{ heading: string }>)[1].heading, long.sections[1].heading);
+  }
+  const edited = AI_TOOLS["legal-drafter"].validateOutput({ heading: long.sections[1].heading, body: "نص" }, { phase: "section", section_index: 1 });
+  assert.equal(edited?.heading, long.sections[1].heading, "and a section of it can be edited");
+  assert.equal(AI_TOOLS["sayegh-v2"].validateOutput(memo("ل".repeat(700), "الوجه الأول"), {}), null, "a title that long is no title");
 });

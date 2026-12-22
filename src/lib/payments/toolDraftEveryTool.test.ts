@@ -36,6 +36,8 @@ const text = new Map(ALL.map((p) => [p, readFileSync(p, "utf8")]));
 /** The admin's test console runs any tool on demand — not a customer's paid tool. */
 // (l26: the admin sayegh page no longer runs a test memo; the studio in /ai/draft starts sayegh-v2 and /ai/draft restores it.)
 const NOT_A_CUSTOMER_TOOL = ["app/dashboard/admin/ai-usage/page.tsx"];
+/** Its form is a sheet kept on the server, and saved before its round starts: after a top-up the page reads it whole. */
+const KEPT_ON_THE_SERVER: Readonly<Record<string, string>> = { "contract-negotiator": "components/contracts/negotiation/NegotiationRoom.tsx" };
 
 test("T8-Q511a: every paid tool a page starts has a useToolDraft that restores its input", () => {
   const started = new Set<string>();
@@ -48,6 +50,10 @@ test("T8-Q511a: every paid tool a page starts has a useToolDraft that restores i
   for (const id of ["legal-opinion-consult", "legal-opinion-letter"]) started.add(id);
   const restored = new Set<string>();
   for (const src of text.values()) for (const m of src.matchAll(/useToolDraft\(\s*"([a-z0-9-]+)"/g)) restored.add(m[1]);
+  for (const [tool, file] of Object.entries(KEPT_ON_THE_SERVER)) {
+    assert.match(text.get(join(SRC, file)) ?? "", new RegExp(String.raw`if \(await saver\.save\(sheet\)\) \{\s*await ai\.start\("${tool}"`), `${tool}: saved before it starts`);
+    restored.add(tool);
+  }
   const missing = [...started].filter((t) => !restored.has(t)).sort();
   assert.deepEqual(missing, [], `tools with no restore after a top-up: ${missing.join(", ")}`);
   // the set this batch covers (a new tool must join it)

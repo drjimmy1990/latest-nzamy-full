@@ -8,6 +8,7 @@ import { ContractReviewReport } from "@/components/contracts/ContractReviewRepor
 import { MandatoryWord } from "@/components/contracts/ContractReviewVerdict";
 import { ContractStageBar } from "@/components/contracts/ContractStageBar";
 import { asContractReview, REVIEW_CATEGORY_AR, REVIEW_MODE_AR, type ContractMap } from "@/components/contracts/contractReviewRun";
+import type { ReviewParties } from "@/components/contracts/negotiation/SendToNegotiation";
 import type { useAiRun } from "@/hooks/useAiRun";
 import { RUN_STILL_RUNNING_CODE } from "@/lib/ai/aiRunClient";
 import { freeStageFailure } from "@/lib/ai/runErrors";
@@ -23,7 +24,7 @@ import { MANDATORY_AR, mandatoryResult } from "@/lib/contracts/reviewVerdict";
  * start: free, and read by the server from the stored first run (reviewStaging.ts), so
  * this screen works the same in the wizard and on /ai/runs/<id>, days later.
  */
-export function ContractReviewStages({ map, conversationId, run, chargedPoints, onRestart, isDark }: {
+export function ContractReviewStages({ map, conversationId, run, chargedPoints, onRestart, parties, isDark }: {
   map: ContractMap;
   conversationId: string;
   /** The second run's own client, kept by the page: leaving the step does not lose it. */
@@ -31,6 +32,7 @@ export function ContractReviewStages({ map, conversationId, run, chargedPoints, 
   /** What the first run took: the price of the whole review. */
   chargedPoints: number;
   onRestart: () => void;
+  parties?: ReviewParties;
   isDark: boolean;
 }) {
   const [step, setStep] = useState<"map" | "rules">("map");
@@ -52,7 +54,7 @@ export function ContractReviewStages({ map, conversationId, run, chargedPoints, 
   const secondary = `inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[12px] font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A762] ${isDark ? "border-white/[0.07] text-zinc-300" : "border-zinc-200 text-zinc-600"}`;
 
   const report = run.phase === "done" ? asContractReview(run.output) : null;
-  if (report) return <ContractReviewReport review={report} isDark={isDark} chargedPoints={chargedPoints} runId={run.runId} onRestart={onRestart} />;
+  if (report) return <ContractReviewReport review={report} isDark={isDark} chargedPoints={chargedPoints} runId={run.runId} onRestart={onRestart} parties={parties} />;
 
   const message = (role: "status" | "alert", children: ReactNode) => (
     <p role={role} className={`rounded-2xl border px-4 py-3 text-[13px] leading-relaxed ${isDark ? "border-amber-900/40 bg-amber-900/10 text-amber-400" : "border-amber-200 bg-amber-50 text-amber-800"}`}>{children}</p>

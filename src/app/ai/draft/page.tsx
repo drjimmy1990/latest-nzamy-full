@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { Check, ArrowRight, ArrowLeft } from "@phosphor-icons/react";
@@ -20,6 +21,7 @@ import { useSessionState } from "@/hooks/useSessionState";
 import SayeghV2Studio from "@/components/ai/sayegh/SayeghV2Studio";
 import { draftPartyNames } from "@/lib/services/orderIntake";
 import { sayeghV2StudioShown } from "@/components/ai/sayegh/sayeghV2View";
+import { STAGED_PAGE } from "@/lib/ai/sayeghStaged";
 import { draftChoice, draftText } from "@/lib/payments/topUpDraft";
 import { draftKindFromMemo } from "@/lib/ai/draftKinds";
 import { AI_TOOLS } from "@/lib/ai/tools";
@@ -373,6 +375,12 @@ function AIDrafter({ onOpenReview }: { onOpenReview?: () => void }) {
     return (
       <div className={`p-5 md:p-7 max-w-5xl mx-auto space-y-5 ${isDark ? "text-zinc-100" : "text-zinc-900"}`}>
         {freeMemoReminder}
+        {v2Shown && !consultantBlocked && (
+          <Link href={STAGED_PAGE} className={`block rounded-2xl border p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8A762] ${isDark ? "border-[#C8A762]/25 bg-zinc-900 hover:border-[#C8A762]/50" : "border-[#0B3D2E]/15 bg-white hover:border-[#0B3D2E]/40"}`}>
+            <span className="block text-[14px] font-bold">الصياغة مرحلة بمرحلة</span>
+            <span className={`block text-[12px] ${isDark ? "text-zinc-400" : "text-zinc-500"}`}>تعتمد الوقائع والدفوع والمصادر والمسودة واحدة بعد أخرى، وتعيد أي مرحلة بتعقيبك.</span>
+          </Link>
+        )}
         <DraftPreStep head={guide && <div className="space-y-3">{guide}{headBar}</div>} onStartDraft={() => setPreMode("draft")} initialMode={modeParam} onOpenReview={onOpenReview} />
       </div>
     );

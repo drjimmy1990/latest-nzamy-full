@@ -7,6 +7,8 @@ import CitationCheckList from "@/components/ai/CitationCheckList";
 import { useUser } from "@/hooks/useUser";
 import { ContractStageBar } from "@/components/contracts/ContractStageBar";
 import { clauseAnchor, ContractReviewVerdict, LevelWord, levelTone, MandatoryWord } from "@/components/contracts/ContractReviewVerdict";
+import { reviewEdits } from "@/components/contracts/negotiation/negotiationView";
+import SendToNegotiation, { type ReviewParties } from "@/components/contracts/negotiation/SendToNegotiation";
 import { REVIEW_LEVEL_AR, REVIEW_LEVELS } from "@/lib/contracts/reviewLevels";
 import { canDecide, hasLevels, levelOf, mandatoryResult, NO_VERDICT_AR, type ClauseDecision, type Decisions } from "@/lib/contracts/reviewVerdict";
 import {
@@ -138,13 +140,14 @@ function SuggestedEdit({ title, text, isDark, decide }: { title: string; text: s
   );
 }
 
-export function ContractReviewReport({ review, isDark, chargedPoints, onRestart, runId = null }: {
+export function ContractReviewReport({ review, isDark, chargedPoints, onRestart, runId = null, parties }: {
   review: ContractReview;
   isDark: boolean;
   chargedPoints: number;
   onRestart: () => void;
   /** The stored run, on /ai/runs/<id>: «حفظ في القضية» links it. */
   runId?: string | null;
+  parties?: ReviewParties;
 }) {
   const user = useUser();
   const [manual, setManual] = useState<Record<number, string>>({});
@@ -357,6 +360,8 @@ export function ContractReviewReport({ review, isDark, chargedPoints, onRestart,
           مراجعة آلية للمساعدة، وليست رأياً قانونياً. راجع التعديلات قبل استخدامها، ويُستحسن عرضها على محامٍ مرخّص.
         </p>
       </div>
+
+      <SendToNegotiation review={review} edits={reviewEdits(review, decisions, manual)} parties={parties} isDark={isDark} />
 
       <AiResultActions
         text={contractReviewText(review, manual, decisions, gaps)}

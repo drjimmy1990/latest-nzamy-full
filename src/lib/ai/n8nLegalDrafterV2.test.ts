@@ -708,3 +708,15 @@ test("20 Dec: the purity gate and the callback's retries, as on the live workflo
   assert.deepEqual([cb.retryOnFail, cb.maxTries, cb.waitBetweenTries], [true, 5, 5000]);
   for (const n of ["Progress · stage", "Progress · reading"]) assert.equal(nodeOf(n).retryOnFail, undefined, "a progress line is not worth a wait");
 });
+
+test("22 Dec: every stage is told today's date when the app sends it", () => {
+  const today = "تاريخ اليوم: 22 ديسمبر 2026.";
+  const systems = (extra: Record<string, unknown>) => {
+    const items: Record<string, any>[] = [];
+    run(pkg(DRAFT_INPUT, { model: HAIKU, ...extra }), (s, c) => good(s, c), undefined, undefined, undefined, (json) => items.push(json));
+    return items.map((it) => { assert.equal(it.claude.system, it.system); return it.system as string; });
+  };
+  const dated = systems({ today });
+  assert.ok(dated.length >= 5 && dated.every((s) => s.endsWith(`\n${today}`)));
+  assert.ok(systems({}).every((s) => !s.includes("\n")));
+});

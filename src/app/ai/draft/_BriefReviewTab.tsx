@@ -82,6 +82,7 @@ import {
 import ToolPointsAvailable from "@/components/payments/ToolPointsAvailable";
 import AiPointsBar from "@/components/ai/AiPointsBar";
 import HowToUseGuide from "@/components/ai/HowToUseGuide";
+import MemoReviewLink from "@/components/ai/memoReview/MemoReviewLink";
 
 // ─── Tab ──────────────────────────────────────────────────────────────────────
 
@@ -239,6 +240,8 @@ function AIBriefCheckPage() {
           وتتحقق المنصة من كل مادة تستشهد بها في مكتبة الأنظمة. تُحفظ كل مراجعة في سجلّك أسفل الصفحة.
         </p>
       </div>
+
+      <MemoReviewLink />
 
       <HowToUseGuide guide="memo-review" value={notes} onFill={access?.usable === true ? setNotes : undefined} />
 

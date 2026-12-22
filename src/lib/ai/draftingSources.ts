@@ -1,6 +1,6 @@
 import { citedSourceIds } from "./citationMarkers.ts";
-import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef, type GivenSource } from "./citationCheck.ts";
-import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
+import { checkCitations, cleanCited, documentRefs, unnamedArticles, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef, type GivenSource } from "./citationCheck.ts";
+import { backReference, namesNoLaw, namesPrinciple, namesSameLaw } from "./citationNames.ts";
 import { draftQuestion } from "../contracts/dealStaging.ts";
 import { clausesQuestion } from "../contracts/reviewStaging.ts";
 import { ddSearchText } from "./dueDiligence.ts";
@@ -28,7 +28,8 @@ export function documentQuestion(tool: string, input: Record<string, unknown>, f
     }
     // C2: the second stage searches with the clauses the first one found, not with the contract's opening pages again.
     case "contract-review": parts = input.stage === "clauses" ? clausesQuestion(input) : [input.contract_type, input.concerns, input.contract_text]; break;
-    case "contract-negotiator": parts = [input.contract_type, ...(Array.isArray(input.clauses) ? input.clauses.map(c => c?.text) : [])]; break;
+    // C4: a round's issues, the weightier first (negotiation.ts).
+    case "contract-negotiator": parts = input.search_text ? [input.search_text] : [input.contract_type, ...(Array.isArray(input.clauses) ? input.clauses.map(c => c?.text) : [])]; break;
     case "contracts-pro": parts = draftQuestion(input); break;
     case "legal-opinion-letter": parts = [input.subject, input.legal_ref]; break;
     // OP-2: the user's keywords first, so a long pasted text never pushes them out.
@@ -95,13 +96,15 @@ const REVIEW_TOOLS = new Set(["contract-review", "contract-negotiator"]);
 /** A client's contract may cite as much as it likes; this only bounds the reading. */
 const INPUT_REFS_MAX = 400;
 
-/** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out. */
-const REVIEW_STAGES = ["extraction", "adversary", "refine"];
+/** Sayegh v2's stages that criticise the draft: they name a reference in order to strike it out, or (`sources`) to say the library was not found to hold it. */
+const REVIEW_STAGES = ["sources", "extraction", "adversary", "refine"];
 
 /** C2, C3: what a first stage wrote travels in the second one's input, but its words are the tool's, not the client's. */
 const TOOL_WRITTEN: Readonly<Record<string, readonly string[]>> = {
   "contract-review": ["approved", "skipped"],
   "contracts-pro": ["deal", "quiet"],
+  // «الصائغ المرحلي»: the reading of the files (below), and texts of the library.
+  "sayegh-v2": ["read_brief", "library_texts"],
 };
 function clientInput(tool: string, input: Record<string, unknown>): Record<string, unknown> {
   const written = TOOL_WRITTEN[tool];
@@ -121,16 +124,21 @@ function splitReviewNotes(output: Record<string, unknown>): { document: Record<s
 /** The reference's keys: its name, and the longer one the text may go on with (the library is asked for both). */
 const refKeys = (r: CitedRef) => [...new Set([r.long ?? r.law, r.law])].map((name) => `${sameLawKey(name)}:${r.article}`);
 const named = (refs: readonly CitedRef[]) => new Set(refs.flatMap(refKeys));
+/** The same article of the same law, one of them named shorter or run on (citationNames.ts namesSameLaw). */
+const sameArticle = (r: CitedRef, full: { names: readonly string[]; article: number }) =>
+  r.article === full.article && [r.long ?? r.law, r.law].some((name) => full.names.some((f) => namesSameLaw(sameLawKey(name), sameLawKey(f))));
+const asFull = (r: CitedRef) => ({ names: [r.long ?? r.law, r.law], article: r.article });
 
 /** Where the tool copied the words of a file the app cannot read: the review's quotes, Sayegh v2's reading of the files, the study's facts, the findings of a due diligence. */
-function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown): string[] {
+function copiedPassages(tool: string, output: Record<string, unknown>, raw: unknown, input: Record<string, unknown>): string[] {
   const passages = isObject(raw) && Array.isArray(raw.citation_passages)
     ? raw.citation_passages.slice(0, 40).filter((p): p is string => typeof p === "string").map((p) => p.slice(0, 600))
     : [];
   if (tool === "contract-review" && Array.isArray(output.clauses)) {
     return [...passages, ...output.clauses.flatMap((c) => (isObject(c) ? documentStrings([c.ref, c.quote]) : []))];
   }
-  if (tool === "sayegh-v2" && isObject(output.lawyer_notes)) return documentStrings(output.lawyer_notes.intake);
+  // Its own reading of the files, or the one an earlier stage of the memo made (sayeghStaged.ts).
+  if (tool === "sayegh-v2") return documentStrings([isObject(output.lawyer_notes) ? output.lawyer_notes.intake : null, input.read_brief]);
   // OP-3: the study's facts and its list of the papers are what it read in them.
   if (tool === "legal-study") return [...passages, ...documentStrings([output.facts, output.documents])];
   // OP-4: so are the list of the papers and what was found in each.
@@ -170,17 +178,26 @@ export async function checkDocumentRefs(
 
   const clientRefs = documentRefs([...documentStrings(clientInput(run.tool, run.input)), ...run.files], { contract, max: INPUT_REFS_MAX });
   const written = named(clientRefs);
-  const copied = named(run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw), { contract, max: INPUT_REFS_MAX }) : []);
+  const copiedRefs = run.unreadFile ? documentRefs(copiedPassages(run.tool, run.output, run.raw, run.input), { contract, max: INPUT_REFS_MAX }) : [];
+  const copied = named(copiedRefs);
   const cited = named(own);
   const reported = REVIEW_TOOLS.has(run.tool) ? clientRefs.filter((r) => !refKeys(r).some((key) => cited.has(key))) : [];
   const noted = documentRefs(notes, { contract, context: documentStrings(document) }).filter((r) => !refKeys(r).some((key) => cited.has(key)));
   const inNotes = named(noted);
   const refs = [...own, ...reported, ...noted].slice(0, MAX_CITATIONS);
 
-  const checks = (await checkCitations(admin, refs, Object.values(run.sources))).map((c, i): CitationResult => {
+  const read = (await checkCitations(admin, refs, Object.values(run.sources))).map((c, i): CitationResult => {
     const keys = refKeys(refs[i]);
     const origin = keys.some((key) => written.has(key)) ? "document" : keys.some((key) => copied.has(key)) ? "attachment"
       : keys.some((key) => inNotes.has(key)) ? "notes" : undefined;
+    return origin ? { ...c, origin } : c;
+  });
+  // A law the library has under no such name, whose very article the document or the client names in full: that one, never an invention.
+  const checks = read.map((c, i): CitationResult => {
+    if (c.status !== "not_found" || c.missing !== "law" || c.origin) return c;
+    const full = read.filter((x, n) => x.library_id && sameArticle(refs[i], { names: [x.law_title ?? x.law, ...asFull(refs[n]).names], article: x.article }));
+    if (new Set(full.map((x) => x.library_id)).size === 1) return full[0];
+    const origin = clientRefs.some((r) => sameArticle(refs[i], asFull(r))) ? "document" : copiedRefs.some((r) => sameArticle(refs[i], asFull(r))) ? "attachment" : undefined;
     return origin ? { ...c, origin } : c;
   });
   // One article read under two names («نظام العمل», «نظام العمل لزوم …») is one row.
@@ -196,4 +213,23 @@ export async function checkDocumentRefs(
   const unread = checks.filter((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin);
   if (unread.length > 0) return { ok: false, code: "citation_unavailable", refs: refusedRefs(unread) };
   return { ok: true, checks: checks.filter((c) => c.origin !== "notes" || c.status === "not_found" || c.status === "unchecked").filter(once) };
+}
+
+/**
+ * For each text, the articles it names that neither `own` (the client's words) names nor the library's records
+ * among those `sent` to the tool hold: they came from the model's memory. A library that does not answer
+ * confirms none of them.
+ */
+export async function unsupportedRefs(
+  admin: Parameters<typeof checkCitations>[0], texts: readonly string[], own: readonly string[], sent: ReadonlySet<string>,
+): Promise<string[][]> {
+  const ownRefs = documentRefs(own, { max: INPUT_REFS_MAX });
+  const written = named(ownRefs);
+  const numbers = [...ownRefs, ...unnamedArticles(own, [])].map((r): CitationResult => ({ cited: "", law: "", article: r.article, status: "unchecked" }));
+  const each = texts.map((t) => documentRefs([t], { context: own }).filter((r) => !refKeys(r).some((key) => written.has(key))));
+  const checks = await checkCitations(admin, each.flat());
+  return each.map((refs, n) => [
+    ...checks.splice(0, refs.length).filter((c) => !c.library_id || !sent.has(c.library_id)),
+    ...unnamedArticles([texts[n]], [...numbers, ...refs.map((r): CitationResult => ({ cited: "", law: "", article: r.article, status: "unchecked" }))]),
+  ].map((c) => c.cited));
 }
