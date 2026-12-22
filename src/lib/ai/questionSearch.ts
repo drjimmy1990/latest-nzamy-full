@@ -254,7 +254,12 @@ const NOT_PRIVATE = new Set(["labor-law", "personal-status-law"]);
  * any other search. A story told with none of these words is searched as before.
  */
 const PRIVATE_DEALINGS = arabicPhrase(
-  /كفاله|كفيل|كفل(?:ه|ت|ني)?|مكفول|هبه|وهب(?:ت|ه|ني)?|مضاربه|نسبه من (?:ال)?(?:ربح|ارباح)|اعار(?:ه|ت|ني)?|استعار(?:ه|ت)?|عاريه|اودع(?:ت|ه)?|ايداع|وديعه|مودع|وكاله|توكيل|مقايضه|مدين(?:ه|ين)?|دائن(?:ه|ين)?|مديونيه|مقاول|مستاجر(?:ه|ين)?|استاجر(?:ت|ه)?|موجر|اثراء بلا سبب|غير المستحق|بالخطا|عربون|اتعاب(?:ه|ها|ي)?|ضرر|اضرار|تضرر(?:ت)?|اتلف(?:ت|ه|ها)?|جار(?:ه|ته)?|جيران|جوار/u,
+  /كفاله|كفيل|كفل(?:ه|ت|ني)?|مكفول|هبه|وهب(?:ت|ه|ني)?|مضاربه|نسبه من (?:ال)?(?:ربح|ارباح)|اعار(?:ه|ت|ني)?|استعار(?:ه|ت)?|عاريه|اودع(?:ت|ه)?|ايداع|وديعه|مودع|وكاله|توكيل|مقايضه|مدين(?:ه|ين)?|دائن(?:ه|ين)?|مديونيه|مقاول|مستاجر(?:ه|ين)?|استاجر(?:ت|ه)?|موجر|اثراء بلا سبب|غير المستحق|بالخطا|عربون|اتعاب(?:ه|ها|ي)?|ضرر|اضرار|تضرر(?:ت)?|اتلف(?:ت|ه|ها)?|جار(?:ه|ته| موكلي| موكلتي)|جيران|جوار/u,
+);
+
+/** What has a law of its own although it, too, tells of a debtor, a guarantor or a harm: PRIVATE_DEALINGS says nothing there. */
+const OTHER_BUSINESS = arabicPhrase(
+  /سند(?:ات|ا)? (?:ال)?تنفيذي(?:ه|ا)?|(?:قاضي|محكمه|محاكم|طلب|اجراءات) (?:ال)?تنفيذ|سند(?:ات|ا)? لامر|شيك(?:ات|ا)?|كمبياله|كمبيالات|افلاس|(?:قرار|قرارات) (?:ال)?اداري(?:ه|ا)?|جهه (?:ال)?اداريه|اصابه (?:ال)?عمل|اصابات (?:ال)?عمل/u,
 );
 
 /**
@@ -264,7 +269,7 @@ const PRIVATE_DEALINGS = arabicPhrase(
 export function isPrivateContract(text: string): boolean {
   const t = foldWord(String(text ?? "")).replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ");
   const slugs = SUBJECT_PATTERNS.filter(([re]) => re.test(t)).map(([, slug]) => slug);
-  return (slugs.includes(CIVIL_LAW) || PRIVATE_DEALINGS.test(t)) && !slugs.some((s) => NOT_PRIVATE.has(s));
+  return (slugs.includes(CIVIL_LAW) || (PRIVATE_DEALINGS.test(t) && !OTHER_BUSINESS.test(t))) && !slugs.some((s) => NOT_PRIVATE.has(s));
 }
 
 /** Longer than this, a question is a story: its first words are who and when, not what the law calls it. */

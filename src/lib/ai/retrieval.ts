@@ -362,15 +362,16 @@ function lawFamily(title: string): string {
  * Release 37: the places of a private contract's question (questionSearch.ts isPrivateContract). The search
  * writer's wording decides what the graph finds: «فسخ عقد التوريد» brought airlines, buses and military
  * supply, each once, and not one article of the civil law that governs the dispute. `own` is what a search
- * by meaning inside that law found: it takes the first places unless `found` is about another law. Three
- * articles of one law, or of its family, are a subject and stay as they are when the question speaks of what
- * that law is about (titleIsAsked). One law in three places of every four may be the subject in other words,
- * or only the search writer's own («نظام الإثبات» over a suretyship): it leads, and `own` takes the last three.
+ * by meaning inside that law found: it takes the first places when `found` is about nothing in particular.
  *
- * Release 38: three of one alone was also three accountants' questions about bank transfers, or two
- * unrelated guides, over a loan: the civil law was left out and the study had nothing to stand on. And three
- * articles of the civil law itself were no reason to stop: over a suretyship they were the prize, the public
- * property and the legal person. What moves is not lost: the first of `found` keep the places after it.
+ * Three articles of one law, or of its family, are a subject when the question speaks of what that law is about
+ * (titleIsAsked): they stay as they are. When it does not, they may still be the subject in other words
+ * («سند لأمر»: نظام الأوراق التجارية), or only the search writer's wording («نظام الإثبات» over a suretyship,
+ * accountants' questions over a loan). Nothing tells the two apart, so what was found leads and `own` takes
+ * the last three places.
+ *
+ * Release 38: articles of the civil law itself in `found` are no reason to stop: over a suretyship they were
+ * the prize, the public property and the legal person. What moves is not lost: it keeps the places after.
  *
  * `held` is how many of the law's articles already lead. Pure.
  */
@@ -389,15 +390,15 @@ export function withGoverningLaw<T extends { id: string; law_slug?: string | nul
     const seen = families.get(family);
     families.set(family, { count: (seen?.count ?? 0) + 1, asked: Boolean(seen?.asked) || titleIsAsked(opts.question, title) });
   }
-  const mostOfAll = Math.ceil((opts.places * 6) / 8);
-  const others = [...families].filter(([family]) => family !== opts.law).map(([, f]) => f);
-  if (own.length === 0 || others.some((f) => f.count >= enoughOfOne && f.asked)) return [...found];
-  const most = others.some((f) => f.count >= mostOfAll);
-  const room = (most ? enoughOfOne : Math.ceil((opts.places * 5) / 8)) - (opts.held ?? 0);
+  const others = [...families].filter(([family, f]) => family !== opts.law && f.count >= enoughOfOne).map(([, f]) => f);
+  if (own.length === 0 || others.some((f) => f.asked)) return [...found];
+  const shared = others.length > 0;
+  const most = Math.ceil((opts.places * 5) / 8);
+  const room = (shared ? Math.min(most, Math.max(enoughOfOne, opts.places - found.length)) : most) - (opts.held ?? 0);
   const placed = own.slice(0, Math.max(0, room));
   const ids = new Set(placed.map((h) => h.id));
   const rest = found.filter((h) => !ids.has(h.id));
-  const before = most ? opts.places - placed.length : 0;
+  const before = shared ? opts.places - placed.length : 0;
   return [...rest.slice(0, before), ...placed, ...rest.slice(before)];
 }
 

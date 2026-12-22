@@ -39,7 +39,13 @@ test("isPrivateContract: a contract or a debt, not a word about contracts, emplo
     "هل ترد القاعة العربون؟", "أنجز التصميم ولم يستلم أتعابه", "حفر جار موكلي أساساته فتشقق الجدار", "من يتحمل أضرار تسرب المياه؟", "حوّل موكلي مبلغاً بالخطأ إلى حساب شخص لا يعرفه",
   ]) assert.equal(isPrivateContract(q), true, q);
   // Every lawyer writes «موكلي»; a worker's sponsor and an investment fund are other laws' subjects.
-  for (const q of ["ما حق موكلي في الاطلاع على ملف القضية؟", "رفض الكفيل نقل خدمات العامل", "ترخيص صندوق الاستثمار", "رسوم الحساب الجاري", "حماية المستثمر الأجنبي"]) assert.equal(isPrivateContract(q), false, q);
+  for (const q of ["ما حق موكلي في الاطلاع على ملف القضية؟", "رفض الكفيل نقل خدمات العامل", "ترخيص صندوق الاستثمار", "رسوم الحساب الجاري", "العمل جارٍ على إصدار الترخيص", "حماية المستثمر الأجنبي"]) assert.equal(isPrivateContract(q), false, q);
+  // A debtor, a guarantor or a harm told of in another law's own business: enforcement, a cheque, a bankruptcy, a decision of the state.
+  for (const q of [
+    "بيد موكلي سند تنفيذي والمدين يخفي أمواله، ما الذي يملكه قاضي التنفيذ؟", "وقع موكلي كفيلاً على سند لأمر ولم يسدد المدين", "شيك بدون رصيد والمدين مسافر",
+    "ترتيب الدائنين في الإفلاس", "أصابه ضرر من القرار الإداري بإغلاق المحل", "أصيب العامل وتضرر ظهره في إصابة عمل",
+  ]) assert.equal(isPrivateContract(q), false, q);
+  assert.equal(isPrivateContract("أقرض موكلي صديقه مبلغاً بموجب سند لأمر، والقرض لم يسدد"), true, "a loan is a loan, whatever paper it is on");
   for (const q of ["التعاقد", "فصل صاحب العمل موظفاً بعقد محدد المدة، ما التعويض؟", "توثيق عقد الزواج", "عقوبة تزوير محرر رسمي"]) assert.equal(isPrivateContract(q), false, q);
 });
 
@@ -57,7 +63,7 @@ const TITLES: Record<string, string> = {
   "gov-2": "اللائحة التنفيذية لنظام المنافسات والمشتريات الحكومية",
   "gov-3": "القرار الوزاري واللائحة التنفيذية لنظام المنافسات والمشتريات الحكومية",
   "offplan": "نظام بيع وتأجير مشروعات عقارية على الخارطة",
-  "accounts": "الاستفسارات عن مواضيع المحاسبة والمراجعة", "evidence": "نظام الإثبات", "labour": "نظام العمل",
+  "accounts": "الاستفسارات عن مواضيع المحاسبة والمراجعة", "evidence": "نظام الإثبات", "labour": "نظام العمل", "papers": "نظام الأوراق التجارية",
   "guide-1": "الدليل الإرشادي لأمناء الإفلاس - الجزء الأول", "guide-2": "الدليل الإرشادي لمكافحة غسل الأموال",
   a: "لائحة شركات الطيران", b: "نموذج عقد التوريد العسكري", c: "دليل المزادات", d: "سياسة المشاركة الصناعية", e: "نظام الشركات",
 };
@@ -88,28 +94,23 @@ test("withGoverningLaw: leads only when the search found no subject", () => {
   assert.equal(withGoverningLaw(scattered, own, { ...opts, held: 2 }).filter((h) => h.law_slug === opts.law).length, 3);
 });
 
-test("withGoverningLaw: three articles of a law the question is not about are no subject", () => {
-  const civil = (rows: Array<{ law_slug?: string | null }>) => rows.slice(0, 8).filter((r) => r.law_slug === opts.law).length;
-  // «تحويل بنكي» brought the accountants' questions three times, and two guides that share only the word «الدليل».
-  const accounts = [hit("a", 1), hit("accounts", 20), hit("b", 1), hit("accounts", 52), hit("c", 1), hit("accounts", 13)];
-  assert.equal(civil(withGoverningLaw(accounts, own, { ...opts, question: LOAN })), 5);
-  const guides = [hit("guide-1", 1), hit("guide-2", 1), hit("guide-1", 2), hit("a", 1)];
-  assert.equal(civil(withGoverningLaw(guides, own, { ...opts, question: LOAN })), 5);
-  // The proof of the debt: the evidence law keeps its three places behind the law of the debt itself.
-  const proof = withGoverningLaw([1, 2, 3].map((n) => hit("evidence", n)), own, { ...opts, question: LOAN });
-  assert.equal(civil(proof), 5);
-  assert.deepEqual(proof.slice(5, 8).map((h) => h.law_slug), ["evidence", "evidence", "evidence"]);
-  // One law in three places of every four may be what the question is about («إنهاء العقد لسبب غير مشروع»), or only what the
-  // search writer asked for («نظام الإثبات» over a suretyship): it leads, and the nearest civil articles take the last three.
+test("withGoverningLaw: three articles of a law the question does not name lead, and the nearest civil articles follow", () => {
+  const ids = (rows: ReadonlyArray<{ id: string }>) => rows.slice(0, 8).map((h) => h.id);
+  const three = own.slice(0, 3);
+  // Nothing tells the search writer's stray wording (accountants' questions over a «تحويل بنكي») from a special law told in
+  // other words («سند لأمر»: نظام الأوراق التجارية; «قرار إداري»: ديوان المظالم): neither is put out, and neither is alone.
+  const accounts = [hit("a", 1), hit("accounts", 20), hit("b", 1), hit("accounts", 52), hit("c", 1), hit("accounts", 13), hit("d", 1), hit("e", 1)];
+  const out = withGoverningLaw(accounts, own, { ...opts, question: LOAN });
+  assert.deepEqual(ids(out), ids([...accounts.slice(0, 5), ...three]));
+  assert.deepEqual(out.slice(8), accounts.slice(5), "nothing is lost");
+  const papers = [118, 87, 88].map((n) => hit("papers", n)).concat([hit("a", 1), hit("b", 1), hit("papers", 6), hit("papers", 11), hit("c", 1)]);
+  assert.deepEqual(ids(withGoverningLaw(papers, own, { ...opts, question: "وقع موكلي كفيلاً على سند لأمر ولم يسدد المدين. ما حقوق حامل السند؟" })), ids([...papers.slice(0, 5), ...three]));
+  // One law in every place, as the writer asked for «نظام الإثبات» over a suretyship.
   const labour = [77, 84, 85, 87, 80, 109, 74, 75].map((n) => hit("labour", n));
-  const both = withGoverningLaw(labour, own, { ...opts, question: "ما التعويض عن إنهاء العقد لسبب غير مشروع؟" });
-  assert.deepEqual(both.slice(0, 8), [...labour.slice(0, 5), ...own.slice(0, 3)]);
-  assert.deepEqual(both.slice(8), labour.slice(5), "nothing is lost");
-  // Fewer were found than there are places: the three follow them.
-  assert.deepEqual(withGoverningLaw(labour.slice(0, 6), own, { ...opts, question: LOAN }).slice(0, 8), [...labour.slice(0, 5), ...own.slice(0, 3)]);
-  // A sale of used machines is not one of flats on a plan, though both are a «بيع».
-  const sale = [1, 2, 3].map((n) => hit("offplan", n));
-  assert.equal(civil(withGoverningLaw(sale, own, { ...opts, question: "اشترى موكلي معدات مستعملة وظهر فيها عيب خفي، والبائع يقول إن البيع تم على حالته" })), 5);
+  assert.deepEqual(ids(withGoverningLaw(labour, own, { ...opts, question: "ما التعويض عن إنهاء العقد لسبب غير مشروع؟" })), ids([...labour.slice(0, 5), ...three]));
+  // Fewer were found than there are places: the civil law fills them, to its five at most.
+  const proof = [1, 2, 3].map((n) => hit("evidence", n));
+  assert.deepEqual(ids(withGoverningLaw(proof, own, { ...opts, question: LOAN })), ids([...proof, ...own.slice(0, 5)]));
 });
 
 test("inForceFirst: a law not yet in force stands between those in force and the repealed ones, unless it is the one asked about", () => {
