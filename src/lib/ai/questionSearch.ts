@@ -118,6 +118,26 @@ export function subjectWords(question: string, lawNames: readonly string[], max:
   return (list.length > 0 ? list : concepts(question)).map((c) => c.words[0]).slice(0, max);
 }
 
+/**
+ * Words two texts may share and still be about different things: what a law's text is called, and what
+ * any contract's story says (a sale, a lease, a company, a sum).
+ */
+const NO_SUBJECT = new Set(
+  `نظام انظمه لائحه لوائح لائحته لوائحه تنفيذيه قواعد دليل ادله ارشادي ارشاديه استفسارات مواضيع قرار وزاري وزاريه تعليمات سياسه نموذج جزء اول ثاني مشروع مشروعات عامه عام خاصه خاص مجموعه مدونه ضوابط
+   عقد عقود تعاقد اتفاق بيع مبيع مبيعات شراء مشتريات تاجير ايجار اجره توريد صيانه خدمه خدمات مقاول مقاولون مقاولات اعمال عمل قرض تعويض
+   شركه شركات مؤسسه مؤسسات تجاري تجاريه مدني مدنيه مال اموال ماليه مبلغ ثمن طلب حق حقوق مده موعد شخص اشخاص`
+    .split(/\s+/)
+    .map(stem),
+);
+const subjectStems = (text: string): string[] =>
+  String(text ?? "").split(/[^\p{L}\p{M}]+/u).filter((w) => w && !STOP.has(foldWord(w))).map(stem).filter((s) => s.length >= 3 && !NO_SUBJECT.has(s));
+
+/** Whether a law's title names something the question itself speaks of: «… على الخارطة», «النقل البري», «المشتريات الحكومية». Pure. */
+export function titleIsAsked(question: string, title: string): boolean {
+  const asked = subjectStems(question);
+  return subjectStems(title).some((t) => asked.some((q) => q === t || (Math.min(q.length, t.length) >= 4 && (q.startsWith(t) || t.startsWith(q)))));
+}
+
 /** A request for case law can include a whole narrative. Search the legal
  * description, not the opening words of the quoted conversation. */
 export function principleConcepts(sentence: string): Concept[] {
@@ -228,13 +248,28 @@ export function subjectLaws(text: string): string[] {
 const NOT_PRIVATE = new Set(["labor-law", "personal-status-law"]);
 
 /**
+ * The civil law's other named contracts and the parties to a debt, from its own chapters (release 38): the
+ * suretyship, the gift, the mudaraba, the loan for use, the deposit, the agency; and harm done outside any
+ * contract. Beside SUBJECTS, not in it: they say the dispute is a private one, and do not pin a law for
+ * any other search. A story told with none of these words is searched as before.
+ */
+const PRIVATE_DEALINGS = arabicPhrase(
+  /كفاله|كفيل|كفل(?:ه|ت|ني)?|مكفول|هبه|وهب(?:ت|ه|ني)?|مضاربه|نسبه من (?:ال)?(?:ربح|ارباح)|اعار(?:ه|ت|ني)?|استعار(?:ه|ت)?|عاريه|اودع(?:ت|ه)?|ايداع|وديعه|مودع|وكاله|توكيل|مقايضه|مدين(?:ه|ين)?|دائن(?:ه|ين)?|مديونيه|مقاول|مستاجر(?:ه|ين)?|استاجر(?:ت|ه)?|موجر|اثراء بلا سبب|غير المستحق|بالخطا|عربون|اتعاب(?:ه|ها|ي)?|ضرر|اضرار|تضرر(?:ت)?|اتلف(?:ت|ه|ها)?|جار(?:ه|ته| موكلي| موكلتي)|جيران|جوار/u,
+);
+
+/** What has a law of its own although it, too, tells of a debtor, a guarantor or a harm: PRIVATE_DEALINGS says nothing there. */
+const OTHER_BUSINESS = arabicPhrase(
+  /سند(?:ات|ا)? (?:ال)?تنفيذي(?:ه|ا)?|(?:قاضي|محكمه|محاكم|طلب|اجراءات) (?:ال)?تنفيذ|سند(?:ات|ا)? لامر|شيك(?:ات|ا)?|كمبياله|كمبيالات|افلاس|(?:قرار|قرارات) (?:ال)?اداري(?:ه|ا)?|جهه (?:ال)?اداريه|اصابه (?:ال)?عمل|اصابات (?:ال)?عمل/u,
+);
+
+/**
  * A dispute over a private contract or debt: the civil law governs it, whatever else the story mentions
  * (a cheque, an appeal). Not an employment or a family one.
  */
 export function isPrivateContract(text: string): boolean {
   const t = foldWord(String(text ?? "")).replace(/[^\p{L}\s]/gu, " ").replace(/\s+/g, " ");
   const slugs = SUBJECT_PATTERNS.filter(([re]) => re.test(t)).map(([, slug]) => slug);
-  return slugs.includes(CIVIL_LAW) && !slugs.some((s) => NOT_PRIVATE.has(s));
+  return (slugs.includes(CIVIL_LAW) || (PRIVATE_DEALINGS.test(t) && !OTHER_BUSINESS.test(t))) && !slugs.some((s) => NOT_PRIVATE.has(s));
 }
 
 /** Longer than this, a question is a story: its first words are who and when, not what the law calls it. */

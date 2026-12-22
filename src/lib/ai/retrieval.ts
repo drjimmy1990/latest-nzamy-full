@@ -53,6 +53,7 @@ import {
   enoughElsewhere,
   isPrivateContract,
   issueConcepts,
+  titleIsAsked,
   isStatuteTitle,
   isWholeDocument,
   looksLegal,
@@ -361,30 +362,44 @@ function lawFamily(title: string): string {
  * Release 37: the places of a private contract's question (questionSearch.ts isPrivateContract). The search
  * writer's wording decides what the graph finds: «فسخ عقد التوريد» brought airlines, buses and military
  * supply, each once, and not one article of the civil law that governs the dispute. `own` is what a search
- * by meaning inside that law found. It takes the first places only when `found` misses the law and is
- * about nothing in particular: three articles of one law, or of its family, are a subject, and stay as they are.
+ * by meaning inside that law found: it takes the first places when `found` is about nothing in particular.
+ *
+ * Three articles of one law, or of its family, are a subject when the question speaks of what that law is about
+ * (titleIsAsked): they stay as they are. When it does not, they may still be the subject in other words
+ * («سند لأمر»: نظام الأوراق التجارية), or only the search writer's wording («نظام الإثبات» over a suretyship,
+ * accountants' questions over a loan). Nothing tells the two apart, so what was found leads and `own` takes
+ * the last three places.
+ *
+ * Release 38: articles of the civil law itself in `found` are no reason to stop: over a suretyship they were
+ * the prize, the public property and the legal person. What moves is not lost: it keeps the places after.
  *
  * `held` is how many of the law's articles already lead. Pure.
  */
 export function withGoverningLaw<T extends { id: string; law_slug?: string | null }>(
   found: readonly T[],
   own: readonly T[],
-  opts: { law: string; places: number; held?: number; title: (slug: string) => string },
+  opts: { law: string; places: number; question: string; held?: number; title: (slug: string) => string },
 ): T[] {
   const enoughOfOne = Math.ceil((opts.places * 3) / 8);
   const shown = found.slice(0, opts.places);
-  const families = new Map<string, number>();
+  const families = new Map<string, { count: number; asked: boolean }>();
   for (const h of shown) {
     const slug = str(h.law_slug);
-    const family = slug === opts.law ? slug : lawFamily(opts.title(slug)) || slug;
-    families.set(family, (families.get(family) ?? 0) + 1);
+    const title = opts.title(slug);
+    const family = slug === opts.law ? slug : lawFamily(title) || slug;
+    const seen = families.get(family);
+    families.set(family, { count: (seen?.count ?? 0) + 1, asked: Boolean(seen?.asked) || titleIsAsked(opts.question, title) });
   }
-  const held = (opts.held ?? 0) + (families.get(opts.law) ?? 0);
-  if (own.length === 0 || held >= enoughOfOne || [...families.values()].some((n) => n >= enoughOfOne)) return [...found];
-  const room = Math.ceil((opts.places * 5) / 8) - (opts.held ?? 0);
-  const lead = own.slice(0, Math.max(0, room));
-  const leads = new Set(lead.map((h) => h.id));
-  return [...lead, ...found.filter((h) => !leads.has(h.id))];
+  const others = [...families].filter(([family, f]) => family !== opts.law && f.count >= enoughOfOne).map(([, f]) => f);
+  if (own.length === 0 || others.some((f) => f.asked)) return [...found];
+  const shared = others.length > 0;
+  const most = Math.ceil((opts.places * 5) / 8);
+  const room = (shared ? Math.min(most, Math.max(enoughOfOne, opts.places - found.length)) : most) - (opts.held ?? 0);
+  const placed = own.slice(0, Math.max(0, room));
+  const ids = new Set(placed.map((h) => h.id));
+  const rest = found.filter((h) => !ids.has(h.id));
+  const before = shared ? opts.places - placed.length : 0;
+  return [...rest.slice(0, before), ...placed, ...rest.slice(before)];
 }
 
 /** A hit before the cut: a keyword row or a graph hit — what the dedupe key reads. */
@@ -1276,6 +1291,7 @@ export async function retrieveLibrary(
           ? withGoverningLaw(kept, ownHits.filter((h) => !leadSeen.has(h.id)), {
               law: governing,
               places: limits.laws,
+              question,
               held: leadRows.filter((r) => str(r.law_slug) === governing).length,
               title: (slug) => facts.titles.get(slug) ?? "",
             })

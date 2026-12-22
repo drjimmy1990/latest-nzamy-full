@@ -249,6 +249,17 @@ test("(d) with the library down, only the client's own references are delivered,
   assert.deepEqual(r.checks.map(brief), [["نظام العمل", 999, "unchecked", "document"]]);
 });
 
+// 22 Dec 2026: the run knows which articles it was given (here article 80 of the labour law).
+test("an article the run was given is confirmed though the sentence runs on after the law's name; one it was not given is not", async () => {
+  const letter = (body: string) => settle("legal-opinion-letter", { type: "إنذار", subject: "مطالبة" }, { title: "إنذار", body, cited: [] });
+  const ok = await letter("توجب المادة 80 من نظام العمل لزوم إتاحة الفرصة للعامل قبل الفصل");
+  assert.deepEqual([ok.final, ok.checks.map(brief)], ["succeeded", [["نظام العمل", 80, "ok", null]]]);
+  const twice = await letter("توجب المادة 80 من نظام العمل لزوم إتاحة الفرصة للعامل قبل الفصل. وتنص المادة 80 من نظام العمل على ذلك.");
+  assert.deepEqual(twice.checks.map(brief), [["نظام العمل", 80, "ok", null]], "one article, one row");
+  const no = await letter("توجب المادة 81 من نظام العمل لزوم إتاحة الفرصة للعامل قبل الفصل");
+  assert.deepEqual([no.code, no.refunds], ["citation_invented", 1]);
+});
+
 test("(e) more references than one check takes is its own cause", async () => {
   const many = Array.from({ length: 31 }, (_, i) => `المادة ${i + 100} من نظام العمل.`).join("\n");
   const r = await settle("contract-review", { represented_party: "العامل", contract_text: CONTRACT }, review(many.slice(0, 1190)));

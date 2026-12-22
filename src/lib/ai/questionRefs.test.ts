@@ -126,3 +126,17 @@ test("a subject asked in two words is searched without the joined «ل» and fra
   assert.ok(words.includes("تشغيل"));
   assert.deepEqual(subjectLaws("ساعات العمل"), ["labor-law"]);
 });
+
+test("a law called without «نظام»: read by its whole title anywhere, by one word only beside the article", () => {
+  const one = (text: string) => articleRefs(text).map((r) => [r.law, r.article]);
+  for (const text of [
+    "المادة 76 الفقرة الثانية من المرافعات الشرعية", "المادة 76 وما بعدها من المرافعات الشرعية", "المادة 76 المنصوص عليها في المرافعات الشرعية",
+    "في المرافعات الشرعية، المادة 76", "المادة (76/2) من المرافعات الشرعية",
+  ]) assert.deepEqual(one(text), [["نظام المرافعات الشرعية", 76]], text);
+  assert.deepEqual(one("المادة 14 فقرة 2 من الإثبات"), [["نظام الإثبات", 14]]);
+  assert.deepEqual(one("المادة 34 الفقرة الأولى من التنفيذ"), [["نظام التنفيذ", 34]]);
+  assert.deepEqual(one("في الإثبات، المادة 14"), [["نظام الإثبات", 14]]);
+  for (const text of ["المادة (40): تمتنع الجمعية بأي حال من الأحوال عن طلب التبرعات", "المادة 5 تسري على كل شركة من الشركات المرخص لها", "المادة 88 إلا في الأحوال الآتية"]) {
+    assert.deepEqual(one(text), [], text);
+  }
+});
