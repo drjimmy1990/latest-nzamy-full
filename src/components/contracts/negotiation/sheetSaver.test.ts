@@ -50,6 +50,18 @@ test("a round waits for the last write, and is told when it did not happen", asy
   assert.equal(done, false);
 });
 
+test("a round writes the sheet even when he changed nothing, so one changed or deleted in another window stops it", async () => {
+  const { saver, sent, last } = bench(3);
+  const same = saver.save(named("أ"));
+  sent[0].answer({ ok: true, rev: 4 });
+  assert.equal(await same, true);
+  const again = saver.save(named("أ"));
+  assert.deepEqual(sent.map((s) => s.rev), [3, 4]);
+  sent[1].answer({ ok: false, error: "عُدّلت", stale: true });
+  assert.equal(await again, false);
+  assert.deepEqual(last(), { saving: false, problem: "عُدّلت", stale: true });
+});
+
 test("a write that failed is kept, said, and sent again at his word or with his next press", async () => {
   const { saver, sent, last } = bench();
   saver.save(named("أ"));

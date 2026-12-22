@@ -40,7 +40,7 @@ export function roundOffer({ sheet, nextRound, formOpen, stale }: { sheet: Sheet
     leftOut: leftOut(sheet),
     price: nextRound === 1 ? CONTRACT_NEGOTIATOR_PRICE : 0,
     blocked: nextRound > ROUNDS_MAX ? NEGOTIATION_COPY.rounds
-      : stale ? "حدّث الصفحة أولًا: عُدّلت هذه المفاوضة في نافذة أخرى"
+      : stale ? "حدّث الصفحة أولًا: تغيّرت هذه المفاوضة في نافذة أخرى"
         : formOpen ? "احفظ ما تكتبه أو ألغِه أولًا"
           : issues.length === 0 ? NEGOTIATION_COPY.noOpen : null,
   };

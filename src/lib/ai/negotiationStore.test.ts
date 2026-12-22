@@ -12,6 +12,7 @@ import {
 } from "./negotiationStore.ts";
 import { BLANK_SHEET, roundInput, type Sheet } from "../contracts/negotiation.ts";
 import { fakeDb, type FakeError } from "../payments/fakeDb.test-helper.ts";
+import { callRoute, fakeSupabase, loadRoute } from "./routeHarness.test-helper.ts";
 
 type Row = Record<string, unknown>;
 const ME = "00000000-0000-4000-8000-0000000000aa";
@@ -36,7 +37,9 @@ function db(broken: Record<string, FakeError> = {}) {
     const match = rows.filter(kept);
     if (q.op === "update") match.forEach((r) => Object.assign(r, q.payload));
     if (q.op === "delete") tables[q.table] = rows.filter((r) => !kept(r));
-    return { data: q.table === "platform_staff" ? (match[0] ?? null) : JSON.parse(JSON.stringify(match)) };
+    // Read with maybeSingle: the caller's role, and the run a delete from «سجلّي» names.
+    const single = q.table === "platform_staff" || q.columns === "tool, conversation_id";
+    return { data: single ? (match[0] ?? null) : JSON.parse(JSON.stringify(match)) };
   });
   const round = (conversation: string, n: number, status = "succeeded", sheet = SHEET) => {
     const row: Row = { id: randomUUID(), user_id: ME, tool: "contract-negotiator", conversation_id: conversation, status, input: roundInput(sheet, n, null), output: status === "succeeded" ? { round: n, summary: "خلاصة" } : null, citations: [], user_hidden_at: null };
@@ -93,7 +96,8 @@ test("a write names the version it was made on: an older one changes nothing", a
   const stale = await saveNegotiation(d.admin, ME, id, { sheet: SHEET, rev: 1 });
   assert.deepEqual([stale.status, told(stale).code], [409, "stale"]);
   assert.equal((d.tables.contract_negotiations[0].sheet as Sheet).mandate, "حتى سنة");
-  assert.equal((await saveNegotiation(d.admin, OTHER, id, { sheet: SHEET, rev: 2 })).status, 404);
+  const gone = await saveNegotiation(d.admin, OTHER, id, { sheet: SHEET, rev: 2 });
+  assert.deepEqual([gone.status, told(gone).error, told(gone).code], [404, STORE_COPY.gone, "stale"], "another's, or one deleted in another window: the page is to be loaded again");
   assert.equal((await saveNegotiation(d.admin, ME, id, { sheet: SHEET, rev: "2" })).status, 422);
   assert.equal((await saveNegotiation(d.admin, ME, id, { sheet: { ...next, issues: [{}] }, rev: 2 })).status, 422);
 });
@@ -152,4 +156,68 @@ test("rounds that cannot be read are never shown as none: he would be asked to p
   const d = db({ ai_runs: { code: "57014" } });
   const id = await made(d);
   assert.equal((await readNegotiation(d.admin, ME, id)).status, 503);
+});
+
+// ── the routes in front of it, run as they are ───────────────────────────────
+
+const at = (path: string) => `https://nezamy.test/api/v1/ai/${path}`;
+/** The real handlers, signed in as `user`, over `d`. */
+async function routes(d: ReturnType<typeof db>, user: string | null) {
+  const [all, one, history] = [
+    await loadRoute("app/api/v1/ai/negotiations/route.ts"), await loadRoute("app/api/v1/ai/negotiations/[id]/route.ts"), await loadRoute("app/api/v1/ai/history/route.ts"),
+  ];
+  fakeSupabase(user ? { id: user } : null, () => undefined);
+  globalThis.__nzRouteHarness!.service = d.admin;
+  return {
+    list: () => callRoute(all, "GET", at("negotiations")),
+    create: (body: unknown) => callRoute(all, "POST", at("negotiations"), { body }),
+    read: (id: string) => callRoute(one, "GET", at(`negotiations/${id}`), { params: { id } }),
+    save: (id: string, body: unknown) => callRoute(one, "PUT", at(`negotiations/${id}`), { params: { id }, body }),
+    remove: (id: string) => callRoute(one, "DELETE", at(`negotiations/${id}`), { params: { id } }),
+    forget: (run: string) => callRoute(history, "DELETE", at(`history?id=${run}`)),
+  };
+}
+
+test("the routes: created, listed, read, saved at its version and deleted", async () => {
+  const d = db();
+  const api = await routes(d, ME);
+  const created = await api.create({ sheet: SHEET });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const id = String(created.body.id);
+  assert.equal((await api.list()).body.negotiations instanceof Array, true);
+  assert.deepEqual((await api.read(id.toUpperCase())).body.sheet, SHEET);
+  assert.deepEqual(await api.save(id, { sheet: SHEET, rev: 1 }), { status: 200, body: { rev: 2 } });
+  assert.equal((await api.save(id, { sheet: SHEET, rev: 1 })).status, 409);
+  assert.deepEqual(await api.remove(id), { status: 200, body: { ok: true } });
+  assert.equal((await api.read(id)).status, 404);
+  assert.equal((await api.read("not-an-id")).status, 404);
+});
+
+test("the routes: no session is 401, and an account that may not negotiate gets the 404 of a page that is not there", async () => {
+  const d = db();
+  const id = await made(d);
+  for (const [user, status] of [[null, 401], [OTHER, 404]] as const) {
+    const api = await routes(d, user);
+    for (const reply of [await api.list(), await api.create({ sheet: SHEET }), await api.read(id), await api.save(id, { sheet: SHEET, rev: 1 }), await api.remove(id)]) {
+      assert.equal(reply.status, status);
+      assert.ok(reply.body.error);
+    }
+  }
+  assert.deepEqual([d.tables.contract_negotiations.length, d.tables.contract_negotiations[0].rev], [1, 1]);
+});
+
+test("a negotiation deleted from «سجلّي» goes whole: its sheet and every round, none while one is at work, none of another's", async () => {
+  const d = db();
+  const id = await made(d);
+  const elsewhere = await made(d);
+  const [first, second, other] = [d.round(id, 1), d.round(id, 2, "running"), d.round(elsewhere, 1)];
+  const api = await routes(d, ME);
+  const busy = await api.forget(String(first.id));
+  assert.deepEqual([busy.status, busy.body.error, d.tables.contract_negotiations.length], [409, STORE_COPY.working, 2]);
+  second.status = "succeeded";
+  assert.equal((await (await routes(d, OTHER)).forget(String(first.id))).status, 404);
+  assert.equal(d.tables.contract_negotiations.length, 2);
+  assert.equal((await (await routes(d, ME)).forget(String(first.id))).status, 200);
+  assert.deepEqual(d.tables.contract_negotiations.map((n) => n.id), [elsewhere]);
+  assert.deepEqual([first, second, other].map((r) => r.input === null), [true, true, false]);
 });

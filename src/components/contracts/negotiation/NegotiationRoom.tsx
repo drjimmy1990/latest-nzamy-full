@@ -64,7 +64,7 @@ export function NegotiationRoom({ id, view, onDeleted, isDark }: { id: string; v
     const checked = checkSheet(next);
     if (!checked.ok) return checked.error;
     setSheet(checked.sheet);
-    saver.save(checked.sheet);
+    void saver.save(checked.sheet);
     return null;
   }
   /** For a form: it closes once its sheet is taken. */
@@ -140,8 +140,8 @@ export function NegotiationRoom({ id, view, onDeleted, isDark }: { id: string; v
     setProblem(null);
     setLooked(null);
     setStarting(true);
-    // The round is asked about the sheet the server has: what he pressed last goes first.
-    if (await saver.flush()) {
+    // The round is asked about the sheet the server has: written first, so one changed or deleted in another window stops it.
+    if (await saver.save(sheet)) {
       await ai.start("contract-negotiator", roundInput(sheet, work.nextRound, last && { issues: last.asked }), { conversationId: id, ...(work.nextRound > 1 ? { expectedPrice: 0 } : {}) });
     }
     setStarting(false);

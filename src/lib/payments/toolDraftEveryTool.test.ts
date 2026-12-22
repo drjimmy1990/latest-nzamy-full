@@ -51,7 +51,7 @@ test("T8-Q511a: every paid tool a page starts has a useToolDraft that restores i
   const restored = new Set<string>();
   for (const src of text.values()) for (const m of src.matchAll(/useToolDraft\(\s*"([a-z0-9-]+)"/g)) restored.add(m[1]);
   for (const [tool, file] of Object.entries(KEPT_ON_THE_SERVER)) {
-    assert.match(text.get(join(SRC, file)) ?? "", new RegExp(String.raw`if \(await saver\.flush\(\)\) \{\s*await ai\.start\("${tool}"`), `${tool}: saved before it starts`);
+    assert.match(text.get(join(SRC, file)) ?? "", new RegExp(String.raw`if \(await saver\.save\(sheet\)\) \{\s*await ai\.start\("${tool}"`), `${tool}: saved before it starts`);
     restored.add(tool);
   }
   const missing = [...started].filter((t) => !restored.has(t)).sort();

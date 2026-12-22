@@ -20,6 +20,7 @@ export const STORE_COPY = {
   saveFailed: "تعذّر الحفظ الآن — حاول بعد قليل",
   deleteFailed: "تعذّر الحذف — حاول مرة أخرى",
   stale: "عُدّلت هذه المفاوضة في نافذة أخرى — حدّث الصفحة لترى آخر نسخة",
+  gone: "لم تعد هذه المفاوضة محفوظة — حدّث الصفحة",
   full: `لديك ${NEGOTIATIONS_MAX.toLocaleString("ar-SA")} مفاوضة، وهي أقصى ما يُحفظ — احذف واحدة انتهت`,
   working: "جولة من هذه المفاوضة قيد التجهيز — احذفها بعد اكتمالها",
   invalid: "طلب غير صالح",
@@ -117,7 +118,7 @@ export async function saveNegotiation(admin: SupabaseClient, userId: string, id:
   if (rowsOf(data).length > 0) return { status: 200, body: { rev: next } };
   const there = await admin.from(TABLE).select("id").eq("user_id", userId).eq("id", id).limit(1);
   if (there.error) return failed("save", there.error, STORE_COPY.saveFailed);
-  return rowsOf(there.data).length > 0 ? refused(409, STORE_COPY.stale, "stale") : refused(404, STORE_COPY.notFound);
+  return rowsOf(there.data).length > 0 ? refused(409, STORE_COPY.stale, "stale") : refused(404, STORE_COPY.gone, "stale");
 }
 
 /** The sheet of a conversation whose runs are being deleted. True when it is gone, or never was. */

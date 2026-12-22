@@ -42,9 +42,10 @@ export function sheetSaver({ rev: start, put, onState }: { rev: number; put: (sh
     return writing;
   }
   return {
-    save(sheet: Sheet) {
+    /** Written even when it is the one the server has: a round asks it, so none starts from a window left behind. */
+    save(sheet: Sheet): Promise<boolean> {
       waiting = sheet;
-      void flush();
+      return flush();
     },
     flush,
   };
