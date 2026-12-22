@@ -2146,13 +2146,13 @@ function sectionFromDraft(
   const index = input.section_index;
   const current = Number.isInteger(index) ? sections[index as number] : undefined;
   if (!current) return { ok: false, error: SECTION_EDIT_COPY.badSection };
-  const heading = boundedText(current.heading, 200);
+  const heading = boundedText(current.heading, MEMO_HEADING_MAX);
   const rawBody = boundedText(current.body, SECTION_BODY_MAX);
   const body = rawBody ? stripCitationMarkers(rawBody).trim() : "";
   if (!heading || !rawBody || !body) return { ok: false, error: SECTION_EDIT_COPY.section };
   const { search_text: _s, phase: _p, ...frame } = draftRun.input;
   void _s; void _p;
-  const title = boundedText(draftRun.output.title, 200);
+  const title = boundedText(draftRun.output.title, MEMO_TITLE_MAX);
   const instruction = typeof input.instruction === "string" ? input.instruction : "";
   return {
     ok: true,
@@ -2221,6 +2221,10 @@ function najizOf(raw: unknown): { text: string; chars: number; over_limit: boole
   };
 }
 
+/** A memo's title names both parties and what is asked: real ones ran 192 to 201 characters, and 200 refused the whole memo. */
+const MEMO_TITLE_MAX = 600;
+const MEMO_HEADING_MAX = 400;
+
 /**
  * The analysis or the draft, by the run's phase. All or nothing, as L11: one
  * bad row refuses the result (refunded for the analysis) rather than handing
@@ -2231,17 +2235,17 @@ function legalDrafterOutput(raw: unknown, input: Record<string, unknown>): Recor
   const cited = Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [];
   if (input.phase === SECTION_EDIT_PHASE) {
     // One section, which replaces the one asked for and nothing else.
-    const heading = boundedText(raw.heading, 200);
+    const heading = boundedText(raw.heading, MEMO_HEADING_MAX);
     const body = boundedText(raw.body, SECTION_BODY_MAX);
     if (!heading || !body) return null;
     return { phase: SECTION_EDIT_PHASE, section_index: input.section_index, heading, body, cited };
   }
   if (input.phase === "draft") {
-    const title = boundedText(raw.title, 200);
+    const title = boundedText(raw.title, MEMO_TITLE_MAX);
     if (!title || !Array.isArray(raw.sections) || raw.sections.length < 2 || raw.sections.length > 30) return null;
     const sections: Array<{ heading: string; body: string }> = [];
     for (const s of raw.sections) {
-      const heading = isPlainObject(s) ? boundedText(s.heading, 200) : null;
+      const heading = isPlainObject(s) ? boundedText(s.heading, MEMO_HEADING_MAX) : null;
       const body = isPlainObject(s) ? boundedText(s.body, 12000) : null;
       if (!heading || !body) return null;
       sections.push({ heading, body });

@@ -431,3 +431,16 @@ test("l26: /ai/draft draws step 2 with caseStepLabel(s.memoType); the submit lab
   assert.match(page, /step\.key === "case" \? caseStepLabel\(s\.memoType\)/);
   assert.match(page, /step\.key === "submit" && aiOpen \? "الصياغة" : step\.label/);
 });
+
+test("a memo is not refused for a long title or heading (22 Dec: titles of 192, 192 and 201 characters, the limit 200)", () => {
+  const memo = (title: string, heading: string) => ({ title, sections: [{ heading: "الوقائع", body: "عمل خمس سنوات." }, { heading, body: "الإنهاء بلا سبب مشروع." }], requests: ["التعويض"], cited: [] });
+  const long = memo("لائحة دعوى ".repeat(40).trim(), "الوجه الأول ".repeat(25).trim());
+  const write = AI_TOOLS["sayegh-v2"].variant!({ path: "staged", stage: "write" })!;
+  for (const out of [AI_TOOLS["legal-drafter"].validateOutput(long, { phase: "draft" }), AI_TOOLS["sayegh-v2"].validateOutput(long, {}), write.validateOutput(long, {})]) {
+    assert.equal(out?.title, long.title, "whole, never cut");
+    assert.equal((out?.sections as Array<{ heading: string }>)[1].heading, long.sections[1].heading);
+  }
+  const edited = AI_TOOLS["legal-drafter"].validateOutput({ heading: long.sections[1].heading, body: "نص" }, { phase: "section", section_index: 1 });
+  assert.equal(edited?.heading, long.sections[1].heading, "and a section of it can be edited");
+  assert.equal(AI_TOOLS["sayegh-v2"].validateOutput(memo("ل".repeat(700), "الوجه الأول"), {}), null, "a title that long is no title");
+});
