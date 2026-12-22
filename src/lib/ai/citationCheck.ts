@@ -102,7 +102,7 @@ const CANDIDATES_PER_LAW = 3;
  * common name («نظام العمل») is inside dozens of decision titles: 25 could
  * leave the law itself out (owner l27 P0).
  */
-const LAW_TITLES_READ = 200;
+const LAW_TITLES_READ = 1000;
 
 /** A law title reduced to what names it: normalised letters, no diacritics, no year suffix. */
 export function coreTitle(s: string): string {
@@ -137,8 +137,15 @@ export function rankLaws(name: string, laws: LawRow[]): LawRow[] {
   return [...laws].sort((a, b) => score(a) - score(b) || a.title.length - b.title.length);
 }
 
+/** «قرار مجلس الخدمة المدنية رقم (3) … — لائحة المستخدمين»: some 370 titles are the decree's, then the name everyone cites. */
+const DECREE_THEN_NAME = /^(?:ال)?(?:قرار|قرارات|[أا]مر|مرسوم|تعميم)\s.*?\s[—–-]\s+(?:(?:ال)?موافقة على\s+|اعتماد\s+)?(?=\p{L})/u;
+const ownTitle = (title: string): string => title.trim().replace(DECREE_THEN_NAME, "");
+
 /** Two names of one law have one key (citationNames.ts lawKey). */
-export const sameLawKey = (name: string): string => lawKey(coreTitle(name));
+export const sameLawKey = (name: string): string => lawKey(coreTitle(ownTitle(name)));
+
+/** The pattern that finds a bylaw's title in the plural too: «اللوائح التنفيذية لنظام الخدمة المدنية» for «اللائحة التنفيذية …». */
+const anyNumberPattern = (name: string): string => lawNamePattern(name).replace(/^%_?لل?و?_ئح_?(?=%_لتنف_ذ__%)/u, "%ئح%");
 
 /**
  * The titles that stand whole in a reference's text and go on past the name the parser read («نظام إدارة» in
@@ -187,7 +194,7 @@ export interface GivenSource { id: string; title?: string }
 async function givenLaw(admin: ServiceClient, name: string, given: readonly GivenSource[]): Promise<{ title: string; laws: LawRow[] } | null | undefined> {
   const whole = sameLawKey(name);
   const [law] = given
-    .flatMap((s) => { const title = /^(.+?) — المادة \d/u.exec(s.title ?? "")?.[1]; return title ? [{ title, key: sameLawKey(title) }] : []; })
+    .flatMap((s) => { const title = /^(.+?) — المادة \d/u.exec(s.title ?? "")?.[1]; return title ? [{ title: ownTitle(title), key: sameLawKey(title) }] : []; })
     .filter((l) => /^(?:نظام|(?:ال)?لائحه) \S/u.test(l.key) && !isGenericLawName(l.key) && whole.startsWith(`${l.key} `))
     .sort((a, b) => b.key.length - a.key.length);
   if (!law) return null;
@@ -237,7 +244,7 @@ export async function regulationByName(
   while (cut < ws.length && isGenericLawName(ws.slice(0, cut).join(" "))) cut++;
   const read = await twice(() => {
     const q = admin.schema("library").from("article_regulations").select("ref, law_slug")
-      .ilike("ref", lawNamePattern(ws.slice(0, cut).join(" ")).replace(/^%_?لل?و?_ئح_?(?=%_لتنف_ذ__%)/u, "%ئح%")).eq("is_secondary_display", false).limit(REGULATION_ROWS_READ);
+      .ilike("ref", anyNumberPattern(ws.slice(0, cut).join(" "))).eq("is_secondary_display", false).limit(REGULATION_ROWS_READ);
     return opts.signal ? q.abortSignal(opts.signal) : q;
   });
   if (read.error) {
@@ -408,7 +415,7 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
       let shorter: string | null = null;
       for (const tried of namesToTry(refs[0])) {
         const wanted = sameLawKey(tried);
-        const laws = await twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", lawNamePattern(wanted)).limit(LAW_TITLES_READ));
+        const laws = await twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", anyNumberPattern(wanted)).limit(LAW_TITLES_READ));
         if (laws.error) {
           console.warn("[ai/citations] laws", laws.error.code, laws.error.message);
           for (const c of refs) results.set(c, base(c));
@@ -417,11 +424,11 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
         // A decision mentioning a law, or another law with a longer name,
         // cannot supply an article missing from the cited law.
         candidates = rankLaws(tried, (laws.data ?? []) as LawRow[])
-          .filter((l) => wanted && sameLawKey(l.title) === wanted)
+          .filter((l) => wanted && (sameLawKey(l.title) === wanted || lawKey(coreTitle(l.title)) === wanted))
           .sort((a, b) => inForceFirst(a) - inForceFirst(b))
           .slice(0, CANDIDATES_PER_LAW);
         if (candidates.length === 0) {
-          candidates = writtenWhole((laws.data ?? []) as LawRow[], (l) => l.title, refs).sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
+          candidates = writtenWhole((laws.data ?? []) as LawRow[], (l) => ownTitle(l.title), refs).sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
         }
         if (candidates.length > 0) break;
       }

@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkCitations, cleanCited, documentRefs, regulationByName } from "./citationCheck.ts";
+import { checkCitations, cleanCited, documentRefs, regulationByName, sameLawKey } from "./citationCheck.ts";
 import { checkDocumentRefs } from "./draftingSources.ts";
 import { BYLAW_HEADING } from "./graphRouting.ts";
 import { shortLawName } from "./citationNames.ts";
@@ -47,7 +47,8 @@ function lib(opts: { fail?: string; laws?: Row[]; articles?: Row[] } = {}) {
     reads.push(table);
     let rows = table === "article_regulations" ? ROWS : table === "laws" ? (opts.laws ?? []) : (opts.articles ?? []);
     const c: Record<string, unknown> = {};
-    for (const m of ["select", "order", "abortSignal", "limit"]) c[m] = () => c;
+    for (const m of ["select", "order", "abortSignal"]) c[m] = () => c;
+    c.limit = (n: number) => ((rows = rows.slice(0, n)), c);
     c.eq = (k: string, v: unknown) => ((rows = rows.filter((r) => r[k] === v)), c);
     c.in = (k: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(r[k]))), c);
     c.ilike = (k: string, v: string) => ((rows = rows.filter((r) => like(v).test(String(r[k] ?? r.title)))), c);
@@ -219,6 +220,37 @@ test("«للائحة» after another word is «اللائحة», and a rule name
   assert.deepEqual(lawNames(`أطر العمل التنظيمية للائحة التنفيذية للموارد البشرية`), ["اللائحة التنفيذية للموارد البشرية"]);
   const items = await regulationItems(lib().admin, "ما حكم المادة (1/8) من اللائحة التنفيذية لنظام المرافعات أمام ديوان المظالم؟", [], 3, go());
   assert.deepEqual(items.map((i) => i.number), ["1/8"]);
+});
+
+// 22 Dec 2026: one true article of each of the library's 4,429 laws was cited by the law's own name. Three kinds were refused.
+test("a law is found by its own name whatever its title begins with, however many titles look like it, and in the plural too", async () => {
+  const check = async (text: string, laws: Array<{ slug: string; title: string; status: string }>, given: Array<{ id: string; title: string }> = []) => {
+    const articles = laws.map((l) => ({ id: `${l.slug}__art-14`, number: "14", law_slug: l.slug, status: "active" }));
+    return (await checkCitations(lib({ laws, articles }).admin, documentRefs([text]), given)).map((c) => [c.status, c.library_id]);
+  };
+  const law = (slug: string, title: string) => ({ slug, title, status: "active" });
+  // «قرار … — لائحة …»: some 370 titles are the decree's, then the name everyone cites.
+  const users = [law("staff", "قرار مجلس الخدمة المدنية رقم (3) وتاريخ 20/09/1397ه — لائحة المستخدمين وسلم رواتب المستخدمين"), law("users", "لائحة المستخدمين")];
+  const STAFF = "لائحة المستخدمين وسلم رواتب المستخدمين";
+  assert.deepEqual(await check(`تنص المادة 14 من ${STAFF} على أن`, users), [["ok", "staff__art-14"]]);
+  assert.deepEqual(await check("تنص المادة 14 من لائحة المستخدمين على أن", users), [["ok", "users__art-14"]], "the shorter name is still the other law's");
+  assert.deepEqual(await check("تنص المادة 14 من لائحة الموانئ على أن", [law("ports", "أمر سامٍ رقم (5) وتاريخ 1/1/1420هـ — الموافقة على لائحة الموانئ")]), [["ok", "ports__art-14"]]);
+  assert.deepEqual(await check("تنص المادة 14 من نظام البريد على أن", [law("amend", "مرسوم ملكي رقم م/1 — تعديل نظام البريد")]), [["not_found", undefined]], "an amendment is not the law");
+  // As a list of references names it: the whole title, with a hyphen for its dash, or the decree alone.
+  for (const name of [users[0].title, users[0].title.replace("—", "-"), "قرار مجلس الخدمة المدنية رقم (3)"]) {
+    const { admin } = lib({ laws: users, articles: [{ id: "staff__art-14", number: "14", law_slug: "staff", status: "active" }] });
+    assert.deepEqual((await checkCitations(admin, cleanCited([{ law: name, article: 14, as_written: "نص" }]), [])).map((c) => [c.status, c.library_id]), [["ok", "staff__art-14"]], name);
+  }
+  assert.equal(sameLawKey("قرار مجلس الهيئة رقم (02 / 45 - 2) وتاريخ 1445/03/19ه باعتماد ضوابط العبث"), "قرار مجلس الهيئه", "a hyphen inside a number ends no name");
+  // The name goes on past the word the reader stops at.
+  assert.deepEqual(await check("تنص المادة 14 من لائحة التعليم عن بُعد على أن", [law("remote", "أمر سامي رقم (5643/م ب) — لائحة التعليم عن بُعد")]), [["ok", "remote__art-14"]]);
+  assert.deepEqual(await check(`نظمت المادة 14 من ${STAFF} أوضاعاً لم تنظمها`, users, [{ id: "staff__art-14", title: `${users[0].title} — المادة 14 (مبدأ قضائي يستند لمادة)` }]), [["ok", "staff__art-14"]]);
+  // «نظام المياه» stood past the first 200 of the 400 titles its letters bring.
+  const many = Array.from({ length: 400 }, (_, i) => law(`w${i}`, `نظام المدينة رقم ${i}`));
+  assert.deepEqual(await check("تنص المادة 14 من نظام المياه على أن", [...many, law("water", "نظام المياه")]), [["ok", "water__art-14"]]);
+  // «اللوائح التنفيذية» kept as a law of its own.
+  const civil = [law("civil-regs", "اللوائح التنفيذية لنظام الخدمة المدنية لعام 1397ه (الوظائف المستثناة)")];
+  for (const word of ["اللوائح", "اللائحة"]) assert.deepEqual(await check(`تنص المادة 14 من ${word} التنفيذية لنظام الخدمة المدنية على أن`, civil), [["ok", "civil-regs__art-14"]], word);
 });
 
 // 22 Dec 2026: «وقررت المادة 10 من لائحة انتهاء الخدمة الحكم ذاته بعبارة …» was read as a law named «لائحة انتهاء الخدمة الحكم».
