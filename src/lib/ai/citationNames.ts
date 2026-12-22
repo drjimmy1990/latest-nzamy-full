@@ -190,8 +190,8 @@ export function backReference(name: string): "same" | "any" | null {
   return DEFINITE.test(next) || next.startsWith("ل") ? null : "any";
 }
 
-/** After a law's whole name, one of these makes it another law's: a state, a nationality or branch («الكويتي»), «الموحد», «والعمال». */
-export const ANOTHER_LAW = /^(?:[لب](?:دول|دوله|مملكه|سلطنه|اماره|امارات|جمهوريه|ولايه)|(?!(?:التي|الذي)$)ال\p{L}+ي|الموحد|وال\p{L}+)$/u;
+/** After a law's whole name, one of these makes it another law's: a state, a nationality or branch («الكويتي»), «الموحد». «والعمال» is asked of the library: it holds every such law under its own name. */
+export const ANOTHER_LAW = /^(?:[لب](?:دول|دوله|مملكه|سلطنه|اماره|امارات|جمهوريه|ولايه)|(?!(?:التي|الذي)$)ال\p{L}+ي|الموحد)$/u;
 
 /** «للموارد», «والموارد» → «الموارد»; «لنظام» → «نظام». Folded words, as in a law's key. */
 const bareWord = (w: string) => w.replace(/^[وفبك]?لل/u, "ال").replace(/^[وفبك](?=ال\p{L})/u, "").replace(/^ل(?=نظام$)/u, "");
@@ -210,11 +210,14 @@ export function namesSameLaw(name: string, full: string): boolean {
   const core = (ws: readonly string[]) => ws.slice(1).filter((w) => !HEAD_ADJECTIVES.has(w) && w !== "نظام");
   const fullCore = core(own);
   for (let n = words.length; n >= 2; n--) {
-    const next = words[n];
-    if (next !== undefined && (mayGoOn(next) || NAME_PREPOSITIONS.has(next) || ANOTHER_LAW.test(next))) continue;
     const part = core(words.slice(0, n).map(bareWord));
     if (part.length === 0 || !part.every((w, k) => w === fullCore[k])) continue;
-    if (part.length === fullCore.length || part.length >= 2) return true;
+    const whole = part.length === fullCore.length;
+    if (!whole && part.length < 2) continue;
+    const next = words[n];
+    // «نظام المعاملات المدنية | والمستندات المؤيدة»: after the whole name, «and the …» is the sentence's.
+    if (next === undefined || (whole && /^وال\p{L}/u.test(next))) return true;
+    if (!mayGoOn(next) && !NAME_PREPOSITIONS.has(next) && !ANOTHER_LAW.test(next)) return true;
   }
   return false;
 }
