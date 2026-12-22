@@ -1,5 +1,5 @@
 import { citedSourceIds } from "./citationMarkers.ts";
-import { checkCitations, cleanCited, documentRefs, unnamedArticles, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
+import { checkCitations, cleanCited, documentRefs, unnamedArticles, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef, type GivenSource } from "./citationCheck.ts";
 import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
 import { draftQuestion } from "../contracts/dealStaging.ts";
 import { clausesQuestion } from "../contracts/reviewStaging.ts";
@@ -158,7 +158,7 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
  */
 export async function checkDocumentRefs(
   admin: Parameters<typeof checkCitations>[0],
-  run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean },
+  run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean; sources: Record<string, GivenSource> },
 ): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string }> {
   const contract = CONTRACT_TOOLS.has(run.tool);
   const { document, notes } = splitReviewNotes(run.output);
@@ -181,12 +181,15 @@ export async function checkDocumentRefs(
   const inNotes = named(noted);
   const refs = [...own, ...reported, ...noted].slice(0, MAX_CITATIONS);
 
-  const checks = (await checkCitations(admin, refs)).map((c, i): CitationResult => {
+  const checks = (await checkCitations(admin, refs, Object.values(run.sources))).map((c, i): CitationResult => {
     const keys = refKeys(refs[i]);
     const origin = keys.some((key) => written.has(key)) ? "document" : keys.some((key) => copied.has(key)) ? "attachment"
       : keys.some((key) => inNotes.has(key)) ? "notes" : undefined;
     return origin ? { ...c, origin } : c;
   });
+  // One article read under two names («نظام العمل», «نظام العمل لزوم …») is one row.
+  const listed = new Set<string>();
+  const once = (c: CitationResult) => !c.library_id || (!listed.has(c.library_id) && listed.add(c.library_id).size > 0);
   // Which references: for the run's stored error alone (the team reads it), never the client's message.
   const refusedRefs = (list: readonly CitationResult[]) => list.slice(0, 5).map((c) => `${c.law || "?"} ${c.article}${c.missing ? ` (${c.missing})` : ""}`).join("; ");
   const invented = checks.filter((c) => c.status === "not_found" && !c.origin);
@@ -196,7 +199,7 @@ export async function checkDocumentRefs(
   // «المادة 12 من النظام» where no law is named: nothing to look up, so it is delivered as not checked (C2).
   const unread = checks.filter((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin);
   if (unread.length > 0) return { ok: false, code: "citation_unavailable", refs: refusedRefs(unread) };
-  return { ok: true, checks: checks.filter((c) => c.origin !== "notes" || c.status === "not_found" || c.status === "unchecked") };
+  return { ok: true, checks: checks.filter((c) => c.origin !== "notes" || c.status === "not_found" || c.status === "unchecked").filter(once) };
 }
 
 /**
