@@ -132,10 +132,17 @@ function writtenWhole<T>(rows: readonly T[], titleOf: (row: T) => string, refs: 
   return held.filter((h) => h.name.length === longest).map((h) => h.row);
 }
 
-/** The long name, then the short one, unless the parser's seven words cut it in the middle («… رد الاعتبار | الجنائي»). */
+/** A law's name with its bylaw's after it: «نظام الإثبات — الأدلة الإجرائية», as the sources' own titles read. */
+const LAW_THEN_BYLAW = /^(نظام\s.+?)\s(ال(?:لائحة|لوائح|أدلة|قواعد|ضوابط)\s.+)$/u;
+
+/**
+ * The long name, then the short one, unless the parser's seven words cut it in the middle («… رد الاعتبار | الجنائي»).
+ * A bylaw named after its law is asked for last by the name the library keeps: «الأدلة الإجرائية لنظام الإثبات».
+ */
 function namesToTry({ law, long }: CitedRef): string[] {
-  if (!long) return [law];
-  return long.startsWith(`${law} `) && mayGoOn(long.slice(law.length + 1).split(" ")[0]) ? [long] : [long, law];
+  const names = !long ? [law] : long.startsWith(`${law} `) && mayGoOn(long.slice(law.length + 1).split(" ")[0]) ? [long] : [long, law];
+  const [, ofLaw, bylaw] = LAW_THEN_BYLAW.exec(names[0]) ?? [];
+  return bylaw ? [...names, `${bylaw} ل${ofLaw}`] : names;
 }
 
 const inForceFirst = (l: LawRow): number => (String(l.status ?? "").trim() === "repealed" ? 2 : startsLater(l) !== null ? 1 : 0);

@@ -1716,6 +1716,13 @@ test("Claude (8 Dec): the request — the chosen model, room for thinking, effor
   const job = request("wargaming");
   assert.equal(job.output_config.effort, "medium");
   assert.equal(job.max_tokens, def("wargaming").maxOutputTokens + CLAUDE_THINKING_ROOM.job);
+  // 22 Dec: the study thinks at the lower level, with files and without: at medium the thinking alone took
+  // up to 28,000 of the 40,000 and the study was cut. Every other job keeps medium.
+  assert.equal(request("legal-study").output_config.effort, "low");
+  for (const w of AI_WORKFLOWS as unknown as Def[]) {
+    const files = (toWorkflow(w) as { nodes: Node[] }).nodes.filter((x) => x.name.startsWith("Claude files · "));
+    for (const f of files) assert.match(f.parameters.jsCode, w.tool === "legal-study" ? /effort: 'low'/ : /effort: 'medium'/, `${w.tool} ${f.name}`);
+  }
   for (const r of [fast, job]) for (const k of ["temperature", "top_p", "top_k", "thinking"]) assert.equal(k in r, false, k);
   // No system text: no system field (an empty one is refused).
   const n = wfOf("communicate").nodes.find((x) => x.name === "Write (Claude)")!;

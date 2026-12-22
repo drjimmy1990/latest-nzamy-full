@@ -25,6 +25,7 @@ const ROWS: Row[] = [
   item("231", "civil-service-law__art-30", "#### المادة (231): الفصل للمصلحة العامة\nيجوز بأمر ملكي فصل الموظف."),
   ...["اللائحة التنفيذية لنظام التنفيذ", "اللائحة التنفيذية لنظام التنفيذ أمام ديوان المظالم", "اللائحة التنفيذية لنظام العمل البحري", "اللائحة التنفيذية لنظام العمل الخيري"]
     .map((ref, n) => item("5", `x${n}__art-1`, "نص", { id: `x${n}`, ref, law_slug: `x${n}` })),
+  item("39", "evidence__art-29", "نص", { id: "proof-39", ref: "الأدلة الإجرائية لنظام الإثبات", law_slug: "evidence" }),
 ];
 
 /** laws / articles / article_regulations with the filters the code uses; `reads` counts the queries per table. */
@@ -111,6 +112,20 @@ test("a citation of a merged regulation is checked against its own items, not re
   assert.deepEqual(on.map((c) => c.status), ["not_found", "not_found"], "cut anywhere else, or longer than the stored name: a doubt is never an «ok»");
   const down = await checkCitations(lib({ fail: "article_regulations" }).admin, refs);
   assert.deepEqual(down.map((c) => c.status), ["unchecked", "unchecked"], "a failed read never says «not found»");
+});
+
+// 22 Dec 2026: a study was refused as «invented» for «نظام الإثبات — الأدلة الإجرائية، المادة 39», a true article it was given.
+test("a bylaw named after its law («نظام … — اللائحة التنفيذية») is the bylaw, checked against its own articles", async () => {
+  const laws = [{ slug: "enforcement", title: "نظام التنفيذ", status: "active" }, { slug: "evidence", title: "نظام الإثبات", status: "active" }];
+  const articles = [{ id: "enforcement__art-7", number: "7", status: "active", law_slug: "enforcement" }];
+  const check = async (text: string) => (await checkCitations(lib({ laws, articles }).admin, documentRefs([text]))).map((c) => [c.article, c.status, c.law_title]);
+  const REG = "اللائحة التنفيذية لنظام التنفيذ", PROOF = "الأدلة الإجرائية لنظام الإثبات";
+  assert.deepEqual(await check("نظام الإثبات — الأدلة الإجرائية، المادة 39: «لا يقبل إنكار المحرر»"), [[39, "ok", PROOF]]);
+  assert.deepEqual(await check("المادة 5 من نظام التنفيذ — اللائحة التنفيذية"), [[5, "ok", REG]]);
+  assert.deepEqual(await check("نظام التنفيذ (اللائحة التنفيذية)، المادة 5"), [[5, "ok", REG]]);
+  // The law's own article 7 is no proof of an article 7 in its bylaw; a bylaw the library lacks stays unknown.
+  assert.deepEqual(await check("نظام التنفيذ — اللائحة التنفيذية، المادة 7"), [[7, "not_found", REG]]);
+  assert.deepEqual(await check("نظام التنفيذ — القواعد المنظمة، المادة 5"), [[5, "not_found", undefined]]);
 });
 
 // Owner v11 (20 Dec 2026), GRAPH-03: «نظام الأحداث ولائحته التنفيذية» gave ten of the law's articles and none of

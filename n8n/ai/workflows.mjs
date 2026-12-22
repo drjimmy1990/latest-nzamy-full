@@ -84,8 +84,9 @@ export const MODEL_EXPR = `={{ (${MODEL_PATTERN}.test(String(${SENT_MODEL} || ''
  *
  * The request: no temperature (Claude Haiku / Sonnet 5.5 refuse a non-default
  * one), adaptive thinking (the default) held by `effort` — low where the app
- * waits for the answer, medium for a job — and `max_tokens` with room for
- * the thinking, which counts against it (CLAUDE_THINKING_ROOM). The REPLY
+ * waits for the answer, medium for a job unless its definition says otherwise
+ * (`effort`) — and `max_tokens` with room for the thinking, which counts
+ * against it and has no limit of its own (CLAUDE_THINKING_ROOM). The REPLY
  * helpers read the answer from the `text` blocks only.
  */
 export const CLAUDE_PATTERN = String.raw`/^models\/claude-[0-9a-z.-]+$/`;
@@ -94,9 +95,8 @@ export const CLAUDE_THINKING_ROOM = { fast: 2048, job: 8000 };
 export const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
 
 /** The Claude twin of one Gemini text call. */
-function claudeCall(gem, { job, timeoutMs }) {
+function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low" }) {
   const max = gem.parameters.options.maxOutputTokens + (job ? CLAUDE_THINKING_ROOM.job : CLAUDE_THINKING_ROOM.fast);
-  const effort = job ? "medium" : "low";
   // contracts-pro's one call per clause: n8n sends an HTTP node's items together.
   const perItem = gem.name === "Write clause";
   return {
@@ -128,7 +128,7 @@ function claudeCall(gem, { job, timeoutMs }) {
  * Every Gemini text call of a workflow behind a Claude switch (see above). The
  * nodes from the call onward move right to make room for the switch.
  */
-export function withClaudeBranches(wf, { job, timeoutMs }) {
+export function withClaudeBranches(wf, { job, timeoutMs, effort }) {
   const calls = wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "message");
   for (const gem of calls) {
     const x = gem.position[0];
@@ -149,7 +149,7 @@ export function withClaudeBranches(wf, { job, timeoutMs }) {
       },
     };
     gem.position = [gem.position[0], gem.position[1] - 100];
-    const claude = claudeCall(gem, { job, timeoutMs });
+    const claude = claudeCall(gem, { job, timeoutMs, effort });
     for (const conn of Object.values(wf.connections)) {
       for (const out of conn.main ?? []) for (const c of out) if (c.node === gem.name) c.node = sw.name;
     }
@@ -199,14 +199,14 @@ for (let i = 0; i < keys.length; i++) {
 blocks.push({ type: 'text', text: String(item.json.prompt || '') });`;
 export const CLAUDE_FILES = CLAUDE_FILE_READER + String.raw`
 const model = String(b.model).replace(/^models\//, '');
-return [{ json: { claude: { model, max_tokens: __MAX__, messages: [{ role: 'user', content: blocks }], output_config: { effort: 'medium' } } } }];`;
+return [{ json: { claude: { model, max_tokens: __MAX__, messages: [{ role: 'user', content: blocks }], output_config: { effort: '__EFFORT__' } } } }];`;
 
 /** The same reader for a workflow whose item already carries its whole request (Sayegh v2: one model per stage). */
 export const CLAUDE_FILES_OF_ITEM = CLAUDE_FILE_READER + String.raw`
 return [{ json: { claude: { ...item.json.claude, messages: [{ role: 'user', content: blocks }] } } }];`;
 
 /** Every «Analyze document» node of a workflow behind a Claude switch (see above). */
-export function withClaudeReadBranches(wf) {
+export function withClaudeReadBranches(wf, effort = "medium") {
   const reads = wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "analyze");
   for (const doc of reads) {
     const [x, y] = doc.position;
@@ -234,7 +234,7 @@ export function withClaudeReadBranches(wf) {
       typeVersion: 2,
       position: [x + 220, y + 200],
       onError: "continueErrorOutput",
-      parameters: { jsCode: CLAUDE_FILES.replace("__MAX__", String(max)) },
+      parameters: { jsCode: CLAUDE_FILES.replace("__MAX__", String(max)).replace("__EFFORT__", effort) },
     };
     const claude = {
       id: `${doc.id}c`,
@@ -2062,6 +2062,9 @@ export const AI_WORKFLOWS = [
     build: STUDY_BUILD,
     parse: STUDY_PARSE,
     maxOutputTokens: 32000,
+    // Measured 22 Dec: the study itself is 10,000–12,000 tokens; the thinking before it was 14,000–28,000 at
+    // medium (one run cut at 40,000) and 3,000–12,000 at low, with the same articles, options and advice.
+    effort: "low",
   },
   {
     // OP-4: files optional, as the study; twenty findings with a clause each are the length of it.
@@ -2479,7 +2482,7 @@ function withProgressBranches(wf, { readingAfter, draftingAfter }) {
 export function toWorkflow(def) {
   if (def.kind === "docJob") return withProgressBranches(withClaudeReadBranches(toDocJobWorkflow(def)), { readingAfter: "Accepted 202", draftingAfter: ["Ready?"] });
   // 8 Dec: the Claude switches go in before the progress posts, which sit above their siblings.
-  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(withClaudeReadBranches(toCaseJobWorkflow(def)), { job: true }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
+  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(withClaudeReadBranches(toCaseJobWorkflow(def), def.effort), { job: true, effort: def.effort }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
   if (def.kind === "clauseJob") return withProgressBranches(withClaudeBranches(toClauseJobWorkflow(def), { job: true }), { draftingAfter: ["Outline ok?"] });
   return withClaudeBranches(toFastWorkflow(def), { job: false, timeoutMs: def.appWaitMs });
 }
