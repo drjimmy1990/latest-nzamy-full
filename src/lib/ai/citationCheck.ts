@@ -23,7 +23,7 @@ import type { createServiceClient } from "../supabase/server.ts";
 import { normalizeSearch, normalizeTitle } from "../../utils/normalizeArabic.ts";
 import { articleRefs, bareArticleNumbers, BYLAW_WORD, isGenericLawName, lawNames } from "./questionRefs.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
-import { ANOTHER_LAW, backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
+import { ANOTHER_BYLAW, ANOTHER_LAW, backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 import { startsLater } from "./lawInForce.ts";
 
@@ -179,7 +179,7 @@ export interface GivenSource { id: string; title?: string }
 /**
  * The law of an article the run was given, when the name read goes on into the sentence after it («نظام
  * المعاملات المدنية | لزوم الوفاء بالقرض», «… | الحد الفاصل»). Asked for only when the library has no law by the
- * whole name, for a «نظام» only (a bylaw's name is too often the beginning of another's), and never when what
+ * whole name, for a «نظام» or a «لائحة» with a title of its own, and never when what
  * follows may belong to another law's name: a word of ANOTHER_LAW, or one that another title of the library has
  * after the same word («التجارية الإلكترونية»). A doubt is never an «ok». Null when there is none; undefined when
  * the library could not be read.
@@ -188,11 +188,11 @@ async function givenLaw(admin: ServiceClient, name: string, given: readonly Give
   const whole = sameLawKey(name);
   const [law] = given
     .flatMap((s) => { const title = /^(.+?) — المادة \d/u.exec(s.title ?? "")?.[1]; return title ? [{ title, key: sameLawKey(title) }] : []; })
-    .filter((l) => /^نظام \S/u.test(l.key) && whole.startsWith(`${l.key} `))
+    .filter((l) => /^(?:نظام|(?:ال)?لائحه) \S/u.test(l.key) && !isGenericLawName(l.key) && whole.startsWith(`${l.key} `))
     .sort((a, b) => b.key.length - a.key.length);
   if (!law) return null;
   const next = whole.slice(law.key.length + 1).split(" ")[0];
-  if (ANOTHER_LAW.test(next)) return null;
+  if (ANOTHER_LAW.test(next) || (!law.key.startsWith("نظام ") && ANOTHER_BYLAW.test(next))) return null;
   // The two words together: alone, «وتحديد» or «دون» is in many titles.
   const words = `${law.key.split(" ").pop()} ${next}`;
   const read = (text: string) => twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", lawNamePattern(text)).limit(LAW_TITLES_READ));

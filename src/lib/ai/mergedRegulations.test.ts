@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { checkCitations, cleanCited, documentRefs, regulationByName } from "./citationCheck.ts";
 import { checkDocumentRefs } from "./draftingSources.ts";
 import { BYLAW_HEADING } from "./graphRouting.ts";
+import { shortLawName } from "./citationNames.ts";
 import { lawNames } from "./questionRefs.ts";
 import { BYLAW_TEXT_MAX, dropPastVersions, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
 
@@ -220,6 +221,28 @@ test("«للائحة» after another word is «اللائحة», and a rule name
   assert.deepEqual(items.map((i) => i.number), ["1/8"]);
 });
 
+// 22 Dec 2026: «وقررت المادة 10 من لائحة انتهاء الخدمة الحكم ذاته بعبارة …» was read as a law named «لائحة انتهاء الخدمة الحكم».
+// The reader over 5,000 principles of the library did so some two hundred times, with these words among others.
+test("a noun or a connecting word after a whole name begins the rest of the sentence; a title that holds one stays whole", async () => {
+  const names = (text: string) => documentRefs([text]).map((c) => c.long ?? c.law);
+  for (const law of ["لائحة انتهاء الخدمة", "نظام المرافعات الشرعية", "اللائحة التنفيذية للموارد البشرية في الخدمة المدنية"]) {
+    for (const on of ["الحكم ذاته بعبارة", "القرار المطعون فيه", "الفقرة الثانية", "المدة المحددة", "المهلة ذاتها", "العذر المشروع", "الإجراء الواجب", "الجزاء المقرر", "السالف بيانها", "الموما إليها", "المتضمن وجوب الإبلاغ",
+      "والتي تنص على", "والذي قرر", "ولعدم وجود عذر", "وليس فيها ما يمنع", "وبما لا يتعارض", "وقررت الدائرة", "ومفادها أن", "ولأن الغياب", "لكون الغياب بعذر", "لمخالفته الإجراءات", "بخصوص الإبلاغ", "ذاتها"]) {
+      assert.deepEqual(names(`وقررت المادة 10 من ${law} ${on} في الواقعة`), [law], `${law} | ${on}`);
+    }
+  }
+  for (const law of ["نظام حماية المستهلك", "لائحة الاعتراض على الأحكام", "نظام الإجراءات الجزائية"]) assert.equal(shortLawName(law), law);
+  assert.deepEqual(names("المادة 5 من نظام حماية المستهلك يلزم المورد بالضمان"), ["نظام حماية المستهلك"], "a name may end with one of these words");
+  // A word on no list, after a bylaw: only for an article the run was given, and only where no title goes on so.
+  const laws = [{ slug: "end", title: "لائحة انتهاء الخدمة لعام 1423هـ", status: "active" }, { slug: "end-mil", title: "لائحة انتهاء الخدمة المؤقتة", status: "active" }];
+  const articles = [{ id: "end__art-10", number: "10", law_slug: "end", status: "active" }];
+  const check = async (on: string, given = [{ id: "end__art-10", title: "لائحة انتهاء الخدمة لعام 1423هـ — المادة 10" }]) =>
+    (await checkCitations(lib({ laws, articles }).admin, documentRefs([`نظمت المادة 10 من لائحة انتهاء الخدمة ${on}`]), given)).map((c) => c.status);
+  assert.deepEqual(await check("الأوضاع المتصلة بالانقطاع"), ["ok"]);
+  assert.deepEqual(await check("الأوضاع المتصلة بالانقطاع", []), ["not_found"], "not given");
+  for (const other of ["العسكرية", "الموحدة", "المؤقتة", "لدول مجلس التعاون", "والمعاشات"]) assert.deepEqual(await check(other), ["not_found"], other);
+});
+
 // 22 Dec 2026: studies were refused as «invented» for true articles, the law's name read together with the words of the
 // sentence after it («… المعاملات المدنية لزوم الوفاء», «… المدنية بثبوت», «… المدنية الحد الفاصل»).
 test("words of the sentence after a law's name do not hide an article the run was given, and never make one law pass for another", async () => {
@@ -253,8 +276,9 @@ test("words of the sentence after a law's name do not hide an article the run wa
   assert.deepEqual(await short("المادة 387 من نظام المعاملات التجارية لزوم الوفاء بالقرض"), [[387, "not_found", undefined]]);
   // «لدول» makes it another law's name: no «ok».
   assert.deepEqual(await short("المادة 5 من نظام العلامات التجارية لدول مجلس التعاون"), [[5, "not_found", undefined]]);
-  // A bylaw's or a guide's name is too often the beginning of another's: only a «نظام» is read so.
-  assert.deepEqual(await short("توجب المادة 5 من لائحة العمل الموحدة لزوم الإشعار"), [[5, "not_found", undefined]]);
+  // A bylaw with a title of its own is read so too, never by a feminine word that may be more of its name.
+  assert.deepEqual(await short("توجب المادة 5 من لائحة العمل الموحدة لزوم الإشعار"), [[5, "ok", "لائحة العمل الموحدة"]]);
+  assert.deepEqual(await short("توجب المادة 5 من لائحة العمل الموحدة الخليجية لزوم الإشعار"), [[5, "not_found", undefined]]);
   // Nor is another country's law the Saudi one, though it has that number too.
   for (const theirs of [
     "قانون العمل لدولة الكويت", "قانون العمل بسلطنة عمان", "نظام العمل لمملكة البحرين", "قانون العمل بجمهورية مصر العربية", "قانون العمل الكويتي",

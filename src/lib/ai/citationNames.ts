@@ -64,14 +64,27 @@ const DEFINITE_PROSE = new Set([
   "العامل", "الموظف", "المنشاه", "الشركه", "المستاجر", "المؤجر", "المدعي", "المدين", "الدائن", "البائع", "المشتري", "الطرف", "الطرفين", "الطرفان",
   "القاضي", "المحكمه", "المتعاقد", "المتعاقدين", "المالك", "المقاول", "الزوج", "الزوجه", "الشريك", "الشركاء", "الحق", "الجهه",
 ]);
+/**
+ * After a whole name these open the rest of the sentence («لائحة انتهاء الخدمة | الحكم ذاته»), though a name may end with one
+ * («نظام حماية المستهلك»). Checked on 22 Dec 2026 against every title of the library: none goes on with them after a definite word.
+ */
+const SENTENCE_NOUNS = new Set((
+  "الحكم الحكمان القرار القراران الفقره الفقرتان الفقرات البند البنود السالف السالفه الموما المتضمن المقرر القاضيه الموافق المقصود المانع السابقين المتقدم المتقدمه المبين المبينه المدونه المستند المستنده " +
+  "الناص الناصه الصريح الصريحه الواضح القاطع القاطعه الموجب الكافي الكافيه السند الوجه الاوجه الوجوه الاجراء الاجراءات المده المدد المهله المهل الميعاد الجزاء العقوبه العقوبات الشرط الشروط الشرطان الالتزام " +
+  "الالتزامات الانذار الاخطار الاشعار الاعذار الدعوي الدفع الدفوع الاصل القاعده المبدا الضرر الخطا السبب الاسباب الاثر الفسخ البطلان العبء المسؤوليه الوفاء التسليم المبيع الثمن العيب العيوب العذر الغياب الانقطاع " +
+  "التظلم الاعتراض الاستئناف الطعن الطلب الطلبات المدعيه المستانف المستانفه المطعون المتهم المتهمه الخصم الخصوم الاداره الدائره الوزاره اللجنه النص النصوص المضمون الامر الاعفاء الاستحقاق الاجر الراتب المكافاه " +
+  "الاجازه التعويض الحاله الحالات المقدار النسبه الواجبات الصفه المصلحه الاختصاص الولايه البينه البينات الاقرار اليمين الشهاده الكتابه المحررات الخبره الخبير الوكيل الموكل الكفيل المورد العميل المستهلك التاجر " +
+  "المستفيد المتضرر المسؤول المخالف المخالفه المخالفات الغرامه السجن الحبس"
+).split(" "));
 /** Short words that look like they carry a particle (ل / ب / ف / ك) and do not continue a name. */
 const PARTICLE_PROSE = new Set([
   "لا", "لم", "لن", "لان", "لانه", "لانها", "لكن", "لذا", "لذلك", "لعدم", "ليس", "ليست", "كما", "كل", "كان", "كانت", "كذلك", "فان", "فلا", "فيكون", "فيما", "فقد", "فهو", "فهي",
   "بان", "بما", "بحيث", "بموجب", "بسبب", "بناء", "بعد", "بل", "بدلا", "باعتبار", "باعتباره", "باعتبارها", "بحق", "بند",
   "بقوله", "بقولها", "بقولهما", "بنصه", "بنصها", "بنصهما", "بمضمونه", "بمضمونها", "بمقتضاه", "بمقتضاها", "بوصفه", "بوصفها", "بصفته", "بصفتها",
+  "بانه", "بانها", "بانهما", "بشانه", "بشانها", "بخصوص", "بوجوب", "بجواز", "لكون", "لكونه", "لكونها", "لما", "لمخالفته", "لمخالفتها", "لثبوت", "لانتفاء", "لتحقق", "لقيام", "لذات", "ذاته", "ذاتها", "نفسه",
 ]);
 /** «و» + one of these, or + a present-tense verb in «ي», opens a new statement. */
-const AND_PROSE = /^و(?:ي\p{L}{2,}|[لب](?:ه|ها|هم|هما)|من(?:ه|ها)|عن(?:ه|ها)|علي(?:ها|هم)|لكل|هذ[اه]|اذا|كانت?|مع|ردت?|نص(?:ه|ها)|في(?:ه|ها)|الي|ذلك|عليه|بناء|بالتالي|فقا?|وفقا?|حيث|ان|انه|هو|هي|قد|كذلك|كل|لا|لم|لكن|بموجب|ت(?:سري|لتزم|نص|كون|جيز|منع|قضي|وجب|عد|عتبر|ستحق|حدد|طبق|نطبق|شترط|لزم|خول|منح|جوز))$/u;
+const AND_PROSE = /^و(?:ي\p{L}{2,}|[لب](?:ه|ها|هم|هما)|من(?:ه|ها)|عن(?:ه|ها)|علي(?:ها|هم)|لكل|هذ[اه]|اذا|كانت?|مع|ردت?|نص(?:ه|ها)|في(?:ه|ها)|الي|ذلك|عليه|بناء|بالتالي|فقا?|وفقا?|حيث|ان|انه|هو|هي|قد|كذلك|كل|لا|لم|لكن|بموجب|ت(?:سري|لتزم|نص|كون|جيز|منع|قضي|وجب|عد|عتبر|ستحق|حدد|طبق|نطبق|شترط|لزم|خول|منح|جوز)|ال(?:ذي|تي|لذين|لتين)|بما|بسبب|بهذا|بذلك|لذلك|لعدم|لان(?:ه|ها)?|لما|لو|لئن|ليس|انما|اما|ذكر|جاء|ورد|ثبت|خلص|حددت?|قررت?|اوجبت?|اكدت?|اشترطت?|مفاد(?:ه|ها)?|مودي|مقتضي|مناط|المحدده?|المتضمنه?)$/u;
 /** «و» + what a claim stands on beside the law («نظام المعاملات المدنية | والمستندات المؤيدة», «… | والعقد المبرم»). Checked
  *  on 22 Dec 2026 against every title of the library: only two hold such a word, and AND_THING_NAMES keeps them whole. */
 const AND_THINGS = new Set(["المستندات", "المرفقات", "الوقائع", "القرائن", "العقد", "الاتفاق", "البنود", "المحضر", "الفاتورة", "الفواتير", "التعويض", "السوابق", "المطالبة", "المراسلات", "المحررات", "الإقرار"].map((w) => fold(`و${w}`)));
@@ -92,7 +105,7 @@ export function lawNameLength(words: readonly string[]): number {
     // Until its last word is definite the name is not complete («نظام مكافحة غسل …»).
     const definite = DEFINITE.test(before) && !DEFINITE_PROSE.has(before);
     if (!definite && !OWNED_END.test(words[i - 1])) continue;
-    if (DEFINITE_PROSE.has(word) || PARTICLE_PROSE.has(word) || AND_PROSE.test(word) || andThing(word, fold(words[i + 1] ?? ""))) return i;
+    if (DEFINITE_PROSE.has(word) || SENTENCE_NOUNS.has(word) || PARTICLE_PROSE.has(word) || AND_PROSE.test(word) || andThing(word, fold(words[i + 1] ?? ""))) return i;
     // «… في الخدمة المدنية على ذلك», «… من هذا»: the sentence goes on, not the name.
     if (PARSER_STOPS.has(word) && PROSE_AFTER_PREPOSITION.has(fold(words[i + 1] ?? ""))) return i;
     if (!definite || DEFINITE.test(word) || NAME_PREPOSITIONS.has(word) || BEFORE_PROPER_NAME.has(before)) continue;
@@ -105,7 +118,7 @@ export function lawNameLength(words: readonly string[]): number {
 }
 
 /** May this word after a whole title be more of a name («… ذوي الإعاقة | الذهنية»)? */
-export const mayGoOn = (word: string): boolean => DEFINITE.test(fold(word)) && !DEFINITE_PROSE.has(fold(word)) && !AND_THINGS.has(fold(word));
+export const mayGoOn = (word: string): boolean => DEFINITE.test(fold(word)) && !DEFINITE_PROSE.has(fold(word)) && !SENTENCE_NOUNS.has(fold(word)) && !AND_PROSE.test(fold(word)) && !AND_THINGS.has(fold(word));
 
 const wordsOf = (text: string) => text.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").split(/\s+/).filter(Boolean);
 
@@ -198,6 +211,9 @@ export function backReference(name: string): "same" | "any" | null {
 
 /** After a law's whole name, one of these makes it another law's: a state, a nationality or branch («الكويتي»), «الموحد», «والعمال». */
 export const ANOTHER_LAW = /^(?:[لب](?:دول|دوله|مملكه|سلطنه|اماره|امارات|جمهوريه|ولايه)|(?!(?:التي|الذي)$)ال\p{L}+ي|الموحد|وال\p{L}+)$/u;
+
+/** The same after a bylaw's, a feminine word: «لائحة انتهاء الخدمة | العسكرية», «… | الموحدة». */
+export const ANOTHER_BYLAW = /^ال(?:\p{L}+يه|موحده|عامه|خاصه|مشتركه|موقته|مؤقته|جديده|داخليه)$/u;
 
 /** «للموارد», «والموارد» → «الموارد»; «لنظام» → «نظام». Folded words, as in a law's key. */
 const bareWord = (w: string) => w.replace(/^[وفبك]?لل/u, "ال").replace(/^[وفبك](?=ال\p{L})/u, "").replace(/^ل(?=نظام$)/u, "");
