@@ -172,7 +172,7 @@ test("analysis input: kind and role required, branch optional; facts 30+ unless 
   assert.equal(v(issuesInput({ judgment: { text: "x".repeat(8001) } })).ok, false);
 });
 
-test("draft input: the confirmed facts, at least one issue and one defence, searched by their titles", () => {
+test("draft input: the confirmed facts, at least one issue and one defence, searched by their titles and what the defences stand on", () => {
   const v = tool.validateInput;
   assert.deepEqual(v(draftInput({ issues: [] })), { ok: false, error: DRAFT_COPY.issues });
   assert.deepEqual(v(draftInput({ defenses: [] })), { ok: false, error: DRAFT_COPY.defenses });
@@ -180,7 +180,16 @@ test("draft input: the confirmed facts, at least one issue and one defence, sear
   assert.equal(v(draftInput({ facts: "" })).ok, false, "the draft is written from typed, confirmed facts");
   const ok = v(draftInput());
   assert.ok(ok.ok);
-  assert.equal(ok.ok && ok.input.search_text, "مشروعية الفصل\nالفصل دون سبب مشروع");
+  assert.ok(ok.ok && String(ok.input.search_text).startsWith("مشروعية الفصل\nالفصل دون سبب مشروع"));
+  // 22 Dec 2026: the analysis of a supply contract listed «عدم انطباق نظام التجارة الإلكترونية»; the draft was then
+  // given eight articles of that very law, and none of the contract's.
+  const aside = v(draftInput({
+    issues: [{ title: "أثر الإخطار", detail: "…" }, { title: "عدم انطباق نظام التجارة الإلكترونية", detail: "…" }, { title: "نظام المنافسات لا ينطبق على العقد", detail: "…" }],
+    defenses: [{ title: "الفسخ بعد الإعذار", basis: "المادة 107 من نظام المعاملات المدنية [S2]" }, { title: "عدم سريان نظام العمل على العلاقة", basis: "المادة 7 من نظام العمل" }],
+  }));
+  assert.equal(aside.ok && aside.input.search_text, "أثر الإخطار\nالفسخ بعد الإعذار\nعدم سريان نظام العمل على العلاقة\nالمادة 107 من نظام المعاملات المدنية\nالمادة 7 من نظام العمل", "a defence that a law does not apply still needs that law");
+  const only = v(draftInput({ issues: [{ title: "عدم انطباق نظام العمل", detail: "…" }], defenses: [{ title: "الدفع", basis: "" }] }));
+  assert.equal(only.ok && only.input.search_text, "الدفع");
 });
 
 test("output: the analysis and the draft by the run's phase; one bad row refuses the whole result", () => {

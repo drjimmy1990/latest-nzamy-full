@@ -2089,9 +2089,13 @@ function legalDrafterInput(raw: unknown): InputCheck {
   if (!issues || issues.length === 0) return { ok: false, error: issues ? DRAFT_COPY.issues : DRAFT_COPY.tooLong("المسائل") };
   const defenses = titledList(raw.defenses, 15, "basis", 3000);
   if (!defenses || defenses.length === 0) return { ok: false, error: defenses ? DRAFT_COPY.defenses : DRAFT_COPY.tooLong("الدفوع") };
-  const search = [...issues, ...defenses].map((r) => r.title as string).join("\n");
-  return { ok: true, input: { ...base, facts: factsRaw, issues, defenses, search_text: search.slice(0, DRAFT_SEARCH_MAX) } };
+  const words = [...searchedIssues(issues), ...defenses.map((d) => d.title), ...defenses.map((d) => stripCitationMarkers(String(d.basis ?? "")))];
+  return { ok: true, input: { ...base, facts: factsRaw, issues, defenses, search_text: words.filter(Boolean).join("\n").slice(0, DRAFT_SEARCH_MAX) } };
 }
+
+/** An issue that a law does not apply names it only to set it aside: searched for, it would fill the memo's sources. */
+const SETS_LAW_ASIDE = /(?<!\p{L})(?:(?:عدم|لا)\s+(?:انطباق|سريان|تطبيق|ينطبق|تنطبق|يسري|تسري)|استبعاد)(?!\p{L})/u;
+const searchedIssues = (issues: readonly Record<string, unknown>[]) => issues.map((i) => String(i.title)).filter((t) => !SETS_LAW_ASIDE.test(t));
 
 const DRAFT_SECTIONS_MAX = 30;
 const SECTION_BODY_MAX = 12000;
@@ -2427,7 +2431,7 @@ function stagedInput(raw: Record<string, unknown>): InputCheck {
     if (!defenses?.length) return refuse(defenses ? DRAFT_COPY.defenses : DRAFT_COPY.tooLong("الدفوع"));
     const requests = textList(raw.requests, 10, 500);
     if (!requests) return refuse(STAGED_INPUT_COPY.requests);
-    const words = [...defenses.map((d) => d.title), ...issues.map((i) => i.title), ...defenses.map((d) => stripCitationMarkers(String(d.basis)))];
+    const words = [...defenses.map((d) => d.title), ...searchedIssues(issues), ...defenses.map((d) => stripCitationMarkers(String(d.basis)))];
     return { ok: true, input: { ...base, issues, defenses, requests, search_text: words.filter(Boolean).join("\n").slice(0, DRAFT_SEARCH_MAX) } };
   }
   if (stage === "write") {

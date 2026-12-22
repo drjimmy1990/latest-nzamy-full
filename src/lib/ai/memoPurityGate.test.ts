@@ -50,6 +50,8 @@ test("each defect blocks the memo, wherever it sits", () => {
     assert.equal(textPurityIssue(text), want, text);
     assert.equal(memoPurityIssue(draft(text)), want, `in a section body: ${text}`);
   }
+  assert.equal(memoPurityIssue(draft("سُدد نصف القيمة بحوالة بنكية [رقم الحوالة وتاريخها: [....]].")), null, "a blank inside a bracket that is closed");
+  assert.equal(memoPurityIssue(draft("بحوالة [رقمها [....] وتاريخها [....] ثم تأخر التسليم")), "unclosed_bracket", "two blanks inside one that is not");
   assert.equal(memoPurityIssue(draft(CLEAN, { title: "<think>x</think>" })), "thinking_tags", "the title");
   assert.equal(memoPurityIssue(draft(CLEAN, { requests: ["Here is the request"] })), "latin_operational", "a request");
   assert.equal(memoPurityIssue({ phase: "section", heading: "h", body: "نص [S2" }), "unclosed_bracket", "a section edit");

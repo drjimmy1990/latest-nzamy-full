@@ -125,7 +125,9 @@ test("the approved defences keep their texts, first and in his order; the new se
   await p.start({ stage: "issues", ...CASE });
   await p.finish(ANALYSIS, ["S2", "S3"]);
   p.find(found(art(80), art(81), art(5)));
-  const { pkg, run } = await p.start({ stage: "sources", ...APPROVED });
+  // 22 Dec 2026: an issue that a law does not apply led the search to that law.
+  const { pkg, run } = await p.start({ stage: "sources", ...APPROVED, issues: [...APPROVED.issues, { title: "عدم انطباق نظام التجارة الإلكترونية", detail: "" }] });
+  assert.ok(String(run.input.search_text).includes(APPROVED.issues[0].title) && !/التجارة/.test(String(run.input.search_text)), String(run.input.search_text));
   assert.deepEqual(pkg.sources.map((s) => [s.sid, s.title]), [["S1", "نظام العمل — المادة 80"], ["S2", "نظام العمل — المادة 77"], ["S3", "نظام العمل — المادة 81"], ["S4", "نظام العمل — المادة 5"]]);
   assert.deepEqual((pkg.input.defenses as Array<{ basis: string }>).map((d) => d.basis), ["بلا إشعار [S1]", "لا سبب مشروعاً [S2]"]);
   assert.ok(!/\[S/.test(p.searched[1]));
