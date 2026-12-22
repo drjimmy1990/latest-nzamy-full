@@ -121,6 +121,9 @@ test("a bylaw named after its law («نظام … — اللائحة التنف�
   const check = async (text: string) => (await checkCitations(lib({ laws, articles }).admin, documentRefs([text]))).map((c) => [c.article, c.status, c.law_title]);
   const REG = "اللائحة التنفيذية لنظام التنفيذ", PROOF = "الأدلة الإجرائية لنظام الإثبات";
   assert.deepEqual(await check("نظام الإثبات — الأدلة الإجرائية، المادة 39: «لا يقبل إنكار المحرر»"), [[39, "ok", PROOF]]);
+  // A run gets that text under «اللائحة التنفيذية المرتبطة», and an analysis was refused for calling it so.
+  assert.deepEqual(await check("المادة 39 من اللائحة التنفيذية لنظام الإثبات"), [[39, "ok", PROOF]]);
+  assert.deepEqual(await check("المادة 900 من اللائحة التنفيذية لنظام الإثبات"), [[900, "not_found", PROOF]]);
   assert.deepEqual(await check("المادة 5 من نظام التنفيذ — اللائحة التنفيذية"), [[5, "ok", REG]]);
   assert.deepEqual(await check("نظام التنفيذ (اللائحة التنفيذية)، المادة 5"), [[5, "ok", REG]]);
   // The law's own article 7 is no proof of an article 7 in its bylaw; a bylaw the library lacks stays unknown.

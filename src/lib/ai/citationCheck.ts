@@ -136,11 +136,18 @@ function writtenWhole<T>(rows: readonly T[], titleOf: (row: T) => string, refs: 
 const LAW_THEN_BYLAW = /^(نظام\s.+?)\s(ال(?:لائحة|لوائح|أدلة|قواعد|ضوابط)\s.+)$/u;
 
 /**
+ * The evidence law's bylaw is «الأدلة الإجرائية», the only one in the library with another kind of name (22 Dec 2026). A run
+ * reads it under «اللائحة التنفيذية المرتبطة» and may call it so.
+ */
+const EVIDENCE_BYLAW = /^(?:ال)?لائحة (?:التنفيذية )?لنظام ال[إا]ثبات$/u;
+
+/**
  * The long name, then the short one, unless the parser's seven words cut it in the middle («… رد الاعتبار | الجنائي»).
  * A bylaw named after its law is asked for last by the name the library keeps: «الأدلة الإجرائية لنظام الإثبات».
  */
 function namesToTry({ law, long }: CitedRef): string[] {
   const names = !long ? [law] : long.startsWith(`${law} `) && mayGoOn(long.slice(law.length + 1).split(" ")[0]) ? [long] : [long, law];
+  if (EVIDENCE_BYLAW.test(names[0])) return [...names, "الأدلة الإجرائية لنظام الإثبات"];
   const [, ofLaw, bylaw] = LAW_THEN_BYLAW.exec(names[0]) ?? [];
   return bylaw ? [...names, `${bylaw} ل${ofLaw}`] : names;
 }
