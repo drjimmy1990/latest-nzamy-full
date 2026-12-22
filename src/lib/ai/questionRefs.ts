@@ -105,6 +105,8 @@ interface LawMention {
   to: number;
   name: string;
   year?: number;
+  /** Written without «نظام» («من المرافعات الشرعية»). */
+  bare?: true;
 }
 
 /** The law names in a word list, in order: «نظام العمل», «قانون العمل» → «نظام العمل», «… السعودي لعام 1437» → the name and the year. */
@@ -138,7 +140,7 @@ function lawMentions(ws: readonly string[]): LawMention[] {
       name.push(ws[j]);
     }
     while (name.length > 1 && /^(?:ال)?سعودي(?:ه)?$/.test(fold(name[name.length - 1]))) name.pop();
-    if (name.length > 1) out.push({ from: i, to: j, name: name.join(" "), ...(year ? { year } : {}) });
+    if (name.length > 1) out.push({ from: i, to: j, name: name.join(" "), ...(year ? { year } : {}), ...(bare ? { bare } : {}) });
     i = Math.max(i, j - 1);
   }
   return out;
@@ -165,20 +167,21 @@ function endsAt(ws: readonly string[], x: LawMention, at: number): boolean {
  * نظام العمل»), else the one right before («نظام العمل المادة 81»), else the
  * next one named («المادة 80 والمادة 81 من نظام العمل»), else the last one.
  * In brackets right after a law's name («نظام العمل (المادة 81)، ونظام …») it is
- * that law's, whatever follows.
+ * that law's, whatever follows. A law without the word «نظام» counts only right
+ * after an article's numbers: «… لا يعتبر سنداً لأمر إلا في الأحوال الآتية» names none.
  */
 function allRefs(text: string): Array<{ article: number; law: LawMention | null }> {
   const src = normalizeForRefs(text);
   const out: Array<{ article: number; law: LawMention | null }> = [];
-  const nouns = [...src.matchAll(ARTICLE_NOUN_RE)];
-  for (const m of nouns) {
+  const nouns = [...src.matchAll(ARTICLE_NOUN_RE)].flatMap((m) => {
     const after = src.slice((m.index ?? 0) + m[0].length);
     const { numbers, end } = readArticleNumbers(after);
-    if (numbers.length === 0) continue;
     const before = words(src.slice(0, m.index ?? 0));
+    return numbers.length === 0 ? [] : [{ m, after, numbers, end, before, afterStart: before.length + 1 + words(after.slice(0, end)).length }];
+  });
+  for (const { m, after, numbers, end, before, afterStart } of nouns) {
     const ws = [...before, "مادة", ...words(after)];
-    const afterStart = before.length + 1 + words(after.slice(0, end)).length;
-    const mentions = lawMentions(ws);
+    const mentions = lawMentions(ws).filter((x) => !x.bare || nouns.some((n) => x.from >= n.afterStart && x.from <= n.afterStart + 2));
     const bracketed = /\(\s*$/.test(src.slice(0, m.index ?? 0)) && /^[^(]*\)/.test(after);
     const law =
       (bracketed ? mentions.filter((x) => x.from < before.length && endsAt(ws, x, before.length)).pop() : undefined) ??

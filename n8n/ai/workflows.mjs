@@ -2065,6 +2065,9 @@ export const AI_WORKFLOWS = [
     // Measured 22 Dec: the study itself is 10,000–12,000 tokens; the thinking before it was 14,000–28,000 at
     // medium (one run cut at 40,000) and 3,000–12,000 at low, with the same articles, options and advice.
     effort: "low",
+    // Two studies of twelve came back with a bracket missing or one too many. Claude's own fixed shape
+    // (`output_config.format`) is no way out: it refuses one of about sixty fields, and the study has seventy.
+    writeAgain: true,
   },
   {
     // OP-4: files optional, as the study; twenty findings with a clause each are the length of it.
@@ -2345,7 +2348,24 @@ function toCaseJobWorkflow(def) {
   wf.connections["Has files?"] = { main: [[{ node: "Files", type: "main", index: 0 }], [{ node: "Build prompt", type: "main", index: 0 }]] };
   wf.connections["Build prompt"] = { main: [[{ node: "Write", type: "main", index: 0 }]] };
   wf.connections.Write = { main: [[{ node: "Parse result", type: "main", index: 0 }], [{ node: "Model error", type: "main", index: 0 }]] };
+  if (def.writeAgain) addWriteAgain(wf, def);
   return wf;
+}
+
+/** «Read again» for the path without files: a reply that is not valid JSON is written once more from the same prompt. */
+function addWriteAgain(wf, def) {
+  const node = (name) => [{ node: name, type: "main", index: 0 }];
+  wf.nodes.push(
+    { id: "j19", name: "Parse first draft", type: "n8n-nodes-base.code", typeVersion: 2, position: [1760, 600], parameters: { jsCode: def.parse } },
+    { ...structuredClone(wf.nodes.find((n) => n.name === "Try again?")), id: "j20", name: "Write again?", position: [1980, 600] },
+    { id: "j21", name: "Prompt again", type: "n8n-nodes-base.code", typeVersion: 2, position: [2200, 600], parameters: { jsCode: "return $('Build prompt').all();" } },
+    { ...structuredClone(wf.nodes.find((n) => n.name === "Write")), id: "j22", name: "Write again", position: [2420, 600] },
+  );
+  wf.connections.Write.main[0] = node("Parse first draft");
+  wf.connections["Parse first draft"] = { main: [node("Write again?")] };
+  wf.connections["Write again?"] = { main: [node("Prompt again"), node("Callback")] };
+  wf.connections["Prompt again"] = { main: [node("Write again")] };
+  wf.connections["Write again"] = { main: [node("Parse result"), node("Model error")] };
 }
 
 /**

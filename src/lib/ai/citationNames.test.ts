@@ -144,6 +144,17 @@ test("(c) in a contract, a citation tied to its law is still read, the law befor
   assert.deepEqual(refs("المادة 1 من المرافعات الشرعية", true), [["نظام المرافعات الشرعية", 1]]);
 });
 
+// 22 Dec 2026: article 88 of the commercial papers law, quoted word for word, was refused as «نظام الأحوال الآتية 88».
+test("a law called without «نظام» counts right after an article's number only, not wherever its word stands", () => {
+  const papers = "نظام الأوراق التجارية";
+  assert.deepEqual(refs(`${papers}: المادة 87 تنص على أن «يشتمل السند لأمر على البيانات الآتية:» [S7]، والمادة 88 تنص على أن «السند الخالي من أحد البيانات لا يعتبر سند لأمر إلا في الأحوال الآتية:» [S8]`), [[papers, 87], [papers, 88]]);
+  assert.deepEqual(refs("المادة 80 من نظام العمل لا تسري في المعاملات المالية، والمادة 81 منه لا تمس الشركاء من الشركات الأجنبية"), [["نظام العمل", 80], ["نظام العمل", 81]]);
+  // Still read where a lawyer writes it so.
+  assert.deepEqual(refs("المادة 80 والمادة 81 من المرافعات الشرعية"), [["نظام المرافعات الشرعية", 80], ["نظام المرافعات الشرعية", 81]]);
+  assert.deepEqual(refs("المواد 34 و46 من التنفيذ"), [["نظام التنفيذ", 34], ["نظام التنفيذ", 46]]);
+  assert.deepEqual(refs("المادة الأولى في الأحوال الشخصية"), [["نظام الأحوال الشخصية", 1]]);
+});
+
 test("an article the model invented is still read in a contract, however it is tied to the law", () => {
   for (const text of [
     "المادة 999 وما بعدها من نظام العمل", "المادة 999 المنصوص عليها في نظام العمل", "المادة 999 (مدة الإشعار) من نظام العمل",

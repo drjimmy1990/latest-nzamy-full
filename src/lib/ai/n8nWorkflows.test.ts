@@ -423,6 +423,29 @@ for (const tool of ["case-brief", "brief-check", "contract-review", "wargaming",
   });
 }
 
+// 22 Dec 2026: two studies of twelve came back with a bracket missing or one too many; without files nothing asked again.
+test("legal-study: a reply that is not valid JSON is written once more without files too, then calls back either way", () => {
+  const wf = toWorkflow(def("legal-study")) as { nodes: Node[]; connections: Record<string, any> };
+  const byName = (n: string) => wf.nodes.find((x) => x.name === n)!;
+  const next = (from: string, branch = 0) => wf.connections[from].main[branch][0].node;
+  for (const write of ["Write", "Write (Claude)"]) assert.deepEqual([next(write), next(write, 1)], ["Parse first draft", "Model error"], write);
+  assert.equal(next("Parse first draft"), "Write again?");
+  assert.equal(next("Write again?"), "Prompt again", "true: write again");
+  assert.equal(next("Write again?", 1), "Callback", "false: the first answer stands");
+  assert.equal(next("Prompt again"), "Claude? · Write again");
+  assert.deepEqual([next("Claude? · Write again"), next("Claude? · Write again", 1)], ["Write again (Claude)", "Write again"]);
+  for (const again of ["Write again", "Write again (Claude)"]) assert.deepEqual([next(again), next(again, 1)], ["Parse result", "Model error"], again);
+  for (const twin of ["Write", "Write (Claude)"]) {
+    assert.deepEqual(byName(twin.replace("Write", "Write again")).parameters, byName(twin).parameters, `${twin}: the same call`);
+    assert.equal(byName(twin.replace("Write", "Write again")).onError, "continueErrorOutput");
+  }
+  assert.equal(byName("Parse first draft").parameters.jsCode, byName("Parse result").parameters.jsCode);
+  assert.match(byName("Prompt again").parameters.jsCode, /\$\('Build prompt'\)\.all\(\)/);
+  assert.deepEqual(byName("Write again?").parameters.conditions.conditions[0].leftValue, byName("Try again?").parameters.conditions.conditions[0].leftValue, "the files path's own condition");
+  // Only the study: the others answer in a shorter shape, and keep the workflow that is live.
+  for (const w of AI_WORKFLOWS as unknown as Def[]) if (w.tool !== "legal-study") assert.equal((toWorkflow(w) as { nodes: Node[] }).nodes.some((n) => n.name === "Write again"), false, w.tool);
+});
+
 test("a document reply that does not parse says why (the parse error), not only «not valid JSON»", () => {
   const out = runCode(def("case-brief").parse, pkg("case-brief", {}), { candidates: [{ content: { parts: [{ text: '{"a": "x" "b": 1}' }] } }] })[0].json;
   assert.equal(out.status, "failed");
@@ -1490,7 +1513,8 @@ test("l26: every model call is tried again when it fails — a job 3 tries 3 s a
     const wf = toWorkflow(d) as { nodes: Node[] };
     const kind = d.kind ?? "sync";
     const models = wf.nodes.filter(isModelNode);
-    assert.deepEqual(models.map((n) => n.name).sort(), [...MODEL_NODES[kind]].sort(), `${d.tool}: its model nodes`);
+    const own = d.tool === "legal-study" ? ["Write again"] : [];
+    assert.deepEqual(models.map((n) => n.name).sort(), [...MODEL_NODES[kind], ...own].sort(), `${d.tool}: its model nodes`);
     if (kind === "sync") assert.ok(d.tool in SYNC_RETRY, `${d.tool}: a new fast workflow needs its retry chosen against the app's wait`);
     for (const n of models) assert.deepEqual(retryOf(n), wanted(kind === "sync" ? SYNC_RETRY[d.tool] : jobRetryOf(d.tool, n.name)), `${d.tool} / ${n.name}`);
   }

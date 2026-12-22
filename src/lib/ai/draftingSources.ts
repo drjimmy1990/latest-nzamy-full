@@ -1,5 +1,5 @@
 import { citedSourceIds } from "./citationMarkers.ts";
-import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef } from "./citationCheck.ts";
+import { checkCitations, cleanCited, documentRefs, MAX_CITATIONS, MAX_LAWS, sameLawKey, type CitationResult, type CitedRef, type GivenSource } from "./citationCheck.ts";
 import { backReference, namesNoLaw, namesPrinciple } from "./citationNames.ts";
 import { draftQuestion } from "../contracts/dealStaging.ts";
 import { clausesQuestion } from "../contracts/reviewStaging.ts";
@@ -154,7 +154,7 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
  */
 export async function checkDocumentRefs(
   admin: Parameters<typeof checkCitations>[0],
-  run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean },
+  run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean; sources: Record<string, GivenSource> },
 ): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string }> {
   const contract = CONTRACT_TOOLS.has(run.tool);
   const { document, notes } = splitReviewNotes(run.output);
@@ -177,7 +177,7 @@ export async function checkDocumentRefs(
   const inNotes = named(noted);
   const refs = [...own, ...reported, ...noted].slice(0, MAX_CITATIONS);
 
-  const checks = (await checkCitations(admin, refs)).map((c, i): CitationResult => {
+  const checks = (await checkCitations(admin, refs, Object.values(run.sources))).map((c, i): CitationResult => {
     const keys = refKeys(refs[i]);
     const origin = keys.some((key) => written.has(key)) ? "document" : keys.some((key) => copied.has(key)) ? "attachment"
       : keys.some((key) => inNotes.has(key)) ? "notes" : undefined;

@@ -128,6 +128,44 @@ test("a bylaw named after its law («نظام … — اللائحة التنف�
   assert.deepEqual(await check("نظام التنفيذ — القواعد المنظمة، المادة 5"), [[5, "not_found", undefined]]);
 });
 
+// 22 Dec 2026: studies were refused as «invented» for true articles, the law's name read together with the words of the
+// sentence after it («… المعاملات المدنية لزوم الوفاء», «… المدنية بثبوت», «… المدنية الحد الفاصل»).
+test("words of the sentence after a law's name do not hide an article the run was given, and never make one law pass for another", async () => {
+  const laws = [
+    { slug: "civil", title: "نظام المعاملات المدنية", status: "active" }, { slug: "marks", title: "نظام العلامات التجارية", status: "active" },
+    { slug: "customs", title: "نظام الجمارك الموحد لدول مجلس التعاون", status: "active" }, { slug: "labor", title: "نظام العمل", status: "active" },
+    { slug: "work-reg", title: "لائحة العمل الموحدة", status: "active" }, { slug: "papers", title: "دليل المعاملات التجارية الإلكترونية", status: "active" },
+  ];
+  const articles = [["387", "civil"], ["388", "civil"], ["494", "civil"], ["495", "civil"], ["5", "marks"], ["5", "labor"], ["5", "work-reg"]].map(([number, law_slug]) => ({ id: `${law_slug}__art-${number}`, number, status: "active", law_slug }));
+  const given = [["civil", 387], ["civil", 388], ["civil", 494], ["marks", 5], ["labor", 5], ["work-reg", 5]]
+    .map(([slug, n]) => ({ id: `${slug}__art-${n}`, title: `${laws.find((l) => l.slug === slug)!.title} — المادة ${n}` }));
+  const check = async (text: string, opts = {}, sent: typeof given = given) => checkCitations(lib({ laws, articles, ...opts }).admin, documentRefs([text]), sent);
+  const short = async (text: string) => (await check(text)).map((c) => [c.article, c.status, c.law_title]);
+  const CIVIL = "نظام المعاملات المدنية";
+  assert.deepEqual(await short("تقرر المادة 387 والمادة 388 من نظام المعاملات المدنية لزوم الوفاء بالقرض عند طلب المقرض"), [[387, "ok", CIVIL], [388, "ok", CIVIL]]);
+  const [one] = await check("بدونها لا تقوم مخالفة المادة 494 من نظام المعاملات المدنية بثبوت، وقد يتحول التقييم");
+  assert.deepEqual(await short("تضع المادة 387 من نظام المعاملات المدنية الحد الفاصل بين القرض والهبة"), [[387, "ok", CIVIL]]);
+  assert.deepEqual([one.status, one.law, one.cited], ["ok", CIVIL, `المادة 494 من ${CIVIL}`], "the list shows the law's name, not the sentence");
+  // Still refused: a number the law lacks, a true article the run was not given, and a law the library lacks.
+  assert.deepEqual(await short("تقرر المادة 9000 من نظام المعاملات المدنية لزوم الوفاء بالقرض"), [[9000, "not_found", undefined]]);
+  assert.deepEqual(await short("المادة 495 من نظام المعاملات المدنية لزوم الوفاء"), [[495, "not_found", undefined]]);
+  assert.deepEqual((await check("المادة 387 من نظام المعاملات المدنية لزوم الوفاء", {}, [])).map((c) => c.status), ["not_found"]);
+  assert.deepEqual(await short("المادة 387 من نظام المعاملات التجارية لزوم الوفاء بالقرض"), [[387, "not_found", undefined]]);
+  // «لدول» goes on with a name in the library's own titles, so here it may be another law's: no «ok».
+  assert.deepEqual(await short("المادة 5 من نظام العلامات التجارية لدول مجلس التعاون"), [[5, "not_found", undefined]]);
+  // A bylaw's or a guide's name is too often the beginning of another's: only a «نظام» is read so.
+  assert.deepEqual(await short("توجب المادة 5 من لائحة العمل الموحدة لزوم الإشعار"), [[5, "not_found", undefined]]);
+  // Nor is another country's law the Saudi one, though it has that number too.
+  for (const theirs of [
+    "قانون العمل لدولة الكويت", "قانون العمل بسلطنة عمان", "نظام العمل لمملكة البحرين", "قانون العمل بجمهورية مصر العربية", "قانون العمل الكويتي",
+    // And a longer name that may be another law's: one more branch, a common law, a pair of words from another title.
+    "نظام العمل الموحد", "نظام العمل والتأمينات", "نظام العلامات التجارية الإلكترونية",
+  ]) {
+    assert.deepEqual(await short(`المادة 5 من ${theirs}`), [[5, "not_found", undefined]], theirs);
+  }
+  assert.deepEqual((await check("المادة 387 من نظام المعاملات المدنية لزوم الوفاء", { fail: "laws" })).map((c) => c.status), ["unchecked"]);
+});
+
 // Owner v11 (20 Dec 2026), GRAPH-03: «نظام الأحداث ولائحته التنفيذية» gave ten of the law's articles and none of
 // the bylaw's. The library keeps a bylaw's article beside the law's article, so whatever brings the one brings the other.
 const found = (...ids: string[]) => ({

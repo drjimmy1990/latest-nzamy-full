@@ -792,7 +792,7 @@ export async function settleRunWith(
       } else if (strict) {
         // Validators may discard a supplementary list: the reply's own `cited` is checked.
         const refs = await checkDocumentRefs(admin as never, {
-          tool: ctx.spec.id, output: checked, raw: rawOutput, input: ctx.input, files: texts, unreadFile: partial,
+          tool: ctx.spec.id, output: checked, raw: rawOutput, input: ctx.input, files: texts, unreadFile: partial, sources: ctx.sources,
         });
         if (!refs.ok) return fail(refs.code, `a reference in the document was not confirmed${refs.refs ? `: ${refs.refs}` : ""}`);
         const { cited: _cited, ...document } = checked;
