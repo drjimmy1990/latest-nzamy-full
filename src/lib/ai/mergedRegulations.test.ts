@@ -6,8 +6,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkCitations, documentRefs, regulationByName } from "./citationCheck.ts";
+import { checkCitations, cleanCited, documentRefs, regulationByName } from "./citationCheck.ts";
+import { checkDocumentRefs } from "./draftingSources.ts";
 import { BYLAW_HEADING } from "./graphRouting.ts";
+import { lawNames } from "./questionRefs.ts";
 import { BYLAW_TEXT_MAX, dropPastVersions, regulationItems, withBylaws, withRegulations } from "./mergedRegulations.ts";
 
 type Row = Record<string, unknown>;
@@ -26,6 +28,10 @@ const ROWS: Row[] = [
   ...["اللائحة التنفيذية لنظام التنفيذ", "اللائحة التنفيذية لنظام التنفيذ أمام ديوان المظالم", "اللائحة التنفيذية لنظام العمل البحري", "اللائحة التنفيذية لنظام العمل الخيري"]
     .map((ref, n) => item("5", `x${n}__art-1`, "نص", { id: `x${n}`, ref, law_slug: `x${n}` })),
   item("39", "evidence__art-29", "نص", { id: "proof-39", ref: "الأدلة الإجرائية لنظام الإثبات", law_slug: "evidence" }),
+  // Rules numbered under the law's articles: «المادة (1/8)» is the first rule of article 8.
+  ...([["1/1", "amended"], ["1/8", "active"], ["2/8", "repealed"], ["1/15", "active"], ["3/2", "repealed"]] as const)
+    .map(([n, status]) => item(n, `bog__art-${n.split("/")[1]}`, "نص", { id: `bog-${n}`, ref: "اللائحة التنفيذية لنظام المرافعات أمام ديوان المظالم", law_slug: "bog", status })),
+  ...["1/76", "2/76", "1/113"].map((n) => item(n, `plead__art-${n.split("/")[1]}`, "نص", { id: `plead-${n}`, ref: "اللوائح التنفيذية لنظام المرافعات الشرعية", law_slug: "plead" })),
 ];
 
 /** laws / articles / article_regulations with the filters the code uses; `reads` counts the queries per table. */
@@ -129,6 +135,64 @@ test("a bylaw named after its law («نظام … — اللائحة التنف�
   // The law's own article 7 is no proof of an article 7 in its bylaw; a bylaw the library lacks stays unknown.
   assert.deepEqual(await check("نظام التنفيذ — اللائحة التنفيذية، المادة 7"), [[7, "not_found", REG]]);
   assert.deepEqual(await check("نظام التنفيذ — القواعد المنظمة، المادة 5"), [[5, "not_found", undefined]]);
+});
+
+// 22 Dec 2026: a staged memo was refused on the live site for a rule of this bylaw, read as its «المادة 1». Twelve bylaws
+// of the library number their rules so (1,406 of them: «المرافعات الشرعية», «التنفيذ», …).
+test("a bylaw's rule numbered under an article («المادة 1/8») is looked up by its whole number, with its own standing", async () => {
+  const REG = "اللائحة التنفيذية لنظام المرافعات أمام ديوان المظالم";
+  const check = async (text: string) => (await checkCitations(lib().admin, documentRefs([text]))).map((c) => [c.item ?? c.article, c.status, c.library_id]);
+  assert.deepEqual(await check(`المادة (1/8) من ${REG}`), [["1/8", "ok", "bog-1/8"]]);
+  assert.deepEqual(await check(`وفق المادة ١/١ من ${REG}`), [["1/1", "amended", "bog-1/1"]]);
+  assert.deepEqual(await check(`المادتان (1/8) و(1/15) من ${REG}`), [["1/8", "ok", "bog-1/8"], ["1/15", "ok", "bog-1/15"]], "two rules are two references");
+  assert.deepEqual(await check(`المادة (2/8) من ${REG}`), [["2/8", "repealed", "bog-2/8"]]);
+  // Lawyers write it the other way round too («8/1»); one the bylaw lacks both ways is not there.
+  assert.deepEqual(await check(`المادة 8/1 من ${REG}`), [["8/1", "ok", "bog-1/8"]]);
+  assert.deepEqual(await check(`المادة (1/99) من ${REG}`), [["1/99", "not_found", undefined]]);
+  // The article alone: the rules under it, in force if one is.
+  assert.deepEqual(await check(`المادة الثامنة من ${REG}`), [[8, "ok", "bog-1/8"]]);
+  assert.deepEqual(await check(`المادة 9 من ${REG}`), [[9, "not_found", undefined]]);
+  assert.equal(documentRefs([`المادة (1/8) من ${REG}`])[0].as_written, `المادة 1/8 من ${REG}`);
+  // A bylaw with plain numbers, and a law: «المادة 226/2» is a paragraph of article 226.
+  assert.deepEqual(await check(`المادة 226/2 من ${HR}`), [["226/2", "ok", "u-226"]]);
+  assert.deepEqual(documentRefs(["المادة 5/2 من نظام العمل"]).map((r) => [r.article, r.item]), [[5, undefined]]);
+  // The model's own list writes it so as well.
+  assert.deepEqual(cleanCited([{ law: REG, article: "1/8" }, { law: REG, article: "1/15" }, { law: "نظام العمل", article: "5/2" }]).map((r) => [r.article, r.item]), [[1, "1/8"], [1, "1/15"], [5, undefined]]);
+  // In a finished memo: each rule counts by itself, and one that does not exist is refused by its own number.
+  const memo = async (body: string, facts = "") => checkDocumentRefs(lib().admin, {
+    tool: "legal-drafter", output: { sections: [{ heading: "الأسانيد", body }] }, raw: {}, input: { facts }, files: [], unreadFile: false, sources: {},
+  });
+  const good = await memo(`استناداً إلى المادة (1/8) من ${REG}. وإلى المادة (1/15) من ${REG}.`);
+  assert.deepEqual(good.ok && good.checks.map((c) => [c.item, c.status]), [["1/8", "ok"], ["1/15", "ok"]]);
+  const bad = await memo(`استناداً إلى المادة (1/8) من ${REG}. وإلى المادة (1/99) من ${REG}.`);
+  assert.deepEqual(bad, { ok: false, code: "citation_invented", refs: `${REG} 1/99 (article)` });
+  const his = await memo(`استناداً إلى المادة (1/99) من ${REG}.`, `ذكر الحكم المادة (1/99) من ${REG}.`);
+  assert.deepEqual(his.ok && his.checks.map((c) => [c.item, c.status, c.origin]), [["1/99", "not_found", "document"]]);
+});
+
+// The library keeps this one, the most cited of them, in the plural; memos write it both ways. The singular was refused as
+// no law at all, and the plural was read as the law itself: «المادة 1» of it was marked in force for «المادة (1/113)» of the bylaw.
+test("«اللائحة التنفيذية لنظام …» and «اللوائح التنفيذية لنظام …» are one bylaw, and never the law itself", async () => {
+  const laws = [{ slug: "plead", title: "نظام المرافعات الشرعية", status: "active" }];
+  const articles = [{ id: "law-76", number: "76", law_slug: "plead", status: "active" }, { id: "law-1", number: "1", law_slug: "plead", status: "active" }];
+  const check = async (text: string) => (await checkCitations(lib({ laws, articles }).admin, documentRefs([text]))).map((c) => [c.item ?? c.article, c.status, c.library_id]);
+  for (const name of ["اللوائح التنفيذية لنظام المرافعات الشرعية", "اللائحة التنفيذية لنظام المرافعات الشرعية"]) {
+    assert.deepEqual(await check(`المادة (1/113) من ${name}`), [["1/113", "ok", "plead-1/113"]], name);
+    assert.deepEqual(await check(`الفقرة (1) من المادة (76) من ${name}`), [[76, "ok", "plead-1/76"]], name);
+    assert.deepEqual(await check(`المادة (1/99) من ${name}`), [["1/99", "not_found", undefined]], name);
+    assert.deepEqual((await regulationItems(lib().admin, `ما حكم المادة 76 من ${name}؟`, [], 5, go())).map((i) => i.number), ["1/76", "2/76"], name);
+  }
+  assert.deepEqual(await check("المادة 76 من نظام المرافعات الشرعية"), [[76, "ok", "law-76"]]);
+  assert.equal(documentRefs(["المادة (1/113) من اللوائح التنفيذية لنظام المرافعات الشرعية، والمادة (1/113) من اللائحة التنفيذية لنظام المرافعات الشرعية."]).length, 1, "one rule, named twice");
+  assert.deepEqual(lawNames("وفقاً للوائح التنفيذية لنظام المرافعات الشرعية"), ["اللوائح التنفيذية لنظام المرافعات الشرعية"]);
+  // The word alone names no law.
+  assert.deepEqual(lawNames("الأنظمة واللوائح المعمول بها، واللوائح التنفيذية ذات الصلة"), []);
+});
+
+test("«للائحة» after another word is «اللائحة», and a rule named in the question is read by its number", async () => {
+  assert.deepEqual(lawNames(`أطر العمل التنظيمية للائحة التنفيذية للموارد البشرية`), ["اللائحة التنفيذية للموارد البشرية"]);
+  const items = await regulationItems(lib().admin, "ما حكم المادة (1/8) من اللائحة التنفيذية لنظام المرافعات أمام ديوان المظالم؟", [], 3, go());
+  assert.deepEqual(items.map((i) => i.number), ["1/8"]);
 });
 
 // 22 Dec 2026: studies were refused as «invented» for true articles, the law's name read together with the words of the

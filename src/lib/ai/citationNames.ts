@@ -33,7 +33,8 @@ const SUFFIXES = [
 
 /** `core` is citationCheck's coreTitle (folded letters, no digits). At least «نظام» and one word stay. */
 export function lawKey(core: string): string {
-  let key = core.replace(/^قانون (?=\S)/u, "نظام ");
+  // «اللوائح التنفيذية لنظام …» and «اللائحة التنفيذية لنظام …» are one bylaw.
+  let key = core.replace(/^قانون (?=\S)/u, "نظام ").replace(/^(?:ال)?لوائح (?=التنفيذيه ل)/u, "اللائحه ");
   for (let changed = true; changed; ) {
     changed = false;
     for (const suffix of SUFFIXES) {

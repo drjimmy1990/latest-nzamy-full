@@ -8,6 +8,7 @@
 import type { PartyData } from "./types";
 import { CONTRACTS_PRO_REP_ID_LABEL } from "../../lib/ai/tools.ts";
 import { partyRepresentativeRole } from "../../lib/services/orderIntake.ts";
+import { citedNumberAr } from "../../lib/ai/citationLabels.ts";
 import { stripCitationMarkers } from "../../lib/ai/citationMarkers.ts";
 import { documentParagraphs } from "../../lib/docx/exportPolicy.ts";
 import type { DocBlock } from "../../lib/docx/ooxml.ts";
@@ -161,7 +162,7 @@ export function sectionSource(d: ContractsProDraft, s: ContractsProSection): str
   const sources = clauseSources(s, d.citation_check);
   if (sources.length === 0) return `${UNPROVEN_BASIS_AR} — صياغة الأداة، بلا مادة مؤكدة من مكتبة نظامي`;
   return sources
-    .map((c) => `المادة ${c.article.toLocaleString("ar-SA")} من ${c.law_title ?? c.law} — ${c.status === "amended" ? "معدّلة، راجع نصها الحالي في المكتبة" : "سارية في مكتبة نظامي"}`)
+    .map((c) => `المادة ${citedNumberAr(c)} من ${c.law_title ?? c.law} — ${c.status === "amended" ? "معدّلة، راجع نصها الحالي في المكتبة" : "سارية في مكتبة نظامي"}`)
     .join("؛ ");
 }
 

@@ -11,9 +11,9 @@
 import type { createServiceClient } from "../supabase/server.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 import { stripArticleAuditNotes } from "../library/lawPreambleBlocks.ts";
-import { regulationByName, regulationName } from "./citationCheck.ts";
+import { itemsCited, regulationByName, regulationName } from "./citationCheck.ts";
 import { citedStatus } from "./citationStatus.ts";
-import { articleRefs, lawNames } from "./questionRefs.ts";
+import { articleRefs, lawNames, type ArticleRef } from "./questionRefs.ts";
 import { BYLAW_HEADING } from "./graphRouting.ts";
 import { concepts, coverage, enough } from "./questionSearch.ts";
 import type { PackageSource, Retrieved } from "./retrieval.ts";
@@ -70,16 +70,16 @@ export async function regulationItems(
   const refs = articleRefs(question, 10);
   const names = [...new Set([...refs.map((r) => r.law), ...lawNames(question, NAMES_MAX)])].filter((n) => !/^\s*(?:ال)?نظام(?:\s|$)/u.test(n)).slice(0, NAMES_MAX);
   if (names.length === 0 || max <= 0) return [];
-  const found = new Map<string, { ref: string; law_slug: string; numbers: Set<string> }>();
+  const found = new Map<string, { ref: string; law_slug: string; asked: ArticleRef[] }>();
   for (const [i, reg] of (await Promise.all(names.map((n) => regulationByName(admin, n, { signal })))).entries()) {
     if (!reg) continue;
     const key = `${reg.law_slug}|${reg.ref}`;
     if (!found.has(key) && found.size >= REGULATIONS_MAX) continue;
-    const entry = found.get(key) ?? { ...reg, numbers: new Set<string>() };
-    for (const r of refs) if (r.law === names[i]) entry.numbers.add(String(r.article));
+    const entry = found.get(key) ?? { ...reg, asked: [] };
+    for (const r of refs) if (r.law === names[i]) entry.asked.push(r);
     found.set(key, entry);
   }
-  const lists = await Promise.all([...found.values()].map(async ({ ref, law_slug, numbers }) => {
+  const lists = await Promise.all([...found.values()].map(async ({ ref, law_slug, asked }) => {
     const { data, error } = await admin.schema("library").from("article_regulations").select("article_id, reg_num, status, text")
       .eq("law_slug", law_slug).eq("ref", ref).eq("is_secondary_display", false)
       .order("sort_key", { ascending: true }).limit(1000).abortSignal(signal);
@@ -103,7 +103,9 @@ export async function regulationItems(
         .sort((a, b) => b.score - a.score)
         .map((x) => item(x.r));
     });
-    return { named: rows.filter((r) => numbers.has(String(r.reg_num ?? "").trim())).map(item), near };
+    const numbered = rows.map((r) => ({ r, number: String(r.reg_num ?? "").trim() }));
+    const named = new Set(asked.flatMap((c) => itemsCited(numbered, c)).map((x) => x.r));
+    return { named: rows.filter((r) => named.has(r)).map(item), near };
   }));
   const out: RegulationItem[] = [];
   const add = (i: RegulationItem | undefined) => {

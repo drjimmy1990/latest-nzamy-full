@@ -8,12 +8,14 @@
  */
 import Link from "next/link";
 import { SealWarning, CheckCircle, XCircle, Question, ArrowSquareOut } from "@phosphor-icons/react";
-import { citationNoteAr, PENDING_AR } from "@/lib/ai/citationLabels";
+import { citationNoteAr, citedNumberAr, PENDING_AR } from "@/lib/ai/citationLabels";
 
 export interface CitationVerdict {
   cited: string;
   law: string;
   article: number;
+  /** A bylaw's rule, «1/8» (citationCheck.ts). */
+  item?: string;
   status: "ok" | "amended" | "repealed" | "pending" | "not_found" | "unchecked";
   missing?: "law" | "article" | "law_name";
   /** The client's own reference, read by the app or copied by the tool from his file (citationCheck.ts). */
@@ -66,7 +68,7 @@ export default function CitationCheckList({ items, isDark, title, empty }: {
               <p className={`text-[12px] font-semibold ${body}`}>{c.cited}</p>
               <p className={`text-[11px] ${v.cls}`}>
                 {v.label}
-                {c.law_title && c.status !== "not_found" ? ` · ${c.law_title} — المادة ${c.article.toLocaleString("ar-SA")}` : ""}
+                {c.law_title && c.status !== "not_found" ? ` · ${c.law_title} — المادة ${citedNumberAr(c)}` : ""}
               </p>
             </div>
             {c.url && (

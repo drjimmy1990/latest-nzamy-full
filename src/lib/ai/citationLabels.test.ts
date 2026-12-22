@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { citationNoteAr, clientReferenceNoticeAr } from "./citationLabels.ts";
+import { citationNoteAr, citedNumberAr, clientReferenceNoticeAr } from "./citationLabels.ts";
 import { runOutputBlocks } from "./runOutputBlocks.ts";
 import { citationVerdictAr } from "../../app/ai/draft/_briefCheckExport.ts";
 import { contractReviewText } from "../../components/contracts/contractReviewRun.ts";
@@ -54,6 +54,16 @@ test("/ai/runs/<id>: the references read as the sentence and its state, with no 
   assert.ok(shown.includes("المادة 999 من نظام العمل — وردت في مستندك، ولا تطابق مادة في هذا النظام"), shown);
   assert.ok(shown.includes("المادة 80 من نظام العمل — سارية"), shown);
   for (const code of ["document", "not_found", "labor__", "/laws/", "article"]) assert.ok(!shown.includes(code), code);
+});
+
+test("a bylaw's rule is shown by its whole number, never as an article it is not", () => {
+  const law = "اللائحة التنفيذية لنظام المرافعات أمام ديوان المظالم";
+  assert.equal(citedNumberAr({ article: 1, item: "1/8" }), "١/٨");
+  assert.equal(citedNumberAr({ article: 80 }), "٨٠");
+  assert.match(clientReferenceNoticeAr([row({ law, article: 1, item: "1/99", origin: "document" })])!, /: المادة 1\/99 من اللائحة التنفيذية/);
+  for (const p of ["components/ai/CitationCheckList.tsx", "components/contracts/contractsProRun.ts"]) {
+    assert.match(read(p), /المادة \$\{citedNumberAr\(c\)\}/, p);
+  }
 });
 
 test("the simplified contract: its user never gets the list, so the notice travels with the contract", () => {

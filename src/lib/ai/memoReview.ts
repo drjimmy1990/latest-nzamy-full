@@ -120,7 +120,7 @@ const ARGUMENT = ["نظام", "لائح", "ماد", "دفع", "بطلان", "ب�
 /** The articles the memo names, then what it asks for and what it argues: its first lines are a header and facts. */
 export function reviewSearchText(paragraphs: readonly string[], caseType: string): string {
   // Paragraph by paragraph: a number in one never borrows the law named in another.
-  const cited = [...new Set(paragraphs.flatMap((p) => articleRefs(p.slice(0, 2000), 10)).map((r) => `المادة ${r.article} من ${r.law}`))].slice(0, 10);
+  const cited = [...new Set(paragraphs.flatMap((p) => articleRefs(p.slice(0, 2000), 10)).map((r) => `المادة ${r.item ?? r.article} من ${r.law}`))].slice(0, 10);
   const from = paragraphs.findIndex((p) => REQUESTS_HEAD.test(p));
   const requests = from < 0 ? [] : paragraphs.slice(from, from + 8).map((p) => p.slice(0, 300));
   const scored = paragraphs.map((p, n) => ({ p, n, score: ARGUMENT.filter((w) => p.includes(w)).length })).filter((x) => from < 0 || x.n < from || x.n >= from + 8);

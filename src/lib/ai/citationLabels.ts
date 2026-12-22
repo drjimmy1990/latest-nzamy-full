@@ -46,6 +46,10 @@ export function citationVerdictAr(c: Verdict): string {
   }
 }
 
+/** The number to show, in Arabic digits: «٨٠», or a bylaw's rule «١/٨». */
+export const citedNumberAr = (c: { article: number; item?: string }): string =>
+  c.item ? c.item.split("/").map((n) => Number(n).toLocaleString("ar-SA")).join("/") : c.article.toLocaleString("ar-SA");
+
 /**
  * The simplified contract's user is not sent the list of references (he is not a lawyer), so one of his
  * own that is repealed or not confirmed is named in a line of the contract itself; null when there is none.
@@ -53,7 +57,7 @@ export function citationVerdictAr(c: Verdict): string {
 export function clientReferenceNoticeAr(checks: readonly CitationResult[]): string | null {
   const named = checks
     .filter((c) => c.origin && c.status !== "ok" && c.status !== "amended")
-    .map((c) => `المادة ${c.article} من ${c.law}${c.status === "repealed" ? " (ملغاة)" : c.status === "pending" ? " (لم يبدأ نفاذ نظامها بعد)" : ""}`);
+    .map((c) => `المادة ${c.item ?? c.article} من ${c.law}${c.status === "repealed" ? " (ملغاة)" : c.status === "pending" ? " (لم يبدأ نفاذ نظامها بعد)" : ""}`);
   return named.length > 0
     ? `تنبيه: لم تؤكد مكتبة نظامي إحالات وردت في بياناتك: ${named.join("، ")}. راجعها مع محامٍ قبل استخدام العقد.`
     : null;
