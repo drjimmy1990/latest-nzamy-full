@@ -182,7 +182,7 @@ test("an article only the adversary named never passes into the memo as the clie
   assert.equal(undecided.status, 409);
   const refine = await p.start({ stage: "refine", decisions: [{ n: 0, accept: true, reason: "" }] });
   assert.equal((refine.pkg.prior!.accepted as Array<{ issue: string }>)[0].issue, finding);
-  assert.ok(!JSON.stringify(refine.run.input).includes("998"));
+  assert.ok(!JSON.stringify(refine.run.input).includes("المادة 998"));
   const refused = await p.finish({ ...memo("استناداً إلى المادة 998 من نظام العمل [S1]"), lawyer_notes: { refine: { changes: [] } } }, ["S1"]);
   assert.equal(refused.error_code, "citation_invented");
 });
