@@ -4,6 +4,7 @@ import { backReference, namesNoLaw, namesPrinciple, namesSameLaw } from "./citat
 import { draftQuestion } from "../contracts/dealStaging.ts";
 import { clausesQuestion } from "../contracts/reviewStaging.ts";
 import { ddSearchText } from "./dueDiligence.ts";
+import { normalizeTitle } from "../../utils/normalizeArabic.ts";
 
 export const DOCUMENT_TOOLS = new Set([
   "contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator",
@@ -74,6 +75,14 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const emptyRow = (c: unknown) => isObject(c) && !String(c.law ?? "").trim() && !Number(c.article) && !String(c.as_written ?? "").trim();
 /** The contract's own clause, a judicial principle, or «النظام ذاته»: no law is named, and the text itself is read for its references. */
 const lawlessRow = (c: unknown) => isObject(c) && typeof c.law === "string" && (namesNoLaw(c.law) || namesPrinciple(c.law) || backReference(c.law) !== null);
+/** A judicial principle this run was given, listed by the name of its collection («أحكام ديوان المظالم - 1444هـ - المجلد الأول», 42). */
+const givenPrinciple = (r: CitedRef, sources: Record<string, GivenSource>) => {
+  const words = (text: string) => `${normalizeTitle(text)} `;
+  return Object.values(sources).some((s) => {
+    const [, collection, number] = /^(.+?) — المبدأ رقم (\d+)/u.exec(s.title ?? "") ?? [];
+    return collection !== undefined && Number(number) === r.article && !r.item && words(collection).startsWith(words(r.law));
+  });
+};
 /** The listed references that claim a law: the prompt's empty example row is none either. */
 const listedRefs = (cited: unknown): unknown[] => (Array.isArray(cited) ? cited.filter((c) => !emptyRow(c) && !lawlessRow(c)) : []);
 
@@ -165,12 +174,12 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
 export async function checkDocumentRefs(
   admin: Parameters<typeof checkCitations>[0],
   run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean; sources: Record<string, GivenSource> },
-): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string }> {
+): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string; unconfirmed?: string[] }> {
   const contract = CONTRACT_TOOLS.has(run.tool);
   const { document, notes } = splitReviewNotes(run.output);
   const own: CitedRef[] = [];
   const rawCited = isObject(run.raw) && Array.isArray(run.raw.cited) ? run.raw.cited : run.output.cited;
-  for (const r of [...cleanCited(listedRefs(rawCited)), ...documentRefs(documentStrings(document, LIBRARY_WORDS[run.tool]), { contract })]) {
+  for (const r of [...cleanCited(listedRefs(rawCited)).filter((c) => !givenPrinciple(c, run.sources)), ...documentRefs(documentStrings(document, LIBRARY_WORDS[run.tool]), { contract })]) {
     const known = named(own);
     if (!refKeys(r).some((key) => known.has(key))) own.push(r);
   }
@@ -209,7 +218,8 @@ export async function checkDocumentRefs(
   const refusedRefs = (list: readonly CitationResult[]) => list.slice(0, 5).map((c) => `${c.law || "?"} ${numberOf(c)}${c.missing ? ` (${c.missing})` : ""}`).join("; ");
   const invented = checks.filter((c) => c.status === "not_found" && !c.origin);
   if (invented.length > 0) {
-    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented", refs: refusedRefs(invented) };
+    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented", refs: refusedRefs(invented),
+      unconfirmed: [...new Set(invented.map((c) => `المادة ${numberOf(c)} من ${c.law || "نظام لم يُسمَّ"}`))] };
   }
   // «المادة 12 من النظام» where no law is named: nothing to look up, so it is delivered as not checked (C2).
   const unread = checks.filter((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin);

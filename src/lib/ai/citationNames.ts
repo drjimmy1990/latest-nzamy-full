@@ -202,8 +202,13 @@ const HEAD_ADJECTIVES = new Set(["التنفيذيه", "الداخليه", "ال
 export function backReference(name: string): "same" | "any" | null {
   const ws = wordsOf(name).map(fold);
   if (!POINTING_HEAD.test(ws[0] ?? "")) return null;
-  const next = ws.slice(1).find((w) => !HEAD_ADJECTIVES.has(w));
-  if (next === undefined) return "any";
+  const at = ws.findIndex((w, i) => i > 0 && !HEAD_ADJECTIVES.has(w));
+  if (at < 0) return "any";
+  const next = ws[at];
+  // «اللائحة | لحالة الانقطاع», «النظام | والحكم»: no title of the library has a joined word right after the bare word (23 Dec 2026).
+  if (at === 1 && /^[ولفبك]/u.test(next)) return "any";
+  // «اللائحة التنفيذية للنظام», but «اللائحة التنفيذية للنظام الموحد للجمارك» is a name.
+  if (next === "للنظام" && !/^ال/u.test(ws[at + 1] ?? "")) return "any";
   if (/^(?:(?:ذات|نفس)(?:ه|ها)|المذكوره?|المشار)$/u.test(next)) return "same";
   if (DEFINITE_PROSE.has(next) || PARTICLE_PROSE.has(next) || AND_PROSE.test(next)) return "any";
   return DEFINITE.test(next) || next.startsWith("ل") ? null : "any";

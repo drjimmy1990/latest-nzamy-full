@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
 import { cronSecretMatches } from "@/lib/payments/fulfillDecision";
 import { callbackWith } from "@/lib/ai/runCore";
+import { aiCallbackUrl, callN8n } from "@/lib/ai/n8nClient";
 import { progressSink } from "@/lib/ai/progressEvents";
 
 /**
@@ -32,7 +33,13 @@ export async function POST(request: NextRequest) {
   }
   try {
     const admin = await createServiceClient();
-    const reply = await callbackWith(admin, body, { progress: progressSink(admin, (work) => after(work)) });
+    const reply = await callbackWith(admin, body, {
+      progress: progressSink(admin, (work) => after(work)),
+      correct: {
+        callbackUrl: aiCallbackUrl(),
+        n8n: (call) => callN8n({ ...call, baseUrl: process.env.N8N_AI_BASE_URL, key: process.env.NZAMY_AI_KEY }),
+      },
+    });
     return NextResponse.json(reply.body, { status: reply.status });
   } catch (err) {
     console.error("[ai/callback] threw:", (err as { name?: string } | null)?.name ?? "error");

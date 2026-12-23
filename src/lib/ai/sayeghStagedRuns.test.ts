@@ -33,7 +33,7 @@ function platform() {
     const eq = Object.fromEntries(q.filters.filter(([k]) => k === "eq").map(([, c, v]) => [c, v]));
     if (q.table === "ai_start_run") {
       const p = q.payload as Record<string, unknown>;
-      const row: Row = { id: randomUUID(), status: "running", class: "job", user_id: p.p_user, tool: p.p_tool, price_points: p.p_price, conversation_id: p.p_conversation, input: p.p_input, file_ids: p.p_file_ids, source_ids: {}, output: null, daily: p.p_daily_limit };
+      const row: Row = { id: randomUUID(), status: "running", class: "job", user_id: p.p_user, tool: p.p_tool, price_points: p.p_price, conversation_id: p.p_conversation, input: p.p_input, file_ids: p.p_file_ids, deadline_at: p.p_deadline, source_ids: {}, output: null, daily: p.p_daily_limit };
       runs.push(row);
       return { data: [{ run_id: row.id, created: true, status: "running", charged: false, charged_points: 0 }] };
     }
@@ -45,7 +45,8 @@ function platform() {
     }
     if (q.table === "ai_run_blank_fills") return broken.fills ? { error: { code: "57014" } } : { data: fills.filter((f) => f.user_id === eq.user_id) };
     if (q.table !== "ai_runs") return q.table === "platform_staff" ? { data: { staff_role: "super_admin" } } : { data: null };
-    const match = runs.filter((r) => Object.entries(eq).every(([c, v]) => r[c] === v) && q.filters.every(([k, c, v]) => k !== "in" || (v as unknown[]).includes(r[c])));
+    const match = runs.filter((r) => Object.entries(eq).every(([c, v]) => r[c] === v) && q.filters.every(([k, c, v]) => k !== "in" || (v as unknown[]).includes(r[c]))
+      && q.filters.every(([k, c]) => k !== "is" || (c === "usage->>corrected" && !(r.usage as Record<string, unknown> | null)?.corrected)));
     if (q.op === "update") {
       match.forEach((r) => Object.assign(r, JSON.parse(JSON.stringify(q.payload))));
       return { data: match.map((r) => ({ id: r.id })) };
@@ -84,7 +85,20 @@ function platform() {
     await callbackWith(admin, { run_id: run.id, status: "succeeded", output, citations });
     return run;
   }
-  return { runs, fills, broken, sent, searched, start, finish, conversationId, find: (r: Retrieved) => { library = r; } };
+  /** The callback as its route calls it: with what a correction needs. `mins`: how long before the run's deadline. */
+  async function answer(output: Record<string, unknown>, citations: string[] = [], over: { n8n?: string; mins?: number } = {}) {
+    const run = runs.at(-1)!;
+    const at = new Date(Date.parse(String(run.deadline_at)) - (over.mins ?? 12) * 60_000);
+    const reply = await callbackWith(admin, { run_id: run.id, status: "succeeded", output, citations, usage: { model: "m", input_tokens: 100, output_tokens: 50, cache_read_tokens: 0, stages: [{ stage: "write", model: "m", input_tokens: 100, output_tokens: 50, cache_read_tokens: 0 }] } }, {
+      correct: { callbackUrl: "https://nezamy.test/api/v1/ai/callback", now: () => at, n8n: async (call: { path: string; mode: string; body: unknown }) => {
+        if (over.n8n) return { kind: "failed", code: "n8n_unreachable", detail: over.n8n };
+        sent.push({ path: call.path, body: call.body as Record<string, unknown> });
+        return { kind: "accepted" };
+      } },
+    } as never);
+    return { run, reply };
+  }
+  return { runs, fills, broken, sent, searched, start, finish, answer, conversationId, find: (r: Retrieved) => { library = r; } };
 }
 
 const CASE = { kind: "appeal", client_role: "plaintiff", branch: "عمالي", facts: FACTS };
@@ -241,4 +255,83 @@ test("the one-run path is as it was: no conversation, its own workflow and its o
   assert.ok(!("conversationId" in r.body));
   assert.ok(!("prior" in p.sent[0].body));
   assert.deepEqual(Object.keys((r.run.source_ids as Record<string, object>).S1).sort(), ["id", "kind", "title", "url"], "its texts are not kept");
+});
+
+const WRONG = memo("استند القرار إلى المادة 231 من نظام العمل [S1].");
+const RIGHT = memo("استند القرار إلى المادة 80 من نظام العمل [S1].");
+
+test("a stage that names a reference the library does not confirm is sent its answer back once, and the corrected one is delivered", async () => {
+  const p = platform();
+  await toWrite(p);
+  const first = await p.start({ stage: "write", dropped_sids: [], own_texts: [] });
+  const calls = p.sent.length;
+  const { run } = await p.answer(WRONG, ["S1"]);
+  assert.equal(run.status, "running", `${run.error_message}`);
+  assert.equal(p.sent.length, calls + 1);
+  const { path, body } = p.sent.at(-1)!;
+  assert.equal(path, "nzamy-ai/legal-drafter-stages");
+  assert.equal(body.run_id, run.id);
+  const input = body.input as Record<string, unknown>, prior = body.prior as { previous: { sections: Array<{ body: string }> } };
+  assert.match(String(input.feedback), /المادة 231 من نظام العمل/);
+  assert.match(prior.previous.sections[1].body, /المادة 231 من نظام العمل \[S1\]/, "its own answer, with its markers");
+  assert.deepEqual(body.sources, first.pkg.sources, "the same texts, under the same numbers");
+  assert.deepEqual({ ...input, feedback: undefined }, { ...first.pkg.input, feedback: undefined }, "and the same case");
+  assert.equal(body.deadline_at, first.pkg.deadline_at);
+  assert.ok(!("feedback" in (run.input as object)), "it is no comment of the lawyer's");
+
+  await p.answer(RIGHT, ["S1"]);
+  assert.equal(run.status, "succeeded", `${run.error_message}`);
+  assert.match(JSON.stringify(run.output), /المادة 80 من نظام العمل/);
+  const usage = run.usage as { input_tokens: number; stages: Array<{ stage: string }> };
+  assert.equal(usage.input_tokens, 200, "both answers are counted");
+  assert.deepEqual(usage.stages.map((s) => s.stage), ["write", "write"]);
+  assert.equal(p.sent.length, calls + 1);
+});
+
+test("a refined memo sent back carries the list of what it changed, so the corrected one keeps it", async () => {
+  const p = platform();
+  await toWrite(p);
+  await p.start({ stage: "write", dropped_sids: [], own_texts: [] });
+  await p.answer(RIGHT, ["S1"]);
+  await p.start({ stage: "extraction" });
+  await p.answer({ lawyer_notes: { extraction: { items: [], gaps: [], conflicts: [] } } });
+  await p.start({ stage: "adversary", dropped_items: [] });
+  await p.answer({ lawyer_notes: { adversary: { verdict: "جيدة", findings: [{ severity: "low", where: "الوقائع", issue: "طويلة", suggestion: "اختصر" }] } } });
+  const refine = await p.start({ stage: "refine", decisions: [{ n: 0, accept: true, reason: "" }] });
+  assert.equal(refine.status, 202, JSON.stringify(refine.body));
+  const changes = [{ where: "الوقائع", what: "اختُصرت" }, { where: "الوجه الأول", what: "ضُبط الاقتباس" }];
+  const { run } = await p.answer({ ...WRONG, lawyer_notes: { refine: { changes } } }, ["S1"]);
+  assert.equal(run.status, "running", `${run.error_message}`);
+  const prior = p.sent.at(-1)!.body.prior as Record<string, unknown> & { previous: Record<string, unknown> };
+  assert.deepEqual(prior.previous.changes, changes);
+  assert.equal((prior.accepted as unknown[]).length, 1, "with what he decided on the findings");
+  assert.match(JSON.stringify(prior.memo), /المادة 80/);
+});
+
+test("a second wrong answer is refused as before, and the first one delivered twice is not the second", async () => {
+  const p = platform();
+  await toWrite(p);
+  await p.start({ stage: "write", dropped_sids: [], own_texts: [] });
+  const { run } = await p.answer(WRONG, ["S1"]);
+  const calls = p.sent.length;
+  await p.answer(WRONG, ["S1"]);
+  assert.equal(run.status, "running", "n8n may deliver one answer twice");
+  assert.equal(p.sent.length, calls);
+  await p.answer(memo("استند القرار إلى المادة 555 من نظام العمل [S1]."), ["S1"]);
+  assert.deepEqual([run.status, run.error_code], ["failed", "citation_invented"]);
+  assert.equal(p.sent.length, calls, "never a third");
+});
+
+test("no second try when there is no time for it, when it cannot be sent, or without the route's means", async () => {
+  for (const over of [{ mins: 3 }, { n8n: "down" }]) {
+    const p = platform();
+    await toWrite(p);
+    await p.start({ stage: "write", dropped_sids: [], own_texts: [] });
+    const { run } = await p.answer(WRONG, ["S1"], over);
+    assert.deepEqual([run.status, run.error_code], ["failed", "citation_invented"], JSON.stringify(over));
+  }
+  const p = platform();
+  await toWrite(p);
+  await p.start({ stage: "write", dropped_sids: [], own_texts: [] });
+  assert.equal((await p.finish(WRONG, ["S1"])).error_code, "citation_invented");
 });

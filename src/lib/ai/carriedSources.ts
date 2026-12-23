@@ -29,6 +29,14 @@ export function keptTexts(sent: Sent): Record<string, Kept> {
   return Object.fromEntries(sent.sources.map((s) => [s.sid, { ...sent.map[s.sid], given: { title: s.title, text: s.text } }]));
 }
 
+/** The texts a run was sent, read back from what it keeps; null when one of them was not kept. */
+export function sentTexts(stored: unknown): SentSource[] | null {
+  if (!stored || typeof stored !== "object") return null;
+  const all = Object.entries(stored as Record<string, unknown>);
+  if (!all.every(([, kept]) => isKept(kept))) return null;
+  return (all as Array<[string, Kept]>).map(([sid, { kind, given }]) => ({ sid, kind, title: given.title, text: given.text }));
+}
+
 /** The plan's texts, or null when they cannot all be read. */
 export async function readCarried(admin: SupabaseClient, userId: string, plan: CarryPlan): Promise<Sent | null> {
   const { data, error } = await admin.from("ai_runs").select("source_ids").eq("id", plan.runId).eq("user_id", userId).maybeSingle();

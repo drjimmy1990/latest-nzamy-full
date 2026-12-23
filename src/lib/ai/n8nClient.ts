@@ -29,6 +29,12 @@ export interface N8nCall {
   fetchImpl?: typeof fetch;
 }
 
+/** Where a job's result is posted; empty when the site's address is not set. */
+export function aiCallbackUrl(): string {
+  const site = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "") ?? "";
+  return /^https:\/\//.test(site) ? `${site}/api/v1/ai/callback` : "";
+}
+
 export async function callN8n(call: N8nCall): Promise<N8nOutcome> {
   const base = call.baseUrl?.trim();
   const key = call.key?.trim();

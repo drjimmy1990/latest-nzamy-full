@@ -264,18 +264,23 @@ export function stagedCarry(input: Record<string, unknown>): CarryPlan | null {
 
 const memoOf = (run: StagedRun | undefined) => (run ? pick(run.output, ["title", "sections", "requests"]) : undefined);
 
-/** A stage's own last version, as its workflow writes it. */
-function versionOf(run: StagedRun): Record<string, unknown> | undefined {
-  const notes = isObject(run.output.lawyer_notes) ? run.output.lawyer_notes : {};
-  switch (run.stage) {
-    // Another search numbers its texts anew, so the last version's own say nothing.
-    case "sources": return undefined;
-    case "issues": return withinSources(pick(run.output, ["facts_summary", "issues", "defenses", "requests", "missing"]), new Set()) as Record<string, unknown>;
+/** What a stage wrote, in the shape its workflow writes it. */
+export function stagedAnswer(stage: StagedStage, output: Record<string, unknown>): Record<string, unknown> | undefined {
+  const notes = isObject(output.lawyer_notes) ? output.lawyer_notes : {};
+  switch (stage) {
+    case "issues": return pick(output, ["facts_summary", "issues", "defenses", "requests", "missing"]);
     case "write":
-    case "refine": return memoOf(run);
-    case "najiz": return isObject(run.output.najiz) ? { text: run.output.najiz.text } : undefined;
-    default: return isObject(notes[run.stage]) ? (notes[run.stage] as Record<string, unknown>) : undefined;
+    case "refine": return pick(output, ["title", "sections", "requests"]);
+    case "najiz": return isObject(output.najiz) ? { text: output.najiz.text } : undefined;
+    default: return isObject(notes[stage]) ? (notes[stage] as Record<string, unknown>) : undefined;
   }
+}
+
+/** A stage's own last version. Another search numbers its texts anew, so the last version's own say nothing. */
+function versionOf(run: StagedRun): Record<string, unknown> | undefined {
+  if (run.stage === "sources") return undefined;
+  const answer = stagedAnswer(run.stage, run.output);
+  return run.stage === "issues" ? (withinSources(answer, new Set()) as Record<string, unknown>) : answer;
 }
 
 /** What the workflow reads of the earlier stages' own work: sent, never stored in the run's input. */

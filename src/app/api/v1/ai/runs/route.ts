@@ -3,7 +3,7 @@ import { createClient, createServiceClient } from "@/lib/supabase/server";
 import { requireApiUser } from "@/lib/auth/apiAuth";
 import { staffAwareUserTypeOf } from "@/lib/access-control";
 import { practiceKindFromRead } from "@/lib/auth/courtPracticeDecision";
-import { callN8n } from "@/lib/ai/n8nClient";
+import { aiCallbackUrl, callN8n } from "@/lib/ai/n8nClient";
 import { embedQueryWithin, graphRagEnabled } from "@/lib/ai/graphRagSwitch";
 import { retrieveLibrary } from "@/lib/ai/retrieval";
 import { openSealedTexts } from "@/lib/ai/sealedTexts";
@@ -148,11 +148,6 @@ function libraryRunCreatedFor(userId: string) {
   return libraryRunCreated(() => recordLibraryActivity(userId, "ai"));
 }
 
-function callbackUrl(): string {
-  const site = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "") ?? "";
-  return /^https:\/\//.test(site) ? `${site}/api/v1/ai/callback` : "";
-}
-
 export async function POST(request: NextRequest) {
   try {
     const supabase = await createClient();
@@ -220,7 +215,7 @@ export async function POST(request: NextRequest) {
     const reply = await startRunWith(
       admin,
       {
-        callbackUrl: callbackUrl(),
+        callbackUrl: aiCallbackUrl(),
         n8n: (call) => callN8n({ ...call, baseUrl: process.env.N8N_AI_BASE_URL, key: process.env.NZAMY_AI_KEY }),
         // Register 4 / 36 (l9) + Q121 (l12): an e-mail-verified account with
         // free questions left passes its OWN free tool's Pro rule — the
