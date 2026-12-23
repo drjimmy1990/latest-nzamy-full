@@ -188,10 +188,12 @@ export interface GivenSource { id: string; title?: string }
  * المعاملات المدنية | لزوم الوفاء بالقرض», «… | الحد الفاصل»). Asked for only when the library has no law by the
  * whole name, for a «نظام» or a «لائحة» with a title of its own, and never when what
  * follows may belong to another law's name: a word of ANOTHER_LAW, or one that another title of the library has
- * after the same word («التجارية الإلكترونية»). A doubt is never an «ok». Null when there is none; undefined when
- * the library could not be read.
+ * after the same word («التجارية الإلكترونية»). A doubt is never an «ok». No `laws` for a bylaw kept inside its law.
+ * Null when there is none; undefined when the library could not be read.
  */
 async function givenLaw(admin: ServiceClient, name: string, given: readonly GivenSource[]): Promise<{ title: string; laws: LawRow[] } | null | undefined> {
+  // «اللائحة … - الإطار التنظيمي …»: a document under the bylaw, not a sentence after its name.
+  if (/\s[-–—]\s/u.test(ownTitle(name))) return null;
   const whole = sameLawKey(name);
   const [law] = given
     .flatMap((s) => { const title = /^(.+?) — المادة \d/u.exec(s.title ?? "")?.[1]; return title ? [{ title: ownTitle(title), key: sameLawKey(title) }] : []; })
@@ -203,12 +205,14 @@ async function givenLaw(admin: ServiceClient, name: string, given: readonly Give
   // The two words together: alone, «وتحديد» or «دون» is in many titles.
   const words = `${law.key.split(" ").pop()} ${next}`;
   const read = (text: string) => twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", lawNamePattern(text)).limit(LAW_TITLES_READ));
-  const [using, named] = await Promise.all([read(words), read(law.key)]);
-  if (using.error || named.error) return undefined;
+  const inBylaws = () => admin.schema("library").from("article_regulations").select("ref").ilike("ref", lawNamePattern(words)).limit(REGULATION_ROWS_READ);
+  const [using, named, bylaws] = await Promise.all([read(words), read(law.key), twice(inBylaws)]);
+  if (using.error || named.error || bylaws.error) return undefined;
+  if (((bylaws.data ?? []) as { ref: string }[]).some((r) => sameLawKey(r.ref) !== law.key && ` ${coreTitle(r.ref)} `.includes(` ${words} `))) return null;
   const titles = (using.data ?? []) as LawRow[];
   if (titles.length >= LAW_TITLES_READ || titles.some((l) => sameLawKey(l.title) !== law.key && ` ${coreTitle(l.title)} `.includes(` ${words} `))) return null;
   const laws = ((named.data ?? []) as LawRow[]).filter((l) => sameLawKey(l.title) === law.key);
-  return laws.length > 0 ? { title: law.title, laws } : null;
+  return { title: law.title, laws };
 }
 
 const inForceFirst = (l: LawRow): number => (String(l.status ?? "").trim() === "repealed" ? 2 : startsLater(l) !== null ? 1 : 0);
@@ -443,10 +447,17 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
         candidates = decreed;
       }
       if (candidates.length === 0) {
-        const before = await givenLaw(admin, refs[0].law, given);
-        if (!before) {
+        // The longer name too: the parser stops «… للموارد البشرية | في الخدمة المدنية».
+        const before = (refs[0].long ? await givenLaw(admin, refs[0].long, given) : null) ?? await givenLaw(admin, refs[0].law, given);
+        if (!before || before.laws.length === 0) {
+          const inside = before ? await checkRegulation(admin, refs.map((c) => ({ ...c, law: before.title, long: undefined, text: undefined })), base) : null;
           const quoted = before === undefined ? undefined : await quotedItems(admin, refs, given, base);
-          refs.forEach((c, i) => results.set(c, quoted === undefined ? base(c) : quoted[i] ?? { ...base(c), status: "not_found", missing: "law" }));
+          refs.forEach((c, i) => {
+            const own = inside?.[i];
+            const sent = own?.status === "unchecked" || given.some((s) => s.title === `${before?.title} — المادة ${numberOf(c)}`);
+            results.set(c, own && own.status !== "not_found" && sent ? { ...own, cited: c.as_written.replace(c.law, own.law) }
+              : quoted === undefined ? base(c) : quoted[i] ?? { ...base(c), status: "not_found", missing: "law" });
+          });
           return;
         }
         candidates = before.laws.sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
