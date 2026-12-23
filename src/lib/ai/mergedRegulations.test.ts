@@ -171,7 +171,7 @@ test("a bylaw's rule numbered under an article («المادة 1/8») is looked 
   const good = await memo(`استناداً إلى المادة (1/8) من ${REG}. وإلى المادة (1/15) من ${REG}.`);
   assert.deepEqual(good.ok && good.checks.map((c) => [c.item, c.status]), [["1/8", "ok"], ["1/15", "ok"]]);
   const bad = await memo(`استناداً إلى المادة (1/8) من ${REG}. وإلى المادة (1/99) من ${REG}.`);
-  assert.deepEqual(bad, { ok: false, code: "citation_invented", refs: `${REG} 1/99 (article)` });
+  assert.deepEqual(bad, { ok: false, code: "citation_invented", refs: `${REG} 1/99 (article)`, unconfirmed: [`المادة 1/99 من ${REG}`] });
   const his = await memo(`استناداً إلى المادة (1/99) من ${REG}.`, `ذكر الحكم المادة (1/99) من ${REG}.`);
   assert.deepEqual(his.ok && his.checks.map((c) => [c.item, c.status, c.origin]), [["1/99", "not_found", "document"]]);
 });

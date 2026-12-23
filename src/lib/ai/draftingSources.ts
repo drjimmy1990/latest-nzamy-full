@@ -165,7 +165,7 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
 export async function checkDocumentRefs(
   admin: Parameters<typeof checkCitations>[0],
   run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean; sources: Record<string, GivenSource> },
-): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string }> {
+): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string; unconfirmed?: string[] }> {
   const contract = CONTRACT_TOOLS.has(run.tool);
   const { document, notes } = splitReviewNotes(run.output);
   const own: CitedRef[] = [];
@@ -209,7 +209,8 @@ export async function checkDocumentRefs(
   const refusedRefs = (list: readonly CitationResult[]) => list.slice(0, 5).map((c) => `${c.law || "?"} ${numberOf(c)}${c.missing ? ` (${c.missing})` : ""}`).join("; ");
   const invented = checks.filter((c) => c.status === "not_found" && !c.origin);
   if (invented.length > 0) {
-    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented", refs: refusedRefs(invented) };
+    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented", refs: refusedRefs(invented),
+      unconfirmed: [...new Set(invented.map((c) => `المادة ${numberOf(c)} من ${c.law || "نظام لم يُسمَّ"}`))] };
   }
   // «المادة 12 من النظام» where no law is named: nothing to look up, so it is delivered as not checked (C2).
   const unread = checks.filter((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin);

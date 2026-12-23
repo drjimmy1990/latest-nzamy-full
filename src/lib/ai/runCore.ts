@@ -101,6 +101,7 @@ import { textPages } from "./textExtract.ts";
 import { withBlankFills } from "./blankFillCore.ts";
 import { keptTexts, readCarried, withCarried, type Sent, type SentSource } from "./carriedSources.ts";
 import { withinSources, type PriorRun } from "./sayeghStaged.ts";
+import { CORRECTION_LABEL_AR, sendCorrection, type CorrectionDeps } from "./stagedCorrection.ts";
 import { isMemoReviewInput } from "./memoReview.ts";
 import { settleMemoReview } from "./memoReviewSettle.ts";
 import { isNegotiationInput } from "../contracts/negotiation.ts";
@@ -663,9 +664,11 @@ export function mergeUsage(a: Record<string, unknown> | null, b: Record<string, 
   const add = (k: string) => ((a[k] as number) || 0) + ((b[k] as number) || 0);
   // l21 T12: the search writer's call joins the stage list as its own stage, so the
   // stages still add up to the run's totals and each is priced at its own model.
+  // A usage that lists its own stages (a first answer sent back to be corrected) keeps them.
   const stages = Array.isArray(b.stages)
     ? [
-        { stage: "search", model: (a.model as string | null) ?? null, input_tokens: a.input_tokens, output_tokens: a.output_tokens, cache_read_tokens: a.cache_read_tokens },
+        ...(Array.isArray(a.stages) ? (a.stages as unknown[])
+          : [{ stage: "search", model: (a.model as string | null) ?? null, input_tokens: a.input_tokens, output_tokens: a.output_tokens, cache_read_tokens: a.cache_read_tokens }]),
         ...(b.stages as unknown[]),
       ]
     : null;
@@ -694,6 +697,8 @@ export async function settleRunWith(
     /** Owner ١٥٦ (l13): tokens already spent on this run (the library search writer), added to the reply's. */
     files?: { userId: string; ids: string[] };
     priorUsage?: unknown;
+    /** A second try for a reference the library does not confirm (stagedCorrection.ts). */
+    correct?: (refused: { answer: unknown; output: Record<string, unknown>; refs: readonly string[]; usage: Record<string, unknown> | null }) => Promise<"sent" | "stale" | "no">;
   },
   raw: unknown,
 ): Promise<SettleOutcome> {
@@ -826,6 +831,9 @@ export async function settleRunWith(
         const refs = await checkDocumentRefs(admin as never, {
           tool: ctx.spec.id, output: checked, raw: rawOutput, input: ctx.input, files: texts, unreadFile: partial, sources: ctx.sources,
         });
+        // Sent again, or this answer was dealt with already: the run waits for the corrected one.
+        if (!refs.ok && refs.unconfirmed && ctx.correct &&
+          (await ctx.correct({ answer: raw.output, output: checked, refs: refs.unconfirmed, usage: spent })) !== "no") return { kind: "stale" };
         if (!refs.ok) return fail(refs.code, `a reference in the document was not confirmed${refs.refs ? `: ${refs.refs}` : ""}`);
         const { cited: _cited, ...document } = checked;
         void _cited;
@@ -1888,7 +1896,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
 export async function callbackWith(
   admin: SupabaseClient,
   body: unknown,
-  deps: { progress?: ProgressReporter } = {},
+  deps: { progress?: ProgressReporter; correct?: CorrectionDeps } = {},
 ): Promise<RouteReply> {
   if (!isPlainObject(body) || typeof body.run_id !== "string" || !UUID.test(body.run_id)) {
     return { status: 400, body: { error: "invalid run_id" } };
@@ -1896,7 +1904,7 @@ export async function callbackWith(
   const runId = body.run_id;
   const { data, error } = await admin
     .from("ai_runs")
-    .select("id, user_id, tool, status, class, source_ids, input, usage, file_ids")
+    .select("id, user_id, tool, status, class, source_ids, input, usage, file_ids, conversation_id, deadline_at")
     .eq("id", runId)
     .maybeSingle();
   if (error) {
@@ -1904,7 +1912,7 @@ export async function callbackWith(
     return { status: 503, body: { error: "unavailable" } };
   }
   const run = data as
-    | { id: string; user_id: string; tool: string; status: string; class: string; source_ids: unknown; input: unknown; file_ids?: unknown; usage?: unknown }
+    | { id: string; user_id: string; tool: string; status: string; class: string; source_ids: unknown; input: unknown; file_ids?: unknown; usage?: unknown; conversation_id?: unknown; deadline_at?: unknown }
     | null;
   if (!run) return { status: 404, body: { error: "unknown run" } };
 
@@ -1958,7 +1966,13 @@ export async function callbackWith(
   const files = (spec.id === "brief-check" || DOCUMENT_TOOLS.has(spec.id)) && Array.isArray(run.file_ids)
     ? { userId: run.user_id, ids: run.file_ids.filter((id): id is string => typeof id === "string").slice(0, spec.files?.max) }
     : undefined;
-  const settled = await settleRunWith(admin, { spec, runId, sources, input, files, priorUsage: run.usage ?? null }, body);
+  const correction = deps.correct;
+  const correct: Parameters<typeof settleRunWith>[1]["correct"] = correction && (async (refused) => {
+    const sent = await sendCorrection(admin, correction, spec, run, input, { ...refused, model: await readAiModel(admin) });
+    if (sent === "sent") report(deps.progress, runId, run.user_id, [{ kind: "note", label: CORRECTION_LABEL_AR }]);
+    return sent;
+  });
+  const settled = await settleRunWith(admin, { spec, runId, sources, input, files, priorUsage: run.usage ?? null, correct }, body);
   if (settled.kind === "succeeded") {
     const verified = verifyEvent(settled.output);
     if (verified) report(deps.progress, runId, run.user_id, [verified]);
