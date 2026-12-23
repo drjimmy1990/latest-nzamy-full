@@ -197,11 +197,11 @@ async function givenLaw(admin: ServiceClient, name: string, given: readonly Give
   const whole = sameLawKey(name);
   const [law] = given
     .flatMap((s) => { const title = /^(.+?) — المادة \d/u.exec(s.title ?? "")?.[1]; return title ? [{ title: ownTitle(title), key: sameLawKey(title) }] : []; })
-    .filter((l) => /^(?:نظام|(?:ال)?لائحه) \S/u.test(l.key) && !isGenericLawName(l.key) && whole.startsWith(`${l.key} `))
+    .filter((l) => /^(?:ال)?(?:نظام|لائحه) \S/u.test(l.key) && !isGenericLawName(l.key) && whole.startsWith(`${l.key} `))
     .sort((a, b) => b.key.length - a.key.length);
   if (!law) return null;
   const next = whole.slice(law.key.length + 1).split(" ")[0];
-  if (ANOTHER_LAW.test(next) || (!law.key.startsWith("نظام ") && ANOTHER_BYLAW.test(next))) return null;
+  if (ANOTHER_LAW.test(next) || (!/^(?:ال)?نظام /u.test(law.key) && ANOTHER_BYLAW.test(next))) return null;
   // The two words together: alone, «وتحديد» or «دون» is in many titles.
   const words = `${law.key.split(" ").pop()} ${next}`;
   const read = (text: string) => twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", lawNamePattern(text)).limit(LAW_TITLES_READ));
@@ -308,6 +308,18 @@ async function checkRegulation(
     // Its link opens the law's article it hangs from; its own id keeps two items of one article apart.
     const at = own.find((r) => r.id === row.id)!.article_id;
     return { ...base(c), status, law_title, library_id: row.id, url: `/laws/${apiSlug(law_slug)}#${encodeURIComponent(at)}` };
+  });
+}
+
+/** The articles of a bylaw kept inside its law, cited in a sentence that goes on after its name: those the run was given, null for the others. */
+async function givenItems(
+  admin: ServiceClient, refs: readonly CitedRef[], title: string, given: readonly GivenSource[], base: (c: CitedRef) => CitationResult,
+): Promise<Array<CitationResult | null>> {
+  const items = await checkRegulation(admin, refs.map((c) => ({ ...c, law: title, long: undefined, text: undefined })), base);
+  return refs.map((c, i) => {
+    const own = items?.[i];
+    const sent = own?.status === "unchecked" || given.some((s) => ` ${s.title ?? ""} `.includes(` ${title} — المادة ${numberOf(c)} `));
+    return own && own.status !== "not_found" && sent ? { ...own, cited: c.as_written.replace(c.law, title) } : null;
   });
 }
 
@@ -447,17 +459,15 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
         candidates = decreed;
       }
       if (candidates.length === 0) {
-        // The longer name too: the parser stops «… للموارد البشرية | في الخدمة المدنية».
-        const before = (refs[0].long ? await givenLaw(admin, refs[0].long, given) : null) ?? await givenLaw(admin, refs[0].law, given);
+        // As the sentence has it first: the parser stops «نظام إدارة | المواد الكيميائية», «… للموارد البشرية | في الخدمة المدنية».
+        let before: Awaited<ReturnType<typeof givenLaw>> = null;
+        for (const name of new Set([refs[0].text, refs[0].long, refs[0].law])) {
+          if (name && before === null) before = await givenLaw(admin, name, given);
+        }
         if (!before || before.laws.length === 0) {
-          const inside = before ? await checkRegulation(admin, refs.map((c) => ({ ...c, law: before.title, long: undefined, text: undefined })), base) : null;
+          const inside = before ? await givenItems(admin, refs, before.title, given, base) : null;
           const quoted = before === undefined ? undefined : await quotedItems(admin, refs, given, base);
-          refs.forEach((c, i) => {
-            const own = inside?.[i];
-            const sent = own?.status === "unchecked" || given.some((s) => s.title === `${before?.title} — المادة ${numberOf(c)}`);
-            results.set(c, own && own.status !== "not_found" && sent ? { ...own, cited: c.as_written.replace(c.law, own.law) }
-              : quoted === undefined ? base(c) : quoted[i] ?? { ...base(c), status: "not_found", missing: "law" });
-          });
+          refs.forEach((c, i) => results.set(c, inside?.[i] ?? (quoted === undefined ? base(c) : quoted[i] ?? { ...base(c), status: "not_found", missing: "law" })));
           return;
         }
         candidates = before.laws.sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
@@ -477,7 +487,8 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
       const rows = ((arts.data ?? []) as ArticleRow[]).filter((r) => shorter === null || given.some((s) => s.id === r.id));
       // A regulation may have a title of its own and its articles inside its law («اللائحة التنفيذية لنظام العلامات التجارية»).
       const elsewhere = refs.filter((c) => c.item || !rows.some((r) => sameNumber(r, c.article)));
-      const merged = elsewhere.length > 0 ? await checkRegulation(admin, elsewhere, base) : null;
+      const merged = elsewhere.length === 0 ? null
+        : shorter === null ? await checkRegulation(admin, elsewhere, base) : await givenItems(admin, elsewhere, shorter, given, base);
       for (const c of refs) {
         const inLaw = merged?.[elsewhere.indexOf(c)];
         if (inLaw && inLaw.status !== "not_found") {

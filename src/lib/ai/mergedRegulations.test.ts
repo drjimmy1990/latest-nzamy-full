@@ -238,6 +238,43 @@ test("a given article of a bylaw kept inside its law is read when the sentence g
   await refused(`تبيّن المادة 227 من ${HR} العسكرية`);
 });
 
+// The parser stops some names early («نظام إدارة | المواد الكيميائية»); the title of a given article still stands whole in the sentence.
+test("a given article is read by its law's whole title in the sentence, wherever the parser stopped", async () => {
+  const laws = [{ slug: "chem", title: "نظام إدارة المواد الكيميائية", status: "active" }, { slug: "eq", title: "لائحة مكاتب تأجير المعدات في المناطق النائية", status: "active" }];
+  const articles = laws.map((l) => ({ id: `${l.slug}__art-9`, number: "9", law_slug: l.slug, status: "active" }));
+  for (const l of laws) {
+    const check = async (text: string, given = [{ id: `${l.slug}__art-9`, title: `${l.title} — المادة 9` }]) => (await checkCitations(lib({ laws, articles }).admin, documentRefs([text]), given)).map((c) => [c.status, c.library_id]);
+    for (const on of ["الإبلاغ عن العذر", "التزامات الطرفين", "الواقعة محل النزاع"]) assert.deepEqual(await check(`وبيّنت المادة 9 من ${l.title} ${on}`), [["ok", `${l.slug}__art-9`]], `${l.title} | ${on}`);
+    assert.deepEqual((await check(`وبيّنت المادة 9 من ${l.title} الإبلاغ عن العذر`, [])).map((c) => c[0]), ["not_found"], "not given");
+    assert.deepEqual((await check(`وبيّنت المادة 987 من ${l.title} الإبلاغ عن العذر`)).map((c) => c[0]), ["not_found"]);
+  }
+  // Two laws the parser cuts to one name keep apart: the one that was not given borrows nothing from the other.
+  const two = [laws[0], { slug: "waste", title: "نظام إدارة النفايات الخطرة", status: "active" }];
+  const theirs = two.map((l) => ({ id: `${l.slug}__art-9`, number: "9", law_slug: l.slug, status: "active" })).concat({ id: "waste__art-8", number: "8", law_slug: "waste", status: "active" });
+  const both = "وبيّنت المادة 9 من نظام إدارة المواد الكيميائية الإبلاغ. وبيّنت المادة 8 من نظام إدارة النفايات الخطرة الإبلاغ.";
+  const run = async (ids: string[]) => (await checkCitations(lib({ laws: two, articles: theirs }).admin, documentRefs([both]),
+    ids.map((id) => ({ id, title: `${two.find((l) => id.startsWith(l.slug))!.title} — المادة ${id.split("-")[1]}` })))).map((c) => [c.article, c.library_id]);
+  assert.deepEqual(await run(["chem__art-9", "waste__art-8"]), [[9, "chem__art-9"], [8, "waste__art-8"]]);
+  assert.deepEqual(await run(["chem__art-9"]), [[9, "chem__art-9"], [8, undefined]]);
+});
+
+// Half the bylaws kept inside a law also have a title of their own; and some laws' names begin with «النظام».
+test("a given article is read the same way when the bylaw also has its own title, and for a law named «النظام …»", async () => {
+  const FORGERY = "النظام الجزائي لجرائم التزوير";
+  const laws = [{ slug: "hr", title: `${HR} لعام 1440هـ`, status: "active" }, { slug: "forgery", title: FORGERY, status: "active" }];
+  const articles = [{ id: "forgery__art-3", number: "3", law_slug: "forgery", status: "active" }];
+  const check = async (text: string, given: { id: string; title: string }[]) => (await checkCitations(lib({ laws, articles }).admin, documentRefs([text]), given)).map((c) => [c.status, c.library_id]);
+  const item227 = [{ id: "civil-service-law__art-30", title: `${HR} — المادة 227` }];
+  assert.deepEqual(await check(`وبيّنت المادة 227 من ${HR} الإبلاغ عن العذر`, item227), [["ok", "u-227"]]);
+  assert.deepEqual(await check(`وبيّنت المادة 231 من ${HR} الإبلاغ عن العذر`, item227), [["not_found", undefined]]);
+  const item228 = [{ id: "civil-service-law__art-30", title: `${HR} — المادة 228 (مادة ملغاة)` }];
+  assert.deepEqual(await check(`وبيّنت المادة 228 من ${HR} الإبلاغ عن العذر`, item228), [["repealed", "u-228"]]);
+  assert.deepEqual(await check(`وبيّنت المادة 22 من ${HR} الإبلاغ عن العذر`, item227), [["not_found", undefined]]);
+  const article3 = [{ id: "forgery__art-3", title: `${FORGERY} — المادة 3` }];
+  assert.deepEqual(await check(`وعاقبت المادة 3 من ${FORGERY} الواقعة محل النزاع`, article3), [["ok", "forgery__art-3"]]);
+  assert.deepEqual(await check(`وعاقبت المادة 987 من ${FORGERY} الواقعة محل النزاع`, article3), [["not_found", undefined]]);
+});
+
 // 23 Dec 2026, live: a draft was refused for a law named «اللائحة لحالة الانقطاع». The other sentences are from the library's judgments.
 test("«اللائحة» or «النظام» with a joined word after it points at a law the document names, and is no law's name", async () => {
   const articles = [{ id: "civil-law__art-21", number: "21", law_slug: "civil-law", status: "active" }];
