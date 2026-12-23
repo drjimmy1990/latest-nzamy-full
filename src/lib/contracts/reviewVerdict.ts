@@ -15,7 +15,7 @@
  * The article is found with the checker's own reading of the reference
  * (documentRefs / sameLawKey), not by comparing free text.
  */
-import { documentRefs, sameLawKey, type CitationResult, type CitedRef } from "../ai/citationCheck.ts";
+import { documentRefs, numberOf, sameLawKey, type CitationResult, type CitedRef } from "../ai/citationCheck.ts";
 import { REVIEW_LEVEL_WEIGHT, type MandatoryFlag, type ReviewLevel } from "./reviewLevels.ts";
 
 export interface VerdictClause {
@@ -51,11 +51,11 @@ export const levelOf = (c: VerdictClause): ReviewLevel => c.level ?? c.risk;
 /** The review was made by the prompt that rates levels; an older one has no level, so it gets no card. */
 export const hasLevels = (clauses: readonly VerdictClause[]): boolean => clauses.some((c) => c.level !== undefined);
 
-const refKeysOf = (law: string, article: number, long?: string) => [...new Set([long ?? law, law])].map((name) => `${sameLawKey(name)}:${article}`);
+const refKeysOf = (c: { law: string; article: number; item?: string; long?: string }) => [...new Set([c.long ?? c.law, c.law])].map((name) => `${sameLawKey(name)}:${numberOf(c)}`);
 
 function confirmedRef(ref: CitedRef, checks: readonly CitationResult[]): CitationResult | null {
-  const keys = new Set(refKeysOf(ref.law, ref.article, ref.long));
-  return checks.find((k) => (k.status === "ok" || k.status === "amended") && refKeysOf(k.law, k.article).some((key) => keys.has(key))) ?? null;
+  const keys = new Set(refKeysOf(ref));
+  return checks.find((k) => (k.status === "ok" || k.status === "amended") && refKeysOf(k).some((key) => keys.has(key))) ?? null;
 }
 
 /** The library's confirmed verdict (in force or amended) for the article a breach names, or null. */

@@ -69,6 +69,9 @@ const NAME_STOP = new Set([
 ]);
 /** «نظام», «لائحة», «قانون», also with a particle («بنظام», «ونظام», «لنظام»). */
 const NAME_START = /^[وب]?(?:ال|ل|لل)?(?:نظام|لائحه|قانون)$/;
+/** «اللوائح التنفيذية لنظام …», the plural some bylaws bear; «اللوائح» by itself names none. */
+const bylawsOf = (ws: readonly string[], i: number): boolean =>
+  /^[وب]?(?:ال|ل|لل)?لوائح$|^للوائح$/.test(fold(ws[i])) && fold(ws[i + 1] ?? "") === "التنفيذيه" && /^لل?(?:نظام|قانون)$/.test(fold(ws[i + 2] ?? ""));
 /** A law called without «نظام» after «من» / «في» («المادة 1 من المرافعات الشرعية»). */
 const BARE_LAW = new Set(["المرافعات", "الاثبات", "المعاملات", "الاحوال", "التنفيذ", "الافلاس", "الشركات", "المرور"]);
 /** The word that makes one of them a law's whole title, not its everyday word («في الأحوال الآتية», «في المعاملات المالية»). */
@@ -81,6 +84,8 @@ const SHORT_NAMES: Record<string, string> = {
   عمل: "نظام العمل", مرافعات: "نظام المرافعات الشرعية", اثبات: "نظام الإثبات", تنفيذ: "نظام التنفيذ",
   شركات: "نظام الشركات", افلاس: "نظام الإفلاس", مرور: "نظام المرور",
 };
+/** A name that says a bylaw, folded: «اللائحة التنفيذية …», «نظام … ولائحته», «الأدلة الإجرائية …». */
+export const BYLAW_WORD = /لائح|لوائح|(?:^|\s)(?:ال|و)?(?:ادله|قواعد|ضوابط)/u;
 /** How far past a number list or before «المادة» a law name may sit. */
 const MAX_REFS = 10;
 
@@ -120,12 +125,12 @@ function lawMentions(ws: readonly string[]): LawMention[] {
     let head = ws[i];
     let f = fold(head);
     let bare = false;
-    if (!NAME_START.test(f)) {
+    if (!NAME_START.test(f) && !bylawsOf(ws, i)) {
       const prev = fold(ws[i - 1] ?? "");
       if (!BARE_LAW.has(f) || (prev !== "من" && prev !== "في")) continue;
       bare = true;
     }
-    if (!bare) head = head.replace(/^[وب](?=ال|نظام|لا|قانون)/, "").replace(/^لل/, "ال").replace(/^ل(?=نظام|قانون)/, "").replace(/قانون$/, "نظام");
+    if (!bare) head = head.replace(/^[وب](?=ال|نظام|لا|قانون)/, "").replace(/^لل(?=و?ا)/, "الل").replace(/^لل/, "ال").replace(/^ل(?=نظام|قانون)/, "").replace(/قانون$/, "نظام");
     const name = bare ? ["نظام", head] : [head];
     let j = i + 1;
     let year: number | undefined;
@@ -153,6 +158,8 @@ function lawMentions(ws: readonly string[]): LawMention[] {
 export interface ArticleRef {
   law: string;
   article: number;
+  /** A bylaw's rule numbered under an article, as written: «المادة (1/8)». `article` is its first number. */
+  item?: string;
   /** «… لعام 1437»: the edition asked for. */
   year?: number;
 }
@@ -175,9 +182,9 @@ function endsAt(ws: readonly string[], x: LawMention, at: number): boolean {
  * title anywhere, by one word only beside an article: «المادة 14 فقرة 2 من الإثبات»,
  * not «المادة 88 … إلا في الأحوال الآتية».
  */
-function allRefs(text: string): Array<{ article: number; law: LawMention | null }> {
+function allRefs(text: string): Array<{ article: number; item?: string; law: LawMention | null }> {
   const src = normalizeForRefs(text);
-  const out: Array<{ article: number; law: LawMention | null }> = [];
+  const out: Array<{ article: number; item?: string; law: LawMention | null }> = [];
   const nouns = [...src.matchAll(ARTICLE_NOUN_RE)].flatMap((m) => {
     const after = src.slice((m.index ?? 0) + m[0].length);
     const { numbers, end } = readArticleNumbers(after);
@@ -201,8 +208,12 @@ function allRefs(text: string): Array<{ article: number; law: LawMention | null 
     const key = !law && tail.length === 1 ? fold(tail[0]).replace(/^ال/, "") : "";
     const short = Object.hasOwn(SHORT_NAMES, key) ? SHORT_NAMES[key] : undefined;
     const named = law ?? (short ? { from: 0, to: 0, name: short } : null);
+    // In a law «المادة 5/2» is a paragraph of article 5; in a bylaw it may be the number of a rule.
+    const pairs = named && BYLAW_WORD.test(fold(named.name)) ? [...after.slice(0, end).matchAll(/(\d+)\s*[/\\]\s*(\d+)/g)].map((p) => [Number(p[1]), Number(p[2])]) : [];
     for (const n of numbers) {
-      if (!out.some((r) => r.article === n && r.law?.name === named?.name)) out.push({ article: n, law: named });
+      const at = pairs.findIndex((p) => p[0] === n);
+      const item = at < 0 ? undefined : pairs.splice(at, 1)[0].join("/");
+      if (!out.some((r) => r.article === n && r.item === item && r.law?.name === named?.name)) out.push({ article: n, ...(item ? { item } : {}), law: named });
     }
   }
   return out;
@@ -213,7 +224,7 @@ export function articleRefs(text: string, max = MAX_REFS): ArticleRef[] {
   return allRefs(text)
     .filter((r) => r.law)
     .slice(0, max)
-    .map((r) => ({ law: r.law!.name, article: r.article, ...(r.law!.year ? { year: r.law!.year } : {}) }));
+    .map((r) => ({ law: r.law!.name, article: r.article, ...(r.item ? { item: r.item } : {}), ...(r.law!.year ? { year: r.law!.year } : {}) }));
 }
 
 /**

@@ -64,6 +64,11 @@ test("a «مخالف» with no article the library confirms is «يحتاج تح
   assert.equal(confirmedArticle(confirmed, checks)?.article, 173);
   assert.equal(confirmedArticle("المادة ١٧٣ من نظام المعاملات المدنية", checks)?.article, 173, "Arabic digits");
   assert.equal(confirmedArticle(confirmed, checks.map((k) => ({ ...k, status: "repealed" as const }))), null, "a repealed article proves nothing");
+  // A bylaw's rule «1/8» is proved by that rule alone, not by «1/15».
+  const reg = "اللائحة التنفيذية لنظام المرافعات أمام ديوان المظالم";
+  const rule: CitationResult[] = [{ cited: `المادة 1/8 من ${reg}`, law: reg, article: 1, item: "1/8", status: "ok", library_id: "r" }];
+  assert.equal(confirmedArticle(`المادة (1/8) من ${reg}`, rule)?.item, "1/8");
+  assert.equal(confirmedArticle(`المادة (1/15) من ${reg}`, rule), null);
 });
 
 test("«يجب تعديله» and «يُنصح بتعديله», and which clauses the user decides on", () => {

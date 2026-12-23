@@ -20,10 +20,10 @@
  * Pure: relative imports only (type-only for Supabase), so `node --test` runs it.
  */
 import type { createServiceClient } from "../supabase/server.ts";
-import { normalizeSearch } from "../../utils/normalizeArabic.ts";
-import { articleRefs, bareArticleNumbers, isGenericLawName, lawNames } from "./questionRefs.ts";
+import { normalizeSearch, normalizeTitle } from "../../utils/normalizeArabic.ts";
+import { articleRefs, bareArticleNumbers, BYLAW_WORD, isGenericLawName, lawNames } from "./questionRefs.ts";
 import { regulationRefForViewer } from "../../app/api/library/laws/[slug]/_regulation-heading.ts";
-import { ANOTHER_LAW, backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
+import { ANOTHER_BYLAW, ANOTHER_LAW, backReference, backReferenceHead, lawKey, longLawName, markedWords, mayGoOn, nameBeforeQuote, nameInText, shortLawName, withoutOwnClauses } from "./citationNames.ts";
 import { apiSlug } from "../../utils/apiSlug.ts";
 import { startsLater } from "./lawInForce.ts";
 
@@ -33,6 +33,8 @@ type ServiceClient = Awaited<ReturnType<typeof createServiceClient>>;
 export interface CitedRef {
   law: string;
   article: number;
+  /** A bylaw's rule by its whole number, «1/8» (questionRefs.ts); `article` is then its first number. */
+  item?: string;
   as_written: string;
   /** The name as the text goes on («نظام الحماية» → «نظام الحماية من الإيذاء»), looked up first; only documentRefs sets it. */
   long?: string;
@@ -51,6 +53,8 @@ export interface CitationResult {
   cited: string;
   law: string;
   article: number;
+  /** «1/8», where the citation names a bylaw's rule: what to show in place of `article`. */
+  item?: string;
   status: CitationStatus;
   /** Why it is not_found: the law, or the article in it. */
   /** «law_name»: the text gives the number and never says which law (C2). */
@@ -73,6 +77,23 @@ interface ArticleRow { id: string; number: string | number | null; status: strin
 /** The article row's number (text in the library) is the cited one. */
 const sameNumber = (row: ArticleRow, n: number) => row.number !== null && Number(row.number) === n;
 
+/** The number a reference is known by: its rule's, else its article's. */
+export const numberOf = (c: { article: number; item?: string }): number | string => c.item ?? c.article;
+
+/**
+ * The bylaw's items a reference means. Some bylaws number their rules under the law's articles, «1/8» the first of
+ * article 8; lawyers write that «8/1» too, and «المادة 8» for all of them. In a bylaw with plain numbers «226/2» is
+ * a paragraph of 226.
+ */
+export function itemsCited<T extends { number: string | number | null }>(items: readonly T[], c: { article: number; item?: string }): T[] {
+  const by = (n: string) => items.filter((r) => String(r.number) === n);
+  const plainNumber = () => items.filter((r) => r.number !== null && Number(r.number) === c.article);
+  if (!c.item) return plainNumber().length > 0 ? plainNumber() : items.filter((r) => String(r.number).endsWith(`/${c.article}`));
+  if (!items.some((r) => String(r.number).includes("/"))) return plainNumber();
+  const own = by(c.item);
+  return own.length > 0 ? own : by(c.item.split("/").reverse().join("/"));
+}
+
 export const MAX_CITATIONS = 30;
 export const MAX_LAWS = 15;
 const CANDIDATES_PER_LAW = 3;
@@ -81,7 +102,7 @@ const CANDIDATES_PER_LAW = 3;
  * common name («نظام العمل») is inside dozens of decision titles: 25 could
  * leave the law itself out (owner l27 P0).
  */
-const LAW_TITLES_READ = 200;
+const LAW_TITLES_READ = 1000;
 
 /** A law title reduced to what names it: normalised letters, no diacritics, no year suffix. */
 export function coreTitle(s: string): string {
@@ -116,8 +137,15 @@ export function rankLaws(name: string, laws: LawRow[]): LawRow[] {
   return [...laws].sort((a, b) => score(a) - score(b) || a.title.length - b.title.length);
 }
 
+/** «قرار مجلس الخدمة المدنية رقم (3) … — لائحة المستخدمين»: some 370 titles are the decree's, then the name everyone cites. */
+const DECREE_THEN_NAME = /^(?:ال)?(?:قرار|قرارات|[أا]مر|مرسوم|تعميم)\s.*?\s[—–-]\s+(?=\p{L})/u;
+const ownTitle = (title: string): string => title.trim().replace(DECREE_THEN_NAME, "");
+
 /** Two names of one law have one key (citationNames.ts lawKey). */
-export const sameLawKey = (name: string): string => lawKey(coreTitle(name));
+export const sameLawKey = (name: string): string => lawKey(coreTitle(ownTitle(name)));
+
+/** The pattern that finds a bylaw's title in the plural too: «اللوائح التنفيذية لنظام الخدمة المدنية» for «اللائحة التنفيذية …». */
+const anyNumberPattern = (name: string): string => lawNamePattern(name).replace(/^%_?لل?و?_ئح_?(?=%_لتنف_ذ__%)/u, "%ئح%");
 
 /**
  * The titles that stand whole in a reference's text and go on past the name the parser read («نظام إدارة» in
@@ -158,7 +186,7 @@ export interface GivenSource { id: string; title?: string }
 /**
  * The law of an article the run was given, when the name read goes on into the sentence after it («نظام
  * المعاملات المدنية | لزوم الوفاء بالقرض», «… | الحد الفاصل»). Asked for only when the library has no law by the
- * whole name, for a «نظام» only (a bylaw's name is too often the beginning of another's), and never when what
+ * whole name, for a «نظام» or a «لائحة» with a title of its own, and never when what
  * follows may belong to another law's name: a word of ANOTHER_LAW, or one that another title of the library has
  * after the same word («التجارية الإلكترونية»). A doubt is never an «ok». Null when there is none; undefined when
  * the library could not be read.
@@ -166,12 +194,12 @@ export interface GivenSource { id: string; title?: string }
 async function givenLaw(admin: ServiceClient, name: string, given: readonly GivenSource[]): Promise<{ title: string; laws: LawRow[] } | null | undefined> {
   const whole = sameLawKey(name);
   const [law] = given
-    .flatMap((s) => { const title = /^(.+?) — المادة \d/u.exec(s.title ?? "")?.[1]; return title ? [{ title, key: sameLawKey(title) }] : []; })
-    .filter((l) => /^نظام \S/u.test(l.key) && whole.startsWith(`${l.key} `))
+    .flatMap((s) => { const title = /^(.+?) — المادة \d/u.exec(s.title ?? "")?.[1]; return title ? [{ title: ownTitle(title), key: sameLawKey(title) }] : []; })
+    .filter((l) => /^(?:نظام|(?:ال)?لائحه) \S/u.test(l.key) && !isGenericLawName(l.key) && whole.startsWith(`${l.key} `))
     .sort((a, b) => b.key.length - a.key.length);
   if (!law) return null;
   const next = whole.slice(law.key.length + 1).split(" ")[0];
-  if (ANOTHER_LAW.test(next)) return null;
+  if (ANOTHER_LAW.test(next) || (!law.key.startsWith("نظام ") && ANOTHER_BYLAW.test(next))) return null;
   // The two words together: alone, «وتحديد» or «دون» is in many titles.
   const words = `${law.key.split(" ").pop()} ${next}`;
   const read = (text: string) => twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", lawNamePattern(text)).limit(LAW_TITLES_READ));
@@ -216,7 +244,7 @@ export async function regulationByName(
   while (cut < ws.length && isGenericLawName(ws.slice(0, cut).join(" "))) cut++;
   const read = await twice(() => {
     const q = admin.schema("library").from("article_regulations").select("ref, law_slug")
-      .ilike("ref", lawNamePattern(ws.slice(0, cut).join(" "))).eq("is_secondary_display", false).limit(REGULATION_ROWS_READ);
+      .ilike("ref", anyNumberPattern(ws.slice(0, cut).join(" "))).eq("is_secondary_display", false).limit(REGULATION_ROWS_READ);
     return opts.signal ? q.abortSignal(opts.signal) : q;
   });
   if (read.error) {
@@ -262,7 +290,7 @@ async function checkRegulation(
   const { ref, law_slug } = reg;
   const law_title = regulationName(ref);
   const read = await twice(() => admin.schema("library").from("article_regulations").select("id, article_id, reg_num, status")
-    .eq("law_slug", law_slug).eq("ref", ref).eq("is_secondary_display", false).in("reg_num", [...new Set(refs.map((c) => String(c.article)))]));
+    .eq("law_slug", law_slug).eq("ref", ref).eq("is_secondary_display", false).limit(REGULATION_ROWS_READ));
   if (read.error) {
     console.warn("[ai/citations] regulation items", read.error.code, read.error.message);
     return refs.map((c) => ({ ...base(c), law_title }));
@@ -270,13 +298,60 @@ async function checkRegulation(
   const items = ((read.data ?? []) as { id: string; article_id: string; reg_num: string | null; status: string | null }[])
     .map((r) => ({ id: r.id, number: r.reg_num, status: r.status, law_slug, article_id: r.article_id }));
   return refs.map((c) => {
-    const own = items.filter((r) => sameNumber(r, c.article));
+    const own = itemsCited(items, c);
     if (own.length === 0) return { ...base(c), status: "not_found" as const, missing: "article" as const, law_title };
     const { status, row } = articleStatus(own);
     // Its link opens the law's article it hangs from; its own id keeps two items of one article apart.
     const at = own.find((r) => r.id === row.id)!.article_id;
     return { ...base(c), status, law_title, library_id: row.id, url: `/laws/${apiSlug(law_slug)}#${encodeURIComponent(at)}` };
   });
+}
+
+/** Folded words between spaces, to find a passage in a text (coreTitle would end it at «عام»). */
+const wordsOf = (text: string): string => ` ${normalizeTitle(text)} `;
+/** A passage shorter than this may stand in many articles. */
+const QUOTE_WORDS_MIN = 6;
+const QUOTED_ITEMS_READ = 500;
+
+/**
+ * A document the library keeps inside a collection has no title of its own and its articles bear another number there
+ * («الإطار التنظيمي لإثبات الإجازة المرضية، المادة 8», the twentieth piece of «أطر العمل التنظيمية …»). The citation is
+ * confirmed only when all three agree: the passage it quotes stands word for word in a piece under an article this run
+ * was given, the last article number written before it there is the cited one, and the cited name, or its part after a
+ * dash, stands in that collection. Null for each that is not so; undefined when the library could not be read.
+ */
+async function quotedItems(admin: ServiceClient, refs: readonly CitedRef[], given: readonly GivenSource[], base: (c: CitedRef) => CitationResult): Promise<Array<CitationResult | null> | undefined> {
+  // cleanCited keeps 200 letters: the last word may be cut.
+  const quotes = refs.map((c) => wordsOf(c.as_written.length < 200 ? c.as_written : c.as_written.replace(/\s\S*$/u, ""))).map((q, i) => (refs[i].item || q.trim().split(" ").length < QUOTE_WORDS_MIN ? null : q));
+  const ids = [...new Set(given.map((s) => s.id).filter((id) => id.includes("__art-")))];
+  if (ids.length === 0 || quotes.every((q) => q === null)) return refs.map(() => null);
+  const read = await twice(() => admin.schema("library").from("article_regulations").select("id, article_id, law_slug, ref, status, text")
+    .in("article_id", ids).eq("is_secondary_display", false).limit(QUOTED_ITEMS_READ));
+  if (read.error) return undefined;
+  const items = (read.data ?? []) as { id: string; article_id: string; law_slug: string; ref: string; status: string | null; text: string | null }[];
+  return refs.map((c, i) => {
+    const quote = quotes[i];
+    if (quote === null) return null;
+    const names = c.law.split(/\s[-–—:]\s/u).map(wordsOf).filter((n) => n.trim().split(" ").length >= 3);
+    const hit = items.find((r) => {
+      const at = wordsOf(r.text ?? "").indexOf(quote);
+      return at >= 0 && articleBefore(r.text ?? "", quote) === c.article && names.some((n) => items.some((x) => x.ref === r.ref && wordsOf(`${x.ref} ${x.text ?? ""}`).includes(n)));
+    });
+    if (!hit) return null;
+    const { status } = articleStatus([{ id: hit.id, number: c.article, status: hit.status, law_slug: hit.law_slug }]);
+    return { ...base(c), status, law_title: regulationName(hit.ref), library_id: hit.id, url: `/laws/${apiSlug(hit.law_slug)}#${encodeURIComponent(hit.article_id)}` };
+  });
+}
+
+/** The number of the article a passage is under in a text that prints several: the last «المادة …:» before it. */
+function articleBefore(text: string, quote: string): number | null {
+  let number: number | null = null;
+  for (const line of text.split("\n")) {
+    const head = /^[\s#*>]*(المادة\s[^:：]{1,60})[:：]/u.exec(line);
+    if (head) number = bareArticleNumbers(head[1], 1)[0] ?? null;
+    if (wordsOf(line).includes(quote)) return number;
+  }
+  return null;
 }
 
 /** The model's list of what the memo cites, cleaned: a law name, a whole article number, each pair once. */
@@ -288,11 +363,14 @@ export function cleanCited(raw: unknown): CitedRef[] {
     const r = c as Record<string, unknown>;
     // «نظام … — المادة 33»: the number has its own field.
     const law = typeof r.law === "string" ? r.law.replace(/[\s،,:(–—-]+(?:ال)?ماد[ةه]\s*(?:رقم\s*)?\(?\s*[\d٠-٩]+[\s)]*$/u, "").trim().slice(0, 200) : "";
-    const n = typeof r.article === "number" ? r.article : Number(String(r.article ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))));
+    const written = String(r.article ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    const pair = /^\s*\(?\s*(\d{1,4})\s*\/\s*(\d{1,4})\s*\)?\s*$/.exec(written);
+    const n = typeof r.article === "number" ? r.article : Number(pair ? pair[1] : written);
     if (!law || !Number.isInteger(n) || n < 1 || n > 9999) continue;
-    if (out.some((x) => coreTitle(x.law) === coreTitle(law) && x.article === n)) continue;
-    const asWritten = typeof r.as_written === "string" && r.as_written.trim() ? r.as_written.trim().slice(0, 200) : `المادة ${n} من ${law}`;
-    out.push({ law, article: n, as_written: asWritten });
+    const item = pair && BYLAW_WORD.test(coreTitle(law)) ? `${Number(pair[1])}/${Number(pair[2])}` : undefined;
+    if (out.some((x) => coreTitle(x.law) === coreTitle(law) && x.article === n && x.item === item)) continue;
+    const asWritten = typeof r.as_written === "string" && r.as_written.trim() ? r.as_written.trim().slice(0, 200) : `المادة ${item ?? n} من ${law}`;
+    out.push({ law, article: n, ...(item ? { item } : {}), as_written: asWritten });
     if (out.length >= MAX_CITATIONS) break;
   }
   return out;
@@ -308,7 +386,7 @@ async function twice<T extends { error: unknown }>(read: () => PromiseLike<T>): 
 export async function checkCitations(admin: ServiceClient, cited: CitedRef[], given: readonly GivenSource[] = []): Promise<CitationResult[]> {
   // The laws a bare «النظام» may mean are asked for last: they never take a named law's place under MAX_LAWS.
   const direct = cited.filter((c) => !c.among);
-  const meant = cited.flatMap((c) => (c.among ?? []).map((l) => ({ ...l, article: c.article, as_written: c.as_written })));
+  const meant = cited.flatMap((c) => (c.among ?? []).map((l) => ({ ...l, article: c.article, ...(c.item ? { item: c.item } : {}), as_written: c.as_written })));
   const results = await checkNamed(admin, [...direct, ...meant], given);
   const named = results.slice(0, direct.length);
   const tries = results.slice(direct.length);
@@ -332,12 +410,14 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
   const results = new Map<CitedRef, CitationResult>();
   await Promise.all(
     [...byLaw.values()].map(async (refs) => {
-      const base = (c: CitedRef): CitationResult => ({ cited: c.as_written, law: c.law, article: c.article, status: "unchecked" });
+      const base = (c: CitedRef): CitationResult => ({ cited: c.as_written, law: c.law, article: c.article, ...(c.item ? { item: c.item } : {}), status: "unchecked" });
       let candidates: LawRow[] = [];
+      // Titles that are a decree's, then this name: only when neither a law nor a regulation has the name itself.
+      let decreed: LawRow[] = [];
       let shorter: string | null = null;
       for (const tried of namesToTry(refs[0])) {
         const wanted = sameLawKey(tried);
-        const laws = await twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", lawNamePattern(wanted)).limit(LAW_TITLES_READ));
+        const laws = await twice(() => admin.schema("library").from("laws").select("slug, title, status, effective_date_hijri").ilike("title", anyNumberPattern(wanted)).limit(LAW_TITLES_READ));
         if (laws.error) {
           console.warn("[ai/citations] laws", laws.error.code, laws.error.message);
           for (const c of refs) results.set(c, base(c));
@@ -345,14 +425,14 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
         }
         // A decision mentioning a law, or another law with a longer name,
         // cannot supply an article missing from the cited law.
-        candidates = rankLaws(tried, (laws.data ?? []) as LawRow[])
-          .filter((l) => wanted && sameLawKey(l.title) === wanted)
-          .sort((a, b) => inForceFirst(a) - inForceFirst(b))
-          .slice(0, CANDIDATES_PER_LAW);
-        if (candidates.length === 0) {
-          candidates = writtenWhole((laws.data ?? []) as LawRow[], (l) => l.title, refs).sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
-        }
+        const rows = rankLaws(tried, (laws.data ?? []) as LawRow[]);
+        const best = (nameOf: (l: LawRow) => string): LawRow[] => {
+          const same = rows.filter((l) => wanted && lawKey(coreTitle(nameOf(l))) === wanted);
+          return (same.length > 0 ? same : writtenWhole(rows, nameOf, refs)).sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
+        };
+        candidates = best((l) => l.title);
         if (candidates.length > 0) break;
+        if (decreed.length === 0) decreed = best((l) => ownTitle(l.title));
       }
       if (candidates.length === 0) {
         const own = await checkRegulation(admin, refs, base);
@@ -360,9 +440,13 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
           refs.forEach((c, i) => results.set(c, own[i]));
           return;
         }
+        candidates = decreed;
+      }
+      if (candidates.length === 0) {
         const before = await givenLaw(admin, refs[0].law, given);
         if (!before) {
-          for (const c of refs) results.set(c, before === undefined ? base(c) : { ...base(c), status: "not_found", missing: "law" });
+          const quoted = before === undefined ? undefined : await quotedItems(admin, refs, given, base);
+          refs.forEach((c, i) => results.set(c, quoted === undefined ? base(c) : quoted[i] ?? { ...base(c), status: "not_found", missing: "law" }));
           return;
         }
         candidates = before.laws.sort((a, b) => inForceFirst(a) - inForceFirst(b)).slice(0, CANDIDATES_PER_LAW);
@@ -381,7 +465,7 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
       }
       const rows = ((arts.data ?? []) as ArticleRow[]).filter((r) => shorter === null || given.some((s) => s.id === r.id));
       // A regulation may have a title of its own and its articles inside its law («اللائحة التنفيذية لنظام العلامات التجارية»).
-      const elsewhere = refs.filter((c) => !rows.some((r) => sameNumber(r, c.article)));
+      const elsewhere = refs.filter((c) => c.item || !rows.some((r) => sameNumber(r, c.article)));
       const merged = elsewhere.length > 0 ? await checkRegulation(admin, elsewhere, base) : null;
       for (const c of refs) {
         const inLaw = merged?.[elsewhere.indexOf(c)];
@@ -412,7 +496,7 @@ async function checkNamed(admin: ServiceClient, cited: CitedRef[], given: readon
   return cited.map((c) => results.get(c) ?? { cited: c.as_written, law: c.law, article: c.article, status: "unchecked" as const });
 }
 
-const headOf = (law: string): "law" | "regulation" => (/^(?:ال)?لائح/u.test(law) ? "regulation" : "law");
+const headOf = (law: string): "law" | "regulation" => (/^(?:ال)?(?:لائح|لوائح)/u.test(law) ? "regulation" : "law");
 const LAWS_PER_FRAGMENT = 20;
 /** Without diacritics, tatweel and the «[S1]» markers a draft carries after a name. */
 const plain = (text: string) => text.replace(/[\u064B-\u0652\u0670\u0640]/gu, "").replace(/\[S\d{1,3}\]/gu, " ");
@@ -486,10 +570,10 @@ export function documentRefs(
             const back = backReference(ref.law);
             const own: LawName = back ? same.get(ref.law) ?? { law: backReferenceHead(ref.law) } : nameOf(ref.law, fragment);
             const { law, long } = own;
-            const key = sameLawKey(long ?? law) + ":" + ref.article;
+            const key = sameLawKey(long ?? law) + ":" + numberOf(ref);
             if (seen.has(key)) continue;
             seen.add(key);
-            const found: CitedRef = { ...own, article: ref.article, as_written: "المادة " + ref.article + " من " + law };
+            const found: CitedRef = { ...own, article: ref.article, ...(ref.item ? { item: ref.item } : {}), as_written: "المادة " + numberOf(ref) + " من " + law };
             refs.push(found);
             if (back && !same.get(ref.law)) pointing.push({ ref: found, at });
             if (refs.length > max) return settled();
@@ -533,7 +617,7 @@ export async function enrichBriefCheck(
   const listed = Array.isArray(cited) ? cited : [];
   const refs = [...found];
   const held = (c: CitedRef) =>
-    refs.some((r) => r.article === c.article && [r.law, r.long ?? r.law].some((name) => sameLawKey(name) === sameLawKey(c.law)));
+    refs.some((r) => numberOf(r) === numberOf(c) && [r.law, r.long ?? r.law].some((name) => sameLawKey(name) === sameLawKey(c.law)));
   for (const c of cleanCited(listed)) if (!held(c)) refs.push(c);
   refs.length = Math.min(refs.length, MAX_CITATIONS);
   // «نظام العمل في النص» and «نظام العمل» are one article of one law: one row.
