@@ -288,6 +288,26 @@ test("a stage that names a reference the library does not confirm is sent its an
   assert.equal(p.sent.length, calls + 1);
 });
 
+test("a refined memo sent back carries the list of what it changed, so the corrected one keeps it", async () => {
+  const p = platform();
+  await toWrite(p);
+  await p.start({ stage: "write", dropped_sids: [], own_texts: [] });
+  await p.answer(RIGHT, ["S1"]);
+  await p.start({ stage: "extraction" });
+  await p.answer({ lawyer_notes: { extraction: { items: [], gaps: [], conflicts: [] } } });
+  await p.start({ stage: "adversary", dropped_items: [] });
+  await p.answer({ lawyer_notes: { adversary: { verdict: "جيدة", findings: [{ severity: "low", where: "الوقائع", issue: "طويلة", suggestion: "اختصر" }] } } });
+  const refine = await p.start({ stage: "refine", decisions: [{ n: 0, accept: true, reason: "" }] });
+  assert.equal(refine.status, 202, JSON.stringify(refine.body));
+  const changes = [{ where: "الوقائع", what: "اختُصرت" }, { where: "الوجه الأول", what: "ضُبط الاقتباس" }];
+  const { run } = await p.answer({ ...WRONG, lawyer_notes: { refine: { changes } } }, ["S1"]);
+  assert.equal(run.status, "running", `${run.error_message}`);
+  const prior = p.sent.at(-1)!.body.prior as Record<string, unknown> & { previous: Record<string, unknown> };
+  assert.deepEqual(prior.previous.changes, changes);
+  assert.equal((prior.accepted as unknown[]).length, 1, "with what he decided on the findings");
+  assert.match(JSON.stringify(prior.memo), /المادة 80/);
+});
+
 test("a second wrong answer is refused as before, and the first one delivered twice is not the second", async () => {
   const p = platform();
   await toWrite(p);

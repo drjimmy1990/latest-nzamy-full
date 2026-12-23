@@ -226,6 +226,24 @@ test("«للائحة» after another word is «اللائحة», and a rule name
   assert.deepEqual(items.map((i) => i.number), ["1/8"]);
 });
 
+// 23 Dec 2026: principle 42 of a collection, which the run was given, was listed by the collection's name and refused as an article.
+test("a listed principle the run was given is no article of law, by the name of its collection and its own number", async () => {
+  const sources = { S1: { id: "p-42", title: "أحكام ديوان المظالم — 1444هـ — المجلد الأول — المبدأ رقم 42" } };
+  const check = async (law: string, article: number, given: Record<string, { id: string; title: string }> = sources) => {
+    const r = await checkDocumentRefs(lib().admin, {
+      tool: "legal-drafter", output: { sections: [{ heading: "الوجه الأول", body: "لم تُحِل الجهة المدعي إلى الهيئة الطبية العامة [S1]." }] },
+      raw: { cited: [{ law, article, as_written: "عدم الإحالة إلى الهيئة الطبية العامة" }] }, input: {}, files: [], unreadFile: false, sources: given,
+    });
+    return r.ok ? r.checks.length : r.code;
+  };
+  assert.equal(await check("أحكام ديوان المظالم - 1444هـ - المجلد الأول", 42), 0);
+  assert.equal(await check("أحكام ديوان المظالم", 42), 0);
+  assert.equal(await check("أحكام ديوان المظالم - 1444هـ - المجلد الأول", 43), "citation_invented", "another number was not given");
+  assert.equal(await check("أحكام ديوان المظالم - 1445هـ - المجلد الأول", 42), "citation_invented", "nor another collection");
+  assert.equal(await check("أحكام ديوان المظالم - 1444هـ - المجلد الأول", 42, {}), "citation_invented");
+  assert.equal(await check("نظام ديوان المظالم", 42), "citation_invented", "a law's article stays one");
+});
+
 // «تبيّن المادة 227 من اللائحة … في الخدمة المدنية الإبلاغ عن العذر»: a law the run was given was read so already, a bylaw kept inside its law was not.
 test("a given article of a bylaw kept inside its law is read when the sentence goes on after the name, and nothing else is", async () => {
   const given = [{ id: "civil-service-law__art-30", title: `${HR} — المادة 227` }];

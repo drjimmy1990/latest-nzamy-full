@@ -61,7 +61,10 @@ export async function sendCorrection(
   if (corrected !== undefined) return corrected === mark ? "stale" : "no";
   const now = deps.now?.() ?? new Date();
   if (!deps.callbackUrl || !(Date.parse(String(run.deadline_at ?? "")) - now.getTime() >= CORRECTION_MIN_MS)) return "no";
-  const previous = stagedAnswer(input.stage, refused.output);
+  const answer = stagedAnswer(input.stage, refused.output);
+  // The list of what the refining changed is the lawyer's to read: sent too, or the corrected answer writes a shorter one.
+  const notes = isObject(refused.output.lawyer_notes) ? refused.output.lawyer_notes.refine : null;
+  const previous = answer && input.stage === "refine" && isObject(notes) ? { ...answer, changes: notes.changes } : answer;
   if (!previous || typeof run.conversation_id !== "string") return "no";
   try {
     // A stage that searched keeps its texts; one written from the approved texts reads them where they are kept.
