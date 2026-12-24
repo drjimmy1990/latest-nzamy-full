@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نظامي | مساعد المزامنة والأرشفة المكتبية</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="extension-container">
+    <!-- الشريط العلوي للهوية وأدوات التحكم -->
+    <header class="header">
+      <div class="logo-row">
+        <div class="brand">
+          <div class="logo-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3L4 7v6c0 5 3.4 7.9 8 9 4.6-1.1 8-4 8-9V7l-8-4z"/>
+              <path d="M9 12l2 2 4-4"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="title-row">
+              <h1 class="title">نـظـامـي</h1>
+              <span class="version-pill">v1.2</span>
+            </div>
+            <p class="subtitle">مساعد المزامنة والأرشفة المكتبية</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btnThemeToggle" class="icon-btn" type="button" title="تبديل المظهر (داكن / فاتح)" aria-label="تبديل المظهر">
+            <svg id="iconSun" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+            </svg>
+            <svg id="iconMoon" class="hidden" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+          <button id="btnSettings" class="icon-btn" type="button" title="إعدادات الاقتران والتهيئة" aria-label="الإعدادات">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- إقرار الاستقلالية وعدم التبعية الحكومية -->
+      <div class="independence-bar">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="16" x2="12" y2="12"/>
+          <line x1="12" y1="8" x2="12.01" y2="8"/>
+        </svg>
+        <span>أداة أرشفة مكتبية مستقلة لمشتركي نظامي — غير تابعة لأي جهة حكومية وتعمل بأمرك المباشر للقراءة فقط.</span>
+      </div>
+
+      <!-- محدد المنصة من قمة الإضافة -->
+      <div class="top-portal-picker">
+        <div class="top-portal-header">
+          <span class="selector-label">حدد المنصة المراد السحب منها</span>
+          <button id="btnOpenSelectedPortal" class="btn-open-portal hidden" type="button">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+              <polyline points="15 3 21 3 21 9"/>
+              <line x1="10" y1="14" x2="21" y2="3"/>
+            </svg>
+            <span>فتح المنصة</span>
+          </button>
+        </div>
+
+        <div class="portal-group-caption">منصات التقاضي الأصلية</div>
+        <div class="portal-primary-grid" id="portalChipsPrimary">
+          <button type="button" class="portal-chip primary-chip active" data-portal="najiz" data-nature="primary">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3v18M5 8l7-5 7 5M3 14l4-6 4 6a4 4 0 0 1-8 0zM13 14l4-6 4 6a4 4 0 0 1-8 0z"/>
+            </svg>
+            <span>ناجز — القضاء العام</span>
+          </button>
+          <button type="button" class="portal-chip primary-chip" data-portal="moeen" data-nature="primary">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="22" x2="21" y2="22"/>
+              <line x1="6" y1="18" x2="6" y2="11"/>
+              <line x1="10" y1="18" x2="10" y2="11"/>
+              <line x1="14" y1="18" x2="14" y2="11"/>
+              <line x1="18" y1="18" x2="18" y2="11"/>
+              <polygon points="12 2 20 7 4 7"/>
+            </svg>
+            <span>معين — القضاء الإداري</span>
+          </button>
+        </div>
+
+        <div class="portal-group-caption">منصات وسيطة وإجرائية وتنفيذية (تُربط بالقضية الأم وجرافها)</div>
+        <div class="portal-chips-grid" id="portalChipsAncillary">
+          <button type="button" class="portal-chip ancillary" data-portal="taradhi" data-nature="ancillary">تراضي</button>
+          <button type="button" class="portal-chip ancillary" data-portal="khibrah" data-nature="ancillary">خبرة</button>
+          <button type="button" class="portal-chip ancillary" data-portal="admin_exec" data-nature="ancillary">التنفيذ الإداري</button>
+          <button type="button" class="portal-chip ancillary" data-portal="infath" data-nature="ancillary">إنفاذ</button>
+          <button type="button" class="portal-chip ancillary" data-portal="efaa" data-nature="ancillary">إيفاء</button>
+        </div>
+
+        <select id="govPortalSelect" class="hidden" aria-hidden="true">
+          <option value="najiz" selected>منصة ناجز — القضاء العام</option>
+          <option value="moeen">منصة معين — القضاء الإداري</option>
+          <option value="taradhi">منصة تراضي — المصالحة والصلح</option>
+          <option value="khibrah">منصة خبرة — الخبرة القضائية</option>
+          <option value="admin_exec">منصة التنفيذ الإداري</option>
+          <option value="infath">منصة إنفاذ — الإسناد والتصفية</option>
+          <option value="efaa">منصة إيفاء — المخالفات الوطنية</option>
+        </select>
+      </div>
+
+      <!-- تنبيه سرية المصالحة التلقائي عند اختيار تراضي -->
+      <div id="taradhiConfidentialBanner" class="taradhi-guard-banner hidden">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <span>حارس سرية المصالحة مفعّل: تُوسم مداولات «تراضي» كبيانات سرية معزولة عن المذكرات والذكاء الاصطناعي (م 17 قواعد المصالحة)، ولا يُودع في الصكوك إلا وثيقة الصلح التنفيذية.</span>
+      </div>
+
+      <!-- بطاقة الربط الذكي بالقضية الأم والمرحلة للمنصات الوسيطة -->
+      <div id="ancillaryLinkBox" class="ancillary-link-box hidden">
+        <div class="ancillary-badge-row">
+          <span class="ancillary-tag">إجراء وسيط / تابع</span>
+          <span id="ancillaryRoleExplain" class="ancillary-explain">يُربط تلقائياً بالقضية الأم وموضعها على جراف القضية</span>
+        </div>
+        <div class="ancillary-inputs">
+          <input type="text" id="parentCaseLinkInput" class="text-input input-compact" placeholder="رقم القضية الأم للربط (يُكتشف تلقائياً من الصفحة إن وُجد)..." />
+          <select id="targetStageLinkSelect" class="profile-select select-compact">
+            <option value="auto" selected>ربط تلقائي بموضعها الإجرائي على جراف القضية</option>
+            <option value="pre_litigation">مرحلة تمهيدية قبل قيد الدعوى (تراضي / إيفاء)</option>
+            <option value="first_instance_branch">فرع خبرة أو إجراء عارض أثناء الدرجة الابتدائية</option>
+            <option value="appeal_branch">فرع خبرة أو إجراء عارض أثناء الاستئناف</option>
+            <option value="post_judgment_execution">مرحلة تنفيذ أو تصفية بعد الحكم (تنفيذ إداري / إنفاذ)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- شريط طابور المزامنة الآمن عند إغلاق نظامي -->
+      <div id="pendingQueueBanner" class="queue-banner hidden">
+        <div class="queue-text">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          </svg>
+          <span>محفوظة بأمان (<strong id="pendingQueueCount" class="mono-num">0</strong>): سحبات جاهزة للمزامنة تلقائياً مع مساحتك في نظامي</span>
+        </div>
+        <button type="button" id="btnFlushQueueNow" class="btn-queue-flush">رفع الآن</button>
+      </div>
+
+      <!-- حارس الأجهزة المشتركة في المكاتب -->
+      <div id="identityGuardBanner" class="identity-guard-banner hidden">
+        <div class="identity-guard-copy">
+          <strong>تنبيه اختلاف حساب على الجهاز:</strong> الجلسة الحالية باسم (<b id="liveGovUserSpan"></b>) بينما المعتاد (<b id="boundGovUserSpan"></b>).
+        </div>
+        <button type="button" id="btnConfirmNewIdentity" class="btn-confirm-id">اعتماد الحساب</button>
+      </div>
+
+      <!-- مؤشر حالة اتصال التبويب -->
+      <div id="najizStatusBadge" class="status-card disconnected">
+        <span class="status-dot"></span>
+        <span id="najizStatusText" class="status-label">جاري فحص التبويب المفتوح...</span>
+      </div>
+
+      <!-- بطاقة الهوية وصفة الحساب النشط -->
+      <div id="najizProfileCard" class="profile-card hidden">
+        <div class="profile-header">
+          <div class="profile-avatar" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <div class="profile-text">
+            <span id="profileUserName" class="user-name-label">مرحباً / جاري التحقق...</span>
+            <div class="profile-badge-row">
+              <span class="profile-meta-label">الصفة النشطة:</span>
+              <span id="profileActiveBadge" class="profile-badge">ناجز أفراد</span>
+              <button id="btnSwitchActiveProfile" class="btn-switch-inline" type="button" title="تبديل صفة الحساب">تبديل الصفة</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="profile-target-selector">
+          <label class="selector-label" for="profileScopeSelect">نطاق السحب المطلوب</label>
+          <select id="profileScopeSelect" class="profile-select">
+            <option value="auto">السحب من الصفة المفتوحة حالياً</option>
+            <option value="lawyer">قضايا الترافع والمكتب (ناجز محامين)</option>
+            <option value="individual">القضايا الشخصية (ناجز أفراد)</option>
+            <option value="business">قضايا المنشآت والشركات (ناجز أعمال)</option>
+          </select>
+        </div>
+
+        <div id="profileMismatchNotice" class="profile-notice hidden">
+          <span>تنبيه: التبويب الحالي على صفة <b id="noticeCurrentProfile">ناجز أفراد</b>، بينما اخترت <b id="noticeTargetProfile">ناجز محامين</b>.</span>
+          <button id="btnQuickSwitchMatch" class="btn btn-warning-soft btn-sm btn-full mt-2" type="button">التبديل التلقائي لهذه الصفة</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- المحتوى الرئيسي للمزامنة الشاملة بنقرة واحدة -->
+    <main class="main-content">
+      <!-- ضوابط الشمولية ووجهة الأرشفة (صياغة سحابية مرنة وواضحة) -->
+      <section class="sync-options-panel">
+        <label class="option-toggle-row" for="chkIncludeAttachments">
+          <input type="checkbox" id="chkIncludeAttachments" checked />
+          <div class="option-toggle-copy">
+            <span class="option-toggle-title">سحب شامل للضبوط والصكوك والمرفقات (المجلدات السداسية 01–06)</span>
+            <small class="option-toggle-sub">تُصنّف آلياً في تبويب «المستندات والأرشيف» مع فصل مذكرات موكلك عن مذكرات الخصم دون المساس بالخزنة.</small>
+          </div>
+        </label>
+
+        <label class="option-toggle-row" for="chkNezamyDualBackup">
+          <input type="checkbox" id="chkNezamyDualBackup" checked />
+          <div class="option-toggle-copy">
+            <span class="option-toggle-title">مزامنة وحفظ تلقائي في مساحتي السحابية المعزولة والمشفرة في «نظامي»</span>
+            <small class="option-toggle-sub">تعمل بنقرة واحدة حتى لو كان تبويب الموقع مغلقاً، لتحديث الجلسات والمنبهات وجراف القضية بعزل كامل لكل محامٍ.</small>
+          </div>
+        </label>
+
+        <label class="option-toggle-row" for="chkAutoLocalDriveSave">
+          <input type="checkbox" id="chkAutoLocalDriveSave" />
+          <div class="option-toggle-copy">
+            <span class="option-toggle-title">حفظ نسخة أرشيفية منظمة فورية على حاسوبي الشخصي</span>
+            <small class="option-toggle-sub">تنزيل نسخة مهيكلة داخل مجلد «الأرشيف_القضائي_الاحتياطي» على جهازك مباشرة دون أي صلاحيات خارجية.</small>
+          </div>
+        </label>
+      </section>
+
+      <!-- ١. سحب قضية محددة بنقرة واحدة -->
+      <section class="action-card primary">
+        <div class="action-header">
+          <div class="action-icon-box" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <path d="M12 18v-6M9 15l3 3 3-3"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="action-title">مزامنة قضية محددة بنقرة واحدة</h2>
+            <p id="singleCaseActionDesc" class="action-desc">سحب شامل للقضية المعروضة في التبويب المفتوح أو برقمها مباشرة.</p>
+          </div>
+        </div>
+
+        <div class="input-row">
+          <input type="text" id="manualCaseKey" placeholder="رقم القضية (مثال: 4400000000) أو اتركه فارغاً للمعروضة..." class="text-input mono-input" />
+        </div>
+
+        <button id="btnSyncCurrentCase" class="btn btn-primary btn-full" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="btn-svg">
+            <polyline points="23 4 23 10 17 10"/>
+            <polyline points="1 20 1 14 7 14"/>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
+          <span class="btn-text">سحب ومزامنة القضية فوراً</span>
+          <span class="btn-spinner hidden"></span>
+        </button>
+      </section>
+
+      <!-- ٢. السحب المجمع الذكي بالفلاتر -->
+      <section class="action-card">
+        <div class="action-header">
+          <div class="action-icon-box neutral" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+            </svg>
+          </div>
+          <div>
+            <h2 class="action-title">مزامنة مجمعة بالقواعد والفلاتر</h2>
+            <p class="action-desc">استيراد دفعة قضايا كاملة مع ضبوطها ومرفقاتها دفعة واحدة.</p>
+          </div>
+        </div>
+
+        <div class="filter-grid">
+          <div class="filter-group">
+            <label class="filter-label" for="caseStatusFilter">حالة القضايا</label>
+            <select id="caseStatusFilter" class="filter-select">
+              <option value="active">النشطة فقط (قيد النظر)</option>
+              <option value="all">جميع القضايا (نشطة ومحكومة)</option>
+              <option value="closed">المنتهية والمحكومة فقط</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label class="filter-label" for="caseBatchLimit">الحد الأقصى للدفعة</label>
+            <select id="caseBatchLimit" class="filter-select">
+              <option value="10">أحدث 10 قضايا</option>
+              <option value="25">أحدث 25 قضية</option>
+              <option value="50">أحدث 50 قضية</option>
+              <option value="100">أحدث 100 قضية</option>
+              <option value="200">أحدث 200 قضية</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label class="filter-label" for="filterPartyName">تصفية باسم الطرف (المدعي أو المدعى عليه)</label>
+          <input type="text" id="filterPartyName" placeholder="اختياري: اسم الموكل أو الشركة أو الخصم..." class="text-input" />
+        </div>
+
+        <button id="btnSyncAllCases" class="btn btn-secondary btn-full" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="btn-svg">
+            <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+            <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+          </svg>
+          <span class="btn-text">بدء السحب المجمع الشامل</span>
+          <span class="btn-spinner hidden"></span>
+        </button>
+      </section>
+
+      <!-- ٣. سحب الوكالات الشرعية -->
+      <section id="wekalatSection" class="single-action-row">
+        <button id="btnSyncWekalat" class="btn btn-secondary btn-full" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="btn-svg">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <path d="M9 15l2 2 4-4"/>
+          </svg>
+          <span class="btn-text">مزامنة الوكالات الشرعية (وكيلاً وموكلاً)</span>
+          <span class="btn-spinner hidden"></span>
+        </button>
+      </section>
+
+      <!-- إيصال المزامنة التفصيلي الفوري (Sync Receipt Card) -->
+      <section id="syncReceiptCard" class="receipt-card hidden" aria-live="polite">
+        <div class="receipt-head">
+          <div class="receipt-title-wrap">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="receipt-check-icon">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+              <polyline points="22 4 12 14.01 9 11.01"/>
+            </svg>
+            <span id="receiptTitleText" class="receipt-title">اكتملت المزامنة بنجاح</span>
+          </div>
+          <span id="receiptCloudBadge" class="receipt-cloud-badge">مساحتك في نظامي</span>
+        </div>
+        <div class="receipt-metrics-grid">
+          <div class="receipt-metric">
+            <span id="receiptCasesCount" class="metric-val mono-num">0</span>
+            <span class="metric-lbl">قضية / سجل</span>
+          </div>
+          <div class="receipt-metric">
+            <span id="receiptSessionsCount" class="metric-val mono-num">0</span>
+            <span class="metric-lbl">جلسات</span>
+          </div>
+          <div class="receipt-metric">
+            <span id="receiptMinutesCount" class="metric-val mono-num">0</span>
+            <span class="metric-lbl">ضبوط</span>
+          </div>
+          <div class="receipt-metric">
+            <span id="receiptAttachmentsCount" class="metric-val mono-num">0</span>
+            <span class="metric-lbl">مرفقات (01-06)</span>
+          </div>
+        </div>
+        <p id="receiptDestinationNote" class="receipt-dest-note">تم تسكين البيانات والمرفقات في تبويب «المستندات والأرشيف» وجراف القضية.</p>
+      </section>
+
+      <!-- سجل العمليات وتصدير JSON -->
+      <div id="logSection" class="log-section hidden">
+        <div class="log-header">
+          <span>تفاصيل العملية</span>
+          <span id="lastSyncTime" class="time-label mono-num"></span>
+        </div>
+        <div id="logContent" class="log-content"></div>
+        <pre id="jsonPreview" class="json-preview hidden" dir="ltr"></pre>
+        <div id="exportActions" class="export-actions hidden">
+          <button id="btnDownloadJson" class="btn btn-secondary btn-sm" type="button">تنزيل ملف JSON</button>
+          <button id="btnCopyJson" class="btn btn-secondary btn-sm" type="button">نسخ الحزمة</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- درج الإعدادات -->
+    <section id="settingsDrawer" class="settings-drawer hidden">
+      <div class="drawer-header">
+        <h3>إعدادات الربط مع نظامي</h3>
+        <button id="btnCloseSettings" class="close-btn" type="button" aria-label="إغلاق">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="form-group">
+        <label for="serverUrl">رابط منصة نظامي</label>
+        <input type="text" id="serverUrl" class="text-input mono-input" dir="ltr" placeholder="https://nezamy.sa" />
+        <small class="hint">استخدم https://nezamy.sa للإنتاج أو http://localhost:3000 لبيئة التطوير.</small>
+      </div>
+
+      <div class="form-group">
+        <label for="apiKey">رمز الاقتران المشفر (يُضبط تلقائياً بالربط السريع)</label>
+        <input type="password" id="apiKey" class="text-input mono-input" dir="ltr" placeholder="NZ_SYNC_..." />
+      </div>
+
+      <button id="btnSaveSettings" class="btn btn-primary btn-full" type="button">حفظ الإعدادات</button>
+      <button type="button" id="btnReopenOnboarding" class="btn btn-secondary btn-full">فتح معالج الإعداد الأول وتغيير الصفة</button>
+    </section>
+
+    <!-- معالج الإعداد الأول المحدث والمنقح قانونياً (Onboarding Modal) -->
+    <div id="onboardingModal" class="onboarding-modal hidden" role="dialog" aria-modal="true" aria-labelledby="onboardingHeading">
+      <div class="onboarding-card">
+        <span class="onboarding-badge">تهيئة المرة الأولى</span>
+        <h2 id="onboardingHeading" class="onboarding-title">إعداد مساعد المزامنة والأرشفة المكتبية</h2>
+        <p class="onboarding-desc">تعمل الإضافة بأمرك المباشر للقراءة فقط دون طلب أي كلمات مرور، وتعزل ملفات كل محامٍ ومشترك في مساحته الخاصة.</p>
+
+        <div class="onboard-step-box">
+          <div class="onboard-step-title">١. صفتك في استخدام المنصة وعزل الصلاحيات</div>
+          <p class="onboard-step-hint">في مكاتب وشركات المحاماة لا تظهر القضايا المسحوبة إلا للمحامي صاحب الجلسة وحده ولا تختلط بقضايا زملائه.</p>
+          <select id="onboardRoleSelect" class="profile-select">
+            <option value="lawyer" selected>محامٍ مستقل / مكتب محاماة (عزل قضايا كل محامٍ)</option>
+            <option value="corporate">إدارة قانونية لمنشأة أو شركة</option>
+            <option value="client">أصيل / مستفيد فرد</option>
+          </select>
+        </div>
+
+        <div class="onboard-step-box">
+          <div class="onboard-step-title">٢. الربط الفوري بحسابك في نظامي (بدون نسخ توكن يدوي)</div>
+          <p class="onboard-step-hint">ربط آمن بنقرة واحدة بحسابك في نظامي — تعمل المزامنة الشاملة للبيانات والضبوط والمرفقات بأمرك المباشر وترفعها لمساحتك السحابية المعزولة تلقائياً دون الحاجة لإبقاء تبويب الموقع مفتوحاً.</p>
+          <button type="button" id="btnPairNezamyOneClick" class="btn btn-primary btn-full">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="btn-svg">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+            </svg>
+            <span id="pairBtnLabel">ربط تلقائي بحسابي في نظامي الآن</span>
+          </button>
+        </div>
+
+        <div class="onboard-step-box">
+          <div class="onboard-step-title">٣. وجهة الأرشفة والحفظ التلقائي</div>
+          <label class="option-toggle-row compact-toggle" for="onboardDualBackupChk">
+            <input type="checkbox" id="onboardDualBackupChk" checked />
+            <span class="onboard-check">حفظ ومزامنة تلقائية في مساحتي السحابية المعزولة والمشفرة في «نظامي» (الجلسات، المنبهات، وجراف القضية والمرفقات السداسية).</span>
+          </label>
+          <label class="option-toggle-row compact-toggle mt-1" for="onboardLocalSaveChk">
+            <input type="checkbox" id="onboardLocalSaveChk" />
+            <span class="onboard-check">حفظ نسخة أرشيفية منظمة إضافية على حاسوبي الشخصي.</span>
+          </label>
+        </div>
+
+        <button type="button" id="btnFinishOnboarding" class="btn btn-secondary btn-full">اعتماد التهيئة والبدء</button>
+      </div>
+    </div>
+
+    <!-- تذييل الإضافة -->
+    <footer class="footer">
+      <span>نظامي © 2026 • تشفير وعزل صلاحيات كامل • Zero-Credentials</span>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

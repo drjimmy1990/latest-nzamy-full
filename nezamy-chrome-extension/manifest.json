@@ -1,0 +1,85 @@
+{
+  "manifest_version": 3,
+  "name": "نظامي | مساعد المزامنة والأرشفة المكتبية",
+  "version": "1.2.0",
+  "description": "مساعد أرشفة ومزامنة مكتبية لمشتركي منصة نظامي — ينظم ملفات القضايا والجلسات والضبوط والمرفقات تلقائياً بنقرة واحدة في مساحتك السحابية المعزولة.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_popup": "popup/index.html",
+    "default_title": "نظامي | مساعد المزامنة والأرشفة المكتبية"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://najiz.sa/*",
+        "https://*.najiz.sa/*",
+        "https://moen.bog.gov.sa/*",
+        "https://tanfeeth.bog.gov.sa/*",
+        "https://*.bog.gov.sa/*",
+        "https://taradhi.moj.gov.sa/*",
+        "https://*.moj.gov.sa/*",
+        "https://taradhi.gov.sa/*",
+        "https://*.taradhi.gov.sa/*",
+        "https://khibrah.sa/*",
+        "https://*.khibrah.sa/*",
+        "https://infath.sa/*",
+        "https://*.infath.sa/*",
+        "https://efaa.sa/*",
+        "https://*.efaa.sa/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": [
+    "https://najiz.sa/*",
+    "https://*.najiz.sa/*",
+    "https://moen.bog.gov.sa/*",
+    "https://tanfeeth.bog.gov.sa/*",
+    "https://*.bog.gov.sa/*",
+    "https://taradhi.moj.gov.sa/*",
+    "https://*.moj.gov.sa/*",
+    "https://taradhi.gov.sa/*",
+    "https://*.taradhi.gov.sa/*",
+    "https://khibrah.sa/*",
+    "https://*.khibrah.sa/*",
+    "https://infath.sa/*",
+    "https://*.infath.sa/*",
+    "https://efaa.sa/*",
+    "https://*.efaa.sa/*",
+    "https://nezamy.sa/*",
+    "https://*.nezamy.sa/*",
+    "http://localhost:3000/*"
+  ],
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "downloads",
+    "notifications"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://nezamy.sa/*",
+      "https://*.nezamy.sa/*",
+      "http://localhost:3000/*"
+    ]
+  }
+}
