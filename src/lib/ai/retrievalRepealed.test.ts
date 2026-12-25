@@ -200,6 +200,7 @@ test("25 Dec: a memo's «النظام يقرر أنه» is no law's name, and is
       { slug: "arms", title: "تنظيم تطبيق العقوبات المقررة في نظام الجمارك الموحد من قبل المحكمة المختصة", status: "active" },
       { slug: "cosmetics", title: "جدول تصنيف مخالفات نظام منتجات التجميل والعقوبات المقررة عليها", status: "active" },
       { slug: "cyber", title: "نظام مكافحة جرائم المعلوماتية", status: "active" },
+      { slug: "cyber-reg", title: "اللائحة التنفيذية لنظام مكافحة جرائم المعلوماتية", status: "active" },
     ],
     articles: [art("arms__art-29", "arms")],
   });
@@ -211,7 +212,8 @@ test("25 Dec: a memo's «النظام يقرر أنه» is no law's name, and is
     assert.equal(await named.scopeSlug(), null, q);
     assert.deepEqual((await named.direct).filter(Boolean), [], q);
   }
-  // The looser spelling still finds a name written another way.
+  // The looser spelling still finds a name written another way, a bylaw's with its joined particle too.
+  assert.equal(await of("المادة 3 من اللائحة التنفيذية لنظام مكافحة الجرائم المعلوماتيه").scopeSlug(), "cyber-reg");
   assert.equal(await of("العقوبات في نظام مكافحة الجرائم المعلوماتيه").scopeSlug(), "cyber");
 });
 

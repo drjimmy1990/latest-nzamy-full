@@ -8,6 +8,7 @@ import type { OrderAttachment } from "@/lib/services/orderIntake";
 import { RequiredMark } from "@/components/ui/RequiredMark";
 import { AttachmentPreviewButton } from "@/components/attachments/AttachmentPreviewModal";
 import { CONTRACT_TEXT_MAX, CONTRACT_TEXT_MIN } from "@/lib/services/orderIntake.contracts";
+import { CONTRACT_REVIEW_PASTE_MAX } from "@/lib/ai/tools";
 
 interface StepRUploadProps {
   isDark: boolean;
@@ -112,6 +113,9 @@ export function StepRUpload({
             </p>
             {pastedChars > 0 && pastedChars < CONTRACT_TEXT_MIN && attachments.length === 0 && (
               <p className="text-[11px] text-amber-500">النص الملصق قصير — الصق العقد كاملاً (١٠٠ حرف على الأقل)</p>
+            )}
+            {textFiles && pastedChars > CONTRACT_REVIEW_PASTE_MAX && pastedChars <= CONTRACT_TEXT_MAX && (
+              <p className="text-[11px] text-amber-500">المراجعة الذكية تقرأ حتى {CONTRACT_REVIEW_PASTE_MAX.toLocaleString("ar-SA")} حرف من النص الملصق — ارفع العقد ملفاً لتقرأه كاملاً</p>
             )}
             {pastedChars > CONTRACT_TEXT_MAX && <p className="text-[11px] text-red-500">نص العقد أطول من ٥٠٬٠٠٠ حرف — ارفعه ملفاً</p>}
           </div>

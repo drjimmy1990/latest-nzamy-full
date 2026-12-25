@@ -36,7 +36,7 @@ test("a read that fails while a stage is watched is tried again by itself", () =
   assert.equal((drafter.match(/missed\(/g) ?? []).length, 2, "a refusal and a lost connection alike");
 });
 
-test("a choice is pressed anywhere on it: its radio covers it, and is no 1×1 point under its own label (v14 BT42-01)", () => {
+test("a choice is pressed anywhere on it: its radio covers it, and is no 1×1 point under its own label", () => {
   const parts = read("./StagedParts.tsx");
   assert.match(parts, /choice: \(on: boolean\) => `relative /);
   assert.match(parts, /radio: "absolute inset-0 [^"]*h-full w-full[^"]*opacity-0"/);

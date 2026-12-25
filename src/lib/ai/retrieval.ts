@@ -404,6 +404,17 @@ export function withGoverningLaw<T extends { id: string; law_slug?: string | nul
   return [...rest.slice(0, before), ...placed, ...rest.slice(before)];
 }
 
+/** A dispute with the administration, whatever debt or harm its story tells of. */
+const PUBLIC_DISPUTE = /ديوان المظالم|المحاكم الإ?داري[ةه]|المحكم[ةه] الإ?داري[ةه]|القضاء الإ?داري|الخدم[ةه] المدني[ةه]|قرارا?ت? إ?داري/u;
+
+/**
+ * Whether a whole case turns on a private contract or debt (isPrivateContract, read of a long text): an
+ * official's dismissal «في مستشفى المدينة» is not one, though «المدينة» is also a debtor (25 Dec 2026).
+ */
+export function isPrivateCase(text: string): boolean {
+  return !PUBLIC_DISPUTE.test(text) && isPrivateContract(text.replace(/المدين[ةه]/gu, " "));
+}
+
 /** A hit before the cut: a keyword row or a graph hit — what the dedupe key reads. */
 export interface RetrievedSource {
   text?: unknown;
@@ -574,13 +585,18 @@ function loosePattern(name: string): string {
  * a word: «النظام يقرر أنه» in a memo was found in «تنظيم تطبيق العقوبات المقررة …», and a loan's memo was
  * written from the arms-smuggling rules alone (23 Dec 2026).
  */
-function looselyNames(name: string, title: string): boolean {
-  const open = (s: string) => s.replace(/[أإآاةهىي]/g, "_").replace(/[ً-ْـ]/g, "");
-  const parts = name.split(/\s+/).map((w) => open(w.replace(/^ال/, ""))).filter(Boolean);
-  const said = title.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).map((w) => open(w.replace(/^[وبفك]?(?:ال|لل|ل(?=نظام|قانون|لائح))/, "")));
+export function looselyNames(name: string, title: string): boolean {
+  // A word with and without the particle joined to it («للموارد», «ولائحته»), its alef / ta / ya spellings open: the same for both.
+  const spellings = (text: string) =>
+    text.replace(/[\u064B-\u0652\u0670\u0640]/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) =>
+      [w, w.replace(/^[وبفك]?(?:ال|لل)/, ""), w.replace(/^[وبلفك]/, ""), w.replace(/^[وبلفك]{1,2}(?:ال)?/, "")].map((s) => s.replace(/[أإآاةهىي]/g, "_")).filter(Boolean));
+  const said = spellings(title);
   let at = 0;
-  for (const w of said) if (at < parts.length && (w.startsWith(parts[at]) || w.replace(/^[وب]/, "").startsWith(parts[at]))) at++;
-  return at === parts.length;
+  for (const word of spellings(name)) {
+    while (at < said.length && !word.slice(0, 2).some((n) => said[at].some((t) => t.startsWith(n)))) at++;
+    if (at++ >= said.length) return false;
+  }
+  return true;
 }
 
 /**
@@ -1173,7 +1189,7 @@ export async function retrieveLibrary(
       // that names no law and no article. Only the vector decides, so the same facts always bring the same articles.
       // A whole case names articles in passing («المحرر العادي من المادة 29»): the law of its contract is still looked for.
       const governing = limits.laws > 0 && question && !resolvedScopeSlug && (pin.wholeCase || !named.namesArticles) && !pin.articleId &&
-        options?.queryEmbedding && isPrivateContract(question) ? CIVIL_LAW : null;
+        options?.queryEmbedding && (pin.wholeCase ? isPrivateCase(question) : isPrivateContract(question)) ? CIVIL_LAW : null;
       const ownP: Promise<GraphCall> = governing
         ? callGraphRpc(admin, "graph_rag_retrieve", {
             ...baseArgs, p_tsqueries: [], p_law_slug: governing, p_limit_laws: limits.laws, p_limit_principles: 0, p_limit_decrees: 0, p_limit_feqh: 0,
