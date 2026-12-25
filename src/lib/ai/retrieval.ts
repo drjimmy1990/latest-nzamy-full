@@ -168,6 +168,8 @@ export interface RetrievalPin {
   lawSlug?: string;
   /** The user's own words: the articles and laws they name. */
   question?: string;
+  /** The words are a whole case (a memo's facts and defences): a law they mention is one of several, or one that does not apply. */
+  wholeCase?: boolean;
 }
 
 /** The run's source map entry (runCore.SourceMap): what a citation resolves to. */
@@ -568,6 +570,20 @@ function loosePattern(name: string): string {
 }
 
 /**
+ * Whether a loosely spelled name stands in a title word by word. The database's pattern also matches inside
+ * a word: «النظام يقرر أنه» in a memo was found in «تنظيم تطبيق العقوبات المقررة …», and a loan's memo was
+ * written from the arms-smuggling rules alone (23 Dec 2026).
+ */
+function looselyNames(name: string, title: string): boolean {
+  const open = (s: string) => s.replace(/[أإآاةهىي]/g, "_").replace(/[ً-ْـ]/g, "");
+  const parts = name.split(/\s+/).map((w) => open(w.replace(/^ال/, ""))).filter(Boolean);
+  const said = title.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean).map((w) => open(w.replace(/^[وبفك]?(?:ال|لل|ل(?=نظام|قانون|لائح))/, "")));
+  let at = 0;
+  for (const w of said) if (at < parts.length && (w.startsWith(parts[at]) || w.replace(/^[وب]/, "").startsWith(parts[at]))) at++;
+  return at === parts.length;
+}
+
+/**
  * The law to read among those matching a name. A year asked for («لعام 1437»)
  * wins. Otherwise the one in force: among equally good titles (owner item ١٥),
  * and also «… ولائحته التنفيذية» in force over the bare title that is repealed
@@ -620,7 +636,7 @@ async function lawSlugByName(admin: ServiceClient, name: string, signal: AbortSi
       if (loose && n < Math.min(ws.length, 3)) break;
       const data = await read(loose ? loosePattern(candidate) : lawNamePattern(candidate));
       if (data === null) return null;
-      const ranked = loose ? [...data].sort((a, b) => a.title.length - b.title.length) : rankLaws(candidate, data);
+      const ranked = loose ? data.filter((l) => looselyNames(candidate, l.title)).sort((a, b) => a.title.length - b.title.length) : rankLaws(candidate, data);
       if (ranked.length > 0) return pickLaw(candidate, ranked, year).slug;
     }
   }
@@ -726,6 +742,7 @@ export function questionRefLookups(
   lawSlug: string | undefined,
   wantArticles: boolean,
   signal: AbortSignal,
+  wholeCase = false,
 ): QuestionRefLookups {
   const refs = wantArticles ? articleRefs(question, DIRECT_REFS_MAX) : [];
   // «المادة الأولى» with no law named, asked on a law page: that law's article.
@@ -736,7 +753,7 @@ export function questionRefLookups(
     if (!slugs.has(key)) slugs.set(key, lawSlugByName(admin, name, signal, year));
     return slugs.get(key) as Promise<string | null>;
   };
-  const scopeName = lawSlug ? null : (refs[0]?.law ?? lawNames(question, 1)[0] ?? null);
+  const scopeName = lawSlug || wholeCase ? null : (refs[0]?.law ?? lawNames(question, 1)[0] ?? null);
   const direct = Promise.all([
     ...refs.map(async (r) => {
       const slug = await slugOf(r.law, r.year);
@@ -1084,7 +1101,7 @@ export async function retrieveLibrary(
     // What the question is about: its own words, or the searches when only they were sent.
     const sentence = question || queries.join(" ");
     const textDedupe = options?.textDedupe !== false;
-    const named = questionRefLookups(admin, question, pin.lawSlug, limits.laws > 0, ctrl.signal);
+    const named = questionRefLookups(admin, question, pin.lawSlug, limits.laws > 0, ctrl.signal, pin.wholeCase === true);
     const direct = named.direct;
 
     const numberedP = principlesByNumber(admin, sentence, limits.principles, ctrl.signal);
@@ -1154,7 +1171,8 @@ export async function retrieveLibrary(
       let graphArgs: Record<string, unknown> = seeds.length > 0 ? { ...baseArgs, p_scope: "auto", p_seed_keys: seeds } : baseArgs;
       // Release 37: beside it, a search by meaning inside the civil law for a private contract's question
       // that names no law and no article. Only the vector decides, so the same facts always bring the same articles.
-      const governing = limits.laws > 0 && question && !resolvedScopeSlug && !named.namesArticles && !pin.articleId &&
+      // A whole case names articles in passing («المحرر العادي من المادة 29»): the law of its contract is still looked for.
+      const governing = limits.laws > 0 && question && !resolvedScopeSlug && (pin.wholeCase || !named.namesArticles) && !pin.articleId &&
         options?.queryEmbedding && isPrivateContract(question) ? CIVIL_LAW : null;
       const ownP: Promise<GraphCall> = governing
         ? callGraphRpc(admin, "graph_rag_retrieve", {
@@ -1291,7 +1309,8 @@ export async function retrieveLibrary(
           ? withGoverningLaw(kept, ownHits.filter((h) => !leadSeen.has(h.id)), {
               law: governing,
               places: limits.laws,
-              question,
+              // A case that mentions the evidence law did not ask for it alone.
+              question: pin.wholeCase ? "" : question,
               held: leadRows.filter((r) => str(r.law_slug) === governing).length,
               title: (slug) => facts.titles.get(slug) ?? "",
             })

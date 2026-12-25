@@ -110,9 +110,9 @@ test("SIM-2: the document path gets the same texts", () => {
 
 test("SIM-2: the points' markers come back as the run's citations; none is still a result", () => {
   const reply = (o: unknown) => ({ output: JSON.stringify(o) });
-  const cited = runCode(def("wargaming").parse, simBody(SOURCES), reply({ summary: "خلاصة", points: [{ source: "opponent", detail: "سيدفع بالمادة [S1]" }] }))[0].json;
+  const cited = runCode(def("wargaming").parse, simBody(SOURCES), reply({ summary: "خلاصة", points: { opponent: [{ detail: "سيدفع بالمادة [S1]" }], plea: [{ detail: "ابدأ بالطلبات" }] } }))[0].json;
   assert.deepEqual(cited.citations, ["S1"]);
-  const plain = runCode(def("wargaming").parse, simBody([]), reply({ summary: "خلاصة", points: [] }))[0].json;
+  const plain = runCode(def("wargaming").parse, simBody([]), reply({ summary: "خلاصة", points: { opponent: [{ detail: "بلا سند" }], plea: [{ detail: "ابدأ بالطلبات" }] } }))[0].json;
   assert.equal(plain.status, "succeeded");
   assert.deepEqual(plain.citations, []);
   const file = readFileSync(new URL("../../../n8n/ai/wargaming.json", import.meta.url), "utf8");

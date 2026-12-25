@@ -275,7 +275,7 @@ test("final failed with no refund: no refund is claimed, whatever the code", asy
     const h = acceptedJob((url) => (url === ONE ? json({ run: { status: "failed", error_code: code, refunded_at: null } }) : finalEvents("failed")));
     await h.client.start("wargaming", {});
     await h.advance(3000);
-    assert.equal(h.last().error, "تعذّر إكمال الطلب", code);
+    assert.equal(h.last().error, RUN_ERROR_AR[code].replace(/،? وأُعيدت نقاطك/, ""), code);
     assert.doesNotMatch(h.last().error!, /أُعيد/, code);
     assertOver(h);
   }

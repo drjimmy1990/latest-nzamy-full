@@ -21,12 +21,14 @@ interface StepRUploadProps {
   clearAttachError: () => void;
   contractText: string;
   setContractText: (text: string) => void;
+  /** The AI review reads Word files and pasted text too (AI_TEXT_FILES_ON); without it they reach the team only, and this step says so. */
+  textFiles: boolean;
 }
 
 export function StepRUpload({
   isDark, contractType, setContractType,
   attachments, uploading, attachError, attachFiles, removeAttachment, clearAttachError,
-  contractText, setContractText,
+  contractText, setContractText, textFiles,
 }: StepRUploadProps) {
   const card = isDark ? "bg-zinc-900 border border-white/[0.07] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
   const fileRef = useRef<HTMLInputElement>(null);
@@ -93,6 +95,12 @@ export function StepRUpload({
             </button>
           ))}
         </div>
+
+        {!textFiles && (
+          <p className={`mb-3 text-[12px] leading-relaxed ${isDark ? "text-amber-300" : "text-amber-800"}`}>
+            المراجعة الذكية تقرأ العقد بصيغة PDF. أما النص الملصق وملف Word فيصلان إلى فريق نظامي إن طلبت مراجعته.
+          </p>
+        )}
 
         {tab === "paste" && (
           <div className="space-y-1.5">

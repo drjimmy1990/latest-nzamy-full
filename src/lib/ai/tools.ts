@@ -290,6 +290,8 @@ export interface AiToolSpec {
      * still fails as ungrounded and is refunded — nobody pays for a refusal.
      */
     allowUngrounded?: { field: string };
+    /** The text searched with is a whole case, never searched inside one law it mentions (RetrievalPin.wholeCase). */
+    wholeCase?: true;
     /**
      * l27 P0 (owner item ٢): true when this input's facts are in the attached
      * files only — runCore reads them (deps.readFilesFacts) and searches with them.
@@ -1013,11 +1015,15 @@ function wargamingOutput(raw: unknown, input: Record<string, unknown>): Record<s
         }
       : null,
   );
+  const plea = asked.includes("plea") ? text(raw.plea_script, 6000) : "";
+  // Every target he chose has its points, or the run fails and its points go back: a simulation that
+  // says nothing of the court must not read as one with nothing to say of it (v14 BT42-02).
+  if (asked.some((t) => !points.some((p) => p.source === t) && !(t === "plea" && plea))) return null;
   if (points.length === 0) return null;
   return {
     summary,
     points,
-    plea_script: asked.includes("plea") ? text(raw.plea_script, 6000) : "",
+    plea_script: plea,
     cited: Array.isArray(raw.cited) ? raw.cited.slice(0, 40) : [],
   };
 }
@@ -3085,7 +3091,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     jobDeadlineSeconds: 15 * 60,
     files: DRAFTER_FILES,
-    retrieval: { from: "search_text", laws: 8, principles: 4, seedFromFiles: (input) => input.phase === "issues" && input.facts_in_files === true },
+    retrieval: { from: "search_text", laws: 8, principles: 4, wholeCase: true, seedFromFiles: (input) => input.phase === "issues" && input.facts_in_files === true },
     // The draft's searches are written with the facts the analysis was searched with.
     // The analysis, the draft, then up to 30 section edits; one more turn so the
     // 31st edit gets checkTurn's own words, not «اكتملت هذه المحادثة».
@@ -3122,7 +3128,7 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     filesRequiredCopy: "أرفق المستندات التي تُقرأ في مرحلة التهيئة، أو ابدأ دونها",
     // 20 Dec: the files' facts lead the search whenever files are read, typed facts or not (the owner's run of
     // 10 Dec had both, and only his typed lines were searched); and a whole memo is written from more texts.
-    retrieval: { from: "search_text", laws: 12, principles: 6, regulations: 6, seedFromFiles: sayeghV2NeedsFiles },
+    retrieval: { from: "search_text", laws: 12, principles: 6, regulations: 6, wholeCase: true, seedFromFiles: sayeghV2NeedsFiles },
     validateInput: sayeghV2Input,
     validateOutput: sayeghV2Output,
   },
@@ -3153,7 +3159,7 @@ function stagedSpec(stage: StagedStage): AiToolSpec {
     ...(stage === "najiz" ? { priorFilled: true as const } : {}),
     retrieval: stage === "intake"
       ? undefined
-      : { from: "search_text", laws: stage === "sources" ? 14 : 12, principles: stage === "sources" ? 8 : 6, regulations: 6, ...(searches ? { keepTexts: true as const } : {}) },
+      : { from: "search_text", laws: stage === "sources" ? 14 : 12, principles: stage === "sources" ? 8 : 6, regulations: 6, wholeCase: true, ...(searches ? { keepTexts: true as const } : {}) },
     citationsOptional: () => !STAGED_CITING.has(stage),
     validateOutput: (raw) => stagedOutput(raw, stage),
   };

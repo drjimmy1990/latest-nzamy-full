@@ -194,6 +194,38 @@ test("21 Dec: «النظام السعودي», «النظام العام» and a
   }
 });
 
+test("25 Dec: a memo's «النظام يقرر أنه» is no law's name, and is never found inside another word", async () => {
+  const { admin } = libAdmin({
+    laws: [
+      { slug: "arms", title: "تنظيم تطبيق العقوبات المقررة في نظام الجمارك الموحد من قبل المحكمة المختصة", status: "active" },
+      { slug: "cosmetics", title: "جدول تصنيف مخالفات نظام منتجات التجميل والعقوبات المقررة عليها", status: "active" },
+      { slug: "cyber", title: "نظام مكافحة جرائم المعلوماتية", status: "active" },
+    ],
+    articles: [art("arms__art-29", "arms")],
+  });
+  const signal = new AbortController().signal;
+  const of = (q: string) => questionRefLookups(admin as never, q, undefined, true, signal);
+  // «نظ_م … _قرر» stood in «تنظيم … المقررة»: a loan's memo was written from the arms-smuggling rules alone.
+  for (const q of ["إنكار المحرر العادي من المادة 29 العامة. فإن النظام يقرر أنه إذا اتفق الطرفان", "النظام يقرر أن توجه المحكمة اليمين المتممة"]) {
+    const named = of(q);
+    assert.equal(await named.scopeSlug(), null, q);
+    assert.deepEqual((await named.direct).filter(Boolean), [], q);
+  }
+  // The looser spelling still finds a name written another way.
+  assert.equal(await of("العقوبات في نظام مكافحة الجرائم المعلوماتيه").scopeSlug(), "cyber");
+});
+
+test("25 Dec: a whole case's text that mentions a law is not searched in that law alone", async () => {
+  const { admin } = libAdmin({ laws: [{ slug: "users", title: "لائحة المستخدمين", status: "active" }], articles: [art("users__art-13", "users")] });
+  const signal = new AbortController().signal;
+  const q = "لا تنطبق المادة 13 من لائحة المستخدمين على موظف المرتبة السابعة";
+  assert.equal(await questionRefLookups(admin as never, q, undefined, true, signal).scopeSlug(), "users", "a question is still searched in the law it names");
+  const memo = questionRefLookups(admin as never, q, undefined, true, signal, true);
+  assert.equal(await memo.scopeSlug(), null);
+  assert.deepEqual((await memo.direct).map((r) => r?.id), ["users__art-13"], "the article it names is still read");
+  assert.equal(await questionRefLookups(admin as never, q, "labor-law", true, signal, true).scopeSlug(), "labor-law", "an open law's page keeps its law");
+});
+
 test("graph path: a repealed article hit never takes an in-force one's place", async () => {
   const hit = (id: string, law_slug: string, status = "active") => ({
     kind: "article",

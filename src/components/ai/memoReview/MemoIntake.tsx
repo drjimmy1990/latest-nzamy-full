@@ -56,7 +56,7 @@ export function MemoIntake({ form, onForm, text, onText, files, onRead, onReview
         <div className="flex flex-wrap gap-2">
           {BRIEF_CLIENT_ROLES.map((r) => (
             <label key={r.id} className={ui.choice(form.role === r.id)}>
-              <input type="radio" name="memo-review-role" className="sr-only" checked={form.role === r.id} onChange={() => onForm({ role: r.id })} />
+              <input type="radio" name="memo-review-role" className={ui.radio} checked={form.role === r.id} onChange={() => onForm({ role: r.id })} />
               {r.label}
             </label>
           ))}
@@ -74,7 +74,7 @@ export function MemoIntake({ form, onForm, text, onText, files, onRead, onReview
         <div className="flex flex-wrap gap-2">
           {([["file", "ارفعها ملفاً"], ["paste", "الصق نصها"]] as const).map(([id, label]) => (
             <label key={id} className={ui.choice(mode === id)}>
-              <input type="radio" name="memo-review-mode" className="sr-only" checked={mode === id} onChange={() => setMode(id)} />
+              <input type="radio" name="memo-review-mode" className={ui.radio} checked={mode === id} onChange={() => setMode(id)} />
               {label}
             </label>
           ))}

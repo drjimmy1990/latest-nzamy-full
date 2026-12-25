@@ -32,7 +32,7 @@ export function KindScreen({ form, onForm, started, onMode, isDark }: CaseProps 
         <div className="flex flex-wrap gap-2">
           {DRAFT_KIND_IDS.map((k) => (
             <label key={k} className={ui.choice(form.kind === k)}>
-              <input type="radio" name="staged-kind" className="sr-only" checked={form.kind === k} onChange={() => onForm({ kind: k })} />
+              <input type="radio" name="staged-kind" className={ui.radio} checked={form.kind === k} onChange={() => onForm({ kind: k })} />
               {DRAFT_KINDS[k].label}
             </label>
           ))}
@@ -44,7 +44,7 @@ export function KindScreen({ form, onForm, started, onMode, isDark }: CaseProps 
         <div className="flex flex-wrap gap-2">
           {([["plaintiff", "المدعي"], ["defendant", "المدعى عليه"]] as const).map(([id, label]) => (
             <label key={id} className={ui.choice(form.client_role === id)}>
-              <input type="radio" name="staged-role" className="sr-only" checked={form.client_role === id} onChange={() => onForm({ client_role: id })} />
+              <input type="radio" name="staged-role" className={ui.radio} checked={form.client_role === id} onChange={() => onForm({ client_role: id })} />
               {label}
             </label>
           ))}

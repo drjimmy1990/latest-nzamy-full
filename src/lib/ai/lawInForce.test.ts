@@ -173,6 +173,23 @@ test("a supply dispute: the civil law leads, and the law about to start is last 
   assert.deepEqual([second.p_tsqueries, second.p_limit_principles], [[], 0]);
 });
 
+test("v14: a loan's memo that mentions an article and another law still brings the civil law's own articles", async () => {
+  LAWS.push({ slug: "evidence-law", title: "نظام الإثبات", status: "active" });
+  const memo = "التزام المقترض برد القرض عند حلول الأجل. حجية المحرر العادي من المادة 29 العامة وفق نظام الإثبات. فإن النظام يقرر أنه إذا اتفق الطرفان على أجل السداد";
+  const main = [29, 30, 25, 39, 40, 41, 42, 43].map((n) => graphHit("evidence-law", n));
+  const inside = [388, 387, 176, 188].map((n) => graphHit("civil-transactions-law", n));
+  const lawsOf = async (wholeCase: boolean) => {
+    const { client, calls } = admin(main, inside);
+    const out = await retrieveLibrary(client as never, ["ثبوت القرض"], { laws: 8, principles: 0 }, { question: memo, ...(wholeCase ? { wholeCase } : {}) }, undefined, graph);
+    return { civil: Object.values(out.map).filter((m) => m.id.startsWith("civil-")).length, all: out.sources.length, scoped: calls.map((c) => c.p_law_slug) };
+  };
+  const asked = await lawsOf(false);
+  assert.equal(asked.civil, 0, "a question that names a law and an article is answered as before");
+  const memoRun = await lawsOf(true);
+  assert.deepEqual([memoRun.civil, memoRun.all], [3, 8]);
+  assert.deepEqual(memoRun.scoped.sort(), [null, "civil-transactions-law"].sort(), "the case itself is searched in the whole library");
+});
+
 test("no second search for a question about anything else, or with no vector", async () => {
   for (const [question, options] of [["ما مدة الإجازة السنوية للعامل؟", graph], [SUPPLY, { useGraph: true }]] as const) {
     const { client, calls } = admin([graphHit("a", 1)], []);

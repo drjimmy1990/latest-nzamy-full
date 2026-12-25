@@ -36,6 +36,17 @@ test("a read that fails while a stage is watched is tried again by itself", () =
   assert.equal((drafter.match(/missed\(/g) ?? []).length, 2, "a refusal and a lost connection alike");
 });
 
+test("a choice is pressed anywhere on it: its radio covers it, and is no 1×1 point under its own label (v14 BT42-01)", () => {
+  const parts = read("./StagedParts.tsx");
+  assert.match(parts, /choice: \(on: boolean\) => `relative /);
+  assert.match(parts, /radio: "absolute inset-0 [^"]*h-full w-full[^"]*opacity-0"/);
+  for (const file of ["./StagedCaseScreens.tsx", "./StagedReviewScreens.tsx", "../../memoReview/MemoIntake.tsx", "../../../contracts/steps/draft/StepGenerate.tsx"]) {
+    const radios = read(file).match(/<input type="radio"[^\n]*/g) ?? [];
+    assert.ok(radios.length > 0, file);
+    for (const r of radios) assert.doesNotMatch(r, /sr-only/, file);
+  }
+});
+
 test("the way in is shown to those the page serves, and the page asks the same question", () => {
   assert.match(read("../../../../app/ai/draft/page.tsx"), /\{v2Shown && !consultantBlocked && \(\s*<Link href=\{STAGED_PAGE\}/);
   assert.match(read("../../../../app/ai/draft/stages/page.tsx"), /sayeghV2StudioShown\(\{ usable, userType: user\.userType, staffRole: user\.staffRole, adminShowAll: showAll \}\)/);

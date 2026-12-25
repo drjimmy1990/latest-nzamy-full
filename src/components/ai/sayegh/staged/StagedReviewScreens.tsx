@@ -274,7 +274,7 @@ export function AdversaryScreen({ memo, value, onChange, isDark }: ScreenProps &
                 <legend className="sr-only">قرارك في الملاحظة {ar(n + 1)}</legend>
                 {([[true, "أقبلها"], [false, "أرفضها"]] as const).map(([accept, label]) => (
                   <label key={label} className={ui.choice(d?.accept === accept)}>
-                    <input type="radio" name={`staged-finding-${n}`} className="sr-only" checked={d?.accept === accept} onChange={() => set({ accept })} />
+                    <input type="radio" name={`staged-finding-${n}`} className={ui.radio} checked={d?.accept === accept} onChange={() => set({ accept })} />
                     {label}
                   </label>
                 ))}

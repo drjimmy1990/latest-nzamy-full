@@ -323,7 +323,7 @@ test("(e) one message per cause, true of a refunded run, with a label for the ad
     assert.ok(texts[i].includes("وأُعيدت نقاطك"), code);
     assert.ok(copy.includes(texts[i] as never), `${code}: the same sentence as AI_COPY`);
     assert.equal(runFailureMessage(code, true, false), texts[i]);
-    assert.equal(runFailureMessage(code, false, false), "تعذّر إكمال الطلب", "no refund is claimed that did not happen");
+    assert.equal(runFailureMessage(code, false, false), texts[i].replace(/،? وأُعيدت نقاطك/, ""), "the same cause, and no refund claimed that did not happen");
     assert.notEqual(aiRunErrorLabelAr(code), code, "the admin reads Arabic");
   }
   assert.match(RUN_ERROR_AR.citation_unavailable, /مؤقتاً/);

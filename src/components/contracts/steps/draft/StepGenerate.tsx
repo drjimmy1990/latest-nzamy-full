@@ -121,10 +121,10 @@ export function StepGenerate({
                 <p className={`mb-2 text-[11.5px] leading-relaxed ${muted}`}>تُقدَّر المخاطر ويُصاغ سقف المسؤولية لمصلحته.</p>
                 <div className="grid gap-2 md:grid-cols-3">
                   {DEAL_SIDES.map((id) => (
-                    <label key={id} className={`cursor-pointer rounded-xl border px-3 py-2 text-[12.5px] font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#C8A762] ${side === id
+                    <label key={id} className={`relative cursor-pointer rounded-xl border px-3 py-2 text-[12.5px] font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#C8A762] ${side === id
                       ? isDark ? "border-[#C8A762]/60 bg-[#C8A762]/10 text-zinc-100" : "border-[#0B3D2E]/50 bg-[#0B3D2E]/5 text-zinc-900"
                       : isDark ? "border-white/[0.07] text-zinc-300" : "border-zinc-200 text-zinc-700"}`}>
-                      <input type="radio" name="contract-side" value={id} checked={side === id} onChange={() => { setSideMissing(false); onSide(id); }} className="sr-only" />
+                      <input type="radio" name="contract-side" value={id} checked={side === id} onChange={() => { setSideMissing(false); onSide(id); }} className="absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none opacity-0" />
                       <span dir="auto">{sideName[id]}</span>
                     </label>
                   ))}

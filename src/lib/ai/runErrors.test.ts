@@ -82,8 +82,11 @@ test("E4: a refunded run names its failure; the copies equal their AI_COPY twins
 });
 
 test("E4: no refund is claimed unless it happened, a credit run keeps its own sentence, and a strange code is generic", () => {
-  assert.equal(runFailureMessage("no_sources", false, false), "تعذّر إكمال الطلب");
-  assert.equal(runFailureMessage("timeout", false, false), "تعذّر إكمال الطلب");
+  // v14 (25 Dec 2026): a run that took no points names its cause as well, without a word on points.
+  assert.equal(runFailureMessage("no_sources", false, false), "لم أجد في مكتبة الأنظمة نصوصاً تتعلق بسؤالك — جرّب صياغة أخرى");
+  assert.equal(runFailureMessage("schema_invalid", false, false), "وصل الرد ناقصاً أو بصيغة لا يمكن عرضها، فلم نسلّمه — أعد المحاولة");
+  for (const code of Object.keys(RUN_ERROR_AR)) if (code !== "output_truncated") assert.doesNotMatch(runFailureMessage(code, false, false), /نقاط|أُعيد/, code);
+  assert.equal(runFailureMessage("constructor", false, false), "تعذّر إكمال الطلب");
   assert.equal(runFailureMessage("no_sources", true, true), FOUNDER_CREDIT_REFUNDED_FAILURE);
   assert.equal(runFailureMessage("constructor", true, false), AI_COPY.failed);
   assert.equal(runFailureMessage("__proto__", true, false), AI_COPY.failed);

@@ -23,9 +23,11 @@ export function stagedUi(isDark: boolean) {
     field: `w-full rounded-xl border px-3 py-2 text-[13px] leading-relaxed disabled:opacity-60 ${ring} ${isDark ? "border-white/10 bg-zinc-950 text-zinc-200 placeholder:text-zinc-600" : "border-zinc-300 bg-white text-zinc-900 placeholder:text-zinc-400"}`,
     button: `${shape} ${isDark ? "bg-white/[0.06] text-zinc-300" : "bg-zinc-100 text-zinc-800"}`,
     primary: `inline-flex items-center gap-2 rounded-xl bg-[#0B3D2E] px-5 py-2.5 text-[13px] font-bold text-[#C8A762] disabled:opacity-40 ${ring}`,
-    choice: (on: boolean) => `cursor-pointer rounded-xl border px-3 py-2 text-[12.5px] font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#C8A762] ${
+    choice: (on: boolean) => `relative cursor-pointer rounded-xl border px-3 py-2 text-[12.5px] font-semibold has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#C8A762] ${
       on ? isDark ? "border-[#C8A762]/60 bg-[#C8A762]/10 text-zinc-100" : "border-[#0B3D2E]/50 bg-[#0B3D2E]/5 text-zinc-900"
         : isDark ? "border-white/[0.07] text-zinc-300" : "border-zinc-200 text-zinc-700"}`,
+    /** The radio of a `choice`: unseen, and as large as it, so a press on the choice and one on the radio are the same. */
+    radio: "absolute inset-0 m-0 h-full w-full cursor-pointer appearance-none opacity-0",
     chip: (tone: "ok" | "warn" | "grey") => `inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${
       tone === "ok" ? isDark ? "bg-emerald-500/15 text-emerald-300" : "bg-emerald-50 text-emerald-700"
         : tone === "warn" ? isDark ? "bg-amber-500/15 text-amber-300" : "bg-amber-50 text-amber-800"

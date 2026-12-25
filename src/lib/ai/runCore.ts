@@ -1675,6 +1675,7 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
       ...(typeof pinned === "string" && pinned ? { articleId: pinned } : {}),
       ...(typeof pinnedRegulation === "string" && pinnedRegulation ? { regulationId: pinnedRegulation } : {}),
       ...(typeof scope === "string" && scope ? { lawSlug: scope } : {}),
+      ...(spec.retrieval.wholeCase ? { wholeCase: true } : {}),
     };
     const searchSeedText = followUpSearchText(history, question, spec.conversation?.chat === true);
     const [asked, embedded] = await Promise.all([

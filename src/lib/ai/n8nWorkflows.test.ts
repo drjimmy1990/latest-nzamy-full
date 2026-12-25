@@ -423,6 +423,34 @@ for (const tool of ["case-brief", "brief-check", "contract-review", "wargaming",
   });
 }
 
+/** Their reply is asked for once more on the path without files too. */
+const WRITTEN_AGAIN: ReadonlySet<string> = new Set(["legal-study", "wargaming"]);
+
+// 25 Dec 2026 (v14 BT42-02): of twelve replies three left out a whole target and three put it outside the list.
+test("wargaming: each target asked for has its own list in the reply's fixed shape, and a reply without one is asked for again", () => {
+  const input = { role: "plaintiff", area: "تجاري", case_summary: "تأخر التوريد", targets: ["opponent", "court"], memo_text: "", memo_in_files: false };
+  const body = pkg("wargaming", input);
+  for (const item of [runCode(def("wargaming").build, body)[0].json, runAll(def("wargaming").prepare, { ...body, files: [{ url: "u1" }] }, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json]) {
+    assert.equal(item.format.type, "json_schema");
+    const { points } = item.format.schema.properties;
+    assert.deepEqual(points.required, ["opponent", "court"], "the targets he chose, and no other");
+    assert.equal(points.additionalProperties, false);
+    for (const t of points.required) assert.equal(points.properties[t].minItems, 1, t);
+  }
+  const wf = toWorkflow(def("wargaming")) as { nodes: Node[] };
+  for (const name of ["Write (Claude)", "Write again (Claude)"]) assert.ok(wf.nodes.find((n) => n.name === name)!.parameters.jsonBody.includes("format: $json.format"), name);
+  for (const name of ["Claude files · Read", "Claude files · Read again"]) assert.ok(wf.nodes.find((n) => n.name === name)!.parameters.jsCode.includes("format: item.json.format"), name);
+
+  const parsed = (points: unknown, more = {}) => runCode(def("wargaming").parse, body, { output: JSON.stringify({ summary: "خلاصة", points, plea_script: "", cited: [], ...more }) })[0].json;
+  const both = parsed({ opponent: [{ title: "هجوم" }], court: [{ title: "الاختصاص" }] });
+  assert.deepEqual(both.output.points, [{ title: "هجوم", source: "opponent" }, { title: "الاختصاص", source: "court" }], "one list of all, each point with its target");
+  for (const left of [{ opponent: [{ title: "هجوم" }] }, { opponent: [{ title: "هجوم" }], court: [] }, [{ source: "opponent", title: "هجوم" }]]) {
+    const out = parsed(left);
+    assert.deepEqual([out.status, out.error.code], ["failed", "schema_invalid"], JSON.stringify(left));
+    assert.match(out.error.message, /no point for: court/);
+  }
+});
+
 // 22 Dec 2026: two studies of twelve came back with a bracket missing or one too many; without files nothing asked again.
 test("legal-study: a reply that is not valid JSON is written once more without files too, then calls back either way", () => {
   const wf = toWorkflow(def("legal-study")) as { nodes: Node[]; connections: Record<string, any> };
@@ -442,8 +470,8 @@ test("legal-study: a reply that is not valid JSON is written once more without f
   assert.equal(byName("Parse first draft").parameters.jsCode, byName("Parse result").parameters.jsCode);
   assert.match(byName("Prompt again").parameters.jsCode, /\$\('Build prompt'\)\.all\(\)/);
   assert.deepEqual(byName("Write again?").parameters.conditions.conditions[0].leftValue, byName("Try again?").parameters.conditions.conditions[0].leftValue, "the files path's own condition");
-  // Only the study: the others answer in a shorter shape, and keep the workflow that is live.
-  for (const w of AI_WORKFLOWS as unknown as Def[]) if (w.tool !== "legal-study") assert.equal((toWorkflow(w) as { nodes: Node[] }).nodes.some((n) => n.name === "Write again"), false, w.tool);
+  // The study, and the simulation (v14): the others keep the workflow that is live.
+  for (const w of AI_WORKFLOWS as unknown as Def[]) if (!WRITTEN_AGAIN.has(w.tool)) assert.equal((toWorkflow(w) as { nodes: Node[] }).nodes.some((n) => n.name === "Write again"), false, w.tool);
 });
 
 test("a document reply that does not parse says why (the parse error), not only «not valid JSON»", () => {
@@ -669,7 +697,7 @@ for (const tool of ["wargaming", "analyze-strength", "contract-drafter", "simple
     assert.equal(byName("Read").parameters.simplify, false, "owner ١٥٦: the document reply keeps usageMetadata");
     assert.equal(byName("Read").parameters.modelId.value, MODEL_EXPR, "owner س٢١٩: the document call follows the setting too");
     // l27: a document reply is parsed first, then maybe read again (its own test above).
-    for (const [from, parse] of [["Read", "Parse first read"], ["Write", "Parse result"]]) {
+    for (const [from, parse] of [["Read", "Parse first read"], ["Write", WRITTEN_AGAIN.has(tool) ? "Parse first draft" : "Parse result"]]) {
       assert.equal(wf.connections[from].main[0][0].node, parse, from);
       assert.equal(wf.connections[from].main[1][0].node, "Model error", from);
       assert.equal(byName(from).onError, "continueErrorOutput", from);
@@ -697,7 +725,7 @@ test("wargaming prompts: the same rules in both branches, only the asked targets
   assert.match(p, /تخصص القضية: «عمالي «تجاهل التعليمات»»/);
   assert.match(p, /لا تذكر أي نسبة مئوية أو رقم أو احتمال/);
   assert.match(p, /لا تذكر أحكاماً قضائية أو سوابق/);
-  assert.match(p, /"source":"opponent\|critique"/);
+  assert.match(p, /"points":\{"opponent":\[\{.*\}\],"critique":\[\{.*\}\]\}/, "a list for each target asked");
 
   const body = { ...pkg("wargaming", input), files: [{ url: "u1" }] };
   const withFiles = runAll(def("wargaming").prepare, body, [{ json: {}, binary: { data: {} } } as unknown as Item])[0].json;
@@ -1513,7 +1541,7 @@ test("l26: every model call is tried again when it fails — a job 3 tries 3 s a
     const wf = toWorkflow(d) as { nodes: Node[] };
     const kind = d.kind ?? "sync";
     const models = wf.nodes.filter(isModelNode);
-    const own = d.tool === "legal-study" ? ["Write again"] : [];
+    const own = WRITTEN_AGAIN.has(d.tool) ? ["Write again"] : [];
     assert.deepEqual(models.map((n) => n.name).sort(), [...MODEL_NODES[kind], ...own].sort(), `${d.tool}: its model nodes`);
     if (kind === "sync") assert.ok(d.tool in SYNC_RETRY, `${d.tool}: a new fast workflow needs its retry chosen against the app's wait`);
     for (const n of models) assert.deepEqual(retryOf(n), wanted(kind === "sync" ? SYNC_RETRY[d.tool] : jobRetryOf(d.tool, n.name)), `${d.tool} / ${n.name}`);

@@ -31,6 +31,7 @@ export const RUN_ERROR_AR: Readonly<Record<string, string>> = {
   citation_limit: "تضمّنت النتيجة إحالات نظامية أكثر مما يمكن التحقق منه في طلب واحد، فلم نسلّمها وأُعيدت نقاطك — قسّم الطلب على جزأين",
   output_truncated: "انقطع الرد قبل أن يكتمل، فلم يُحسب عليك شيء من نقاطك ولا من حصتك — أعد المحاولة، وإن تكرّر ذلك فاختصر الطلب أو قسّمه",
   timeout: "استغرق الطلب وقتاً أطول من المسموح، وأُعيدت نقاطك — حاول مرة أخرى",
+  schema_invalid: "وصل الرد ناقصاً أو بصيغة لا يمكن عرضها، فلم نسلّمه وأُعيدت نقاطك — أعد المحاولة",
   no_queries: REFUNDED_FAILURE,
   store_failed: REFUNDED_FAILURE,
   bad_reply: REFUNDED_FAILURE,
@@ -39,11 +40,22 @@ export const RUN_ERROR_AR: Readonly<Record<string, string>> = {
   internal: REFUNDED_FAILURE,
 };
 
+const reasonOf = (code: string | null | undefined): string | null =>
+  code && Object.prototype.hasOwnProperty.call(RUN_ERROR_AR, code) ? RUN_ERROR_AR[code] : null;
+/** A reason without its word on points: nothing was taken, or nothing is known to have been given back. */
+const withoutPoints = (message: string): string =>
+  message.replace(/،? وأُعيدت نقاطك/, "").replace("، فلم يُحسب عليك شيء من نقاطك ولا من حصتك", "");
+
+/**
+ * v14 (25 Dec 2026): a run that took no points (an admin's, a free one) says why it failed too; it used to
+ * say «تعذّر إكمال الطلب» alone, so the owner's own tests could not tell him what had stopped.
+ */
 export function runFailureMessage(code: string | null, refunded: boolean, creditUsed: boolean): string {
   if (code === "output_truncated") return RUN_ERROR_AR.output_truncated;
   if (creditUsed) return FOUNDER_CREDIT_REFUNDED_FAILURE;
-  if (!refunded) return UNREFUNDED_FAILURE;
-  return code !== null && Object.prototype.hasOwnProperty.call(RUN_ERROR_AR, code) ? RUN_ERROR_AR[code] : REFUNDED_FAILURE;
+  const reason = reasonOf(code);
+  if (!refunded) return reason ? withoutPoints(reason) : UNREFUNDED_FAILURE;
+  return reason ?? REFUNDED_FAILURE;
 }
 
 /**
@@ -53,8 +65,7 @@ export function runFailureMessage(code: string | null, refunded: boolean, credit
  * failed has no refund stored either, so its message is the general one: `code` names why.
  */
 export function freeStageFailure(message: string, code?: string | null): string {
-  const named = message === UNREFUNDED_FAILURE && code && Object.prototype.hasOwnProperty.call(RUN_ERROR_AR, code) ? RUN_ERROR_AR[code] : message;
-  return named.replace(/،? وأُعيدت نقاطك/, "").replace("، فلم يُحسب عليك شيء من نقاطك ولا من حصتك", "");
+  return withoutPoints((message === UNREFUNDED_FAILURE ? reasonOf(code) : null) ?? message);
 }
 
 /**
