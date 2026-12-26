@@ -201,6 +201,23 @@ test("wargaming output: points only for the targets asked, no probability field,
   assert.equal(AI_TOOLS.wargaming.validateOutput({ summary: "x", points: [] }, { targets: ["opponent"] }), null);
 });
 
+test("v14 BT42-02: a simulation that leaves out a target he chose is not handed over as if it were whole", () => {
+  const point = (source: string) => ({ source, severity: "high", title: "عنوان", detail: "شرح", counter: "رد" });
+  const v = (points: unknown[], targets: string[], plea_script = "") => AI_TOOLS.wargaming.validateOutput({ summary: "خلاصة", points, plea_script }, { targets });
+  assert.equal(v([point("opponent")], ["opponent", "court"]), null);
+  assert.ok(v([point("opponent"), point("court")], ["opponent", "court"]));
+  assert.ok(v([point("opponent")], ["opponent", "plea"], "أصحاب الفضيلة…"), "the script is what «تدريب المرافعة» was asked for");
+  assert.equal(v([point("opponent")], ["opponent", "plea"]), null);
+});
+
+test("v14: a memo's search is never held to one law it mentions, in the drafter and in every stage of the staged one", () => {
+  assert.equal(AI_TOOLS["legal-drafter"].retrieval?.wholeCase, true);
+  assert.equal(AI_TOOLS["sayegh-v2"].retrieval?.wholeCase, true);
+  for (const stage of ["issues", "sources"]) assert.equal(AI_TOOLS["sayegh-v2"].variant?.({ path: "staged", stage })?.retrieval?.wholeCase, true, stage);
+  // A question is asked of the law it names.
+  for (const tool of ["quick-answer", "legal-research", "legal-study"]) assert.equal(AI_TOOLS[tool].retrieval?.wholeCase, undefined, tool);
+});
+
 test("analyze-strength output: a level in words, no score; an unknown level stays null (owner ١٧٤); no summary is refused", () => {
   const v = AI_TOOLS["analyze-strength"].validateOutput;
   const out = v(

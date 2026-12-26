@@ -673,6 +673,7 @@ function AIContractsPageInner() {
               clearAttachError={s.clearAttachError}
               contractText={s.rContractText}
               setContractText={s.setRContractText}
+              textFiles={AI_TEXT_FILES_ON}
             />
           )}
 

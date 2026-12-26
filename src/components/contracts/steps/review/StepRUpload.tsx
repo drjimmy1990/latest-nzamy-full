@@ -8,6 +8,7 @@ import type { OrderAttachment } from "@/lib/services/orderIntake";
 import { RequiredMark } from "@/components/ui/RequiredMark";
 import { AttachmentPreviewButton } from "@/components/attachments/AttachmentPreviewModal";
 import { CONTRACT_TEXT_MAX, CONTRACT_TEXT_MIN } from "@/lib/services/orderIntake.contracts";
+import { CONTRACT_REVIEW_PASTE_MAX } from "@/lib/ai/tools";
 
 interface StepRUploadProps {
   isDark: boolean;
@@ -21,12 +22,14 @@ interface StepRUploadProps {
   clearAttachError: () => void;
   contractText: string;
   setContractText: (text: string) => void;
+  /** The AI review reads Word files and pasted text too (AI_TEXT_FILES_ON); without it they reach the team only, and this step says so. */
+  textFiles: boolean;
 }
 
 export function StepRUpload({
   isDark, contractType, setContractType,
   attachments, uploading, attachError, attachFiles, removeAttachment, clearAttachError,
-  contractText, setContractText,
+  contractText, setContractText, textFiles,
 }: StepRUploadProps) {
   const card = isDark ? "bg-zinc-900 border border-white/[0.07] rounded-2xl" : "bg-white border border-zinc-200/70 rounded-2xl";
   const fileRef = useRef<HTMLInputElement>(null);
@@ -94,6 +97,12 @@ export function StepRUpload({
           ))}
         </div>
 
+        {!textFiles && (
+          <p className={`mb-3 text-[12px] leading-relaxed ${isDark ? "text-amber-300" : "text-amber-800"}`}>
+            المراجعة الذكية تقرأ العقد بصيغة PDF. أما النص الملصق وملف Word فيصلان إلى فريق نظامي إن طلبت مراجعته.
+          </p>
+        )}
+
         {tab === "paste" && (
           <div className="space-y-1.5">
             <textarea value={contractText} onChange={e => setContractText(e.target.value)} rows={10} dir="auto"
@@ -104,6 +113,9 @@ export function StepRUpload({
             </p>
             {pastedChars > 0 && pastedChars < CONTRACT_TEXT_MIN && attachments.length === 0 && (
               <p className="text-[11px] text-amber-500">النص الملصق قصير — الصق العقد كاملاً (١٠٠ حرف على الأقل)</p>
+            )}
+            {textFiles && pastedChars > CONTRACT_REVIEW_PASTE_MAX && pastedChars <= CONTRACT_TEXT_MAX && (
+              <p className="text-[11px] text-amber-500">المراجعة الذكية تقرأ حتى {CONTRACT_REVIEW_PASTE_MAX.toLocaleString("ar-SA")} حرف من النص الملصق — ارفع العقد ملفاً لتقرأه كاملاً</p>
             )}
             {pastedChars > CONTRACT_TEXT_MAX && <p className="text-[11px] text-red-500">نص العقد أطول من ٥٠٬٠٠٠ حرف — ارفعه ملفاً</p>}
           </div>

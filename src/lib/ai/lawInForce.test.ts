@@ -6,7 +6,7 @@ import { citationVerdictAr, clientReferenceNoticeAr, PENDING_AR } from "./citati
 import { cautionAr, statusPill } from "./citationStatus.ts";
 import { hijriToday, startsLater } from "./lawInForce.ts";
 import { concepts, isPrivateContract, issueConcepts } from "./questionSearch.ts";
-import { inForceFirst, retrieveLibrary, withGoverningLaw } from "./retrieval.ts";
+import { inForceFirst, isPrivateCase, retrieveLibrary, withGoverningLaw } from "./retrieval.ts";
 import { unverifiedCount } from "./reviewStages.ts";
 import { referencesToCheck } from "./sectionDocument.ts";
 
@@ -171,6 +171,36 @@ test("a supply dispute: the civil law leads, and the law about to start is last 
   // By meaning alone: the search writer's words do not reach it.
   const second = calls.find((c) => c.p_law_slug === "civil-transactions-law")!;
   assert.deepEqual([second.p_tsqueries, second.p_limit_principles], [[], 0]);
+});
+
+test("v14: a loan's memo that mentions an article and another law still brings the civil law's own articles", async () => {
+  LAWS.push({ slug: "evidence-law", title: "نظام الإثبات", status: "active" });
+  const memo = "التزام المقترض برد القرض عند حلول الأجل. حجية المحرر العادي من المادة 29 العامة وفق نظام الإثبات. فإن النظام يقرر أنه إذا اتفق الطرفان على أجل السداد";
+  const main = [29, 30, 25, 39, 40, 41, 42, 43].map((n) => graphHit("evidence-law", n));
+  const inside = [388, 387, 176, 188].map((n) => graphHit("civil-transactions-law", n));
+  const lawsOf = async (wholeCase: boolean) => {
+    const { client, calls } = admin(main, inside);
+    const out = await retrieveLibrary(client as never, ["ثبوت القرض"], { laws: 8, principles: 0 }, { question: memo, ...(wholeCase ? { wholeCase } : {}) }, undefined, graph);
+    return { civil: Object.values(out.map).filter((m) => m.id.startsWith("civil-")).length, all: out.sources.length, scoped: calls.map((c) => c.p_law_slug) };
+  };
+  const asked = await lawsOf(false);
+  assert.equal(asked.civil, 0, "a question that names a law and an article is answered as before");
+  const memoRun = await lawsOf(true);
+  assert.deepEqual([memoRun.civil, memoRun.all], [3, 8]);
+  assert.deepEqual(memoRun.scoped.sort(), [null, "civil-transactions-law"].sort(), "the case itself is searched in the whole library");
+});
+
+test("v14: an official's dismissal, or a crime in a city, is no private contract, and brings no civil law into its memo", async () => {
+  const dismissal = "أُنهيت خدمة موكلي للانقطاع وهو منوّم في مستشفى المدينة، وأيدت المحكمة الإدارية بديوان المظالم القرار، وله ضرر منه";
+  assert.equal(isPrivateContract(dismissal), true, "one word of the story says a debtor, another a harm");
+  assert.equal(isPrivateCase(dismissal), false);
+  assert.equal(isPrivateCase("ضُبط المتهم في المدينة المنورة ومعه المضبوطات"), false);
+  assert.equal(isPrivateCase("أقرض موكلي المدعى عليه خمسين ألف ريال ولم يسدد"), true);
+  const main = [8, 64, 66, 46, 60, 30, 31, 32].map((n) => graphHit("a", n));
+  const { client, calls } = admin(main, [302, 304].map((n) => graphHit("civil-transactions-law", n)));
+  const out = await retrieveLibrary(client as never, ["إنهاء الخدمة"], { laws: 8, principles: 0 }, { question: dismissal, wholeCase: true }, undefined, graph);
+  assert.equal(calls.length, 1);
+  assert.equal(Object.values(out.map).some((m) => m.id.startsWith("civil-")), false);
 });
 
 test("no second search for a question about anything else, or with no vector", async () => {

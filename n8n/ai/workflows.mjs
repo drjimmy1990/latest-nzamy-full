@@ -97,7 +97,7 @@ export const CLAUDE_THINKING_ROOM = { fast: 2048, job: 8000 };
 export const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
 
 /** The Claude twin of one Gemini text call. */
-function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low", dated = false }) {
+function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low", dated = false, format = false }) {
   const max = gem.parameters.options.maxOutputTokens + (job ? CLAUDE_THINKING_ROOM.job : CLAUDE_THINKING_ROOM.fast);
   const system = dated
     ? `($json.system || ${SENT_TODAY}) ? { system: [$json.system, ${SENT_TODAY}].filter(Boolean).join('\\n') } : {}`
@@ -121,7 +121,7 @@ function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low", date
       headerParameters: { parameters: [{ name: "anthropic-version", value: "2023-06-01" }] },
       sendBody: true,
       specifyBody: "json",
-      jsonBody: `={{ JSON.stringify(Object.assign({ model: String(${SENT_MODEL}).replace(/^models\\//, ''), max_tokens: ${max} }, ${system}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: '${effort}' } })) }}`,
+      jsonBody: `={{ JSON.stringify(Object.assign({ model: String(${SENT_MODEL}).replace(/^models\\//, ''), max_tokens: ${max} }, ${system}, { messages: [{ role: 'user', content: String($json.content ?? '') }], output_config: { effort: '${effort}'${format ? ", format: $json.format" : ""} } })) }}`,
       // contracts-pro asks for every clause at once: a few at a time keeps under the key's rate limit.
       options: { timeout: job ? 300000 : Math.min(timeoutMs ?? 45000, 45000), ...(perItem ? { batching: { batch: { batchSize: 4, batchInterval: 0 } } } : {}) },
     },
@@ -133,7 +133,7 @@ function claudeCall(gem, { job, timeoutMs, effort = job ? "medium" : "low", date
  * Every Gemini text call of a workflow behind a Claude switch (see above). The
  * nodes from the call onward move right to make room for the switch.
  */
-export function withClaudeBranches(wf, { job, timeoutMs, effort, dated }) {
+export function withClaudeBranches(wf, { job, timeoutMs, effort, dated, format }) {
   const calls = wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "message");
   for (const gem of calls) {
     const x = gem.position[0];
@@ -154,7 +154,7 @@ export function withClaudeBranches(wf, { job, timeoutMs, effort, dated }) {
       },
     };
     gem.position = [gem.position[0], gem.position[1] - 100];
-    const claude = claudeCall(gem, { job, timeoutMs, effort, dated });
+    const claude = claudeCall(gem, { job, timeoutMs, effort, dated, format });
     for (const conn of Object.values(wf.connections)) {
       for (const out of conn.main ?? []) for (const c of out) if (c.node === gem.name) c.node = sw.name;
     }
@@ -211,7 +211,7 @@ export const CLAUDE_FILES_OF_ITEM = CLAUDE_FILE_READER + String.raw`
 return [{ json: { claude: { ...item.json.claude, messages: [{ role: 'user', content: blocks }] } } }];`;
 
 /** Every «Analyze document» node of a workflow behind a Claude switch (see above). */
-export function withClaudeReadBranches(wf, effort = "medium", dated = false) {
+export function withClaudeReadBranches(wf, effort = "medium", dated = false, format = false) {
   const reads = wf.nodes.filter((n) => n.type === MODEL.type && n.parameters.operation === "analyze");
   for (const doc of reads) {
     const [x, y] = doc.position;
@@ -239,7 +239,7 @@ export function withClaudeReadBranches(wf, effort = "medium", dated = false) {
       typeVersion: 2,
       position: [x + 220, y + 200],
       onError: "continueErrorOutput",
-      parameters: { jsCode: CLAUDE_FILES.replace("__MAX__", String(max)).replace("__EFFORT__", effort).replace("__SYSTEM__", dated ? " ...(b.today ? { system: String(b.today) } : {})," : "") },
+      parameters: { jsCode: CLAUDE_FILES.replace("__MAX__", String(max)).replace("effort: '__EFFORT__'", `effort: '${effort}'${format ? ", format: item.json.format" : ""}`).replace("__SYSTEM__", dated ? " ...(b.today ? { system: String(b.today) } : {})," : "") },
     };
     const claude = {
       id: `${doc.id}c`,
@@ -1077,13 +1077,24 @@ const prompt = withCaseSources([
   'صفة موكّله: ' + (ROLE[i.role] || 'غير مذكور') + '. تخصص القضية: ' + (i.area ? '«' + esc(i.area) + '».' : 'لم يحدده المحامي — استنتجه من الوقائع والمستندات، واذكره في أول الملخص.'),
   'ملخص القضية: «' + esc(i.case_summary) + '»',
   i.memo_text ? 'المذكرة المطلوب نقضها: «' + esc(i.memo_text) + '»' : (i.memo_in_files ? 'المذكرة المطلوب نقضها من بين المستندات المرفقة.' : ''),
-  'اعمل على هذه الأهداف وحدها، ولكل هدف من ثلاث إلى ست نقاط، وsource لكل نقطة هو اسم هدفها:',
+  'اعمل على هذه الأهداف وحدها، ولكل هدف من ثلاث إلى ست نقاط في قائمته داخل points:',
   targets.map((t) => T[t]).join('\n'),
   'لكل نقطة: title عنوان قصير، وdetail الشرح، وcounter ما يفعله المحامي، وseverity: high أو medium أو low بحسب خطورتها على موقف موكّله.',
   'وفي summary خلاصة المحاكاة في فقرة.',
   rules,
-  'الشكل: {"summary":"","points":[{"source":"' + targets.join('|') + '","severity":"high|medium|low","title":"","detail":"","counter":""}],"plea_script":"","cited":[{"law":"","article":0,"as_written":""}]}',
+  'الشكل: {"summary":"","points":{' + targets.map((t) => '"' + t + '":[{"severity":"high|medium|low","title":"","detail":"","counter":""}]').join(',') + '},"plea_script":"","cited":[{"law":"","article":0,"as_written":""}]}',
 ].filter(Boolean).join('\n'));`;
+
+/** The reply's fixed shape: one list for each target he chose, none of them empty. Every field is required, as Claude asks. */
+const WARGAMING_FORMAT = String.raw`const whole = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const str = { type: 'string' };
+const point = whole({ severity: { type: 'string', enum: ['high', 'medium', 'low'] }, title: str, detail: str, counter: str });
+const format = { type: 'json_schema', schema: whole({
+  summary: str,
+  points: whole(Object.fromEntries(targets.map((t) => [t, { type: 'array', items: point, minItems: 1 }]))),
+  plea_script: str,
+  cited: { type: 'array', items: whole({ law: str, article: { type: 'integer' }, as_written: str }) },
+}) };`;
 
 const ANALYZE_STRENGTH_PROMPT = String.raw`${CASE_FRAME}
 ${SOURCES_XML}
@@ -1211,6 +1222,12 @@ const i = b.input || {};
 const esc = (s) => String(s ?? '').replace(/</g, '＜');
 ${promptCode}
 return [{ json: { system: 'أنت محامٍ سعودي خبير. اتبع التعليمات في رسالة المستخدم بدقة، وأعد كائن JSON واحداً فقط.', content: prompt } }];`;
+
+/** The item that carries the prompt carries the reply's fixed shape too. */
+function withFormat(code, after) {
+  if (code.split(after).length !== 2) throw new Error("withFormat: the code changed shape");
+  return code.replace(after, () => (after.endsWith(", ") ? `${after}format, ` : `${after}, format`));
+}
 
 /** Either reply → the JSON object in it: Gemini's document parts, or the Agent's output text. */
 export const CASE_PARSE = String.raw`const b = $('Webhook').first().json.body;
@@ -1454,6 +1471,22 @@ const CONSULT_PARSE = (() => {
   const withIds = CASE_PARSE.replace("let output;", `${CITED_IDS}\nlet output;`).replace("output, citations: [], usage", "output, citations: cited, usage");
   if (withIds === CASE_PARSE || !withIds.includes("citations: cited")) throw new Error("CONSULT_PARSE: CASE_PARSE changed shape");
   return withIds;
+})();
+
+/**
+ * The simulation's parse: one reply in five left out a whole target the lawyer chose (v14 BT42-02, 25 Dec 2026),
+ * and the page showed the rest as if it were all of it. Such a reply is asked for once more, like an unreadable one.
+ */
+const WARGAMING_PARSE = (() => {
+  const checked = CONSULT_PARSE.replace("return [{ json: { run_id: b.run_id, status: 'succeeded'", `// One list a target; the app reads one list of all, each point with its target.
+if (output.points && typeof output.points === 'object' && !Array.isArray(output.points)) output.points = Object.entries(output.points).flatMap(([source, list]) => (Array.isArray(list) ? list : []).map((p) => ({ ...p, source })));
+const said = new Set((Array.isArray(output.points) ? output.points : []).map((p) => String((p && p.source) || '').trim()));
+if (typeof output.plea_script === 'string' && output.plea_script.trim()) said.add('plea');
+const left = (Array.isArray(b.input && b.input.targets) ? b.input.targets : []).filter((x) => !said.has(x));
+if (left.length > 0) return fail('schema_invalid', 'the reply has no point for: ' + left.join(', '));
+return [{ json: { run_id: b.run_id, status: 'succeeded'`);
+  if (checked === CONSULT_PARSE) throw new Error("WARGAMING_PARSE: CONSULT_PARSE changed shape");
+  return checked;
 })();
 
 // ── OP-2 البحث القانوني (owner Q10-RS, 20 Dec 2026) ──────────────────────────
@@ -1977,10 +2010,12 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · wargaming (L9 المحاكي الشامل)",
     path: "nzamy-ai/wargaming",
     webhookId: "e6b3d8a2-4f71-4c09-9b5e-7a2c1f8d3e94",
-    prepare: docPrepare(WARGAMING_PROMPT),
-    build: caseBuild(WARGAMING_PROMPT),
+    prepare: withFormat(docPrepare(`${WARGAMING_PROMPT}\n${WARGAMING_FORMAT}`), "ready: true, prompt, "),
+    build: withFormat(caseBuild(`${WARGAMING_PROMPT}\n${WARGAMING_FORMAT}`), "content: prompt"),
+    format: true,
     // SIM-2: the points' [S…] markers come back as the run's citations.
-    parse: CONSULT_PARSE,
+    parse: WARGAMING_PARSE,
+    writeAgain: true,
     maxOutputTokens: 8000,
     // 5 Dec 2026: an intermittent «the reply is not valid JSON»; Gemini's JSON mode.
     jsonOutput: true,
@@ -2516,7 +2551,7 @@ function withProgressBranches(wf, { readingAfter, draftingAfter }) {
 export function toWorkflow(def) {
   if (def.kind === "docJob") return withProgressBranches(withClaudeReadBranches(toDocJobWorkflow(def), undefined, def.dated), { readingAfter: "Accepted 202", draftingAfter: ["Ready?"] });
   // 8 Dec: the Claude switches go in before the progress posts, which sit above their siblings.
-  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(withClaudeReadBranches(toCaseJobWorkflow(def), def.effort, def.dated), { job: true, effort: def.effort, dated: def.dated }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
+  if (def.kind === "caseJob") return withProgressBranches(withClaudeBranches(withClaudeReadBranches(toCaseJobWorkflow(def), def.effort, def.dated, def.format), { job: true, effort: def.effort, dated: def.dated, format: def.format }), { readingAfter: "Has files?", draftingAfter: ["Ready?", "Build prompt"] });
   if (def.kind === "clauseJob") return withProgressBranches(withClaudeBranches(toClauseJobWorkflow(def), { job: true, dated: def.dated }), { draftingAfter: ["Outline ok?"] });
   return withClaudeBranches(toFastWorkflow(def), { job: false, timeoutMs: def.appWaitMs });
 }
