@@ -89,6 +89,8 @@ export interface CarryPlan {
   added: readonly AddedSource[];
   /** The library is searched too, and what it finds follows the carried texts. */
   search: boolean;
+  /** The run goes on without them when they cannot be read (AiToolSpec.withoutCarried), and with them alone when the search finds nothing. */
+  optional?: true;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -168,7 +170,7 @@ const findingsOf = (run: StagedRun | undefined) => {
 
 /** Tidies the space a removed marker leaves. */
 const tidy = (t: string) => t.replace(/[ \t]{2,}/g, " ").replace(/ +([.،؛:,)])/g, "$1").trim();
-const mapMarkers = (t: string, to: (sid: string) => string) => {
+export const mapMarkers = (t: string, to: (sid: string) => string) => {
   const read = normalizeCitationMarkers(t);
   const out = read.replace(/\[(S\d{1,3})\]/g, (_, sid: string) => to(sid));
   return out === read ? t : tidy(out);

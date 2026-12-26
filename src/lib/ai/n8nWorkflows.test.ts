@@ -908,6 +908,24 @@ test("legal-drafter prompt, a section edit (owner ٤١٠): that section only, th
   });
 });
 
+test("legal-drafter, a section edit: a fixed shape for its reply, the texts it keeps, and no note to the lawyer in it; the other steps as before", () => {
+  const input = { phase: "section", kind: "claim", client_role: "plaintiff", facts: "وقائع", section_index: 0, instruction: "اختصر", section: { heading: "الأسانيد", body: "نص [S1]" }, requests: [] };
+  const build = (i: Record<string, unknown>) => runCode(def("legal-drafter").build, { ...pkg("legal-drafter", i), sources: [{ sid: "S1", kind: "article", title: "نظام العمل — ٧٧", text: "إذا…" }] })[0].json;
+  const kept = build({ ...input, texts_from: { run: "r", sids: ["S1"] } }), plain = build(input);
+  assert.deepEqual(kept.format, plain.format);
+  const schema = kept.format.schema as { required: string[]; additionalProperties: boolean; properties: Record<string, any> };
+  assert.deepEqual([kept.format.type, schema.required, schema.additionalProperties], ["json_schema", ["heading", "body", "cited"], false]);
+  assert.equal(schema.properties.cited.items.properties.article.type, "string", "«1/76» is an article of a bylaw");
+  assert.match(kept.content, /المعرّفات في نصه الحالي صحيحة/);
+  assert.doesNotMatch(plain.content, /المعرّفات في نصه الحالي صحيحة/, "a memo whose texts were not kept has none");
+  for (const out of [kept, plain]) assert.match(out.content, /لا تكتب في body ملاحظة/);
+  for (const phase of ["issues", "draft"]) {
+    const other = build({ ...input, phase, issues: [], defenses: [] });
+    assert.ok(!("format" in JSON.parse(JSON.stringify(other))), `${phase}: sent as it was`);
+    assert.doesNotMatch(other.content, /لا تكتب في body ملاحظة/);
+  }
+});
+
 test("legal-drafter prompt, a second try: what is wrong with its references and what it wrote, and not one letter more on a first one", () => {
   const inputs = [
     { phase: "issues", kind: "claim", client_role: "plaintiff", facts: "", requests: [] },

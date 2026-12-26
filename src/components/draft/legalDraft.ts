@@ -168,6 +168,8 @@ export interface EditedSection {
   heading: string;
   body: string;
   citation_check: CitationVerdict[];
+  /** It cites no text of the library and names no article of it, though the section did before (runCore.ts). */
+  uncited?: boolean;
 }
 
 /**
@@ -203,6 +205,7 @@ export function asEditedSection(output: Record<string, unknown> | null): EditedS
   if (!Number.isInteger(index) || (index as number) < 0) return null;
   return {
     index: index as number,
+    uncited: output.ungrounded === true,
     heading: output.heading,
     body: output.body,
     citation_check: Array.isArray(output.citation_check) ? (output.citation_check as CitationVerdict[]) : [],

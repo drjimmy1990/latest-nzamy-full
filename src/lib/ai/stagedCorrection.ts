@@ -69,7 +69,7 @@ const namesOf = (refs: readonly CitationResult[]): string[] => [...new Set(refs.
 /**
  * The library's list for an answer that is a run's second try: with the articles the first one was sent back for and
  * this one no longer names. Null when no law is left behind it: it names no article the library holds, and `stands` is
- * false: it cites the text of none, and is not a section that cited nothing before its edit.
+ * false: it cites the text of none, and is not one edited section (runCore.ts says that of a section by itself).
  */
 export function settledCorrection(usage: unknown, checks: readonly CitationResult[], stands: boolean): CitationResult[] | null {
   const refs = isObject(usage) && Array.isArray(usage.corrected_refs) ? (usage.corrected_refs as CitationResult[]) : [];

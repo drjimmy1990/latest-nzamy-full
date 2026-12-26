@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { AI_TOOLS } from "../../lib/ai/tools.ts";
 import {
-  analysisInput, asDraftAnalysis, asPleading, canAnalyse, draftBlocker, draftInput, pleadingBlocks, pleadingText, pleadingWordHtml, struckRefs, withEditedSections,
+  analysisInput, asDraftAnalysis, asEditedSection, asPleading, canAnalyse, draftBlocker, draftInput, pleadingBlocks, pleadingText, pleadingWordHtml, struckRefs, withEditedSections,
   type WizardFacts,
 } from "./legalDraft.ts";
 
@@ -52,6 +52,12 @@ test("an article struck out of the analysis is shown beside it; the others are n
   assert.match(readFileSync(new URL("./steps/StepAiDraft.tsx", import.meta.url), "utf8"), /struck\.length > 0 && \(?\s*<CitationCheckList\s+items=\{struck\}/);
   const memo = asPleading({ phase: "draft", title: "ل", sections: [{ heading: "أ", body: "ب" }], requests: [], citation_check: [] })!;
   assert.deepEqual(withEditedSections(memo, { 0: { index: 0, heading: "أ", body: "ج", citation_check: [row as never] } }).citation_check, [row], "a section edit's joins the memo's list");
+});
+
+test("an edited section that no longer cites a text of the library says so under it", () => {
+  const out = { phase: "section", section_index: 0, heading: "الوقائع", body: "نص" };
+  assert.deepEqual([asEditedSection({ ...out, ungrounded: true })!.uncited, asEditedSection(out)!.uncited], [true, false]);
+  assert.match(readFileSync(new URL("./steps/StepAiDraft.tsx", import.meta.url), "utf8"), /edits\[n\]\?\.uncited && [\s\S]{0,200}لا يستند هذا القسم بعد التعديل إلى نص من المكتبة\. راجعه قبل تقديم المذكرة\./);
 });
 
 test("an approved defence takes the name of the law its marker stood for into the draft, once, and only a law's", () => {
