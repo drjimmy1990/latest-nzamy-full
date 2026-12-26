@@ -91,6 +91,15 @@ test("an edited section that cites none: delivered when the library holds what i
   }
 });
 
+test("an article left in the reply's list alone is not named by the section: he is told it has no source", async () => {
+  // 26 Dec 2026, asked to strike the reference out: the text lost its article and its marker, and the list kept it.
+  const p = await written();
+  await p.start({ ...EDIT, instruction: "احذف الإحالة النظامية من هذا القسم وأبقِ المعنى" });
+  const run = await p.answer(edited("يجب على صاحب العمل دفع أجر العامل وتصفية حقوقه خلال أسبوع على الأكثر من تاريخ انتهاء العلاقة العقدية.", [cite(80)]));
+  assert.equal(run.status, "succeeded", `${run.error_code}`);
+  assert.equal((run.output as Json).ungrounded, true);
+});
+
 test("a section that cited nothing before its edit is edited as before, and is told nothing", async () => {
   const p = await written();
   const sent = await p.start({ ...EDIT, section_index: 0 });

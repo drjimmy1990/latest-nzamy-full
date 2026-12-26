@@ -66,7 +66,7 @@ import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
 import type { FilesFactsKind, FilesFactsResult } from "./filesFacts.ts";
 import { answerPresentationFor, workflowRoleFor, type AnswerPresentation } from "./answerPresentation.ts";
 import { needsPracticalRewrite } from "./practicalAnswer.ts";
-import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, formFaults, unsupportedCitation, type FormFaults } from "./draftingSources.ts";
+import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, formFaults, namesHeldArticle, unsupportedCitation, type FormFaults } from "./draftingSources.ts";
 import { attachmentText } from "./fileTextServe.ts";
 import { enrichBriefCheck } from "./citationCheck.ts";
 import { clientReferenceNoticeAr } from "./citationLabels.ts";
@@ -879,7 +879,7 @@ export async function settleRunWith(
     if (!section && (!loose || isLibraryNoAnswer(output[loose.field]))) {
       return fail("ungrounded", "the answer cites none of the sources sent");
     }
-    const held = section && Array.isArray(output.citation_check) && output.citation_check.some((c) => isPlainObject(c) && typeof c.library_id === "string");
+    const held = section && Array.isArray(output.citation_check) && namesHeldArticle([String(output.heading ?? ""), String(output.body ?? "")], output.citation_check);
     if (!held) output = { ...output, ungrounded: true };
   }
   if (ctx.spec.retrieval?.keepConsulted) {

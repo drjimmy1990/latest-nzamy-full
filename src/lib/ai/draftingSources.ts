@@ -169,6 +169,12 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
   return [];
 }
 
+/** Does the text itself name an article the library holds? One in the reply's list alone (`cited`) is not in the text. */
+export function namesHeldArticle(texts: readonly string[], checks: readonly CitationResult[]): boolean {
+  const named = new Set(documentRefs([...texts]).map(numberOf));
+  return checks.some((c) => typeof c.library_id === "string" && named.has(numberOf(c)));
+}
+
 /** A reference as the text names it. */
 export const refNameAr = (c: Pick<CitationResult, "law" | "article" | "item">): string => `المادة ${numberOf(c)} من ${c.law || "نظام لم يُسمَّ"}`;
 
