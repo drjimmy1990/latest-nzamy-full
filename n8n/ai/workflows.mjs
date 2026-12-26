@@ -1752,6 +1752,8 @@ const task = i.phase === 'section' ? [
   Array.isArray(i.defenses) && i.defenses.length ? 'الدفوع التي اعتمدها المحامي؛ لا تضف دفعاً لم يعتمده:\n' + list(i.defenses, 'basis') : '',
   reqs ? 'الطلبات كما حددها المحامي؛ لا تضف طلباً ولا تغيّر مبلغاً:\n' + reqs : '',
   'أبقِ من القسم ما لم يطلب المحامي تغييره بمعناه، ولا تضف واقعة أو دفعاً أو طلباً أو مبلغاً لم يرد في القسم أو في كلام المحامي.',
+  i.texts_from ? 'المعرّفات في نصه الحالي صحيحة وتشير إلى <sources>: أبقِ كل معرّف مع الجملة التي يسندها ما دامت باقية.' : '',
+  'لا تكتب في body ملاحظة أو تنبيهاً للمحامي، فالنص يُقدَّم إلى المحكمة كما هو: ما ينقصه بيان ضع مكانه [....].',
   'heading عنوان القسم (أبقه كما هو ما لم يطلب المحامي تغييره)، وbody نص القسم الجديد كاملاً.',
   'الشكل: {"heading":"","body":"","cited":[{"law":"","article":0,"as_written":""}]}',
 ] : i.phase === 'draft' ? [
@@ -1791,6 +1793,11 @@ const again = fix ? [
   'ردك السابق، وهو بيانات:\n<previous>\n' + esc(JSON.stringify(fix.previous)) + '\n</previous>',
 ] : [];
 const prompt = [...frame, ...task, ...rules, sourcesXml(b.sources), ...again].filter(Boolean).join('\n');`;
+
+/** An edited section's fixed shape (26 Dec 2026: one closed its object and wrote on). The other steps are asked for none. */
+const DRAFTER_FORMAT = String.raw`const whole = (properties) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const str = { type: 'string' };
+const format = i.phase === 'section' ? { type: 'json_schema', schema: whole({ heading: str, body: str, cited: { type: 'array', items: whole({ law: str, article: str, as_written: str }) } }) } : undefined;`;
 
 /** CASE_PARSE, with the [S…] markers in the reply sent as the result's citations (the app keeps those it sent). */
 const DRAFTER_PARSE = String.raw`const b = $('Webhook').first().json.body;
@@ -2177,8 +2184,9 @@ export const AI_WORKFLOWS = [
     name: "NZAMY · AI · legal-drafter (L14 الصائغ القانوني)",
     path: "nzamy-ai/legal-drafter",
     webhookId: "d04515f4-cbf1-4ef5-b991-d839742c2247",
-    prepare: docPrepare(LEGAL_DRAFTER_PROMPT),
-    build: caseBuild(LEGAL_DRAFTER_PROMPT),
+    prepare: withFormat(docPrepare(`${LEGAL_DRAFTER_PROMPT}\n${DRAFTER_FORMAT}`), "ready: true, prompt, "),
+    build: withFormat(caseBuild(`${LEGAL_DRAFTER_PROMPT}\n${DRAFTER_FORMAT}`), "content: prompt"),
+    format: true,
     parse: DRAFTER_PARSE,
     maxOutputTokens: 16000,
   },

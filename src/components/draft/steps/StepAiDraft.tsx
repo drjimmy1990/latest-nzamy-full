@@ -433,6 +433,7 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
                 {/* An edited section's [S…] markers are its own run's sources, not the draft's. */}
                 <CitedText text={s.body} cites={edits[n] ? editCites[n] ?? [] : sourcesB} isDark={isDark} className={`text-[13px] leading-loose ${isDark ? "text-zinc-200" : "text-zinc-800"}`} />
                 {edits[n] && <p className={`text-[10px] ${muted}`}>عُدّل هذا القسم بطلبك.</p>}
+                {edits[n]?.uncited && <p role="note" className={`text-[11px] ${isDark ? "text-amber-400" : "text-amber-700"}`}>لا يستند هذا القسم بعد التعديل إلى نص من المكتبة. راجعه قبل تقديم المذكرة.</p>}
                 {open && (
                   <div className={`space-y-2 rounded-xl border p-3 ${isDark ? "border-white/[0.08] bg-zinc-950" : "border-zinc-200 bg-zinc-50"}`}>
                     <label className="block space-y-1">

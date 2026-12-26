@@ -21,7 +21,7 @@ import { measurePaste } from "./pageCount.ts";
 import type { RetrievalLimits } from "./retrieval.ts";
 import type { FileRules } from "./aiFiles.ts";
 import type { FilesFactsKind } from "./filesFacts.ts";
-import { normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
+import { citedSourceIds, normalizeCitationMarkers, stripCitationMarkers } from "./citationMarkers.ts";
 import { courtReadiness } from "./memoBlanks.ts";
 import {
   isNegotiationInput, negotiationInput, NEGOTIATION_OPEN, negotiationOutput, negotiationPrior, negotiationTexts, negotiationTurn, ROUNDS_MAX,
@@ -30,7 +30,7 @@ import {
   isMemoReviewInput, MEMO_EDITS_MAX, MEMO_REVIEW_OPEN, memoReviewFromPrior, memoReviewInput, memoReviewOutput, memoReviewTurn,
 } from "./memoReview.ts";
 import {
-  isStagedInput, isStagedStage, STAGED_PATH, STAGED_RUNS_MAX, STAGED_STAGES, stagedCarry, stagedFromPrior, stagedPrior, stagedTurn,
+  isStagedInput, isStagedStage, mapMarkers, STAGED_PATH, STAGED_RUNS_MAX, STAGED_STAGES, stagedCarry, stagedFromPrior, stagedPrior, stagedTurn,
   type CarryPlan, type PriorRun, type StagedStage,
 } from "./sayeghStaged.ts";
 import { V2_DONE_STAGES } from "./sayeghV2Platform.ts";
@@ -216,6 +216,8 @@ export interface AiToolSpec {
   sealedTexts?: string;
   /** Library texts taken from an earlier run of the conversation, before a search or instead of it (carriedSources.ts). */
   carry?: (input: Record<string, unknown>) => CarryPlan | null;
+  /** The input of a run whose `optional` texts cannot be read (kept by no release before 26 Dec 2026): asked before anything is stored. */
+  withoutCarried?: (input: Record<string, unknown>) => Record<string, unknown>;
   /** What the workflow reads of the earlier runs' own work: sent as `prior`, never stored in the run's input. */
   priorForPackage?: (input: Record<string, unknown>, prior: readonly PriorRun[]) => Record<string, unknown> | null;
   /** The earlier runs' memos are read with the blanks the lawyer filled (blankFillCore.ts); the stored runs stay as written. */
@@ -2130,28 +2132,29 @@ function sectionEditInput(raw: Record<string, unknown>, base: Record<string, unk
 /**
  * The section as the memo now reads it, from this user's own runs of the
  * conversation (oldest first, as runCore reads them): the succeeded draft's
- * section, replaced by the newest succeeded edit of it. Its [S…] markers are
- * taken out (they point at that run's sources; this run searches the library
- * again and numbers its own) and `had_citations` remembers whether it had any,
+ * section, replaced by the newest succeeded edit of it. The texts its [S…]
+ * markers stand for are that run's: `texts_from` names them, this run is given
+ * them first, as S1, S2… (sectionCarry), and the markers are renumbered so. The
+ * library is searched again too, for the words alone. `had_citations` remembers whether it had any,
  * for citationsOptional. The memo's frame (parties, facts, issues, defenses,
  * requests) is the draft run's own stored input.
  */
 function sectionFromDraft(
   input: Record<string, unknown>,
-  prior: ReadonlyArray<{ input: unknown; output: unknown; status: string }>,
+  prior: ReadonlyArray<{ id?: unknown; input: unknown; output: unknown; status: string }>,
 ): InputCheck {
   if (input.phase !== SECTION_EDIT_PHASE) return { ok: true, input };
   const draftRun = prior.find((r) => isPlainObject(r.input) && r.input.phase === "draft" && r.status === "succeeded");
   if (!draftRun || !isPlainObject(draftRun.input) || !isPlainObject(draftRun.output)) return { ok: false, error: SECTION_EDIT_COPY.needDraft };
   const sections = (Array.isArray(draftRun.output.sections) ? draftRun.output.sections : []).map((s) =>
-    isPlainObject(s) && typeof s.heading === "string" && typeof s.body === "string" ? { heading: s.heading, body: s.body } : null,
+    isPlainObject(s) && typeof s.heading === "string" && typeof s.body === "string" ? { heading: s.heading, body: s.body, run: draftRun.id } : null,
   );
   for (const r of prior) {
     if (r.status !== "succeeded" || !isPlainObject(r.input) || r.input.phase !== SECTION_EDIT_PHASE || !isPlainObject(r.output)) continue;
     const i = r.output.section_index;
     if (!Number.isInteger(i) || (i as number) < 0 || (i as number) >= sections.length) continue;
     if (typeof r.output.heading !== "string" || typeof r.output.body !== "string") continue;
-    sections[i as number] = { heading: r.output.heading, body: r.output.body };
+    sections[i as number] = { heading: r.output.heading, body: r.output.body, run: r.id };
   }
   const index = input.section_index;
   const current = Number.isInteger(index) ? sections[index as number] : undefined;
@@ -2164,6 +2167,8 @@ function sectionFromDraft(
   void _s; void _p;
   const title = boundedText(draftRun.output.title, MEMO_TITLE_MAX);
   const instruction = typeof input.instruction === "string" ? input.instruction : "";
+  const sids = citedSourceIds(rawBody);
+  const own = typeof current.run === "string" && sids.length > 0 ? { run: current.run, sids } : null;
   return {
     ok: true,
     input: {
@@ -2171,13 +2176,25 @@ function sectionFromDraft(
       phase: SECTION_EDIT_PHASE,
       section_index: index,
       instruction,
-      section: { heading, body },
+      section: { heading, body: own ? mapMarkers(rawBody, (sid) => `[S${sids.indexOf(sid) + 1}]`).trim() : body },
+      ...(own ? { texts_from: own } : {}),
       had_citations: /\[S\d{1,3}\]/.test(rawBody),
       ...(title ? { title } : {}),
       outline: sections.map((s) => s?.heading ?? "").filter(Boolean),
       search_text: [heading, instruction, body].join("\n").slice(0, DRAFT_SEARCH_MAX),
     },
   };
+}
+
+/** The texts an edited section was written from (sectionFromDraft). */
+function sectionCarry(input: Record<string, unknown>): CarryPlan | null {
+  const from = input.phase === SECTION_EDIT_PHASE && isPlainObject(input.texts_from) ? input.texts_from : null;
+  return from ? { runId: String(from.run), sids: from.sids as string[], drop: [], added: [], search: true, optional: true } : null;
+}
+function sectionWithoutTexts({ texts_from: _from, ...input }: Record<string, unknown>): Record<string, unknown> {
+  void _from;
+  const section = input.section as { heading: string; body: string };
+  return { ...input, section: { ...section, body: stripCitationMarkers(section.body).trim() } };
 }
 
 // l21 (T04, zero tech leak): `engine` is not kept — it names the models and the
@@ -3091,14 +3108,16 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     jobDeadlineSeconds: 15 * 60,
     files: DRAFTER_FILES,
-    // Its texts are kept for the one second try of a wrong reference (stagedCorrection.ts).
+    // Its texts are kept for the one second try of a wrong reference (stagedCorrection.ts), and for the edits of its sections.
     retrieval: { from: "search_text", laws: 8, principles: 4, wholeCase: true, keepTexts: true, seedFromFiles: (input) => input.phase === "issues" && input.facts_in_files === true },
     // The draft's searches are written with the facts the analysis was searched with.
     // The analysis, the draft, then up to 30 section edits; one more turn so the
     // 31st edit gets checkTurn's own words, not «اكتملت هذه المحادثة».
-    conversation: { maxMessages: 2 + SECTION_EDIT_MAX_PER_MEMO + 1, historyPairs: 1, field: "search_text", replyField: "facts_summary" },
+    conversation: { maxMessages: 2 + SECTION_EDIT_MAX_PER_MEMO + 1, historyPairs: 1, field: "search_text", replyField: "facts_summary", ids: true },
     checkTurn: legalDrafterTurn,
     fromPrior: sectionFromDraft,
+    carry: sectionCarry,
+    withoutCarried: sectionWithoutTexts,
     sectionEdit: { phase: SECTION_EDIT_PHASE },
     citationsOptional: (input) => input.phase === SECTION_EDIT_PHASE && input.had_citations === false,
     filesRequired: (input) => input.phase === "issues" && input.facts_in_files === true,

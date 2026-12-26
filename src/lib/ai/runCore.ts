@@ -66,7 +66,7 @@ import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
 import type { FilesFactsKind, FilesFactsResult } from "./filesFacts.ts";
 import { answerPresentationFor, workflowRoleFor, type AnswerPresentation } from "./answerPresentation.ts";
 import { needsPracticalRewrite } from "./practicalAnswer.ts";
-import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, formFaults, unsupportedCitation, type FormFaults } from "./draftingSources.ts";
+import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, formFaults, namesHeldArticle, unsupportedCitation, type FormFaults } from "./draftingSources.ts";
 import { attachmentText } from "./fileTextServe.ts";
 import { enrichBriefCheck } from "./citationCheck.ts";
 import { clientReferenceNoticeAr } from "./citationLabels.ts";
@@ -681,6 +681,10 @@ export function mergeUsage(a: Record<string, unknown> | null, b: Record<string, 
   };
 }
 
+/** Is this run an edit of one section of a memo (AiToolSpec.sectionEdit)? */
+const editsSection = (ctx: { spec: AiToolSpec; input: Record<string, unknown> }): boolean =>
+  ctx.spec.sectionEdit !== undefined && ctx.input.phase === ctx.spec.sectionEdit.phase;
+
 /**
  * A success is always stored as "succeeded" and shown. There is no way to
  * store "review" (held from the user) until Wave 3 builds the money-safe gate
@@ -845,7 +849,7 @@ export async function settleRunWith(
         if (refusal) return refuseForm(refusal);
         if (!refs.ok) return fail(refs.code, `a reference in the document was not confirmed${refs.refs ? `: ${refs.refs}` : ""}`);
         const checks = settledCorrection(ctx.priorUsage, refs.checks,
-          ctx.spec.citationsOptional?.(ctx.input) || mapCitations(rawCitations, ctx.sources).some((c) => (c as { kind?: unknown }).kind === "article"));
+          editsSection(ctx) || mapCitations(rawCitations, ctx.sources).some((c) => (c as { kind?: unknown }).kind === "article"));
         if (!checks) return fail(partial ? "citation_unread_file" : "citation_invented", "the second try struck out every article and stands on none");
         const { cited: _cited, ...document } = checked;
         void _cited;
@@ -867,12 +871,16 @@ export async function settleRunWith(
   // Owner ٤١٣ option A: quick-answer keeps such an answer, flagged and charged
   // (the page labels it); the bare «النصوص لا تجيب» sentence is still refunded.
   // Owner ٤١٠: a section edit of a section that cited nothing may cite nothing.
+  // Any other edited section (the facts, the parties, one he asked to cut) may cite none too, when the library holds
+  // an article it names; naming none, it is flagged, and the screen says it has no source (26 Dec 2026).
   if (ctx.spec.retrieval && citations.length === 0 && !ctx.spec.citationsOptional?.(ctx.input)) {
     const loose = ctx.spec.retrieval.allowUngrounded;
-    if (!loose || isLibraryNoAnswer(output[loose.field])) {
+    const section = editsSection(ctx);
+    if (!section && (!loose || isLibraryNoAnswer(output[loose.field]))) {
       return fail("ungrounded", "the answer cites none of the sources sent");
     }
-    output = { ...output, ungrounded: true };
+    const held = section && Array.isArray(output.citation_check) && namesHeldArticle([String(output.heading ?? ""), String(output.body ?? "")], output.citation_check);
+    if (!held) output = { ...output, ungrounded: true };
   }
   if (ctx.spec.retrieval?.keepConsulted) {
     const consulted = consultedSources(ctx.sources, citations);
@@ -1244,6 +1252,9 @@ export async function startRunWith(
     if (!rebuilt.ok) return { status: 409, body: { error: rebuilt.error, code: "turn_refused", ...(conversationId ? { conversationId } : {}) } };
     checked.input = rebuilt.input;
   }
+  // Asked here, so that what is stored, sent and sent again (stagedCorrection.ts) is one input.
+  const own = spec.carry?.(checked.input);
+  if (own?.optional && spec.withoutCarried && !(await readCarried(admin, actor.userId, own))) checked.input = spec.withoutCarried(checked.input);
 
   // A file tool: every predictable refusal (type, size, pages, an unreadable
   // PDF, someone else's file) happens here, before the charge, and the page
@@ -1737,8 +1748,10 @@ export async function dispatchRunWith(admin: SupabaseClient, deps: StartRunDeps,
     // data, a preamble) is not refused for finding no library text: it goes on
     // with no sources, as its answer may cite none (citationsOptional).
     // A stage that adds to approved texts goes on when the library holds no more, not when the search broke down.
-    const mayFail = !carried && !spec.retrieval.orFail;
-    let sourcesOptional = spec.citationsOptional?.(checked.input) === true && (mayFail || !searchFailure);
+    // An edited section has the texts it was written from (CarryPlan.optional), whatever the search does.
+    const given = !!carried && plan?.optional === true;
+    const mayFail = given || (!carried && !spec.retrieval.orFail);
+    let sourcesOptional = given || (spec.citationsOptional?.(checked.input) === true && (mayFail || !searchFailure));
     let found: Sent = { sources: [], map: {} };
     if (queries.length === 0 && !hasVector && !pin.articleId && !named) {
       if (!sourcesOptional) {

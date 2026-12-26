@@ -462,7 +462,7 @@ test("pipeline: an edit of a section the stored draft does not have is refused b
   assert.equal(rpc(log), undefined);
 });
 
-test("settle: an edit of a section that cited nothing may cite nothing; one that cited must cite (else failed, refunded)", async () => {
+test("settle: an edit of a section that cited nothing may cite nothing; one that cited and now cites none is delivered and flagged", async () => {
   const settle = async (input: Record<string, unknown>) => {
     const { client, log } = fakeDb((q: FakeQuery) => {
       if (q.table === "ai_runs" && q.op === "update") return { data: [{ id: RUN }] };
@@ -473,7 +473,7 @@ test("settle: an edit of a section that cited nothing may cite nothing; one that
     const admin = Object.assign(client, { schema: () => ({ from: () => ({ select: () => ({ ilike: () => ({ limit: async () => ({ data: [], error: null }) }), in: () => ({ in: async () => ({ data: [], error: null }) }) }) }) }) });
     const out = await settleRunWith(admin as never, { spec: tool, runId: RUN, sources: FOUND.map as never, input },
       { run_id: RUN, status: "succeeded", output: { heading: "البيانات", body: "المدعي: فلان", cited: [] }, citations: [] });
-    return { out, log };
+    return { out, log, flag: out.kind === "succeeded" ? (out.output as Record<string, unknown>).ungrounded : null };
   };
   // The input as runCore stores it: validated, then rebuilt from the stored draft.
   const stored = (input: Record<string, unknown>) => {
@@ -483,15 +483,16 @@ test("settle: an edit of a section that cited nothing may cite nothing; one that
     assert.ok(r?.ok);
     return r && r.ok ? r.input : {};
   };
-  assert.equal((await settle(stored(section(0)))).out.kind, "succeeded");
-  assert.deepEqual((await settle(stored(section(2)))).out, { kind: "failed", code: "ungrounded" });
-  // A browser that says the cited section cited nothing is still citation-checked.
+  assert.equal((await settle(stored(section(0)))).flag, undefined);
+  // 26 Dec 2026: such an edit was refused, and one in ten of the trials' edits with it.
+  assert.equal((await settle(stored(section(2)))).flag, true);
+  // A browser that says the cited section cited nothing does not hide the flag.
   const lying = stored(section(2, { had_citations: false, section: { heading: "الأسانيد", body: "بلا مصادر" } }));
-  assert.deepEqual((await settle(lying)).out, { kind: "failed", code: "ungrounded" });
-  // And an input never rebuilt (no had_citations at all) is held to the stricter rule.
+  assert.equal((await settle(lying)).flag, true);
+  // Nor does an input never rebuilt (no had_citations at all).
   const raw = tool.validateInput(section(0));
   assert.ok(raw.ok);
-  if (raw.ok) assert.deepEqual((await settle(raw.input)).out, { kind: "failed", code: "ungrounded" });
+  if (raw.ok) assert.equal((await settle(raw.input)).flag, true);
 });
 
 // ── the screen ───────────────────────────────────────────────────────────────
