@@ -844,7 +844,8 @@ export async function settleRunWith(
           (await ctx.correct({ answer: raw.output, output: checked, refs: unconfirmed, form, usage: spent })) !== "no") return { kind: "stale" };
         if (refusal) return refuseForm(refusal);
         if (!refs.ok) return fail(refs.code, `a reference in the document was not confirmed${refs.refs ? `: ${refs.refs}` : ""}`);
-        const checks = settledCorrection(ctx.priorUsage, refs.checks, mapCitations(rawCitations, ctx.sources).some((c) => (c as { kind?: unknown }).kind === "article"));
+        const checks = settledCorrection(ctx.priorUsage, refs.checks,
+          ctx.spec.citationsOptional?.(ctx.input) || mapCitations(rawCitations, ctx.sources).some((c) => (c as { kind?: unknown }).kind === "article"));
         if (!checks) return fail(partial ? "citation_unread_file" : "citation_invented", "the second try struck out every article and stands on none");
         const { cited: _cited, ...document } = checked;
         void _cited;

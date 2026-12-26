@@ -187,6 +187,18 @@ test("an article struck out is no loss where the answer still stands on an artic
   }
 });
 
+test("a section that cited nothing before its edit may cite nothing after a wrong name is struck out of it", async () => {
+  const p = platform();
+  await STEPS[1][1](p);
+  await p.answer(memo(GOOD));
+  await p.start({ phase: "section", ...FRAME, section_index: 0, instruction: "اختصر القسم" });
+  const facts = (body: string) => ({ heading: "الوقائع", body, cited: [] });
+  const run = await p.answer(facts("عمل المدعي لدى الشركة وفق المادة 231 من اللائحة التنفيذية لنظام الخدمة المدنية."));
+  assert.equal(run.status, "running", `${run.error_code}`);
+  await p.answer(facts("عمل المدعي لدى الشركة."));
+  assert.equal(run.status, "succeeded", `${run.error_code}: ${run.error_message}`);
+});
+
 test("a second answer that only struck its articles out is refused: a memo with no law behind it is not the memo asked for", async () => {
   const p = platform([1, 2].map((n) => ({ kind: "principle", id: `p-${n}`, title: `مجموعة الأحكام القضائية — المبدأ رقم ${n}` })));
   await STEPS[1][1](p);

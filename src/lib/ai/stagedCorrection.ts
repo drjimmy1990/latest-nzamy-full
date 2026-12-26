@@ -68,13 +68,13 @@ const namesOf = (refs: readonly CitationResult[]): string[] => [...new Set(refs.
 
 /**
  * The library's list for an answer that is a run's second try: with the articles the first one was sent back for and
- * this one no longer names. Null when no law is left behind it: it names no article the library holds, and stands on
- * the text of none (`onArticle`).
+ * this one no longer names. Null when no law is left behind it: it names no article the library holds, and `stands` is
+ * false: it cites the text of none, and is not a section that cited nothing before its edit.
  */
-export function settledCorrection(usage: unknown, checks: readonly CitationResult[], onArticle: boolean): CitationResult[] | null {
+export function settledCorrection(usage: unknown, checks: readonly CitationResult[], stands: boolean): CitationResult[] | null {
   const refs = isObject(usage) && Array.isArray(usage.corrected_refs) ? (usage.corrected_refs as CitationResult[]) : [];
   if (refs.length === 0) return [...checks];
-  if (!onArticle && !checks.some((c) => c.library_id)) return null;
+  if (!stands && !checks.some((c) => c.library_id)) return null;
   return [...checks, ...refs.map((c): CitationResult => ({ ...c, status: "not_found", origin: "removed" }))];
 }
 
