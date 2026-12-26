@@ -105,6 +105,8 @@ export function lawNameLength(words: readonly string[]): number {
     // Until its last word is definite the name is not complete («نظام مكافحة غسل …»).
     const definite = DEFINITE.test(before) && !DEFINITE_PROSE.has(before);
     if (!definite && !OWNED_END.test(words[i - 1])) continue;
+    // «المادة 419 من نظام المعاملات المدنية | المتعلقة بالتزام المؤجر»: the article's word. No «نظام» of the library has it in its title (26 Dec 2026).
+    if (word === "المتعلقه" && /^(?:ال)?نظام$/u.test(words[0])) return i;
     if (DEFINITE_PROSE.has(word) || SENTENCE_NOUNS.has(word) || PARTICLE_PROSE.has(word) || AND_PROSE.test(word) || andThing(word, fold(words[i + 1] ?? ""))) return i;
     // «… في الخدمة المدنية على ذلك», «… من هذا»: the sentence goes on, not the name.
     if (PARSER_STOPS.has(word) && PROSE_AFTER_PREPOSITION.has(fold(words[i + 1] ?? ""))) return i;

@@ -17,7 +17,7 @@ type Json = Record<string, unknown>;
 const FACTS = "عمل سالم لدى الشركة خمس سنوات ثم أُنهي عقده بلا سبب ولم تُصرف مكافأته.";
 const FRAME = { kind: "claim", client_role: "plaintiff", branch: "عمالي", facts: FACTS };
 const FOUND: Retrieved = {
-  sources: [77, 80].map((n, i) => ({ sid: `S${i + 1}`, kind: "article", title: `نظام العمل — المادة ${n}`, text: `متن ${n}` })),
+  sources: [],
   map: Object.fromEntries([77, 80].map((n, i) => [`S${i + 1}`, { kind: "article", id: `labor__art-${n}`, title: `نظام العمل — المادة ${n}`, url: `/laws/labor#${n}` }])),
 };
 const cite = (article: unknown, law = "نظام العمل") => ({ law, article, as_written: `المادة ${article}` });
@@ -32,7 +32,7 @@ const memo = (body: string, cited: unknown[] = []): Json => ({
 const GOOD = "تنص المادة 77 من نظام العمل على التعويض [S1].";
 const DRAFT = { phase: "draft", ...FRAME, issues: [{ title: "مشروعية الفصل", detail: "" }], defenses: [{ title: "الفصل دون سبب", basis: "" }], requests: ["مكافأة نهاية الخدمة"] };
 
-function platform() {
+function platform(texts: Array<{ kind: string; id: string; title: string }> = Object.values(FOUND.map)) {
   const runs: Row[] = [], sent: Array<{ path: string; body: Json }> = [];
   let conversation: string | undefined;
   const { client } = fakeDb((q: FakeQuery) => {
@@ -67,7 +67,10 @@ function platform() {
       sent.push(call);
       return { kind: "accepted" };
     },
-    retrieve: async () => FOUND,
+    retrieve: async () => ({
+      sources: texts.map((t, i) => ({ sid: `S${i + 1}`, kind: t.kind, title: t.title, text: `متن ${i + 1}` })),
+      map: Object.fromEntries(texts.map((t, i) => [`S${i + 1}`, { url: "/laws/x", ...t }])),
+    }),
     resolveFiles: async () => ({ ok: true, files: [{ id: "file-1", name: "العقد.pdf", mime: "application/pdf", bytes: 1, pages: 1, url: "https://x", url_expires_at: "" }], pages: 1 }),
   } as never;
   async function start(input: Json, more: Json = {}) {
@@ -171,8 +174,21 @@ test("a second wrong answer refuses the run with its own cause, and the first on
   assert.equal(p.sent.length, calls, "never a third");
 });
 
+test("an article struck out is no loss where the answer still stands on an article's own text", async () => {
+  for (const [, open, write] of STEPS) {
+    const p = platform();
+    await open(p);
+    const run = await p.answer(write("تنص المادة 231 من اللائحة التنفيذية لنظام الخدمة المدنية على التعويض [S1]."));
+    assert.equal(run.status, "running", `${run.error_code}`);
+    await p.answer(write("يستحق العامل التعويض عن إنهاء عقده بلا سبب مشروع [S1]."));
+    assert.equal(run.status, "succeeded", `${run.error_code}: ${run.error_message}`);
+    const { citation_check: checks } = run.output as { citation_check: Array<Record<string, unknown>> };
+    assert.deepEqual(checks.map((c) => [c.article, c.origin]), [[231, "removed"]]);
+  }
+});
+
 test("a second answer that only struck its articles out is refused: a memo with no law behind it is not the memo asked for", async () => {
-  const p = platform();
+  const p = platform([1, 2].map((n) => ({ kind: "principle", id: `p-${n}`, title: `مجموعة الأحكام القضائية — المبدأ رقم ${n}` })));
   await STEPS[1][1](p);
   const run = await p.answer(memo("تنص المادة 419 من [....] على الإصلاح، والمادة 421 من [....] على إنقاص الأجرة [S1].", [{ law: "[....]", article: 419, as_written: "" }, { law: "[....]", article: 421, as_written: "" }]));
   assert.equal(run.status, "running", `${run.error_code}: ${run.error_message}`);
@@ -213,5 +229,5 @@ test("the texts kept for the second try never reach the user", async () => {
   await p.start({ phase: "issues", ...FRAME });
   const run = await p.answer(analysis(GOOD));
   assert.equal(run.status, "succeeded", `${run.error_code}`);
-  assert.doesNotMatch(JSON.stringify([run.output, run.citations]), /متن 77|given/);
+  assert.doesNotMatch(JSON.stringify([run.output, run.citations]), /متن 1|given/);
 });

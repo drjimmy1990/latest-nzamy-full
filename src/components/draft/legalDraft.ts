@@ -111,6 +111,10 @@ function basisWithLaws(basis: string, sources: readonly DraftSource[]): string {
 /** A library text of the analysis, as its citations list it. */
 export interface DraftSource { sid: string; kind: string; title: string }
 
+/** The articles the analysis was sent back for and no longer names (stagedCorrection.ts); its other references are the draft's to check. */
+export const struckRefs = (output: Record<string, unknown> | null): CitationVerdict[] =>
+  (Array.isArray(output?.citation_check) ? (output.citation_check as CitationVerdict[]) : []).filter((c) => c?.origin === "removed");
+
 /**
  * The draft run's input: the analysis as the lawyer left it. Only the kept
  * defences; blank rows dropped. The [S…] markers are taken out of the bases:
