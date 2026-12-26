@@ -3091,7 +3091,8 @@ export const AI_TOOLS: Readonly<Record<string, AiToolSpec>> = {
     defaultMode: "off",
     jobDeadlineSeconds: 15 * 60,
     files: DRAFTER_FILES,
-    retrieval: { from: "search_text", laws: 8, principles: 4, wholeCase: true, seedFromFiles: (input) => input.phase === "issues" && input.facts_in_files === true },
+    // Its texts are kept for the one second try of a wrong reference (stagedCorrection.ts).
+    retrieval: { from: "search_text", laws: 8, principles: 4, wholeCase: true, keepTexts: true, seedFromFiles: (input) => input.phase === "issues" && input.facts_in_files === true },
     // The draft's searches are written with the facts the analysis was searched with.
     // The analysis, the draft, then up to 30 section edits; one more turn so the
     // 31st edit gets checkTurn's own words, not «اكتملت هذه المحادثة».

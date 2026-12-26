@@ -86,17 +86,26 @@ const givenPrinciple = (r: CitedRef, sources: Record<string, GivenSource>) => {
 /** The listed references that claim a law: the prompt's empty example row is none either. */
 const listedRefs = (cited: unknown): unknown[] => (Array.isArray(cited) ? cited.filter((c) => !emptyRow(c) && !lawlessRow(c)) : []);
 
+/** The markers a document uses that its run was never sent, and the listed references that cannot be read. */
+export interface FormFaults { markers: string[]; rows: unknown[] }
+export function formFaults(output: Record<string, unknown>, markers: unknown, sources: Record<string, unknown>): FormFaults {
+  const ids = [...(Array.isArray(markers) ? markers : []), ...documentStrings(output).flatMap(citedSourceIds)];
+  return {
+    markers: [...new Set(ids.filter((id) => typeof id !== "string" || !Object.hasOwn(sources, id)).map(String))],
+    rows: listedRefs(output.cited).filter((c) => !cleanCited([c]).length),
+  };
+}
+
 /** A marker this run never sent, or a listed reference that cannot be read; null when there is none. */
 export function unsupportedCitation(
   output: Record<string, unknown>, markers: unknown, sources: Record<string, unknown>,
 ): CitationRefusal | null {
-  const ids = [...(Array.isArray(markers) ? markers : []), ...documentStrings(output).flatMap(citedSourceIds)];
-  if (ids.some(id => typeof id !== "string" || !Object.hasOwn(sources, id))) return "citation_invented";
+  const faults = formFaults(output, markers, sources);
+  if (faults.markers.length > 0) return "citation_invented";
   if (output.cited === undefined) return null;
   if (!Array.isArray(output.cited)) return "citation_malformed";
-  const listed = listedRefs(output.cited);
-  if (listed.length > MAX_CITATIONS) return "citation_limit";
-  return listed.some(c => !cleanCited([c]).length) ? "citation_malformed" : null;
+  if (listedRefs(output.cited).length > MAX_CITATIONS) return "citation_limit";
+  return faults.rows.length > 0 ? "citation_malformed" : null;
 }
 
 const CONTRACT_TOOLS = new Set(["contract-drafter", "simple-contract", "contracts-pro", "contract-review", "contract-negotiator"]);
@@ -160,6 +169,9 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
   return [];
 }
 
+/** A reference as the text names it. */
+export const refNameAr = (c: Pick<CitationResult, "law" | "article" | "item">): string => `المادة ${numberOf(c)} من ${c.law || "نظام لم يُسمَّ"}`;
+
 /**
  * Every article of law the document names, with the library's verdict (release 29, C1).
  * - One that is neither in the library nor in the client's own text is the tool's invention: refused.
@@ -174,7 +186,7 @@ function copiedPassages(tool: string, output: Record<string, unknown>, raw: unkn
 export async function checkDocumentRefs(
   admin: Parameters<typeof checkCitations>[0],
   run: { tool: string; output: Record<string, unknown>; raw: unknown; input: Record<string, unknown>; files: readonly string[]; unreadFile: boolean; sources: Record<string, GivenSource> },
-): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string; unconfirmed?: string[] }> {
+): Promise<{ ok: true; checks: CitationResult[] } | { ok: false; code: CitationRefusal; refs?: string; unconfirmed?: CitationResult[] }> {
   const contract = CONTRACT_TOOLS.has(run.tool);
   const { document, notes } = splitReviewNotes(run.output);
   const own: CitedRef[] = [];
@@ -218,8 +230,7 @@ export async function checkDocumentRefs(
   const refusedRefs = (list: readonly CitationResult[]) => list.slice(0, 5).map((c) => `${c.law || "?"} ${numberOf(c)}${c.missing ? ` (${c.missing})` : ""}`).join("; ");
   const invented = checks.filter((c) => c.status === "not_found" && !c.origin);
   if (invented.length > 0) {
-    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented", refs: refusedRefs(invented),
-      unconfirmed: [...new Set(invented.map((c) => `المادة ${numberOf(c)} من ${c.law || "نظام لم يُسمَّ"}`))] };
+    return { ok: false, code: run.unreadFile ? "citation_unread_file" : "citation_invented", refs: refusedRefs(invented), unconfirmed: invented };
   }
   // «المادة 12 من النظام» where no law is named: nothing to look up, so it is delivered as not checked (C2).
   const unread = checks.filter((c) => c.status === "unchecked" && c.missing !== "law_name" && !c.origin);

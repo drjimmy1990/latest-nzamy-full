@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkCitations, cleanCited, documentRefs, regulationByName, sameLawKey } from "./citationCheck.ts";
-import { checkDocumentRefs } from "./draftingSources.ts";
+import { checkDocumentRefs, refNameAr } from "./draftingSources.ts";
 import { BYLAW_HEADING } from "./graphRouting.ts";
 import { backReference, shortLawName } from "./citationNames.ts";
 import { lawNames } from "./questionRefs.ts";
@@ -136,6 +136,17 @@ test("a bylaw named after its law («نظام … — اللائحة التنف�
   // A run gets that text under «اللائحة التنفيذية المرتبطة», and an analysis was refused for calling it so.
   assert.deepEqual(await check("المادة 39 من اللائحة التنفيذية لنظام الإثبات"), [[39, "ok", PROOF]]);
   assert.deepEqual(await check("المادة 900 من اللائحة التنفيذية لنظام الإثبات"), [[900, "not_found", PROOF]]);
+  // 26 Dec 2026: a loan's analysis was refused on the live site for giving both its names at once, and one in a trial for joining them.
+  const listed = async (law: string, article: number) => (await checkCitations(lib({ laws, articles }).admin, [{ law, article, as_written: `المادة ${article}` }])).map((c) => [c.article, c.status, c.law_title]);
+  for (const name of ["اللائحة التنفيذية لنظام الإثبات (الأدلة الإجرائية)", "اللائحة التنفيذية لنظام الإثبات — الأدلة الإجرائية", "اللائحة التنفيذية لنظام الإثبات «الأدلة الإجرائية»",
+    "اللائحة التنفيذية للأدلة الإجرائية لنظام الإثبات", "اللائحة التنفيذية للأدلة الإجرائية", "لائحة الأدلة الإجرائية لنظام الإثبات"]) {
+    assert.deepEqual(await listed(name, 39), [[39, "ok", PROOF]], name);
+    assert.deepEqual(await listed(name, 900), [[900, "not_found", PROOF]], `${name}: its number is still looked up`);
+  }
+  assert.deepEqual(await check("وفق المادة 39 من اللائحة التنفيذية لنظام الإثبات (الأدلة الإجرائية) لا يقبل إنكار المحرر"), [[39, "ok", PROOF]]);
+  for (const other of ["اللائحة التنفيذية لنظام الإثبات الإلكتروني", "اللائحة التنفيذية للأدلة الإجرائية لنظام المحاكم التجارية", "اللائحة التنفيذية للأدلة الجنائية"]) {
+    assert.deepEqual((await listed(other, 39))[0][1], "not_found", `${other} is not it`);
+  }
   assert.deepEqual(await check("المادة 5 من نظام التنفيذ — اللائحة التنفيذية"), [[5, "ok", REG]]);
   assert.deepEqual(await check("نظام التنفيذ (اللائحة التنفيذية)، المادة 5"), [[5, "ok", REG]]);
   // The law's own article 7 is no proof of an article 7 in its bylaw; a bylaw the library lacks stays unknown.
@@ -171,7 +182,7 @@ test("a bylaw's rule numbered under an article («المادة 1/8») is looked 
   const good = await memo(`استناداً إلى المادة (1/8) من ${REG}. وإلى المادة (1/15) من ${REG}.`);
   assert.deepEqual(good.ok && good.checks.map((c) => [c.item, c.status]), [["1/8", "ok"], ["1/15", "ok"]]);
   const bad = await memo(`استناداً إلى المادة (1/8) من ${REG}. وإلى المادة (1/99) من ${REG}.`);
-  assert.deepEqual(bad, { ok: false, code: "citation_invented", refs: `${REG} 1/99 (article)`, unconfirmed: [`المادة 1/99 من ${REG}`] });
+  assert.deepEqual(!bad.ok && [bad.code, bad.refs, bad.unconfirmed?.map(refNameAr)], ["citation_invented", `${REG} 1/99 (article)`, [`المادة 1/99 من ${REG}`]]);
   const his = await memo(`استناداً إلى المادة (1/99) من ${REG}.`, `ذكر الحكم المادة (1/99) من ${REG}.`);
   assert.deepEqual(his.ok && his.checks.map((c) => [c.item, c.status, c.origin]), [["1/99", "not_found", "document"]]);
 });

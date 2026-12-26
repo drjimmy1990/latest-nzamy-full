@@ -22,7 +22,7 @@ import { DRAFT_KINDS, draftKindPrice, type DraftKindId } from "@/lib/ai/draftKin
 import FounderCreditChoice from "@/components/membership/FounderCreditChoice";
 import { creditKindForRun, founderCreditChoiceKey, FOUNDER_DRAFTING_WORK_PRICE_TEXT, FOUNDER_CREDIT_USED_TEXT } from "@/lib/membership/founderPlan";
 import {
-  analysisInput, asDraftAnalysis, asEditedSection, asPleading, canAnalyse, draftBlocker, draftInput, pleadingBlocks, pleadingText,
+  analysisInput, asDraftAnalysis, asEditedSection, asPleading, canAnalyse, draftBlocker, draftInput, pleadingBlocks, pleadingText, struckRefs,
   sectionEditInput, withEditedSections,
   type DraftAnalysis, type EditedSection, type WizardFacts,
 } from "@/components/draft/legalDraft";
@@ -134,6 +134,7 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
   const read = analysis.phase === "done" ? asDraftAnalysis(analysis.output) : null;
   const edited = read ? changes ?? read : null;
   const sourcesA = asCitations(analysis.citations);
+  const struck = read ? struckRefs(analysis.output) : [];
   const draftOnly = writing.phase === "done" ? asPleading(writing.output) : null;
   // The memo with its edited sections in place: shown, copied and exported.
   const pleading = draftOnly ? withEditedSections(draftOnly, edits) : null;
@@ -197,7 +198,7 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
 
   function startDraft() {
     if (!sent || !edited || blocker || !analysis.conversationId) return;
-    const input = draftInput(sent, edited);
+    const input = draftInput(sent, edited, sourcesA);
     setDraftSent(input);
     void writing.start("legal-drafter", input, { conversationId: analysis.conversationId });
   }
@@ -380,6 +381,9 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
                 <p className={`text-[12px] font-semibold ${isDark ? "text-zinc-300" : "text-zinc-700"}`}>المصادر من المكتبة</p>
                 <SourceList cites={sourcesA} isDark={isDark} compact />
               </div>
+            )}
+            {struck.length > 0 && (
+              <CitationCheckList items={struck} isDark={isDark} title="إحالات عُدّلت أو حُذفت من التحليل" empty="" />
             )}
 
             {!pleading && (

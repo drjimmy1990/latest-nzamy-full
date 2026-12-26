@@ -10,7 +10,7 @@
  * Pure: `node --test` runs it.
  */
 import type { CitationVerdict } from "@/components/ai/CitationCheckList";
-import { stripCitationMarkers } from "../../lib/ai/citationMarkers.ts";
+import { citedSourceIds, stripCitationMarkers } from "../../lib/ai/citationMarkers.ts";
 import { documentParagraphs } from "../../lib/docx/exportPolicy.ts";
 import type { DocBlock } from "../../lib/docx/ooxml.ts";
 
@@ -92,13 +92,36 @@ export function asDraftAnalysis(output: Record<string, unknown> | null): DraftAn
   };
 }
 
+/** What the run accepts of a defence's basis (tools.ts legalDrafterInput). */
+const BASIS_MAX = 3000;
+
+/**
+ * A defence's basis without its markers, and with the law each stood for: «المادة 419 … [S3]» names no law once the
+ * marker is gone, so the draft neither found the article nor could name it (26 Dec 2026).
+ */
+function basisWithLaws(basis: string, sources: readonly DraftSource[]): string {
+  const plain = stripMarkers(basis).trim();
+  const ids = citedSourceIds(basis);
+  const titles = sources.filter((s) => s.kind === "article" && ids.includes(s.sid)).map((s) => s.title);
+  const missing = [...new Set(titles)].filter((title) => !plain.includes(title.split(" — ")[0]));
+  const named = missing.length > 0 ? `${plain} (السند: ${missing.join("؛ ")})` : plain;
+  return named.length <= BASIS_MAX ? named : plain;
+}
+
+/** A library text of the analysis, as its citations list it. */
+export interface DraftSource { sid: string; kind: string; title: string }
+
+/** The articles the analysis was sent back for and no longer names (stagedCorrection.ts); its other references are the draft's to check. */
+export const struckRefs = (output: Record<string, unknown> | null): CitationVerdict[] =>
+  (Array.isArray(output?.citation_check) ? (output.citation_check as CitationVerdict[]) : []).filter((c) => c?.origin === "removed");
+
 /**
  * The draft run's input: the analysis as the lawyer left it. Only the kept
  * defences; blank rows dropped. The [S…] markers are taken out of the bases:
  * the draft searches the library again and numbers its own sources, so an old
- * S2 would point at the wrong text.
+ * S2 would point at the wrong text. `sources`: what the markers stood for.
  */
-export function draftInput(analysisSent: Record<string, unknown>, edited: DraftAnalysis): Record<string, unknown> {
+export function draftInput(analysisSent: Record<string, unknown>, edited: DraftAnalysis, sources: readonly DraftSource[] = []): Record<string, unknown> {
   const { facts_in_files: _f, search_text: _s, ...base } = analysisSent;
   void _f; void _s;
   return {
@@ -110,7 +133,7 @@ export function draftInput(analysisSent: Record<string, unknown>, edited: DraftA
       .filter((i) => i.title),
     defenses: edited.defenses
       .filter((d) => d.kept)
-      .map((d) => ({ title: d.title.trim(), basis: stripMarkers(d.basis).trim() }))
+      .map((d) => ({ title: d.title.trim(), basis: basisWithLaws(d.basis, sources) }))
       .filter((d) => d.title),
     requests: edited.requests.map((r) => r.trim()).filter(Boolean),
   };

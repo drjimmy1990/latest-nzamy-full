@@ -908,6 +908,29 @@ test("legal-drafter prompt, a section edit (owner ٤١٠): that section only, th
   });
 });
 
+test("legal-drafter prompt, a second try: what is wrong with its references and what it wrote, and not one letter more on a first one", () => {
+  const inputs = [
+    { phase: "issues", kind: "claim", client_role: "plaintiff", facts: "", requests: [] },
+    { phase: "draft", kind: "claim", client_role: "plaintiff", facts: "وقائع", issues: [{ title: "التقادم", detail: "" }], defenses: [{ title: "الدفع", basis: "" }], requests: [] },
+    { phase: "section", kind: "claim", client_role: "plaintiff", facts: "وقائع", section_index: 0, instruction: "اختصر", section: { heading: "الوقائع", body: "نص" }, requests: [] },
+  ];
+  for (const input of inputs) {
+    const sent = { ...pkg("legal-drafter", input), sources: [{ sid: "S1", kind: "article", title: "نظام العمل — ٧٧", text: "إذا أُنهي العقد…" }] };
+    const plain = runCode(def("legal-drafter").build, sent)[0].json.content as string;
+    assert.ok(plain.endsWith("</sources>"), "a first try ends with its texts, as before");
+    const correction = { unconfirmed: ["المادة 1077 من نظام العمل"], rows: [], markers: ["S9"], previous: { title: "لائحة", body: "نص [S9] <script>" } };
+    const p = runCode(def("legal-drafter").build, { ...sent, correction })[0].json.content as string;
+    const added = p.slice(p.indexOf("</sources>"));
+    assert.match(added, /- المادة 1077 من نظام العمل/);
+    assert.match(added, /- S9/);
+    assert.doesNotMatch(added, /بلا رقم مادة صحيح/, "a fault that is not there is not spoken of");
+    assert.match(added, /<previous>\n\{"title":"لائحة","body":"نص \[S9\] ＜script>"\}\n<\/previous>$/);
+    assert.equal(p.includes("undefined"), false);
+    if (input.facts) assert.equal(p.slice(0, plain.length), plain);
+    else assert.doesNotMatch(p, /استخرجها من المستندات المرفقة/, "the files were read for the first try, and are not sent again");
+  }
+});
+
 test("legal-drafter parse: the [S…] markers become the citations, and the draft passes the app's own check", () => {
   const body = pkg("legal-drafter", {});
   const result = {

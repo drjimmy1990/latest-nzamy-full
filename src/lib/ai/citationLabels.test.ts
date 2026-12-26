@@ -21,6 +21,7 @@ test("the client's unconfirmed reference says whose it is and that it is not con
   assert.equal(citationNoteAr(row({ status: "unchecked", missing: "law_name" })), "لم يُذكر معها اسم النظام، فلم نتحقق منها");
   assert.equal(citationNoteAr(row({ origin: "notes" })), "وردت في ملاحظات المراجعة لا في المستند، ولا تطابق مادة في المكتبة");
   assert.equal(citationNoteAr(row({ origin: "notes", status: "unchecked" })), "وردت في ملاحظات المراجعة لا في المستند، ولم نتحقق منها");
+  assert.equal(citationNoteAr(row({ origin: "removed" })), "لم نطابقها بالمكتبة، فعُدّلت أو حُذفت من النص. راجعها إن كانت في أوراقك");
   // Confirmed or repealed: the library's own verdict stands, whoever wrote it.
   for (const status of ["ok", "amended", "repealed"]) assert.equal(citationNoteAr(row({ status, origin: "document" })), null);
   assert.equal(citationNoteAr(row({})), null);

@@ -6,9 +6,10 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { AI_TOOLS } from "../../lib/ai/tools.ts";
 import {
-  analysisInput, asDraftAnalysis, asPleading, canAnalyse, draftBlocker, draftInput, pleadingBlocks, pleadingText, pleadingWordHtml,
+  analysisInput, asDraftAnalysis, asPleading, canAnalyse, draftBlocker, draftInput, pleadingBlocks, pleadingText, pleadingWordHtml, struckRefs, withEditedSections,
   type WizardFacts,
 } from "./legalDraft.ts";
 
@@ -42,6 +43,32 @@ test("the analysis input: typed facts sent; facts too short with files are «in 
 
   assert.equal(canAnalyse(wizard({ caseText: "قصير" })), false);
   assert.equal(canAnalyse(wizard({ caseText: "قصير", readableFiles: 1 })), true);
+});
+
+test("an article struck out of the analysis is shown beside it; the others are not listed there", () => {
+  const row = { cited: "المادة 1388", law: "نظام المعاملات المدنية", article: 1388, status: "not_found", origin: "removed" };
+  assert.deepEqual(struckRefs({ ...analysisOut, citation_check: [{ ...row, article: 388, status: "ok", origin: undefined }, row] }), [row]);
+  assert.deepEqual([struckRefs(analysisOut), struckRefs(null)], [[], []]);
+  assert.match(readFileSync(new URL("./steps/StepAiDraft.tsx", import.meta.url), "utf8"), /struck\.length > 0 && \(?\s*<CitationCheckList\s+items=\{struck\}/);
+  const memo = asPleading({ phase: "draft", title: "ل", sections: [{ heading: "أ", body: "ب" }], requests: [], citation_check: [] })!;
+  assert.deepEqual(withEditedSections(memo, { 0: { index: 0, heading: "أ", body: "ج", citation_check: [row as never] } }).citation_check, [row], "a section edit's joins the memo's list");
+});
+
+test("an approved defence takes the name of the law its marker stood for into the draft, once, and only a law's", () => {
+  const sources = [
+    { sid: "S1", kind: "article", title: "نظام المعاملات المدنية — المادة 419" }, { sid: "S2", kind: "principle", title: "مجموعة الأحكام — المبدأ رقم 7" },
+    { sid: "S3", kind: "article", title: "نظام الإثبات — المادة 29" }, { sid: "S4", kind: "article", title: "الأدلة الإجرائية لنظام الإثبات — المادة 39" },
+  ];
+  const basisOf = (basis: string, from = sources) => {
+    const a = asDraftAnalysis({ ...analysisOut, defenses: [{ title: "دفع", basis }] })!;
+    return (draftInput(analysisInput(wizard()), a, from).defenses as Array<{ basis: string }>)[0].basis;
+  };
+  assert.equal(basisOf("المادة 419 تلزم المؤجر بالإصلاح [S1][S2]، ويؤكد ذلك المبدأ [S2]"), "المادة 419 تلزم المؤجر بالإصلاح، ويؤكد ذلك المبدأ (السند: نظام المعاملات المدنية — المادة 419)");
+  assert.equal(basisOf("المحرر حجة [S3][S4] وفق نظام الإثبات"), "المحرر حجة وفق نظام الإثبات (السند: الأدلة الإجرائية لنظام الإثبات — المادة 39)", "a law the lawyer already reads there is not repeated");
+  assert.equal(basisOf("بلا مصدر"), "بلا مصدر");
+  assert.equal(basisOf("المادة 419 [S1]", []), "المادة 419", "a saved analysis with no list of its texts");
+  const long = `${"أ".repeat(2990)} [S1]`;
+  assert.equal(basisOf(long), "أ".repeat(2990), "never past what the draft accepts");
 });
 
 test("the analysis read back, edited, and sent as the draft: only kept defences, markers out of the bases, the run accepts it", () => {

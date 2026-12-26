@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { checkCitations, cleanCited, documentRefs, sameLawKey } from "./citationCheck.ts";
-import { namesSameLaw } from "./citationNames.ts";
+import { namesSameLaw, shortLawName } from "./citationNames.ts";
 import { ARTICLES, fakeLibrary, LAWS } from "./citationGate.test-helper.ts";
 
 const refs = (text: string, contract = false) => documentRefs([text], { contract }).map((r) => [r.law, r.article]);
@@ -307,4 +307,13 @@ test("a shorter name, or one that runs on, is the law named in full; what may be
     ["نظام العمل التطوعي", "نظام العمل"], ["لائحة الموارد البشرية والتنمية", HR], ["نظام العمل لدول مجلس التعاون", "نظام العمل"], ["نظام المحاكم التجارية الإلكترونية", "نظام المحاكم التجارية"],
     ["اللائحة التنفيذية لنظام العمل", "اللائحة التنفيذية لنظام العمل التطوعي"], ["نظام ديوان المظالم", "نظام العمل"], ["نظام مكافحة غسل الأموال", "نظام مكافحة التستر"],
   ]) assert.equal(same(name, full), false, `${name} / ${full}`);
+});
+
+// 26 Dec 2026: a rent memo's section was refused for a true article, «المادة 419 من نظام المعاملات المدنية المتعلقة بالتزام المؤجر».
+test("«المتعلقة ب…» after a «نظام» is the article's, and stays in the names of bylaws and rules that have it", () => {
+  assert.equal(shortLawName("نظام المعاملات المدنية المتعلقة بالتزام المؤجر"), "نظام المعاملات المدنية");
+  assert.deepEqual(refs("يلزم التحقق من نص المادة 419 من نظام المعاملات المدنية المتعلقة بالتزام المؤجر بالإصلاحات الضرورية بعد الإعذار قبل الاستناد إليها"), [["نظام المعاملات المدنية", 419]]);
+  for (const name of ["اللائحة التنفيذية المتعلقة بمهام ومسؤوليات المؤسسة العامة للموانئ", "لائحة تنظيم الإجراءات المتعلقة بحصر الإعانات الحكومية", "قواعد نظر دعاوى إلغاء القرارات المتعلقة بتطبيق أحكام أوامر الطوارئ"]) {
+    assert.equal(shortLawName(name), name);
+  }
 });
