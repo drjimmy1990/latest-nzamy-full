@@ -926,6 +926,28 @@ test("legal-drafter, a section edit: a fixed shape for its reply, the texts it k
   }
 });
 
+test("legal-drafter prompt, a section edit adds only what the lawyer asks for, and one he asks to shorten is given a length", () => {
+  // 26 Dec 2026: of 23 sections asked to be shortened 11 came back longer, filled from the memo's facts and requests and with new quotes.
+  const words = (n: number) => Array.from({ length: n }, (_, k) => `كلمة${k}`).join(" ");
+  const prompt = (body: string) => runCode(def("legal-drafter").build, { ...pkg("legal-drafter", {
+    phase: "section", kind: "claim", client_role: "plaintiff", facts: "وقائع مؤكدة", section_index: 0, instruction: "اختصر هذا القسم", section: { heading: "الأسانيد", body },
+    defenses: [{ title: "الفصل", basis: "" }], requests: ["المكافأة"],
+  }), sources: [{ sid: "S1", kind: "article", title: "نظام العمل — ٧٧", text: "إذا…" }] })[0].json.content as string;
+  const long = prompt(`${words(90)} [S1] [S2].`), short = prompt(words(30));
+  assert.match(long, /أقصر من نصه الحالي، وهو 90 كلمة: في حدود 60 كلمة/, "its markers are no words");
+  assert.doesNotMatch(long, /فأعده كما هو/);
+  assert.match(short, /وهو 30 كلمة: في حدود 20 كلمة[^\n]*وإن لم يحتمل الاختصار فأعده كما هو/);
+  const at = (part: string) => { assert.ok(long.includes(part), part); return long.indexOf(part); };
+  assert.ok(at("انقل عبارته الحاسمة حرفياً") < at("لا تضف إلى القسم واقعة أو طلباً أو دفعاً أو مبلغاً أو مادة أو اقتباساً أو مصدراً ليس في نصه الحالي"), "said after the rule that asks for quotes");
+  assert.ok(at("إن طلب المحامي الاختصار") < at("<sources>\n"));
+  assert.match(long, /وطلب إبقاء السند ليس طلباً لإضافته/, "«وأبقِ سنده» gave a source to sections that had none");
+  assert.match(long, /أبقِ كل واقعة بتاريخها ومبلغها/);
+  assert.match(long, /المعرّف لا يغني عن رقم المادة، فهو يُحذف من المذكرة المقدَّمة/, "«المادة 425 … [S1]» came back as «[S1]», which the exported memo leaves out");
+  assert.ok(at("للمطابقة وحدها") < at("الوقائع كما أكّدها المحامي"), "the memo's facts are there to be checked against");
+  const draft = runCode(def("legal-drafter").build, pkg("legal-drafter", { phase: "draft", kind: "claim", facts: "و", issues: [], defenses: [], requests: [] }))[0].json.content as string;
+  assert.doesNotMatch(draft, /الاختصار|للمطابقة وحدها/);
+});
+
 test("legal-drafter prompt, a second try: what is wrong with its references and what it wrote, and not one letter more on a first one", () => {
   const inputs = [
     { phase: "issues", kind: "claim", client_role: "plaintiff", facts: "", requests: [] },
