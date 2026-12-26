@@ -197,7 +197,7 @@ export function StepAiDraft({ isDark, kind, draftState, facts, fileIds, skippedF
 
   function startDraft() {
     if (!sent || !edited || blocker || !analysis.conversationId) return;
-    const input = draftInput(sent, edited);
+    const input = draftInput(sent, edited, sourcesA);
     setDraftSent(input);
     void writing.start("legal-drafter", input, { conversationId: analysis.conversationId });
   }

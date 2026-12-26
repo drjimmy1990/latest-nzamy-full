@@ -61,10 +61,10 @@ export interface CitationResult {
   missing?: "law" | "article" | "law_name";
   /**
    * The reference is not the document's own: read in the client's text by the app («document»), copied
-   * by the tool from a PDF or image the app cannot read («attachment»), or found only in the tool's notes
-   * on its own draft («notes»).
+   * by the tool from a PDF or image the app cannot read («attachment»), found only in the tool's notes
+   * on its own draft («notes»), or in the first answer alone, sent back for it («removed», stagedCorrection.ts).
    */
-  origin?: "document" | "attachment" | "notes";
+  origin?: "document" | "attachment" | "notes" | "removed";
   law_title?: string;
   library_id?: string;
   url?: string;
@@ -165,9 +165,9 @@ const LAW_THEN_BYLAW = /^(نظام\s.+?)\s(ال(?:لائحة|لوائح|أدلة
 
 /**
  * The evidence law's bylaw is «الأدلة الإجرائية», the only one in the library with another kind of name (22 Dec 2026). A run
- * reads it under «اللائحة التنفيذية المرتبطة» and may call it so, or by both names: «… لنظام الإثبات (الأدلة الإجرائية)».
+ * reads it under «اللائحة التنفيذية المرتبطة» and may call it so, or by both names: «… لنظام الإثبات (الأدلة الإجرائية)», «… للأدلة الإجرائية لنظام الإثبات».
  */
-const EVIDENCE_BYLAW = /^(?:ال)?لائحة (?:التنفيذية )?لنظام ال[إا]ثبات(?: ال[أا]دلة ال[إا]جرائية(?: .*)?)?$/u;
+const EVIDENCE_BYLAW = /^(?:ال)?لائحة (?:التنفيذية )?(?:لنظام ال[إا]ثبات(?: ال[أا]دلة ال[إا]جرائية(?: .*)?)?|(?:لل|ال)[أا]دلة ال[إا]جرائية(?: لنظام ال[إا]ثبات(?: .*)?)?)$/u;
 
 /**
  * The long name, then the short one, unless the parser's seven words cut it in the middle («… رد الاعتبار | الجنائي»).

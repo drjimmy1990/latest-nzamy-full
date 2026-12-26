@@ -23,6 +23,7 @@ export function citationNoteAr(c: Verdict): string | null {
   if (c.origin === "attachment") {
     return `نقلتها الأداة من مرفقك، ${checked ? "ولا تطابق مادة في المكتبة" : "ولم نتحقق منها"} — راجع الأصل`;
   }
+  if (c.origin === "removed") return "كتبتها الأداة أولاً ولم نجدها في المكتبة، فصُحّحت أو حُذفت من النص";
   if (c.origin === "notes") {
     return `وردت في ملاحظات المراجعة لا في المستند، ${checked ? "ولا تطابق مادة في المكتبة" : "ولم نتحقق منها"}`;
   }

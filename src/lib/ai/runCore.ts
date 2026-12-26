@@ -66,7 +66,7 @@ import type { AiFile, FileRules, FilesCheck } from "./aiFiles.ts";
 import type { FilesFactsKind, FilesFactsResult } from "./filesFacts.ts";
 import { answerPresentationFor, workflowRoleFor, type AnswerPresentation } from "./answerPresentation.ts";
 import { needsPracticalRewrite } from "./practicalAnswer.ts";
-import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, unsupportedCitation } from "./draftingSources.ts";
+import { DOCUMENT_TOOLS, documentQuestion, checkDocumentRefs, formFaults, unsupportedCitation, type FormFaults } from "./draftingSources.ts";
 import { attachmentText } from "./fileTextServe.ts";
 import { enrichBriefCheck } from "./citationCheck.ts";
 import { clientReferenceNoticeAr } from "./citationLabels.ts";
@@ -101,7 +101,7 @@ import { textPages } from "./textExtract.ts";
 import { withBlankFills } from "./blankFillCore.ts";
 import { keptTexts, readCarried, withCarried, type Sent, type SentSource } from "./carriedSources.ts";
 import { withinSources, type PriorRun } from "./sayeghStaged.ts";
-import { CORRECTION_LABEL_AR, sendCorrection, type CorrectionDeps } from "./stagedCorrection.ts";
+import { correctsForm, correctionLabelAr, sendCorrection, settledCorrection, type CorrectionDeps, type RefusedAnswer } from "./stagedCorrection.ts";
 import { isMemoReviewInput } from "./memoReview.ts";
 import { settleMemoReview } from "./memoReviewSettle.ts";
 import { isNegotiationInput } from "../contracts/negotiation.ts";
@@ -698,7 +698,7 @@ export async function settleRunWith(
     files?: { userId: string; ids: string[] };
     priorUsage?: unknown;
     /** A second try for a reference the library does not confirm (stagedCorrection.ts). */
-    correct?: (refused: { answer: unknown; output: Record<string, unknown>; refs: readonly string[]; usage: Record<string, unknown> | null }) => Promise<"sent" | "stale" | "no">;
+    correct?: (refused: Omit<RefusedAnswer, "model">) => Promise<"sent" | "stale" | "no">;
   },
   raw: unknown,
 ): Promise<SettleOutcome> {
@@ -788,6 +788,9 @@ export async function settleRunWith(
   const enrich = settle ? undefined : OUTPUT_ENRICHERS[ctx.spec.id];
   let output = checked;
   const strict = !settle && DOCUMENT_TOOLS.has(ctx.spec.id);
+  let refusal: ReturnType<typeof unsupportedCitation> = null;
+  let form: FormFaults | null = null;
+  const refuseForm = (code: string) => fail(code, "a reference is malformed or was not supplied to this run");
   if (settle) {
     try {
       const settled = await settle(admin as never, checked, ctx.input, ctx.sources);
@@ -799,9 +802,13 @@ export async function settleRunWith(
       return fail("store_failed", "the result could not be completed");
     }
   } else if (strict) {
-    const refusal = unsupportedCitation(checked, rawCitations, ctx.sources) ??
+    refusal = unsupportedCitation(checked, rawCitations, ctx.sources) ??
       (isPlainObject(rawOutput) ? unsupportedCitation({ cited: rawOutput.cited }, [], ctx.sources) : null);
-    if (refusal) return fail(refusal, "a reference is malformed or was not supplied to this run");
+    if (refusal && refusal !== "citation_limit" && ctx.correct && correctsForm(ctx.spec.id)) {
+      form = formFaults({ ...checked, ...(isPlainObject(rawOutput) ? { cited: rawOutput.cited } : {}) }, rawCitations, ctx.sources);
+    }
+    // One second try: what the library says of the other references goes with it.
+    if (refusal && !form) return refuseForm(refusal);
   }
   if (strict || enrich) {
     try {
@@ -832,12 +839,16 @@ export async function settleRunWith(
           tool: ctx.spec.id, output: checked, raw: rawOutput, input: ctx.input, files: texts, unreadFile: partial, sources: ctx.sources,
         });
         // Sent again, or this answer was dealt with already: the run waits for the corrected one.
-        if (!refs.ok && refs.unconfirmed && ctx.correct &&
-          (await ctx.correct({ answer: raw.output, output: checked, refs: refs.unconfirmed, usage: spent })) !== "no") return { kind: "stale" };
+        const unconfirmed = refs.ok ? (form ? [] : null) : refs.unconfirmed;
+        if (unconfirmed && ctx.correct &&
+          (await ctx.correct({ answer: raw.output, output: checked, refs: unconfirmed, form, usage: spent })) !== "no") return { kind: "stale" };
+        if (refusal) return refuseForm(refusal);
         if (!refs.ok) return fail(refs.code, `a reference in the document was not confirmed${refs.refs ? `: ${refs.refs}` : ""}`);
+        const checks = settledCorrection(ctx.priorUsage, refs.checks);
+        if (!checks) return fail(partial ? "citation_unread_file" : "citation_invented", "the second try names no article the library holds");
         const { cited: _cited, ...document } = checked;
         void _cited;
-        output = refs.checks.length || enrich ? { ...document, citation_check: refs.checks } : checked;
+        output = checks.length || enrich ? { ...document, citation_check: checks } : checked;
         const notice = ctx.spec.id === SIMPLE_CONTRACT_TOOL ? clientReferenceNoticeAr(refs.checks) : null;
         if (notice) output.reference_notice = notice;
       } else if (enrich) {
@@ -845,7 +856,7 @@ export async function settleRunWith(
       }
     } catch (err) {
       console.error("[ai] enriching the result failed for", ctx.runId, errorName(err));
-      return fail("store_failed", "the result could not be completed");
+      return refusal ? refuseForm(refusal) : fail("store_failed", "the result could not be completed");
     }
   }
 
@@ -1970,7 +1981,7 @@ export async function callbackWith(
   const correction = deps.correct;
   const correct: Parameters<typeof settleRunWith>[1]["correct"] = correction && (async (refused) => {
     const sent = await sendCorrection(admin, correction, spec, run, input, { ...refused, model: await readAiModel(admin) });
-    if (sent === "sent") report(deps.progress, runId, run.user_id, [{ kind: "note", label: CORRECTION_LABEL_AR }]);
+    if (sent === "sent") report(deps.progress, runId, run.user_id, [{ kind: "note", label: correctionLabelAr(refused) }]);
     return sent;
   });
   const settled = await settleRunWith(admin, { spec, runId, sources, input, files, priorUsage: run.usage ?? null, correct }, body);

@@ -44,6 +44,23 @@ test("the analysis input: typed facts sent; facts too short with files are «in 
   assert.equal(canAnalyse(wizard({ caseText: "قصير", readableFiles: 1 })), true);
 });
 
+test("an approved defence takes the name of the law its marker stood for into the draft, once, and only a law's", () => {
+  const sources = [
+    { sid: "S1", kind: "article", title: "نظام المعاملات المدنية — المادة 419" }, { sid: "S2", kind: "principle", title: "مجموعة الأحكام — المبدأ رقم 7" },
+    { sid: "S3", kind: "article", title: "نظام الإثبات — المادة 29" }, { sid: "S4", kind: "article", title: "الأدلة الإجرائية لنظام الإثبات — المادة 39" },
+  ];
+  const basisOf = (basis: string, from = sources) => {
+    const a = asDraftAnalysis({ ...analysisOut, defenses: [{ title: "دفع", basis }] })!;
+    return (draftInput(analysisInput(wizard()), a, from).defenses as Array<{ basis: string }>)[0].basis;
+  };
+  assert.equal(basisOf("المادة 419 تلزم المؤجر بالإصلاح [S1][S2]، ويؤكد ذلك المبدأ [S2]"), "المادة 419 تلزم المؤجر بالإصلاح، ويؤكد ذلك المبدأ (السند: نظام المعاملات المدنية — المادة 419)");
+  assert.equal(basisOf("المحرر حجة [S3][S4] وفق نظام الإثبات"), "المحرر حجة وفق نظام الإثبات (السند: الأدلة الإجرائية لنظام الإثبات — المادة 39)", "a law the lawyer already reads there is not repeated");
+  assert.equal(basisOf("بلا مصدر"), "بلا مصدر");
+  assert.equal(basisOf("المادة 419 [S1]", []), "المادة 419", "a saved analysis with no list of its texts");
+  const long = `${"أ".repeat(2990)} [S1]`;
+  assert.equal(basisOf(long), "أ".repeat(2990), "never past what the draft accepts");
+});
+
 test("the analysis read back, edited, and sent as the draft: only kept defences, markers out of the bases, the run accepts it", () => {
   const a = asDraftAnalysis(analysisOut)!;
   assert.equal(a.defenses[0].issue, 1);
