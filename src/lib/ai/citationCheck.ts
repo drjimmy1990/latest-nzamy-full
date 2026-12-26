@@ -165,9 +165,9 @@ const LAW_THEN_BYLAW = /^(نظام\s.+?)\s(ال(?:لائحة|لوائح|أدلة
 
 /**
  * The evidence law's bylaw is «الأدلة الإجرائية», the only one in the library with another kind of name (22 Dec 2026). A run
- * reads it under «اللائحة التنفيذية المرتبطة» and may call it so.
+ * reads it under «اللائحة التنفيذية المرتبطة» and may call it so, or by both names: «… لنظام الإثبات (الأدلة الإجرائية)».
  */
-const EVIDENCE_BYLAW = /^(?:ال)?لائحة (?:التنفيذية )?لنظام ال[إا]ثبات$/u;
+const EVIDENCE_BYLAW = /^(?:ال)?لائحة (?:التنفيذية )?لنظام ال[إا]ثبات(?: ال[أا]دلة ال[إا]جرائية(?: .*)?)?$/u;
 
 /**
  * The long name, then the short one, unless the parser's seven words cut it in the middle («… رد الاعتبار | الجنائي»).
@@ -175,7 +175,7 @@ const EVIDENCE_BYLAW = /^(?:ال)?لائحة (?:التنفيذية )?لنظام 
  */
 function namesToTry({ law, long }: CitedRef): string[] {
   const names = !long ? [law] : long.startsWith(`${law} `) && mayGoOn(long.slice(law.length + 1).split(" ")[0]) ? [long] : [long, law];
-  if (EVIDENCE_BYLAW.test(names[0])) return [...names, "الأدلة الإجرائية لنظام الإثبات"];
+  if (EVIDENCE_BYLAW.test(names[0].replace(/[^\p{L}\p{N}]+/gu, " ").trim())) return [...names, "الأدلة الإجرائية لنظام الإثبات"];
   const [, ofLaw, bylaw] = LAW_THEN_BYLAW.exec(names[0]) ?? [];
   return bylaw ? [...names, `${bylaw} ل${ofLaw}`] : names;
 }
